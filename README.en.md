@@ -63,8 +63,8 @@ Don't see your journal? [Tell us](mailto:mituan@eonmaze.com?subject=Support%20re
 
 Install from your browser's extension store. Updates are automatic.
 
-- **Edge**: open the [Chrome Web Store](https://chromewebstore.google.com/detail/cgegoafnapldoacegnnapjbhpfnmjijo). The first time, click "Allow extensions from other stores" at the top of the page, then "Allow". Then click "Add to Chrome" and "Add extension". The [Microsoft Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/hkljgniplahnifceaoaehfkefbcilmpd) listing is still under review; once it is live, you can install from there too.
-- **Chrome**: open the [Chrome Web Store](https://chromewebstore.google.com/detail/cgegoafnapldoacegnnapjbhpfnmjijo), click "Add to Chrome", then "Add extension". The Chrome Web Store usually doesn't open in mainland China; once the Edge Add-ons listing is live, install with Edge there instead.
+- **Edge**: open [Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/hkljgniplahnifceaoaehfkefbcilmpd), click "Get", then "Add extension".
+- **Chrome**: open the [Chrome Web Store](https://chromewebstore.google.com/detail/cgegoafnapldoacegnnapjbhpfnmjijo), click "Add to Chrome", then "Add extension". If it doesn't open (as is usual in mainland China), install with Edge instead.
 - **Brave, Vivaldi**: can usually install straight from the Chrome Web Store.
 - **Opera**: first add the official "Install Chrome Extensions" extension, then install from the Chrome Web Store.
 

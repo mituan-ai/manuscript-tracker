@@ -227,8 +227,7 @@ html[data-lang="en"] .systab thead th { font: italic 500 14px var(--serif); }
 /* 商店安装：左边商店按钮和几步说明，右边是装好后自动打开的页面。两边顶端对齐，切换页签时示意图不跟着上下跳 */
 .panel [hidden] { display: none !important; }
 .store { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 44px; align-items: start; padding-bottom: 32px; }
-.store .or { margin: 18px 0 10px; color: var(--muted); }
-.store .alt, .store .cn-note { font-size: 13.5px; color: var(--muted); margin: 14px 0 0; }
+.store .cn-note { font-size: 13.5px; color: var(--muted); margin: 14px 0 0; }
 .do { list-style: none; counter-reset: do; padding: 0; margin: 18px 0 14px; }
 .do li { counter-increment: do; position: relative; padding-left: 34px; margin-bottom: 12px; color: var(--muted); }
 .do li::before { content: counter(do); position: absolute; left: 0; top: 3px; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center;

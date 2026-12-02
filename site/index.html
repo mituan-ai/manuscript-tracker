@@ -194,7 +194,7 @@
   </section>
 
   <!-- 安装：只从浏览器的扩展商店安装。__EDGE_URL__、__CHROME_URL__ 由 scripts/build-site.sh 填入，还没上架的商店留空。
-       Edge 优先用 Edge 加载项，还没上架时改用 Chrome 应用商店（Edge 可以直接安装那里的扩展），由 site.js 选择 -->
+       Edge 用 Edge 加载项，Chrome 和其他 Chromium 用 Chrome 应用商店 -->
   <section class="wrap sec" id="install">
     <div class="head"><h2><span data-l="zh">安装</span><span data-l="en">Install</span></h2>
       <p><span data-l="zh">从浏览器的扩展商店安装，之后自动更新。</span><span data-l="en">Install from your browser’s extension store. Updates are automatic.</span></p></div>
@@ -218,15 +218,9 @@
               <li><span data-l="zh">安装后会自动打开欢迎页，按提示连接账号。</span><span data-l="en">A welcome page opens after installing. Follow it to connect your accounts.</span></li>
             </ol>
           </div>
-          <!-- Edge 页签里只在 Edge 加载项还没上架时出现，见 site.js -->
-          <div data-only="edge chrome chromium" data-via="chrome">
-            <p class="or" data-only="edge"><span data-l="zh">现在可以先从 Chrome 应用商店安装：</span><span data-l="en">For now, you can install it from the Chrome Web Store:</span></p>
+          <div data-only="chrome chromium" data-via="chrome">
             <a class="btn primary" href="__CHROME_URL__" target="_blank" rel="noopener" data-store="chrome"><span data-l="zh">前往 Chrome 应用商店</span><span data-l="en">Open Chrome Web Store</span></a>
-            <p class="cn-note" data-edge="live" hidden><span data-l="zh">中国大陆通常无法访问 Chrome 应用商店，请改用 Edge 安装。</span><span data-l="en">The Chrome Web Store usually isn’t reachable in mainland China. Install with Edge instead.</span></p>
-            <p class="cn-note" data-edge="pending" hidden><span data-l="zh">中国大陆通常无法访问 Chrome 应用商店，请等 Edge 加载项上线后用 Edge 安装。</span><span data-l="en">The Chrome Web Store usually isn’t reachable in mainland China. Install with Edge once the Edge Add-ons listing is live.</span></p>
             <ol class="do">
-              <li data-only="edge"><span data-l="zh">首次安装时，点页面顶部的<b>「允许来自其他应用商店的扩展」</b>，再点<b>「允许」</b>。</span><span data-l="en">The first time, click <b>“Allow extensions from other stores”</b> at the top of the page, then <b>“Allow”</b>.</span></li>
-              <li data-only="edge"><span data-l="zh">点<b>「添加至 Chrome」</b>，在弹出的窗口中点<b>「添加扩展」</b>。</span><span data-l="en">Click <b>“Add to Chrome”</b>, then <b>“Add extension”</b> in the dialog.</span></li>
               <li data-only="chrome"><span data-l="zh">点<b>「添加至 Chrome」</b>，在弹出的窗口中点<b>「添加扩展程序」</b>。</span><span data-l="en">Click <b>“Add to Chrome”</b>, then <b>“Add extension”</b> in the dialog.</span></li>
               <li data-only="chromium"><span data-l="zh">点<b>「添加至 Chrome」</b>，再确认添加。</span><span data-l="en">Click <b>“Add to Chrome”</b> and confirm.</span></li>
               <li><span data-l="zh">安装后会自动打开欢迎页，按提示连接账号。</span><span data-l="en">A welcome page opens after installing. Follow it to connect your accounts.</span></li>
@@ -234,8 +228,8 @@
           </div>
           <p class="tip pin" data-only="edge chrome"><span data-l="zh"><b>固定到工具栏</b>：点<span class="nb">右上角<span class="ki" data-ki="puzzle"></span>，</span>再点 mituan 投稿追踪<span class="nb">旁的<span class="ki" data-ki="toolbar"></span>。</span></span><span data-l="en"><b>Pin it to the toolbar:</b> <span class="nb">click <span class="ki" data-ki="puzzle"></span></span> at the top right, <span class="nb">then <span class="ki" data-ki="toolbar"></span></span> next to mituan Manuscript Tracker.</span></p>
           <p class="tip" data-only="chromium" data-needs="chrome"><span data-l="zh">Opera 需先安装官方的「Install Chrome Extensions」扩展。</span><span data-l="en">In Opera, first install its official “Install Chrome Extensions” extension.</span></p>
-          <!-- Edge 加载项上架后，Chrome 应用商店在 Edge 页签里退到这一行 -->
-          <p class="alt" data-only="edge"><span data-l="zh">也可以从 <a href="__CHROME_URL__" target="_blank" rel="noopener">Chrome 应用商店</a>安装。</span><span data-l="en">You can also install it from the <a href="__CHROME_URL__" target="_blank" rel="noopener">Chrome Web Store</a>.</span></p>
+          <!-- 打不开 Chrome 应用商店（中国大陆常见）时的退路：放在最后，灰色小字；点链接切到 Edge 页签 -->
+          <p class="cn-note" data-only="chrome chromium"><span data-l="zh">打不开 Chrome 应用商店（例如在中国大陆）？可以<a href="#install" data-pick="edge">改用 Edge 浏览器安装</a>。</span><span data-l="en">Chrome Web Store won’t open (common in mainland China)? <a href="#install" data-pick="edge">Install with Edge</a> instead.</span></p>
         </div>
         <figure class="ishot">
           <img id="welcomeShot" src="img/install/welcome-edge.webp" width="1636" height="1568" loading="lazy" alt="">

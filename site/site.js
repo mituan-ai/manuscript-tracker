@@ -36,13 +36,11 @@
 
   // ===== 安装：只从扩展商店装 =====
   // 商店地址由 build-site.sh 写进按钮的 href，还没上架的留空。
-  // Edge 页签最上面始终是 Edge 加载项。它还没上架时，下面接着放 Chrome 应用商店（Edge 可以直接安装那里的扩展）；
-  // 上架后 Chrome 应用商店退成底部的一行链接。
   const storeUrl = (id) => $(`a[data-store="${id}"]`)?.getAttribute('href') || '';
   const edgeLive = !!storeUrl('edge');
   const chromeLive = !!storeUrl('chrome');
-  if (edgeLive || !chromeLive) $('[data-via="chrome"]').dataset.only = 'chrome chromium';
-  if (!edgeLive || !chromeLive) $('.alt').remove();
+  // Chrome 页签底部「改用 Edge 安装」的退路，要 Edge 加载项已上架才有意义
+  if (!edgeLive) $$('.cn-note').forEach((el) => el.remove());
   if (!chromeLive) $$('[data-needs="chrome"]').forEach((el) => el.remove());
   // 已上架的按钮加上“新页面打开”的箭头；还没上架的换成同样高度的虚线“审核中”占位，安装步骤和相关提示一并去掉
   const STORE_NAME = { edge: ['Edge 加载项', 'Edge Add-ons'], chrome: ['Chrome 应用商店', 'Chrome Web Store'] };
@@ -53,7 +51,7 @@
     }
     const block = a.closest('[data-via]');
     block.dataset.pending = '';
-    block.querySelectorAll('.do, .cn-note, .or').forEach((el) => el.remove());
+    block.querySelectorAll('.do').forEach((el) => el.remove());
     const [zh, en] = STORE_NAME[a.dataset.store];
     const ph = document.createElement('span');
     ph.className = 'btn off';
@@ -96,6 +94,10 @@
     shot.alt = ALT[lang];
   };
   $$('.browsers button').forEach((el) => el.addEventListener('click', () => pick(el.dataset.b)));
+  $$('[data-pick]').forEach((a) => a.addEventListener('click', (e) => {
+    e.preventDefault();
+    pick(a.dataset.pick);
+  }));
 
   const ua = navigator.userAgent;
   const mobile = /Android|iPhone|iPad|Mobile/i.test(ua);
@@ -105,10 +107,8 @@
     : /Chrome\//.test(ua) ? 'chrome'
     : /Safari\//.test(ua) ? 'safari' : 'edge';
   $('#mobileNote').hidden = !mobile;
-  // 中国大陆一般打不开 Chrome 应用商店：按时区判断（港澳台时区不同），只给大陆用户看提示，也不再列出 Chrome 应用商店这条备选
+  // 中国大陆一般打不开 Chrome 应用商店：按时区判断（港澳台时区不同）
   const mainland = /^(Asia\/(Shanghai|Chongqing|Chungking|Harbin|Urumqi|Kashgar)|PRC)$/.test(Intl.DateTimeFormat().resolvedOptions().timeZone || '');
-  $$('.cn-note').forEach((el) => (el.dataset.edge === (edgeLive ? 'live' : 'pending') ? (el.hidden = !mainland) : el.remove()));
-  if (mainland) $('.alt')?.remove();
   // 首屏按钮：在 Edge / Chrome 里直接打开对应的商店页面（一键安装）；其他情况，以及大陆的 Chrome 用户，跳到安装区
   const heroStore = !mobile && (detected === 'edge' || (detected === 'chrome' && !mainland)) && storeUrl(detected) ? detected : null;
   if (heroStore) {
