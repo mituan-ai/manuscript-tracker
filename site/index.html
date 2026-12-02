@@ -42,8 +42,8 @@
     <div class="pitch">
       <h1 data-l="zh">自动追踪<br>期刊投稿状态</h1>
       <h1 data-l="en">Track journal submissions automatically</h1>
-      <p class="lead" data-l="zh">不必逐个登录投稿系统。扩展定时查询你在 IEEE、Elsevier 等期刊的投稿状态，有变化即发桌面通知。</p>
-      <p class="lead" data-l="en">No more signing in to each submission system. The extension checks your IEEE, Elsevier and other submissions on a schedule and sends a desktop notification when a status changes.</p>
+      <p class="lead" data-l="zh">不必逐个登录投稿系统。扩展定时查询你在 IEEE、Elsevier、MDPI 等期刊的投稿状态，有变化即发桌面通知。</p>
+      <p class="lead" data-l="en">No more signing in to each submission system. The extension checks your IEEE, Elsevier, MDPI and other submissions on a schedule and sends a desktop notification when a status changes.</p>
       <div class="cta">
         <a class="btn primary lg" href="#install" id="heroCta"><span data-l="zh">安装扩展</span><span data-l="en">Install extension</span></a>
         <a class="more" href="#support"><span data-l="zh">查看支持的期刊</span><span data-l="en">Supported journals</span></a>
@@ -85,8 +85,8 @@
     <div class="feats">
       <div class="feat">
         <h3><span data-l="zh">后台定时查询</span><span data-l="en">Background checks</span></h3>
-        <p data-l="zh">IEEE 期刊每 2 小时、其他系统每 6 小时查询一次，最快可调到每小时。无需打开投稿网站，登录过期会自动重新登录。</p>
-        <p data-l="en">IEEE journals every 2 hours, other systems every 6 hours, or as often as hourly. The sites don’t need to be open, and expired logins are renewed automatically.</p></div>
+        <p data-l="zh">IEEE 期刊每 2 小时、其他系统每 6 小时查询一次，最快可调到每小时。无需打开投稿网站；填了账号的平台，登录过期会自动重新登录。</p>
+        <p data-l="en">IEEE journals every 2 hours, other systems every 6 hours, or as often as hourly. The sites don’t need to be open, and where you have added an account, expired logins are renewed automatically.</p></div>
       <div class="feat">
         <h3><span data-l="zh">状态变化通知</span><span data-l="en">Status change notifications</span></h3>
         <p data-l="zh">送审、要求修改、给出最终结果时发桌面通知。</p>
@@ -102,23 +102,22 @@
     </div>
   </section>
 
-  <!-- 支持范围 -->
+  <!-- 支持范围：对外只分「支持」「暂不支持」；验证情况见 docs/platform-coverage.md -->
   <section class="wrap sec" id="support">
     <div class="head"><h2><span data-l="zh">支持范围</span><span data-l="en">Supported systems</span></h2>
-      <p><span data-l="zh">下列期刊仅为示例，使用同一投稿系统的期刊都能追踪。</span><span data-l="en">The journals below are examples. Any journal on a supported submission system works.</span></p></div>
+      <p><span data-l="zh">使用同一投稿系统的期刊都能追踪，下列期刊仅为示例。</span><span data-l="en">Any journal on a supported submission system works. The journals below are examples.</span></p></div>
     <div class="pubs">
       <article class="pub">
-        <header><h3>IEEE</h3><span class="pill ok"><span data-l="zh">已实测</span><span data-l="en">Verified</span></span></header>
-        <p data-l="zh">支持 ScholarOne Manuscripts 和 IEEE Author Portal，填写一次账号即可自动查询。</p>
-        <p data-l="en">ScholarOne Manuscripts and IEEE Author Portal. Enter your account once and checks run automatically.</p>
-        <ul class="jlist"><li><span class="jn">TPAMI</span><span class="js"><span data-l="zh">人工智能</span><span data-l="en">AI</span></span></li><li><span class="jn">TNNLS</span><span class="js"><span data-l="zh">机器学习</span><span data-l="en">Machine learning</span></span></li><li><span class="jn">TII</span><span class="js"><span data-l="zh">工业信息</span><span data-l="en">Industrial informatics</span></span></li><li><span class="jn">TMI</span><span class="js"><span data-l="zh">医学影像</span><span data-l="en">Medical imaging</span></span></li><li><span class="jn">TPWRS</span><span class="js"><span data-l="zh">电力系统</span><span data-l="en">Power systems</span></span></li><li><span class="jn">T-ASE</span><span class="js"><span data-l="zh">自动化</span><span data-l="en">Automation</span></span></li></ul>
-        <p class="fine"><span data-l="zh">不含使用 PaperCept 投稿的期刊，如 IEEE TAC、RA-L。</span><span data-l="en">Journals that use PaperCept, such as IEEE TAC and RA-L, are not included.</span></p>
+        <header><h3>IEEE</h3></header>
+        <p data-l="zh">ScholarOne 和 IEEE Author Portal 上的期刊，填一次 IEEE 账号即可自动查询。TAC、RA-L 等 PaperCept 上的期刊另填 PaperCept 账号；IEEE/CAA JAS 登录后打开一次作者中心。</p>
+        <p data-l="en">Journals on ScholarOne and IEEE Author Portal are checked automatically once you enter your IEEE account. For TAC, RA-L and other journals on PaperCept, add your PaperCept account; for IEEE/CAA JAS, open its Author Center once after signing in.</p>
+        <ul class="jlist"><li><span class="jn">TPAMI</span><span class="js"><span data-l="zh">人工智能</span><span data-l="en">AI</span></span></li><li><span class="jn">TNNLS</span><span class="js"><span data-l="zh">机器学习</span><span data-l="en">Machine learning</span></span></li><li><span class="jn">TII</span><span class="js"><span data-l="zh">工业信息</span><span data-l="en">Industrial informatics</span></span></li><li><span class="jn">TMI</span><span class="js"><span data-l="zh">医学影像</span><span data-l="en">Medical imaging</span></span></li><li><span class="jn">IEEE/CAA JAS</span><span class="js"><span data-l="zh">自动化</span><span data-l="en">Automation</span></span></li><li><span class="jn">TAC</span><span class="js"><span data-l="zh">控制</span><span data-l="en">Control</span></span></li><li><span class="jn">RA-L</span><span class="js"><span data-l="zh">机器人</span><span data-l="en">Robotics</span></span></li></ul>
       </article>
       <article class="pub">
-        <header><h3>Elsevier</h3><span class="pill warn"><span data-l="zh">待验证</span><span data-l="en">Pending verification</span></span></header>
-        <p data-l="zh">无需登录。打开投稿确认邮件中的「Track your submission」链接，点击扩展图标即可添加。</p>
-        <p data-l="en">No sign-in needed. Open the “Track your submission” link from your confirmation email and click the extension icon to add it.</p>
-        <ul class="jlist"><li><span class="jn">Pattern Recognition</span><span class="js"><span data-l="zh">模式识别</span><span data-l="en">AI</span></span></li><li><span class="jn">Medical Image Analysis</span><span class="js"><span data-l="zh">医学影像</span><span data-l="en">Medical imaging</span></span></li><li><span class="jn">Applied Energy</span><span class="js"><span data-l="zh">能源</span><span data-l="en">Energy</span></span></li><li><span class="jn">Water Research</span><span class="js"><span data-l="zh">环境</span><span data-l="en">Environment</span></span></li><li><span class="jn">Neural Networks</span><span class="js"><span data-l="zh">神经网络</span><span data-l="en">Neural networks</span></span></li></ul>
+        <header><h3>Elsevier</h3></header>
+        <p data-l="zh">打开投稿确认邮件中的「Track your submission」链接，点击扩展图标即可添加，无需登录。</p>
+        <p data-l="en">Open the “Track your submission” link from your confirmation email and click the extension icon to add it. No sign-in needed.</p>
+        <ul class="jlist"><li><span class="jn">Pattern Recognition</span><span class="js"><span data-l="zh">模式识别</span><span data-l="en">Pattern recognition</span></span></li><li><span class="jn">Medical Image Analysis</span><span class="js"><span data-l="zh">医学影像</span><span data-l="en">Medical imaging</span></span></li><li><span class="jn">Applied Energy</span><span class="js"><span data-l="zh">能源</span><span data-l="en">Energy</span></span></li><li><span class="jn">Water Research</span><span class="js"><span data-l="zh">环境</span><span data-l="en">Environment</span></span></li><li><span class="jn">Neural Networks</span><span class="js"><span data-l="zh">神经网络</span><span data-l="en">Neural networks</span></span></li><li><span class="jn">Knowledge-Based Systems</span><span class="js"><span data-l="zh">知识工程</span><span data-l="en">Knowledge systems</span></span></li></ul>
       </article>
     </div>
     <div class="systab-wrap">
@@ -126,32 +125,48 @@
         <thead><tr>
           <th><span data-l="zh">投稿系统</span><span data-l="en">System</span></th>
           <th><span data-l="zh">期刊与会议</span><span data-l="en">Journals and conferences</span></th>
-          <th><span data-l="zh">接入方式</span><span data-l="en">How to connect</span></th>
-          <th><span data-l="zh">状态</span><span data-l="en">Status</span></th></tr></thead>
+          <th><span data-l="zh">接入方式</span><span data-l="en">How to connect</span></th></tr></thead>
         <tbody>
+          <tr><th scope="row">MDPI</th>
+            <td><span data-l="zh">Sensors、Applied Sciences、Remote Sensing 等全部期刊</span><span data-l="en">Sensors, Applied Sciences, Remote Sensing and all others</span></td>
+            <td><span data-l="zh">登录 MDPI 后，在账号页点「连接 MDPI」</span><span data-l="en">Sign in to MDPI, then click Connect MDPI on the Accounts tab</span></td></tr>
+          <tr><th scope="row">Editorial Manager</th>
+            <td><span data-l="zh">Springer、Elsevier、PLOS、Cell Press 等</span><span data-l="en">Springer, Elsevier, PLOS, Cell Press and more</span></td>
+            <td><span data-l="zh">在作者主菜单点扩展图标</span><span data-l="en">Click the icon on the Author Main Menu</span></td></tr>
+          <tr><th scope="row">ScholarOne</th>
+            <td><span data-l="zh">Wiley、Taylor &amp; Francis、SAGE、The BMJ 等</span><span data-l="en">Wiley, Taylor &amp; Francis, SAGE, The BMJ and more</span></td>
+            <td><span data-l="zh">打开一次作者中心</span><span data-l="en">Open the Author Center once</span></td></tr>
+          <tr><th scope="row">IOP Publishing</th>
+            <td><span data-l="zh">Journal of Physics、Nanotechnology 等</span><span data-l="en">Journal of Physics, Nanotechnology and more</span></td>
+            <td><span data-l="zh">填写稿件号</span><span data-l="en">Enter the manuscript ID</span></td></tr>
+          <tr><th scope="row">APS</th>
+            <td><span data-l="zh">PRL、PRX、PRB 等 Physical Review 期刊</span><span data-l="en">PRL, PRX, PRB and other Physical Review journals</span></td>
+            <td><span data-l="zh">填写稿件号和作者姓</span><span data-l="en">Enter the manuscript code and a surname</span></td></tr>
           <tr><th scope="row">IFAC PaperPlaza</th>
-            <td><span data-l="zh">Automatica、IFAC 世界大会等</span><span data-l="en">Automatica, IFAC World Congress and others</span></td>
-            <td><span data-l="zh">填写账号</span><span data-l="en">Enter your account</span></td>
-            <td><span class="pill ok"><span data-l="zh">已实测</span><span data-l="en">Verified</span></span></td></tr>
+            <td><span data-l="zh">Automatica、IFAC 世界大会等</span><span data-l="en">Automatica, IFAC World Congress and more</span></td>
+            <td><span data-l="zh">填写账号</span><span data-l="en">Enter your account</span></td></tr>
           <tr><th scope="row"><span data-l="zh">TCCT 会议系统</span><span data-l="en">TCCT conference system</span></th>
-            <td>CCDC<span data-l="zh">、</span><span data-l="en">, </span>CCC</td>
-            <td><span data-l="zh">填写账号</span><span data-l="en">Enter your account</span></td>
-            <td><span class="pill ok"><span data-l="zh">已实测</span><span data-l="en">Verified</span></span></td></tr>
-          <tr><th scope="row">Springer Nature</th>
-            <td><span data-l="zh">Nature 系列、Springer 期刊</span><span data-l="en">Nature journals, Springer journals</span></td>
-            <td><span data-l="zh">在稿件列表页点扩展图标</span><span data-l="en">Click the extension icon on the manuscript list page</span></td>
-            <td><span class="pill idle"><span data-l="zh">未实测</span><span data-l="en">Not yet tested</span></span></td></tr>
-          <tr><th scope="row"><span data-l="zh">其他投稿系统</span><span data-l="en">Other systems</span></th>
-            <td><span data-l="zh">Wiley、Taylor &amp; Francis 等使用 ScholarOne、Editorial Manager 的期刊</span><span data-l="en">Wiley, Taylor &amp; Francis and other journals on ScholarOne or Editorial Manager</span></td>
-            <td><span data-l="zh">在稿件列表页点扩展图标</span><span data-l="en">Click the extension icon on the manuscript list page</span></td>
-            <td><span class="pill idle"><span data-l="zh">未实测</span><span data-l="en">Not yet tested</span></span></td></tr>
+            <td><span data-l="zh">CCDC、CCC</span><span data-l="en">CCDC, CCC</span></td>
+            <td><span data-l="zh">填写账号</span><span data-l="en">Enter your account</span></td></tr>
+          <tr><th scope="row"><span data-l="zh">其他投稿网站</span><span data-l="en">Other submission sites</span></th>
+            <td><span data-l="zh">用表格列出稿件的系统，如 eJournalPress、OJS</span><span data-l="en">Systems that list manuscripts in a table, such as eJournalPress and OJS</span></td>
+            <td><span data-l="zh">在稿件列表页点扩展图标</span><span data-l="en">Click the icon on the manuscript list</span></td></tr>
         </tbody>
       </table>
     </div>
-    <p class="legend">
-      <span><i class="pill ok"><span data-l="zh">已实测</span><span data-l="en">Verified</span></i><span data-l="zh">已用真实稿件验证</span><span data-l="en">Tested with real manuscripts</span></span>
-      <span><i class="pill warn"><span data-l="zh">待验证</span><span data-l="en">Pending verification</span></i><span data-l="zh">已支持，尚未用真实稿件验证</span><span data-l="en">Supported, not yet tested with a real manuscript</span></span>
-      <span><i class="pill idle"><span data-l="zh">未实测</span><span data-l="en">Not yet tested</span></i><span data-l="zh">自动识别稿件列表，未逐一验证</span><span data-l="en">Reads the manuscript list automatically; not tested journal by journal</span></span></p>
+    <div class="nosup">
+      <div>
+        <h3><span data-l="zh">暂不支持</span><span data-l="en">Not yet supported</span></h3>
+        <p data-l="zh">Nature 系列与 BMC、Frontiers、Wiley 与 Taylor &amp; Francis 的新投稿门户、ACS、Science、OpenReview，以及知网、玛格泰克等中文期刊系统。</p>
+        <p data-l="en">Nature journals and BMC, Frontiers, the new Wiley and Taylor &amp; Francis portals, ACS, Science, OpenReview, and Chinese systems such as CNKI and Magtech.</p>
+      </div>
+      <div class="ask">
+        <h3><span data-l="zh">没有你投稿的期刊？</span><span data-l="en">Don’t see your journal?</span></h3>
+        <p data-l="zh">发封邮件告诉我们期刊名称和投稿网址，邮件里已经列好了要填的内容。</p>
+        <p data-l="en">Email us the journal name and submission site. The email comes with a short template to fill in.</p>
+        <p class="ask-row"><a class="btn primary sm" href="mailto:mituan@eonmaze.com?subject=%E5%B8%8C%E6%9C%9B%E6%94%AF%E6%8C%81%EF%BC%9A%EF%BC%88%E6%9C%9F%E5%88%8A%E5%90%8D%E7%A7%B0%EF%BC%89&amp;body=%E4%BD%A0%E5%A5%BD%EF%BC%8C%E6%88%91%E5%B8%8C%E6%9C%9B%20mituan%20%E6%8A%95%E7%A8%BF%E8%BF%BD%E8%B8%AA%E6%94%AF%E6%8C%81%E4%B8%8B%E9%9D%A2%E7%9A%84%E6%9C%9F%E5%88%8A%EF%BC%9A%0A%0A%E6%9C%9F%E5%88%8A%E5%90%8D%E7%A7%B0%EF%BC%9A%0A%E6%8A%95%E7%A8%BF%E7%BD%91%E7%AB%99%E7%BD%91%E5%9D%80%EF%BC%88%E7%99%BB%E5%BD%95%E9%A1%B5%E6%88%96%E9%A6%96%E9%A1%B5%E5%8D%B3%E5%8F%AF%EF%BC%89%EF%BC%9A%0A%0A%EF%BC%88%E5%8F%AF%E9%80%89%EF%BC%89%E7%A8%BF%E4%BB%B6%E5%88%97%E8%A1%A8%E9%A1%B5%E7%9A%84%E6%88%AA%E5%9B%BE%EF%BC%8C%E8%AF%B7%E5%85%88%E9%81%AE%E4%BD%8F%E7%A8%BF%E4%BB%B6%E9%A2%98%E7%9B%AE%E5%92%8C%E5%A7%93%E5%90%8D%E3%80%82%0A" data-l="zh">告诉我们</a><a class="btn primary sm" href="mailto:mituan@eonmaze.com?subject=Support%20request%3A%20%28journal%20name%29&amp;body=Hi%2C%20I%20would%20like%20mituan%20Manuscript%20Tracker%20to%20support%20this%20journal%3A%0A%0AJournal%20name%3A%0ASubmission%20site%20URL%20%28the%20sign-in%20page%20or%20home%20page%20is%20enough%29%3A%0A%0A%28Optional%29%20A%20screenshot%20of%20the%20manuscript%20list%2C%20with%20titles%20and%20names%20covered.%0A" data-l="en">Tell us</a><span class="addr">mituan@eonmaze.com</span></p>
+      </div>
+    </div>
   </section>
 
   <!-- 数据与隐私：整页唯一的深色通栏，上下各一道古金细线 -->
@@ -223,7 +238,7 @@
           <p class="alt" data-only="edge"><span data-l="zh">也可以从 <a href="__CHROME_URL__" target="_blank" rel="noopener">Chrome 应用商店</a>安装。</span><span data-l="en">You can also install it from the <a href="__CHROME_URL__" target="_blank" rel="noopener">Chrome Web Store</a>.</span></p>
         </div>
         <figure class="ishot">
-          <img id="welcomeShot" src="img/install/welcome-edge.webp" width="1634" height="1262" loading="lazy" alt="">
+          <img id="welcomeShot" src="img/install/welcome-edge.webp" width="1636" height="1568" loading="lazy" alt="">
           <figcaption><span data-l="zh">安装后的欢迎页</span><span data-l="en">The welcome page after installing</span></figcaption>
         </figure>
       </div>
@@ -255,8 +270,8 @@
         <p data-l="zh">账号只保存在你的浏览器里，密码加密存储，只会发送到对应投稿网站的登录页。我们没有服务器，接触不到你的账号。不想填写密码，也可以直接在投稿网站登录一次，扩展会自动保存。</p>
         <p data-l="en">The account stays in your browser, the password is encrypted, and it is sent only to that submission site’s login page. We have no server and never see it. If you’d rather not type it here, sign in on the submission site once and the extension saves it.</p></details>
       <details><summary><span data-l="zh">我的期刊不在列表里，能用吗？</span><span data-l="en">My journal isn’t listed. Can I use it?</span></summary>
-        <p data-l="zh">可以尝试：登录投稿网站，打开稿件列表页（如 Editorial Manager 的「Submissions Being Processed」），点击工具栏上的 mituan 图标，选择「追踪这些稿件」。这种方式不保存密码，登录过期后重新打开该页面即可。无法识别时，请在 <a href="https://github.com/mituan-ai/manuscript-tracker/issues" target="_blank" rel="noopener">GitHub Issues</a> 告诉我们投稿系统名称。</p>
-        <p data-l="en">Try this: sign in to the submission site, open the page that lists your manuscripts (such as “Submissions Being Processed” in Editorial Manager), click the mituan icon on the toolbar and choose to track them. No password is stored; if the login expires, open that page again. If it isn’t recognized, tell us the system’s name in <a href="https://github.com/mituan-ai/manuscript-tracker/issues" target="_blank" rel="noopener">GitHub Issues</a>.</p></details>
+        <p data-l="zh">可以先试试：登录投稿网站，打开列出稿件的页面（如 Editorial Manager 的作者主菜单），点工具栏上的 mituan 图标，选择「追踪这些稿件」。这种方式不保存密码，登录过期后重新打开该页面即可。识别不出来时，<a href="mailto:mituan@eonmaze.com?subject=%E5%B8%8C%E6%9C%9B%E6%94%AF%E6%8C%81%EF%BC%9A%EF%BC%88%E6%9C%9F%E5%88%8A%E5%90%8D%E7%A7%B0%EF%BC%89&amp;body=%E4%BD%A0%E5%A5%BD%EF%BC%8C%E6%88%91%E5%B8%8C%E6%9C%9B%20mituan%20%E6%8A%95%E7%A8%BF%E8%BF%BD%E8%B8%AA%E6%94%AF%E6%8C%81%E4%B8%8B%E9%9D%A2%E7%9A%84%E6%9C%9F%E5%88%8A%EF%BC%9A%0A%0A%E6%9C%9F%E5%88%8A%E5%90%8D%E7%A7%B0%EF%BC%9A%0A%E6%8A%95%E7%A8%BF%E7%BD%91%E7%AB%99%E7%BD%91%E5%9D%80%EF%BC%88%E7%99%BB%E5%BD%95%E9%A1%B5%E6%88%96%E9%A6%96%E9%A1%B5%E5%8D%B3%E5%8F%AF%EF%BC%89%EF%BC%9A%0A%0A%EF%BC%88%E5%8F%AF%E9%80%89%EF%BC%89%E7%A8%BF%E4%BB%B6%E5%88%97%E8%A1%A8%E9%A1%B5%E7%9A%84%E6%88%AA%E5%9B%BE%EF%BC%8C%E8%AF%B7%E5%85%88%E9%81%AE%E4%BD%8F%E7%A8%BF%E4%BB%B6%E9%A2%98%E7%9B%AE%E5%92%8C%E5%A7%93%E5%90%8D%E3%80%82%0A">发邮件告诉我们</a>（mituan@eonmaze.com），邮件里已经写好了要填的内容。</p>
+        <p data-l="en">Try this first: sign in to the submission site, open the page that lists your manuscripts (such as the Author Main Menu in Editorial Manager), click the mituan icon on the toolbar and choose to track them. No password is stored; if the sign-in expires, open that page again. If nothing is found, <a href="mailto:mituan@eonmaze.com?subject=Support%20request%3A%20%28journal%20name%29&amp;body=Hi%2C%20I%20would%20like%20mituan%20Manuscript%20Tracker%20to%20support%20this%20journal%3A%0A%0AJournal%20name%3A%0ASubmission%20site%20URL%20%28the%20sign-in%20page%20or%20home%20page%20is%20enough%29%3A%0A%0A%28Optional%29%20A%20screenshot%20of%20the%20manuscript%20list%2C%20with%20titles%20and%20names%20covered.%0A">email us</a> (mituan@eonmaze.com); the email comes with a template to fill in.</p></details>
       <details><summary><span data-l="zh">多久查询一次？</span><span data-l="en">How often does it check?</span></summary>
         <p data-l="zh">IEEE 期刊每 2 小时、其他系统每 6 小时，可在设置中调快到每小时。也可以随时点「立即查询」。</p>
         <p data-l="en">IEEE journals every 2 hours, other systems every 6 hours. You can make it hourly in Settings, or click “Check now” at any time.</p></details>
@@ -273,14 +288,14 @@
         <p data-l="zh">不会。你正在使用或 10 分钟内用过 IEEE 投稿网站时，扩展会跳过本轮查询，不会把你登出。</p>
         <p data-l="en">No. If you’re using an IEEE submission site or used it in the last 10 minutes, the extension skips that round, so you won’t be signed out.</p></details>
       <details><summary><span data-l="zh">怎么更新？</span><span data-l="en">How do I update?</span></summary>
-        <p data-l="zh">无需操作。商店会自动更新，账号和记录都会保留。</p>
-        <p data-l="en">Nothing to do. The store updates it automatically and keeps your accounts and records.</p></details>
+        <p data-l="zh">通常无需操作，商店会自动更新，账号和记录都会保留。新版本需要访问新的投稿网站时（例如 0.6.0），浏览器会先停用扩展，等你确认：打开扩展管理页（Edge 输入 edge://extensions，Chrome 输入 chrome://extensions），把 mituan 投稿追踪重新启用即可。</p>
+        <p data-l="en">Usually nothing. The store updates it automatically and keeps your accounts and records. When a new version needs access to more submission sites (as 0.6.0 does), the browser turns the extension off until you confirm: open the extensions page (edge://extensions in Edge, chrome://extensions in Chrome) and turn mituan Manuscript Tracker back on.</p></details>
       <details><summary><span data-l="zh">怎么删除我的数据？</span><span data-l="en">How do I delete my data?</span></summary>
         <p data-l="zh">在追踪面板「设置」中点「全部清除」。卸载扩展时，数据也会一并删除。</p>
         <p data-l="en">Click “Clear all” in the dashboard’s Settings. Uninstalling the extension also deletes everything.</p></details>
       <details><summary><span data-l="zh">如何反馈问题？</span><span data-l="en">How do I report a problem?</span></summary>
-        <p data-l="zh">在追踪面板「设置」中点「复制诊断信息」，粘贴到 <a href="https://github.com/mituan-ai/manuscript-tracker/issues" target="_blank" rel="noopener">GitHub Issues</a>。诊断信息不含账号、密码和稿件题目。</p>
-        <p data-l="en">In the dashboard’s Settings, click “Copy diagnostics” and paste it into <a href="https://github.com/mituan-ai/manuscript-tracker/issues" target="_blank" rel="noopener">GitHub Issues</a>. Diagnostics contain no accounts, passwords or manuscript titles.</p></details>
+        <p data-l="zh">在追踪面板「设置」中点「发邮件反馈」：扩展会复制诊断信息，并打开写好模板的邮件，粘贴后发送即可。也可以直接<a href="mailto:mituan@eonmaze.com?subject=%E9%97%AE%E9%A2%98%E5%8F%8D%E9%A6%88%EF%BC%9A%EF%BC%88%E4%B8%80%E5%8F%A5%E8%AF%9D%E6%8F%8F%E8%BF%B0%EF%BC%89&amp;body=%E9%81%87%E5%88%B0%E7%9A%84%E9%97%AE%E9%A2%98%EF%BC%9A%0A%0A%E6%9C%9F%E5%88%8A%E6%88%96%E6%8A%95%E7%A8%BF%E7%BD%91%E7%AB%99%EF%BC%9A%0A%0A%E8%AF%8A%E6%96%AD%E4%BF%A1%E6%81%AF%EF%BC%88%E4%B8%8D%E5%90%AB%E8%B4%A6%E5%8F%B7%E3%80%81%E5%AF%86%E7%A0%81%E5%92%8C%E7%A8%BF%E4%BB%B6%E6%A0%87%E9%A2%98%EF%BC%89%EF%BC%9A%E5%9C%A8%E8%BF%BD%E8%B8%AA%E9%9D%A2%E6%9D%BF%E7%9A%84%E3%80%8C%E8%AE%BE%E7%BD%AE%20%E2%86%92%20%E5%8F%8D%E9%A6%88%E9%97%AE%E9%A2%98%E3%80%8D%E9%87%8C%E7%82%B9%E3%80%8C%E5%A4%8D%E5%88%B6%E8%AF%8A%E6%96%AD%E4%BF%A1%E6%81%AF%E3%80%8D%EF%BC%8C%E5%86%8D%E7%B2%98%E8%B4%B4%E5%88%B0%E4%B8%8B%E9%9D%A2%0A%0A">写信到 mituan@eonmaze.com</a>。诊断信息不含账号、密码和稿件题目。</p>
+        <p data-l="en">In the dashboard’s Settings, click “Email us”: the extension copies the diagnostics and opens an email with a template; paste them in and send. You can also <a href="mailto:mituan@eonmaze.com?subject=Problem%20report%3A%20%28one%20line%29&amp;body=What%20went%20wrong%3A%0A%0AJournal%20or%20submission%20site%3A%0A%0ADiagnostics%20%28no%20accounts%2C%20passwords%20or%20manuscript%20titles%29%3A%20click%20Copy%20diagnostics%20under%20Settings%20%E2%86%92%20Report%20a%20problem%20in%20the%20dashboard%2C%20then%20paste%20them%20below%0A%0A">write to mituan@eonmaze.com</a> directly. Diagnostics contain no accounts, passwords or manuscript titles.</p></details>
     </div>
     </div>
   </section>
@@ -289,7 +304,7 @@
 <footer>
   <div class="wrap foot">
     <span class="foot-meta"><span>© 2026 <a href="https://mituan-ai.github.io/" target="_blank" rel="noopener"><b>mituan</b></a></span><span><span data-l="zh">投稿追踪</span><span data-l="en">Manuscript Tracker</span> v__VERSION__</span><span>PolyForm Noncommercial 1.0.0</span></span>
-    <span class="foot-links"><a href="privacy.html"><span data-l="zh">隐私政策</span><span data-l="en">Privacy policy</span></a><a href="https://github.com/mituan-ai/manuscript-tracker" target="_blank" rel="noopener">GitHub</a><a href="https://github.com/mituan-ai/manuscript-tracker/issues" target="_blank" rel="noopener"><span data-l="zh">问题反馈</span><span data-l="en">Report an issue</span></a></span>
+    <span class="foot-links"><a href="privacy.html"><span data-l="zh">隐私政策</span><span data-l="en">Privacy policy</span></a><a href="https://github.com/mituan-ai/manuscript-tracker" target="_blank" rel="noopener">GitHub</a><a href="mailto:mituan@eonmaze.com?subject=%E9%97%AE%E9%A2%98%E5%8F%8D%E9%A6%88%EF%BC%9A%EF%BC%88%E4%B8%80%E5%8F%A5%E8%AF%9D%E6%8F%8F%E8%BF%B0%EF%BC%89&amp;body=%E9%81%87%E5%88%B0%E7%9A%84%E9%97%AE%E9%A2%98%EF%BC%9A%0A%0A%E6%9C%9F%E5%88%8A%E6%88%96%E6%8A%95%E7%A8%BF%E7%BD%91%E7%AB%99%EF%BC%9A%0A%0A%E8%AF%8A%E6%96%AD%E4%BF%A1%E6%81%AF%EF%BC%88%E4%B8%8D%E5%90%AB%E8%B4%A6%E5%8F%B7%E3%80%81%E5%AF%86%E7%A0%81%E5%92%8C%E7%A8%BF%E4%BB%B6%E6%A0%87%E9%A2%98%EF%BC%89%EF%BC%9A%E5%9C%A8%E8%BF%BD%E8%B8%AA%E9%9D%A2%E6%9D%BF%E7%9A%84%E3%80%8C%E8%AE%BE%E7%BD%AE%20%E2%86%92%20%E5%8F%8D%E9%A6%88%E9%97%AE%E9%A2%98%E3%80%8D%E9%87%8C%E7%82%B9%E3%80%8C%E5%A4%8D%E5%88%B6%E8%AF%8A%E6%96%AD%E4%BF%A1%E6%81%AF%E3%80%8D%EF%BC%8C%E5%86%8D%E7%B2%98%E8%B4%B4%E5%88%B0%E4%B8%8B%E9%9D%A2%0A%0A" data-l="zh">问题反馈</a><a href="mailto:mituan@eonmaze.com?subject=Problem%20report%3A%20%28one%20line%29&amp;body=What%20went%20wrong%3A%0A%0AJournal%20or%20submission%20site%3A%0A%0ADiagnostics%20%28no%20accounts%2C%20passwords%20or%20manuscript%20titles%29%3A%20click%20Copy%20diagnostics%20under%20Settings%20%E2%86%92%20Report%20a%20problem%20in%20the%20dashboard%2C%20then%20paste%20them%20below%0A%0A" data-l="en">Feedback</a></span>
   </div>
 </footer>
 <script src="dropdown.js"></script>
