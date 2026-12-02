@@ -107,20 +107,6 @@
     : /Chrome\//.test(ua) ? 'chrome'
     : /Safari\//.test(ua) ? 'safari' : 'edge';
   $('#mobileNote').hidden = !mobile;
-  // 中国大陆一般打不开 Chrome 应用商店：按时区判断（港澳台时区不同）
-  const mainland = /^(Asia\/(Shanghai|Chongqing|Chungking|Harbin|Urumqi|Kashgar)|PRC)$/.test(Intl.DateTimeFormat().resolvedOptions().timeZone || '');
-  // 首屏按钮统一写「安装」：在 Edge / Chrome 里直接打开对应的商店页面；其他情况，以及大陆的 Chrome 用户，跳到安装区
-  const heroStore = !mobile && (detected === 'edge' || (detected === 'chrome' && !mainland)) && storeUrl(detected) ? detected : null;
-  if (heroStore) {
-    const cta = $('#heroCta');
-    cta.href = storeUrl(heroStore);
-    cta.target = '_blank';
-    cta.rel = 'noopener';
-  }
-  const ctaText = () => {
-    if (detected === 'firefox' || detected === 'safari') return L('查看浏览器支持', 'See browser support');
-    return L('安装', 'Install');
-  };
 
   // 切换语言：静态文字由 CSS 按 <html data-lang> 显示，其余在这里刷新
   const ARIA = [
@@ -136,7 +122,6 @@
     $('meta[property="og:title"]').content = m.ogTitle;
     $('meta[property="og:description"]').content = m.ogDesc;
     for (const [sel, zh, en] of ARIA) $$(sel).forEach((el) => el.setAttribute('aria-label', L(zh, en)));
-    $('#heroCta').textContent = ctaText();
     pick(browser);
   }
   browser = detected;
