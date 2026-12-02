@@ -6,6 +6,8 @@
 //       npm run publish:stores -- --edge       只发布 Edge（--chrome 同理）
 //       npm run publish:stores -- --check      只检查凭据和打包，不上传
 //       npm run publish:stores -- --status     查看 Chrome 的审核状态（Edge 没有查询接口，去 Partner Center 看）
+//       npm run publish:stores -- --cancel     撤回 Chrome 正在审核的提交（Edge 没有撤回接口）
+//       npm run publish:stores -- --chrome --submit-only   Chrome 草稿里已经是这一版的包时，只提交审核，不重新上传
 import { readFileSync, existsSync, statSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { createSign } from 'node:crypto';
@@ -36,18 +38,32 @@ function need(conf, keys, store) {
 }
 
 const version = JSON.parse(readFileSync(path.join(ROOT, 'manifest.json'), 'utf8')).version;
-const NOTES = `Version ${version}. Release notes: https://github.com/mituan-ai/manuscript-tracker/releases/tag/v${version}
+const NOTES = `Version ${version}.
 
-Testing notes: every supported submission system needs a real author account (ScholarOne / IEEE Author Portal, IFAC PaperPlaza, TCCT) or a private Elsevier tracking link, and these systems do not offer test accounts. Without an account you can review the interface: the welcome page, the toolbar popup and the dashboard tabs. The extension only reads status pages, never submits or changes anything, keeps credentials encrypted locally, and loads no remote code. Source: https://github.com/mituan-ai/manuscript-tracker`;
+This extension tracks the user's own manuscripts on academic submission systems. Each supported system needs a real author account (ScholarOne / IEEE Author Portal, PaperCept / PaperPlaza, TCCT, MDPI, Editorial Manager), a private tracking link from an Elsevier submission email, or the ID of a real manuscript (IOP, APS). These systems do not offer test accounts, so we cannot provide credentials.
+
+Without an account you can still review the interface: after installation a welcome page opens. Click the toolbar icon to open the popup, then "Dashboard" to see the Manuscripts, Accounts and Settings tabs. Settings > "Clear all" removes all stored data.
+
+With an account: checks run on a schedule. For IEEE, the extension opens a minimized browser window to sign in and read the status page, then closes it. It only reads status pages and never submits or changes anything. Credentials are encrypted with a non-exportable AES-GCM key, stored locally, and sent only to the matching submission site. There is no developer backend and no remote code.
+
+The optional host permissions are requested at runtime for a single origin only, when the user chooses to track manuscripts on a submission site that is not in the host permission list.
+
+Source code: https://github.com/mituan-ai/manuscript-tracker
+Privacy policy: https://tracker.eonmaze.com/privacy.html`;
 
 // ───── Edge 加载项：Update REST API v1.1（Client ID + API key） ─────
 const EDGE_API = process.env.MITUAN_EDGE_API || 'https://api.addons.microsoftedge.microsoft.com'; // 环境变量只给测试用
+// Edge 常见的提交错误：上传已经成功，只是不能用 API 提交
+const EDGE_HINT = {
+  InProgressSubmission: '上一次提交还在审核。等它审完，或在 Partner Center 里取消那次提交，再运行一次。',
+  CreateNotAllowed: 'Edge 上还没有已发布的版本，API 只能更新已上架的扩展。安装包已经传进草稿，首次发布要在 Partner Center 里点 Publish。',
+};
 async function edgePoll(url, headers, label) {
   for (let i = 0; i < 120; i++) {
     const r = await fetch(url, { headers });
     const j = await r.json().catch(() => ({}));
     if (j.status && j.status !== 'InProgress') {
-      if (j.status !== 'Succeeded') die(`${label}失败：${j.message || ''} ${JSON.stringify(j.errors || j.errorCode || '')}`);
+      if (j.status !== 'Succeeded') die(`${label}失败：${j.message || ''} ${JSON.stringify(j.errors || j.errorCode || '')}${EDGE_HINT[j.errorCode] ? `\n  ${EDGE_HINT[j.errorCode]}` : ''}`);
       return j;
     }
     await sleep(5000);
@@ -104,16 +120,27 @@ async function publishChrome(conf, zip) {
     return console.log(`✓ Chrome 凭据有效。已发布：${rev(st.publishedItemRevisionStatus)}；审核中：${rev(st.submittedItemRevisionStatus)}`);
   }
   const name = `publishers/${conf.CHROME_PUBLISHER_ID}/items/${conf.CHROME_ITEM_ID}`;
-  console.log('… Chrome：上传扩展包');
-  let r = await fetch(`${CWS}/upload/v2/${name}:upload`, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/zip' }, body: readFileSync(zip) });
-  let j = await r.json();
-  if (!r.ok) die(`Chrome 上传被拒绝（HTTP ${r.status}）：${JSON.stringify(j)}`);
-  let state = j.uploadState;
-  for (let i = 0; state === 'IN_PROGRESS' && i < 120; i++) {
-    await sleep(5000);
-    state = (await chromeStatus(conf, token)).lastAsyncUploadState;
+  if (args.has('--cancel')) {
+    if (!st.submittedItemRevisionStatus) return console.log('✓ Chrome：没有正在审核的提交');
+    const r = await fetch(`${CWS}/v2/${name}:cancelSubmission`, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: '{}' });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) die(`Chrome 撤回失败（HTTP ${r.status}）：${JSON.stringify(j)}`);
+    const after = await chromeStatus(conf, token);
+    return console.log(`✓ Chrome：已撤回审核。已发布：${rev(after.publishedItemRevisionStatus)}；审核中：${rev(after.submittedItemRevisionStatus)}`);
   }
-  if (state !== 'SUCCEEDED') die(`Chrome 上传失败：${state}`);
+  let r, j;
+  if (!args.has('--submit-only')) {
+    console.log('… Chrome：上传扩展包');
+    r = await fetch(`${CWS}/upload/v2/${name}:upload`, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/zip' }, body: readFileSync(zip) });
+    j = await r.json();
+    if (!r.ok) die(`Chrome 上传被拒绝（HTTP ${r.status}）：${JSON.stringify(j)}`);
+    let state = j.uploadState;
+    for (let i = 0; state === 'IN_PROGRESS' && i < 120; i++) {
+      await sleep(5000);
+      state = (await chromeStatus(conf, token)).lastAsyncUploadState;
+    }
+    if (state !== 'SUCCEEDED') die(`Chrome 上传失败：${state}`);
+  }
   console.log('… Chrome：提交审核');
   r = await fetch(`${CWS}/v2/${name}:publish`, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ publishType: 'DEFAULT_PUBLISH' }) });
   j = await r.json();
@@ -122,7 +149,7 @@ async function publishChrome(conf, zip) {
 }
 
 const conf = readConf();
-if (args.has('--status')) {
+if (args.has('--status') || args.has('--cancel')) {
   if (only.includes('chrome')) await publishChrome(conf, null);
   if (only.includes('edge')) console.log(`Edge 没有查询审核状态的接口，请到 Partner Center 查看：https://partner.microsoft.com/dashboard/microsoftedge/overview`);
   process.exit(0);
