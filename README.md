@@ -12,11 +12,11 @@
   <a href="https://chromewebstore.google.com/detail/cgegoafnapldoacegnnapjbhpfnmjijo">Chrome 应用商店</a> ·
   <a href="#安装">安装</a> ·
   <a href="#支持范围">支持范围</a> ·
-  <a href="https://github.com/mituan-ai/manuscript-tracker/issues">反馈问题</a>
+  <a href="mailto:mituan@eonmaze.com?subject=%E9%97%AE%E9%A2%98%E5%8F%8D%E9%A6%88%EF%BC%9A%EF%BC%88%E4%B8%80%E5%8F%A5%E8%AF%9D%E6%8F%8F%E8%BF%B0%EF%BC%89&body=%E9%81%87%E5%88%B0%E7%9A%84%E9%97%AE%E9%A2%98%EF%BC%9A%0A%0A%E6%9C%9F%E5%88%8A%E6%88%96%E6%8A%95%E7%A8%BF%E7%BD%91%E7%AB%99%EF%BC%9A%0A%0A%E8%AF%8A%E6%96%AD%E4%BF%A1%E6%81%AF%EF%BC%88%E4%B8%8D%E5%90%AB%E8%B4%A6%E5%8F%B7%E3%80%81%E5%AF%86%E7%A0%81%E5%92%8C%E7%A8%BF%E4%BB%B6%E6%A0%87%E9%A2%98%EF%BC%89%EF%BC%9A%E5%9C%A8%E8%BF%BD%E8%B8%AA%E9%9D%A2%E6%9D%BF%E7%9A%84%E3%80%8C%E8%AE%BE%E7%BD%AE%20%E2%86%92%20%E5%8F%8D%E9%A6%88%E9%97%AE%E9%A2%98%E3%80%8D%E9%87%8C%E7%82%B9%E3%80%8C%E5%A4%8D%E5%88%B6%E8%AF%8A%E6%96%AD%E4%BF%A1%E6%81%AF%E3%80%8D%EF%BC%8C%E5%86%8D%E7%B2%98%E8%B4%B4%E5%88%B0%E4%B8%8B%E9%9D%A2%0A%0A">反馈问题</a>
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-0.5.1-2b50c0" alt="版本 0.5.1">
+  <img src="https://img.shields.io/badge/version-0.6.0-2b50c0" alt="版本 0.6.0">
   <img src="https://img.shields.io/badge/Edge%20%7C%20Chrome-Manifest%20V3-9c7633" alt="Edge 和 Chrome，Manifest V3">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-PolyForm%20Noncommercial%201.0.0-596070" alt="许可证 PolyForm Noncommercial 1.0.0"></a>
 </p>
@@ -38,23 +38,26 @@
 
 ## 支持范围
 
-扩展按投稿系统接入，同一系统上的期刊都能用。下表分开标明哪些已经用真实稿件验证过。
+扩展按投稿系统接入，同一系统上的期刊都能用，下表的期刊只是举例。
 
-| 平台 | 代表期刊 / 会议 | 接入方式 |
+| 投稿系统 | 代表期刊 / 会议 | 怎么连接 |
 | --- | --- | --- |
-| **IEEE**<br>ScholarOne · IEEE Author Portal<br><img src="assets/readme/tier-ok.svg" alt="已实测"> | TPAMI、TNNLS、TII、TMI、TPWRS、T-ASE 等 IEEE 期刊 | 填一次账号，自动登录 |
-| **Elsevier**<br>Track your submission<br><img src="assets/readme/tier-pending.svg" alt="待验证"> | Pattern Recognition、Medical Image Analysis、Applied Energy、Water Research、Neural Networks 等 | 投稿确认邮件里的追踪链接，无需登录 |
-| Springer Nature<br><img src="assets/readme/tier-untested.svg" alt="未实测"> | Nature Medicine 等 Nature 系列期刊、Springer 期刊 | 通用识别：在稿件列表页添加 |
-| IFAC PaperPlaza<br><img src="assets/readme/tier-ok.svg" alt="已实测"> | Automatica、IFAC 世界大会等 IFAC 期刊和会议 | 填一次账号，自动登录 |
-| TCCT CMS<br><img src="assets/readme/tier-ok.svg" alt="已实测"> | CCDC 中国控制与决策会议、CCC 中国控制会议 | 填一次账号，自动登录 |
-| 其他出版社的 ScholarOne 期刊<br><img src="assets/readme/tier-untested.svg" alt="未实测"> | Wiley、Taylor & Francis、The BMJ 等 | 在浏览器里打开一次该期刊的作者中心后自动加入 |
-| 其他投稿系统<br><img src="assets/readme/tier-untested.svg" alt="未实测"> | Editorial Manager、eJournalPress 等用表格列出稿件的系统 | 通用识别：在稿件列表页添加 |
+| **IEEE** ScholarOne · IEEE Author Portal | TPAMI、TNNLS、TII、TMI、TPWRS、T-ASE 等 IEEE 期刊 | 填一次账号，自动登录 |
+| IEEE/CAA JAS 等 ScholarOne 其他服务器上的期刊 | IEEE/CAA JAS（mc03），mc04 上的 SciELO、Duke UP 等 | 登录并打开一次该期刊的作者中心 |
+| IEEE PaperCept | TAC、TCST、L-CSS、CDC、ACC，RA-L、T-RL、ICRA、IROS、CASE | 填一次账号，自动登录 |
+| **Elsevier** Track your submission | Pattern Recognition、Medical Image Analysis、Applied Energy、Neural Networks 等 | 投稿确认邮件里的追踪链接，无需登录 |
+| **Editorial Manager** | Springer、Elsevier、PLOS、Cell Press 等出版社的期刊 | 登录后在作者主菜单点扩展图标 |
+| **MDPI** | Sensors、Applied Sciences、Remote Sensing、IJMS 等全部期刊 | 借用浏览器里的 MDPI 登录，无需密码 |
+| IOP Publishing | Journal of Physics: Condensed Matter、Nanotechnology 等全部期刊 | 填稿件号，无需登录 |
+| APS | PRL、PRX、PRA 到 PRE 等 Physical Review 系列 | 填稿件号和作者姓，无需登录 |
+| 其他出版社的 ScholarOne 期刊 | Wiley、Taylor & Francis、SAGE、The BMJ 等 | 打开一次该期刊的作者中心后自动加入 |
+| IFAC PaperPlaza | Automatica、IFAC 世界大会等 | 填一次账号，自动登录 |
+| TCCT CMS | CCDC 中国控制与决策会议、CCC 中国控制会议 | 填一次账号，自动登录 |
+| 其他投稿网站 | eJournalPress、OJS 等用表格列出稿件的系统 | 在稿件列表页点扩展图标 |
 
-- <img src="assets/readme/tier-ok.svg" alt="已实测">&nbsp; 用真实在审稿件验证过。
-- <img src="assets/readme/tier-pending.svg" alt="待验证">&nbsp; 已接入，并用 Elsevier 官方示例稿件测试通过，还没有用真实在审稿件验证。
-- <img src="assets/readme/tier-untested.svg" alt="未实测">&nbsp; 通用识别，不针对具体期刊。它在页面上找同时有「稿件号或标题」和「状态」两列的表格，识别不到时不显示，不会猜。
+**暂不支持**：Nature 系列与 BMC、Frontiers、Wiley 与 Taylor & Francis 的新投稿门户、ACS、Science、OpenReview，以及知网、玛格泰克等中文期刊系统。
 
-IEEE TAC、RA-L 等通过 PaperCept 投稿的 IEEE 期刊暂不包括。你的期刊用的系统不在表里，或者识别不出来，欢迎在 [Issues](https://github.com/mituan-ai/manuscript-tracker/issues) 告诉我们是哪个系统。
+没有你投稿的期刊？[告诉我们](mailto:mituan@eonmaze.com?subject=%E5%B8%8C%E6%9C%9B%E6%94%AF%E6%8C%81%EF%BC%9A%EF%BC%88%E6%9C%9F%E5%88%8A%E5%90%8D%E7%A7%B0%EF%BC%89&body=%E4%BD%A0%E5%A5%BD%EF%BC%8C%E6%88%91%E5%B8%8C%E6%9C%9B%20mituan%20%E6%8A%95%E7%A8%BF%E8%BF%BD%E8%B8%AA%E6%94%AF%E6%8C%81%E4%B8%8B%E9%9D%A2%E7%9A%84%E6%9C%9F%E5%88%8A%EF%BC%9A%0A%0A%E6%9C%9F%E5%88%8A%E5%90%8D%E7%A7%B0%EF%BC%9A%0A%E6%8A%95%E7%A8%BF%E7%BD%91%E7%AB%99%E7%BD%91%E5%9D%80%EF%BC%88%E7%99%BB%E5%BD%95%E9%A1%B5%E6%88%96%E9%A6%96%E9%A1%B5%E5%8D%B3%E5%8F%AF%EF%BC%89%EF%BC%9A%0A%0A%EF%BC%88%E5%8F%AF%E9%80%89%EF%BC%89%E7%A8%BF%E4%BB%B6%E5%88%97%E8%A1%A8%E9%A1%B5%E7%9A%84%E6%88%AA%E5%9B%BE%EF%BC%8C%E8%AF%B7%E5%85%88%E9%81%AE%E4%BD%8F%E7%A8%BF%E4%BB%B6%E9%A2%98%E7%9B%AE%E5%92%8C%E5%A7%93%E5%90%8D%E3%80%82%0A)：点开会生成一封写好模板的邮件，填上期刊名称和投稿网址就能发送。也可以直接写信到 mituan@eonmaze.com。
 
 ## 安装
 
@@ -75,20 +78,23 @@ IEEE TAC、RA-L 等通过 PaperCept 投稿的 IEEE 期刊暂不包括。你的�
 
 | 平台 | 怎么连接 |
 | --- | --- |
-| IEEE、IFAC PaperPlaza、TCCT | 在「账号」页填写账号并点「保存并验证」；或者直接在投稿网站上正常登录一次，扩展会记下这次成功登录的账号（可在设置里关闭）。 |
+| IEEE、PaperCept、IFAC PaperPlaza、TCCT | 在「账号」页填写账号并点「保存并验证」；或者直接在投稿网站上正常登录一次，扩展会记下这次成功登录的账号（可在设置里关闭）。 |
+| IEEE/CAA JAS 等 mc03、mc04 上的期刊 | 登录并打开该期刊的 Author Center 一次，之后自动查询；也可以在「账号」页填写账号。 |
 | Elsevier | 打开投稿确认邮件里的「Track your submission」链接，在追踪页上点扩展图标，再点「追踪这篇稿件」；也可以把链接粘贴到「账号」页。 |
-| 其他投稿网站 | 登录后打开列出你稿件的页面，例如 Editorial Manager 的「Submissions Being Processed」。点扩展图标，识别到稿件时点「追踪这些稿件」，再允许扩展访问这个网站，它就会在后台更新。 |
+| IOP、APS | 在「账号」页填写稿件号（APS 另加前三位作者之一的姓）。 |
+| MDPI | 在「账号」页点「连接 MDPI」，或在 susy.mdpi.com 上点扩展图标，再点「连接 MDPI」。保持浏览器里登录着 MDPI 即可。 |
+| 其他投稿网站 | 登录后打开列出你稿件的页面，例如 Editorial Manager 的作者主菜单（Author Main Menu）或「Submissions Being Processed」。点扩展图标，识别到稿件时点「追踪这些稿件」，之后会在后台更新（不在常见投稿系统名单里的网站，浏览器会再问你一次是否允许访问）。 |
 
 之后的事都是自动的：IEEE 期刊默认每 2 小时查一次，其他平台每 6 小时一次，可以在「设置」里调整。点工具栏图标能看到按期刊分组的进行中稿件。追踪面板里有全部稿件，点开一篇可以看它的状态时间线。
 
-通过通用识别添加的网站，扩展不保存密码，而是借用浏览器里的登录状态刷新。登录过期时，面板上会提示，你再打开一次那个页面就会恢复。没有允许后台访问的网站，只在你打开那个页面时更新。
+MDPI 和通过通用识别添加的网站，扩展不保存密码，而是借用浏览器里的登录状态刷新。登录过期时，面板上会提示，你再打开一次那个页面就会恢复。没有允许访问的网站，只在你打开那个页面时更新。
 
 ## 账号与隐私
 
 - **加密存储**：账号密码用 AES-GCM 加密后存在浏览器的扩展存储里。密钥由浏览器生成，不可导出，只存在本机。
 - **只发往所属平台**：代码里有域名白名单（`lib/http.js` 的 `CREDENTIAL_ORIGINS`），每个账号只发往它所属平台的登录地址。网页上的脚本拿不到你的密码。
 - **只读**：只打开查看状态需要的页面，不会提交、修改或撤回任何稿件。
-- **没有服务器**：除了你使用的投稿平台，扩展不联网。访问其他网站的权限按网站单独申请，移除网站时一并收回。
+- **没有服务器**：除了你使用的投稿平台，扩展不联网。安装时申请的网站权限只限学术投稿系统和出版社的查询接口，你没连接的平台不会被访问。
 - **不反复试密码**：密码被平台拒绝一次后，扩展会停止自动重试，等你更新密码，以免账号被锁定或触发验证码。
 - **一键清除**：「设置」里的「全部清除」会删除所有账号、密钥和记录；卸载扩展也会一并删除。
 
@@ -132,7 +138,24 @@ IEEE TAC、RA-L 等通过 PaperCept 投稿的 IEEE 期刊暂不包括。你的�
 <details>
 <summary><b>遇到问题怎么反馈？</b></summary>
 
-在追踪面板的「设置」里点「复制诊断信息」，贴到 [Issue](https://github.com/mituan-ai/manuscript-tracker/issues) 里。诊断信息只包含版本、平台状态和运行日志，不包含账号、密码和稿件标题。
+在追踪面板的「设置」里点「发邮件反馈」：扩展会复制诊断信息，并打开写好模板的邮件，把诊断信息粘贴进正文发送即可。用网页邮箱的话，直接写信到 mituan@eonmaze.com，按下面的格式写：
+
+```text
+主题：问题反馈：（一句话描述）
+
+遇到的问题：
+期刊或投稿网站：
+诊断信息：（「设置」里点「复制诊断信息」，粘贴在这里）
+```
+
+诊断信息只包含版本、平台状态和运行日志，不包含账号、密码和稿件标题。
+
+</details>
+
+<details>
+<summary><b>更新到 0.6.0 后扩展被停用了？</b></summary>
+
+0.6.0 一次性加入了常见投稿系统的访问权限，以后新增期刊就不用你再逐个授权。浏览器遇到新权限时会先停用扩展，等你确认：打开扩展页（`edge://extensions` 或 `chrome://extensions`），在 mituan 投稿追踪的卡片上点「重新启用」或「接受权限」即可。账号和稿件记录都还在。
 
 </details>
 
@@ -142,7 +165,7 @@ IEEE TAC、RA-L 等通过 PaperCept 投稿的 IEEE 期刊暂不包括。你的�
 
 ```text
 background.js        调度、通知、消息处理
-adapters/            每个平台一个文件：rex、scholarone、paperplaza、tcct、elsevier、web（通用识别）
+adapters/            每个平台一个文件：rex、scholarone、paperplaza、tcct、elsevier、iop、aps、mdpi、web（通用识别）
 content/login.js     登录窗口里自动填表；在你的标签页里记下登录
 content/capture.js   你打开已添加的网站时，顺手识别稿件
 lib/scan.js          通用识别：在任意页面里找稿件表格
