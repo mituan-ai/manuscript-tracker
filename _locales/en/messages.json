@@ -4,11 +4,15 @@
     "description": "Extension name"
   },
   "extDescription": {
-    "message": "Tracks manuscript status on IEEE, Elsevier, IFAC, CCDC/CCC and other submission sites, by journal, with change alerts.",
+    "message": "Tracks manuscripts on IEEE, Elsevier, MDPI, Editorial Manager, IOP and other submission systems, by journal, with change alerts.",
     "description": "Extension description in the store and on the extensions page"
   },
   "actionTitle": {
     "message": "mituan Manuscript Tracker",
     "description": "Toolbar button tooltip"
+  },
+  "devSuffix": {
+    "message": " (dev)",
+    "description": "Appended to the toolbar tooltip when the extension is loaded unpacked"
   }
 }

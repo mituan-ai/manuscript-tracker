@@ -32,21 +32,39 @@ export function toItems(page, rows) {
   }));
 }
 
-/** 打开一个页面并识别；是文件夹菜单页时，再打开里面的稿件文件夹。done：本轮已经打开过的网址。 */
-async function scan(ctx, url, done) {
+/**
+ * 打开一个页面并识别。是文件夹菜单页时，再打开里面的稿件文件夹；稿件在同源框架里时（EM 的 default2.aspx），
+ * 顺着框架打开一层。done：本轮已经打开过的网址。
+ */
+async function scan(ctx, url, done, depth = 0) {
   done.add(url);
   const r = await request(url);
   const p = await ctx.extract('webPage', r.text, r.url);
   const rows = [...p.rows];
   let tables = p.tables;
+  let menu = p.menu;
+  let login = p.login;
+  let missed = false; // 菜单上写着有稿件的文件夹，打开后没认出列表（多半是登录过期）：这一轮不算数，免得当成 0 篇
   for (const f of p.folders.filter((x) => !done.has(x.url))) {
     done.add(f.url);
     await sleep(500);
     const sub = await ctx.extract('webPage', (await request(f.url)).text, f.url);
     rows.push(...sub.rows);
     tables += sub.tables;
+    if (!sub.tables && !sub.rows.length) missed = true;
+    login ||= sub.login;
   }
-  return { rows, tables, login: p.login };
+  if (!rows.length && !tables && depth === 0)
+    for (const fr of p.frames.filter((x) => !done.has(x))) {
+      await sleep(500);
+      const sub = await scan(ctx, fr, done, 1);
+      rows.push(...sub.rows);
+      tables += sub.tables;
+      menu ||= sub.menu;
+      login ||= sub.login;
+      missed ||= sub.missed;
+    }
+  return { rows, tables, menu, login, missed };
 }
 
 export default {
@@ -72,17 +90,21 @@ export default {
       try {
         const rows = [];
         let tables = 0;
+        let menu = false;
         let login = false;
+        let missed = false;
         const done = new Set();
         for (const url of [page.url, ...(page.more || [])].slice(0, 6)) {
           if (done.has(url)) continue;
           const r = await scan(ctx, url, done);
           rows.push(...r.rows);
           tables += r.tables;
+          menu ||= r.menu;
           login ||= r.login;
+          missed ||= r.missed;
           await sleep(600);
         }
-        if (!tables) {
+        if ((!tables && !menu) || missed) {
           // 打开的是登录页或别的页面：多半是登录过期了
           status[page.site] = { status: 'expired' };
           ctx.log(`${page.journal}：${login ? '登录已过期' : '没有识别到稿件列表'}，等你再打开一次`);

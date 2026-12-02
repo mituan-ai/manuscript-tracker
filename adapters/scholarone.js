@@ -1,4 +1,4 @@
-// IEEE ScholarOne Manuscripts（mc.manuscriptcentral.com/<站点>）。
+// ScholarOne Manuscripts（mc.manuscriptcentral.com/<站点>；IEEE/CAA JAS 等少数期刊在 mc03、mc04 等其他服务器上）。
 //
 // 查询：用保存的表单令牌 POST NEXT_PAGE=AUTHOR_VIEW_MANUSCRIPTS，拿到作者看板。
 //       令牌来自上一轮登录，或你自己打开的 ScholarOne 页面。
@@ -16,6 +16,7 @@ import { B, prefixB } from '../lib/i18n.js';
 import { request, formWith, assertCredentialOrigin, sleep } from '../lib/http.js';
 import { openWorker, navigateWorker, waitWorker, closeWorker, fetchViaTab, isWorkerTab } from '../lib/worker.js';
 import { parseDate } from '../lib/normalize.js';
+import { S1_SITE, s1Url, s1Pattern, s1NeedsGrant } from '../lib/hosts.js';
 
 const ORIGIN = 'https://mc.manuscriptcentral.com';
 const ALLOWED_NEXT = new Set(['LOGIN', 'HOME', 'AUTHOR_VIEW_MANUSCRIPTS']);
@@ -25,8 +26,11 @@ const DASH = { XIK_TAGACT: '', NEXT_PAGE: 'AUTHOR_VIEW_MANUSCRIPTS', DATATABLE_C
 export async function scholaroneSites(ctx) {
   const rex = await ctx.getState('rex');
   const own = await ctx.getState('scholarone');
-  return [...new Set([...(ctx.settings.scholaroneSites || []), ...(rex.sites || []), ...Object.keys(own.tokens || {})])].filter(Boolean);
+  return [...new Set([...(ctx.settings.scholaroneSites || []), ...(rex.sites || []), ...Object.keys(own.tokens || {})])].filter((s) => S1_SITE.test(s || ''));
 }
+
+/** mc 以外的服务器要你允许扩展访问后才能查询（例如在该期刊的网页上点扩展图标）。 */
+const granted = async (site) => !s1NeedsGrant(site) || chrome.permissions.contains({ origins: [s1Pattern(site)] });
 
 class Session {
   constructor(ctx) {
@@ -63,7 +67,7 @@ async function credFor(ctx, site) {
 
 /** 打开登录页。注意：这一步会让同一浏览器里所有 ScholarOne 站点的会话失效。 */
 async function openLoginPage(s, site) {
-  const url = `${ORIGIN}/${site}`;
+  const url = s1Url(site);
   let p = await s.page(url);
   if (p.kind !== 'login') p = await s.page(p.action || url, formWith(p.pairs, { JAVASCRIPT_ENABLED: 'Y', NEXT_PAGE: 'LOGIN' }));
   if (p.kind !== 'login') throw parseError(B(`没有打开登录页（${p.kind}：${p.title}）`, `The sign-in page did not open (${p.kind}: ${p.title})`));
@@ -90,7 +94,7 @@ async function submitLogin(s, site, p, cred) {
 }
 
 async function loginWindow(ctx, s, site, cred) {
-  const url = `${ORIGIN}/${site}`;
+  const url = s1Url(site);
   const label = `ScholarOne ${site}`;
   if (s.worker && isWorkerTab(s.worker.tabId)) await navigateWorker(s.worker, url, { site, credId: cred.id, label });
   else s.worker = await openWorker({ platform: 'scholarone', credId: cred.id, site, url, label });
@@ -109,13 +113,13 @@ async function saveTokens(ctx, site, page) {
 async function tryTokens(ctx, s, site) {
   const tok = (await ctx.getState()).tokens?.[site];
   if (!tok?.pairs || !tok.roleId) return null;
-  const dash = await s.page(`${ORIGIN}/${site}`, formWith(tok.pairs, { ...DASH, XIK_CUR_ROLE_ID: tok.roleId }));
+  const dash = await s.page(s1Url(site), formWith(tok.pairs, { ...DASH, XIK_CUR_ROLE_ID: tok.roleId }));
   return dash.kind === 'dashboard' ? dash : null;
 }
 
 /** 从作者看板（或登录后的首页）出发，读完所有队列：有决定的、修改中的、合著的……跳过草稿和邮件。 */
 async function collect(ctx, s, site, venue, start) {
-  const url = `${ORIGIN}/${site}`;
+  const url = s1Url(site);
   let dash = start;
   if (dash.kind !== 'dashboard') dash = await s.page(start.action || url, formWith(start.pairs, { ...DASH, XIK_CUR_ROLE_ID: start.roleId }));
   if (dash.kind !== 'dashboard') throw parseError(B(`没有打开作者看板（${dash.kind}：${dash.title}）`, `The author dashboard did not open (${dash.kind}: ${dash.title})`));
@@ -158,7 +162,7 @@ async function collect(ctx, s, site, venue, start) {
 async function userActive(ctx) {
   const mins = ctx.settings.pauseWhenActiveMinutes;
   if (!mins || ctx.force) return false;
-  const tabs = (await chrome.tabs.query({ url: `${ORIGIN}/*` })).filter((t) => !isWorkerTab(t.id));
+  const tabs = (await chrome.tabs.query({ url: 'https://*.manuscriptcentral.com/*' })).filter((t) => !isWorkerTab(t.id));
   if (!tabs.length) return false;
   if (tabs.some((t) => t.lastAccessed && Date.now() - t.lastAccessed < mins * 60000)) return true;
   // 一直停在同一个标签页上时 lastAccessed 不会更新：你正在看的那个也算
@@ -168,25 +172,37 @@ async function userActive(ctx) {
 
 export default {
   id: 'scholarone',
-  label: 'IEEE ScholarOne',
+  label: 'ScholarOne',
   credIds: ['scholarone'],
   openUrl: ORIGIN,
 
   async enabled(ctx) {
-    if (!(await scholaroneSites(ctx)).length) return false;
-    // 有账号，或者有从你已登录页面记下的会话令牌
-    return !!(await ctx.getCred('scholarone')) || Object.keys((await ctx.getState()).tokens || {}).length > 0;
+    const sites = await scholaroneSites(ctx);
+    if (!sites.length) return false;
+    // 有账号（通用的，或某个期刊单独的），或者有从你已登录页面记下的会话令牌
+    if ((await ctx.getCred('scholarone')) || Object.keys((await ctx.getState()).tokens || {}).length > 0) return true;
+    for (const site of sites) if (await ctx.getCred(`scholarone:${site}`)) return true;
+    return false;
   },
 
   async run(ctx) {
-    const sites = await scholaroneSites(ctx);
+    const all = await scholaroneSites(ctx);
+    const sites = [];
+    const warnings = [];
+    for (const site of all) {
+      if (await granted(site)) sites.push(site);
+      else {
+        const host = new URL(s1Url(site)).host;
+        warnings.push(prefixB(site, B(`还没有允许扩展访问 ${host}，请在账号页的期刊站点里点「允许访问」`, `Access to ${host} has not been allowed yet; click Allow access next to the site on the Accounts tab`)));
+      }
+    }
+    if (!sites.length && warnings.length) return { items: [], warnings };
     if (!sites.length) return { items: [], note: B('还没有要查询的期刊站点：填写 IEEE 账号可自动发现，或在账号页手动添加', 'No journal sites to check yet: add an IEEE account to discover them, or add them on the Accounts tab') };
     if (await userActive(ctx)) return { skipped: true, note: B('你最近使用过 ScholarOne，本轮跳过', 'Skipped this round because you used ScholarOne recently') };
     const names = (await ctx.getState('rex')).siteNames || {};
     const venue = (site) => names[site] || site;
     const s = new Session(ctx);
     const items = [];
-    const warnings = [];
     const done = new Set();
     let firstError = null;
     let attention = null; // 留给你处理的窗口
@@ -228,10 +244,12 @@ export default {
         }
       }
       if (batch.length) {
-        // 打开任何登录页，已经查完的站点也会被登出：有账号的话一起重新登录，下一轮就都能直接用令牌。
-        // 实测先把所有登录页都打开、再逐个提交账号，多个站点可以同时保持登录。
+        // 打开任何登录页，同一台服务器上已经查完的站点也会被登出（会话 Cookie 按服务器分，mc 和 mc03 互不影响）：
+        // 有账号的话一起重新登录，下一轮就都能直接用令牌。实测先把所有登录页都打开、再逐个提交账号，多个站点可以同时保持登录。
         ctx.log(`会话已失效，自动登录：${batch.map((b) => b.site).join('、')}`);
-        for (const site of done) {
+        const serverOf = (site) => (site.includes('/') ? site.split('/')[0] : 'mc');
+        const servers = new Set(batch.map((b) => serverOf(b.site)));
+        for (const site of [...done].filter((x) => servers.has(serverOf(x)))) {
           const cred = await credFor(ctx, site).catch(() => null);
           if (cred) batch.push({ site, cred });
         }

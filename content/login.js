@@ -18,14 +18,23 @@
   alive.startedAt = Date.now();
   window.__submissionTracker = alive;
   const host = location.hostname;
+  // 清单里按通配网址注入（*.manuscriptcentral.com、*.papercept.net 等），这里只认支持的站点
   const platform =
-    host === 'mc.manuscriptcentral.com' ? 'scholarone'
+    /^mc\d*\.manuscriptcentral\.com$/.test(host) ? 'scholarone'
     : host === 'www.ieee.org' || host === 'services10.ieee.org' ? 'ieee'
     : host === 'ieee.submission.researchexchange.com' ? 'rex'
     : host === 'ifac-sms.org' ? 'paperplaza'
+    : host === 'css.paperplaza.net' ? 'css'
+    : host === 'ras.papercept.net' ? 'ras'
     : host === 'cms.amss.ac.cn' ? 'tcct'
     : null;
   if (!platform) return;
+  // ScholarOne 站点标识，和 lib/hosts.js 的 s1SiteOf 一致：mc 上是 tii，其他服务器是 mc03/ieee-jas
+  const s1Site = () => {
+    const path = (location.pathname.split('/')[1] || '').toLowerCase();
+    const server = host.split('.')[0].toLowerCase();
+    return !path ? '' : server === 'mc' ? path : `${server}/${path}`;
+  };
 
   const send = (msg) => chrome.runtime.sendMessage(msg).catch(() => null);
   const $ = (sel) => document.querySelector(sel);
@@ -73,7 +82,7 @@
     const authorHref = [...document.querySelectorAll('a')].map((a) => a.getAttribute('href') || '').find((h) => /AUTHOR_VIEW_MANUSCRIPTS/.test(h));
     const roleId = authorHref ? /'XIK_CUR_ROLE_ID'\s*,\s*'([^']+)'/.exec(authorHref)?.[1] : null;
     const kind = $('input[name=USERID]') && $('input[type=password]') ? 'login' : $('#authorDashboardQueue') ? 'dashboard' : roleId ? 'menu' : 'other';
-    return { kind, roleId, site: location.pathname.split('/')[1] || '' };
+    return { kind, roleId, site: s1Site() };
   }
 
   // ───────── 工作窗口：自动登录 ─────────
@@ -148,11 +157,11 @@
 
   function setupCapture() {
     if (platform === 'scholarone') {
-      captureOn(() => ({ username: $('input[name=USERID]')?.value.trim(), password: $('input[name=PASSWORD]')?.value, site: location.pathname.split('/')[1] }), {
+      captureOn(() => ({ username: $('input[name=USERID]')?.value.trim(), password: $('input[name=PASSWORD]')?.value, site: s1Site() }), {
         clickSelector: '#logInButton',
         keySelector: 'input[name=USERID], input[name=PASSWORD]',
       });
-    } else if (platform === 'paperplaza') {
+    } else if (platform === 'paperplaza' || platform === 'css' || platform === 'ras') {
       captureOn(() => ({ username: $('input[name=LoginId]')?.value.trim(), password: $('input[name=Password]')?.value }), {
         clickSelector: 'a[href*="command(\'Login\')"], input[name=Submit]',
         formSelector: 'form[name=login]',

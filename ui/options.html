@@ -66,7 +66,7 @@
     .onboard img { width: 56px; height: 56px; border-radius: 14px; box-shadow: 0 1px 2px rgba(var(--brand-rgb), .25), 0 12px 26px -12px rgba(var(--brand-rgb), .5); }
     .onboard h2 { font: 600 24px/1.3 var(--serif); margin: 0; letter-spacing: -.005em; }
     .onboard p { margin: 0; color: var(--muted); max-width: 34em; text-wrap: balance; }
-    .onboard .picks { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; width: 100%; max-width: 760px; }
+    .onboard .picks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; width: 100%; max-width: 760px; }
     .onboard .picks button { display: grid; gap: 4px; justify-items: start; align-content: start; text-align: left; white-space: normal; padding: 14px 16px; border-radius: var(--radius); }
     .onboard .picks button:hover { box-shadow: var(--shadow-lift); }
     .onboard .installed { display: flex; gap: 12px; align-items: flex-start; text-align: left; width: 100%; max-width: 760px; box-sizing: border-box; padding: 14px 16px; border-radius: var(--radius); background: color-mix(in srgb, var(--ok) 8%, var(--card)); border: 1px solid color-mix(in srgb, var(--ok) 30%, transparent); }
@@ -82,6 +82,10 @@
     .intro .ico svg { width: 16px; height: 16px; display: block; }
     .intro p { margin: 0; font-size: 13px; color: var(--muted); }
     .intro b { color: var(--text); }
+    .addr { color: var(--text); user-select: all; white-space: nowrap; }
+    .nosup { display: grid; gap: 6px; margin-top: 20px; padding: 14px 2px 0; border-top: 1px solid var(--line); font-size: 13px; color: var(--muted); }
+    .nosup p { margin: 0; }
+    .nosup b { color: var(--text); font-weight: 600; margin-right: 10px; }
     .families { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
     .fam { display: grid; gap: 14px; align-content: start; transition: box-shadow .3s, border-color .3s; }
     .fam.focus { border-color: rgba(var(--accent-rgb),.65); box-shadow: 0 0 0 1px rgba(var(--accent-rgb),.5) inset, var(--shadow); }
@@ -90,8 +94,9 @@
     .fam > header .small { margin-top: 3px; }
     .fam .found { font-size: 12.5px; color: var(--muted); margin-top: -6px; }
     .slot { border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; background: var(--soft); display: grid; gap: 10px; }
-    .slot-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-    .slot-head .label { font-weight: 600; font-size: 13.5px; }
+    .slot-head { display: flex; align-items: center; gap: 10px; }
+    .slot-head .label { font-weight: 600; font-size: 13.5px; min-width: 0; }
+    .slot-head [data-acts] { flex: none; }
     .slot-head .opt { font-size: 11.5px; color: var(--faint); border: 1px solid var(--line); border-radius: 6px; padding: 0 6px; }
     .slot .who { font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
     .slot .who b { color: var(--text); font-weight: 600; }
@@ -206,9 +211,10 @@
       </div>
       <img src="logo.svg" alt="">
       <h2 data-l="zh">连接投稿账号，开始自动追踪</h2><h2 data-l="en">Connect your submission accounts to start tracking</h2>
-      <p data-l="zh">选择投稿的期刊类型并填写账号。扩展会定时查询稿件状态，有变化时通知你。</p><p data-l="en">Choose where you submit and add the account. Manuscripts are checked on a schedule and you’re notified of changes.</p>
+      <p data-l="zh">选择你投稿的期刊类型，按提示连接一次。<span class="nb">扩展会定时查询稿件状态，</span><span class="nb">有变化时通知你。</span></p><p data-l="en">Choose where you submit and connect it once. Manuscripts are checked on a schedule and you’re notified of changes.</p>
       <div class="picks" id="picks"></div>
-      <p class="small" data-l="zh">也可以直接在投稿网站登录一次，扩展会自动保存账号。</p><p class="small" data-l="en">Or sign in on the submission website once; the extension saves the account.</p>
+      <p class="small" data-l="zh">需要账号的平台，也可以直接在投稿网站登录一次，扩展会自动记下账号。</p><p class="small" data-l="en">For platforms that need an account, you can also sign in on the submission website once and the extension saves it.</p>
+      <p class="small" id="onboardAsk"></p>
     </div>
     <div id="dash">
       <div class="tiles" id="tiles"></div>
@@ -261,8 +267,8 @@
         <div class="acts"><button class="sm" id="copyMd"><span data-l="zh">复制</span><span data-l="en">Copy</span></button><button class="sm" id="downloadMd"><span data-l="zh">下载</span><span data-l="en">Download</span></button></div>
       </div>
       <div class="set">
-        <div class="txt"><b data-l="zh">反馈问题</b><b data-l="en">Report an issue</b><span data-l="zh">复制诊断信息，粘贴到 GitHub Issues。不含账号、密码和稿件标题。</span><span data-l="en">Copy diagnostics and paste them into GitHub Issues. No accounts, passwords or manuscript titles are included.</span></div>
-        <div class="acts"><button class="sm" id="copyDiag"><span data-l="zh">复制诊断信息</span><span data-l="en">Copy diagnostics</span></button><a class="button sm" id="issues" target="_blank"><span data-l="zh">提交反馈</span><span data-l="en">Open an issue</span></a></div>
+        <div class="txt"><b data-l="zh">反馈问题</b><b data-l="en">Report a problem</b><span data-l="zh">打开写好模板的邮件，诊断信息已自动复制，粘贴进正文即可（不含账号、密码和稿件标题）。也可以直接写信到 <span class="addr">mituan@eonmaze.com</span>。</span><span data-l="en">Opens an email with a template and copies the diagnostics for you to paste in (no accounts, passwords or manuscript titles). You can also write to <span class="addr">mituan@eonmaze.com</span>.</span></div>
+        <div class="acts"><button class="sm" id="copyDiag"><span data-l="zh">复制诊断信息</span><span data-l="en">Copy diagnostics</span></button><button class="sm" id="mailReport"><span data-l="zh">发邮件反馈</span><span data-l="en">Email us</span></button></div>
       </div>
       <div class="set">
         <div class="txt"><b data-l="zh">清除全部数据</b><b data-l="en">Clear all data</b><span data-l="zh">删除本机保存的全部账号、稿件记录和日志，不能撤销。</span><span data-l="en">Deletes all accounts, manuscript records and logs on this device. This can’t be undone.</span></div>

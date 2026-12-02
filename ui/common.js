@@ -28,8 +28,13 @@ export const PLATFORM_LABEL = {
   scholarone: 'ScholarOne',
   rex: 'IEEE Author Portal',
   paperplaza: 'PaperPlaza',
+  css: 'IEEE CSS PaperPlaza',
+  ras: 'IEEE RAS PaperCept',
   tcct: 'TCCT',
   elsevier: 'Elsevier',
+  iop: 'IOP Publishing',
+  aps: 'APS',
+  mdpi: 'MDPI',
   get web() {
     return L('其他投稿网站', 'Other sites');
   },
@@ -191,8 +196,42 @@ export const BRAND = {
   github: 'https://github.com/mituan-ai/manuscript-tracker',
 };
 
+/** 反馈都发到这个邮箱；邮件里预先填好模板，用户照着填空就行。 */
+export const FEEDBACK_EMAIL = 'mituan@eonmaze.com';
+const mailto = (subject, body) => `mailto:${FEEDBACK_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+
+/** 「没有你投稿的期刊？告诉我们」 */
+export const requestMail = () =>
+  mailto(
+    L('希望支持：（期刊名称）', 'Support request: (journal name)'),
+    L(
+      '你好，我希望 mituan 投稿追踪支持下面的期刊：\n\n期刊名称：\n投稿网站网址（登录页或首页即可）：\n\n（可选）稿件列表页的截图，请先遮住稿件题目和姓名。\n',
+      'Hi, I would like mituan Manuscript Tracker to support this journal:\n\nJournal name:\nSubmission site URL (the sign-in page or home page is enough):\n\n(Optional) A screenshot of the manuscript list, with titles and names covered.\n',
+    ),
+  );
+
+/** 「问题反馈」。copied：诊断信息已经复制到剪贴板，正文里请用户直接粘贴；没复制时告诉用户去哪里复制。 */
+export const reportMail = ({ copied = false } = {}) =>
+  mailto(
+    L(`问题反馈：（一句话描述） · v${chrome.runtime.getManifest().version}`, `Problem report: (one line) · v${chrome.runtime.getManifest().version}`),
+    L(
+      `遇到的问题：\n\n期刊或投稿网站：\n\n诊断信息（不含账号、密码和稿件标题）：${copied ? '已经帮你复制好了，在下面粘贴即可' : '在追踪面板的「设置 → 反馈问题」里点「复制诊断信息」，再粘贴到下面'}\n\n`,
+      `What went wrong:\n\nJournal or submission site:\n\nDiagnostics (no accounts, passwords or manuscript titles): ${copied ? 'already copied; paste them below' : 'click Copy diagnostics under Settings → Report a problem in the dashboard, then paste them below'}\n\n`,
+    ),
+  );
+
+/** 连接过任何一个平台：填过账号、追踪链接或稿件号，连了 MDPI，或添加过网站。弹窗和稿件页据此决定显示首次引导还是「还没有查到稿件」。 */
+export const hasConnection = (s) =>
+  !!(Object.keys(s.creds.creds).length || s.creds.elsevierCount || Object.values(s.creds.trackCounts || {}).some(Boolean) || s.mdpiConnected || s.web.length);
+
+/** 「加载解压缩的扩展」装的开发版：商店安装时会往清单里加 update_url，开发版没有。开发版不会自动更新。 */
+const isDev = () => !chrome.runtime.getManifest().update_url;
+
+const versionHtml = (dev = isDev()) =>
+  `<span class="ver" title="${dev ? L('从文件夹加载的开发版，不会自动更新', 'Developer copy loaded from a folder; it does not update automatically') : L('从扩展商店安装，会自动更新', 'Installed from the store; it updates automatically')}">v${chrome.runtime.getManifest().version}${dev ? L(' 开发版', ' dev') : ''}</span>`;
+
 export const footerHtml = () =>
-  `<span>© <a href="${BRAND.author}" target="_blank"><b>mituan</b></a></span><a href="${BRAND.homepage}" target="_blank">${L('官网', 'Website')}</a><a href="${BRAND.github}" target="_blank">GitHub</a><a href="${BRAND.github}/issues" target="_blank">${L('问题反馈', 'Report an issue')}</a>`;
+  `<span>© <a href="${BRAND.author}" target="_blank"><b>mituan</b></a></span><a href="${BRAND.homepage}" target="_blank">${L('官网', 'Website')}</a><a href="${BRAND.github}" target="_blank">GitHub</a><a href="${reportMail()}">${L('问题反馈', 'Feedback')}</a>${versionHtml()}`;
 
 /** 阶段徽章：只传阶段色，文字、底色和边框的深浅由 style.css 按亮暗主题混出来。 */
 export function stageBadge(stage) {
@@ -300,6 +339,7 @@ export async function diagnostics(state) {
       settings: state.settings,
       accounts: Object.fromEntries(Object.entries(state.creds.creds).map(([k, v]) => [k, { source: v.source, savedAt: v.savedAt }])),
       elsevierLinks: state.creds.elsevierCount,
+      trackedIds: state.creds.trackCounts || {},
       discovered: { scholaroneSites: state.discovered.scholaroneSites, tcctConfids: state.discovered.tcctConfids },
       platforms: state.platforms,
       items: Object.fromEntries(Object.keys(PLATFORM_LABEL).map((p) => [p, items.filter((i) => i.platform === p).length])),

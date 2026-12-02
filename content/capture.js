@@ -3,7 +3,12 @@
 // 不读取、不保存任何密码。
 
 (() => {
-  if (window.top !== window || window.__mituanCapture) return;
+  // 同源框架里也运行：Editorial Manager 把稿件菜单放在 iframe 里
+  let sameOrigin = window.top === window;
+  try {
+    sameOrigin ||= window.top.location.origin === location.origin;
+  } catch {}
+  if (!sameOrigin || window.__mituanCapture) return;
   window.__mituanCapture = true;
   const HINT = /status|stage|decision|状态|进度/i;
   let last = '';

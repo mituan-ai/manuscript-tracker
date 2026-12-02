@@ -1,6 +1,7 @@
 // 弹窗：一眼看到各期刊里进行中、以及 30 天内刚有结果的稿件。账号、全部稿件和设置在追踪面板里。
-import { send, esc, ago, prepareItems, isActive, isRecentResult, groupByJournal, problems, lastCheckedAt, msRow, journalHead, ICON, openPanel, BRAND, footerHtml, L, localizeAttrs, setHtml, onlyLogs } from './common.js';
+import { send, esc, ago, prepareItems, isActive, isRecentResult, groupByJournal, problems, lastCheckedAt, msRow, journalHead, ICON, openPanel, BRAND, footerHtml, L, localizeAttrs, setHtml, onlyLogs, hasConnection } from './common.js';
 import { scanPage, siteOf, originPattern, NATIVE_HOSTS } from '../lib/scan.js';
+import { S1_HOST, s1SiteOf, s1NeedsGrant, s1Pattern, PERMISSION } from '../lib/hosts.js';
 
 const $ = (s) => document.querySelector(s);
 
@@ -34,10 +35,9 @@ async function render() {
   );
 
   if (!all.length) {
-    const connected = Object.keys(s.creds.creds).length || s.creds.elsevierCount || s.web.length;
     setHtml(
       $('#list'),
-      connected
+      hasConnection(s)
       ? `<div class="card welcome"><b>${running ? L('正在查询你的稿件…', 'Checking your manuscripts…') : L('还没有查到稿件', 'No manuscripts found yet')}</b><p>${running ? L('首次查询通常需要几十秒。', 'The first check can take up to a minute.') : L('点右上角的刷新按钮立即查询。', 'Click the refresh button at the top right to check now.')}</p></div>`
       : `<div class="card welcome"><img src="logo.svg" alt=""><b>${L('连接投稿账号，开始自动追踪', 'Connect your accounts to start tracking')}</b>
           <p>${L('填写一次账号，扩展会定时查询审稿状态，有变化时通知你。', 'Add your account once. Review status is checked on a schedule and you’re notified of changes.')}</p>
@@ -82,33 +82,86 @@ async function detectHere(s) {
   if (!tab?.url || !/^https?:/.test(tab.url)) return; // 没有 activeTab 时看不到网址
   const host = new URL(tab.url).hostname;
   if (host === 'track.authorhub.elsevier.com') return elsevierHere(s, tab.url);
-  if (host === 'mc.manuscriptcentral.com') {
+  if (S1_HOST.test(host)) {
     // ScholarOne（IEEE 以外的出版社也一样）：登录后进入作者中心，就会记下会话、开始自动查询
-    const site = new URL(tab.url).pathname.split('/')[1]?.toLowerCase();
+    const site = s1SiteOf(tab.url);
     if (!site) return;
-    return s.discovered.scholaroneSites.includes(site) || s.settings.scholaroneSites.includes(site)
-      ? slim(L('该期刊已在追踪', 'This journal is being tracked'))
-      : slim(L('进入该期刊的作者中心后开始追踪', 'Tracking starts when you open the Author Center'), L('登录后打开 Author Center 即可，之后会自动查询。', 'Sign in and open the Author Center; it is checked automatically from then on.'), 'i');
+    const pattern = s1Pattern(site);
+    const allowed = !s1NeedsGrant(site) || (await chrome.permissions.contains({ origins: [pattern] }));
+    const known = s.discovered.scholaroneSites.includes(site) || s.settings.scholaroneSites.includes(site);
+    if (known && allowed) return slim(L('该期刊已在追踪', 'This journal is being tracked'));
+    if (allowed) return slim(L('进入该期刊的作者中心后开始追踪', 'Tracking starts when you open the Author Center'), L('登录后打开 Author Center 即可，之后会自动查询。', 'Sign in and open the Author Center; it is checked automatically from then on.'), 'i');
+    // mc03、mc04 等服务器：要你允许一次访问（例如 IEEE/CAA JAS 在 mc03 上）
+    here(`<div class="card here">
+      <div class="here-head"><span class="ico">${ICON.search}</span><div class="grow"><b>${L('追踪这个 ScholarOne 期刊', 'Track this ScholarOne journal')}</b><div class="small">${L(`它在 ${esc(host)} 上，需要你允许扩展访问这个网站`, `It is on ${esc(host)}; allow the extension to access this site`)}</div></div></div>
+      <button class="primary" id="hereS1" type="button">${L('允许并追踪', 'Allow and track')}</button>
+    </div>`);
+    $('#hereS1').addEventListener('click', () => {
+      chrome.permissions.request({ origins: [pattern] }).then(
+        async (ok) => {
+          if (!ok) return slim(L('未授权，暂时无法追踪这个期刊', 'Not allowed; this journal cannot be tracked yet'), '', '!');
+          await send('ui:s1Add', { site });
+          // 给当前页面补上页面脚本：你已在作者中心时，马上就能记下会话
+          await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['content/login.js'] }).catch(() => {});
+          slim(L('已开始追踪这个期刊', 'Now tracking this journal'), L('登录后打开 Author Center，之后会自动查询；也可以在追踪面板的账号页填写账号。', 'Sign in and open the Author Center and it is checked automatically from then on; you can also add the account on the Accounts tab.'));
+        },
+        () => {},
+      );
+    });
+    return;
+  }
+  if (host === 'susy.mdpi.com') {
+    if (s.mdpiConnected && s.granted?.mdpi) {
+      // 上次没查成（登录过期或被拦截）：你现在打开了 MDPI，马上再查一次
+      const st = s.platforms.mdpi?.status;
+      if (['need-human', 'blocked'].includes(st) && !s.running.includes('mdpi')) {
+        await send('ui:refresh', { id: 'mdpi' });
+        return slim(L('正在重新查询 MDPI', 'Checking MDPI again'), L('上次没有查到；确认你已登录 susy.mdpi.com。', 'The last check failed; make sure you are signed in to susy.mdpi.com.'), 'i');
+      }
+      return slim(L('MDPI 已在追踪', 'MDPI is being tracked'));
+    }
+    here(`<div class="card here">
+      <div class="here-head"><span class="ico">${ICON.search}</span><div class="grow"><b>${L('追踪你的 MDPI 稿件', 'Track your MDPI manuscripts')}</b><div class="small">${L('借用这个浏览器里的 MDPI 登录，不用填密码', "Uses your MDPI sign-in in this browser; no password needed")}</div></div></div>
+      <button class="primary" id="hereMdpi" type="button">${L('连接 MDPI', 'Connect MDPI')}</button>
+    </div>`);
+    $('#hereMdpi').addEventListener('click', () => {
+      chrome.permissions.request({ origins: [PERMISSION.mdpi] }).then(
+        async (ok) => {
+          if (!ok) return slim(L('未授权，暂时无法追踪 MDPI', 'Not allowed; MDPI cannot be tracked yet'), '', '!');
+          await send('ui:mdpi', { connect: true });
+          slim(L('已连接 MDPI', 'MDPI connected'), L('正在查询，结果会出现在稿件列表里。', 'Checking now; results will appear in the manuscript list.'));
+        },
+        () => {},
+      );
+    });
+    return;
   }
   if (NATIVE_HOSTS.test(host)) return; // 已有专门支持，打开就会自动更新
 
-  const parse = (html) => scanPage(new DOMParser().parseFromString(html || '', 'text/html'), tab.url);
-  let scan;
+  const parse = (html, url = tab.url) => scanPage(new DOMParser().parseFromString(html || '', 'text/html'), url);
+  let frames;
   try {
-    scan = parse(await readTab(tab.id, () => document.documentElement.outerHTML));
+    // 所有同源框架都读：Editorial Manager 的稿件菜单在 iframe 里
+    const res = await chrome.scripting.executeScript({ target: { tabId: tab.id, allFrames: true }, func: () => ({ html: document.documentElement.outerHTML, url: location.href }) });
+    const origin = new URL(tab.url).origin;
+    frames = res.map((r) => r.result).filter((r) => r?.url && /^https?:/.test(r.url) && new URL(r.url).origin === origin);
   } catch {
     return; // 浏览器自带页面、扩展商店等不允许读取
   }
-  let rows = scan.rows;
-  if (!rows.length && scan.folders.length) {
+  if (!frames.length) return;
+  const scans = frames.map((f) => ({ ...parse(f.html, f.url), url: f.url }));
+  const scan = scans[0]; // 最外层页面：期刊名取它的
+  let rows = uniqueRows(scans.flatMap((x) => x.rows));
+  const folderList = scans.flatMap((x) => x.folders);
+  if (!rows.length && folderList.length) {
     // 文件夹菜单页：在页面里打开各个稿件文件夹（同源请求，用的是你当前的登录）
-    const pages = await readTab(tab.id, (urls) => Promise.all(urls.map((u) => fetch(u, { credentials: 'include' }).then((r) => r.text(), () => ''))), [scan.folders.map((f) => f.url)]).catch(() => []);
-    rows = uniqueRows((pages || []).flatMap((h) => parse(h).rows));
+    const pages = await readTab(tab.id, (urls) => Promise.all(urls.map((u) => fetch(u, { credentials: 'include' }).then((r) => r.text(), () => ''))), [folderList.map((f) => f.url)]).catch(() => []);
+    rows = uniqueRows((pages || []).flatMap((h, i) => parse(h, folderList[i].url).rows));
   }
   if (!rows.length) return;
 
   const site = siteOf(tab.url);
-  const folders = scan.folders.map((f) => f.url);
+  const folders = folderList.map((f) => f.url);
   const tracked = s.web.find((w) => w.site === site);
   if (tracked) {
     // 已在追踪：顺手用当前页面更新
@@ -121,7 +174,7 @@ async function detectHere(s) {
     <div class="here-head"><span class="ico">${ICON.search}</span><div class="grow"><b>${L(`本页识别到 ${rows.length} 篇稿件`, `${rows.length} manuscript${rows.length === 1 ? '' : 's'} found on this page`)}</b><div class="small">${L('追踪后，状态有变化会出现在这里并通知你', 'Once tracked, status changes appear here and you are notified')}</div></div></div>
     <label>${L('期刊名称', 'Journal name')}<input id="hereJournal" maxlength="120" value="${esc(scan.journal)}"></label>
     <button class="primary" id="hereAdd" type="button">${L('追踪这些稿件', 'Track these manuscripts')}</button>
-    <div class="small faint">${L('通用识别，尚未在此网站验证，状态以投稿网站为准。无需密码。', 'Generic detection, not yet verified on this site; the site itself is authoritative. No password needed.')}</div>
+    <div class="small faint">${L('无需密码，借用你在这个网站的登录。状态以投稿网站为准。', 'No password needed; it uses your sign-in on this site. The site itself is authoritative.')}</div>
   </div>`);
   $('#hereAdd').addEventListener('click', () => {
     const journal = $('#hereJournal').value.trim();

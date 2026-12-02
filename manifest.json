@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "__MSG_extName__",
   "short_name": "mituan",
-  "version": "0.5.1",
+  "version": "0.6.0",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEApr0rAQI0/8DIMRX61aE1eBuI1Dg1kC8/QcO6QAKtuCVU/vP5MjN18KMoVTouaV6gfvm0skTydywh+Fd2/EwlIzKXsgDt+GJohNmr4nyClXzFPcerjovELFuJvIJ4KYP4jvJtLuruZBFXyCGUTP8s3QMaM241/lFlngx0ij2XCsbC5vbIJzCHr0tZZJPD70DXggD3TfFGYQAztrPqqmuSNJkdz25XT4ztx1tW/Alc3Oa25O9VbRzgzUmAHHne5Tl2Pk1Hd5HHb0mFjSNW8OeE4cbiMrNdEm8i5lAcM8mtD9ulFW6eojIOzcG//C5jDB9hrt1DX0Y9DaaPGhwp+WjucQIDAQAB",
   "homepage_url": "https://tracker.eonmaze.com/",
   "description": "__MSG_extDescription__",
@@ -41,15 +41,38 @@
     "background"
   ],
   "host_permissions": [
-    "https://mc.manuscriptcentral.com/*",
+    "https://*.manuscriptcentral.com/*",
     "https://ieee.submission.researchexchange.com/*",
     "https://ieee-rex.scienceconnect.io/*",
     "https://www.ieee.org/*",
     "https://services10.ieee.org/*",
     "https://ifac-sms.org/*",
-    "https://ifac.papercept.net/*",
+    "https://*.papercept.net/*",
+    "https://*.paperplaza.net/*",
     "https://cms.amss.ac.cn/*",
-    "https://tnlkuelk67.execute-api.us-east-1.amazonaws.com/*"
+    "https://track.authorhub.elsevier.com/*",
+    "https://tnlkuelk67.execute-api.us-east-1.amazonaws.com/*",
+    "https://*.editorialmanager.com/*",
+    "https://susy.mdpi.com/*",
+    "https://oh0l6sxf16.execute-api.eu-west-1.amazonaws.com/*",
+    "https://authors.aps.org/*",
+    "https://*.msubmit.net/*",
+    "https://*.springernature.com/*",
+    "https://*.nature.com/*",
+    "https://*.frontiersin.org/*",
+    "https://*.researchexchange.com/*",
+    "https://*.scienceconnect.io/*",
+    "https://rp.tandfonline.com/*",
+    "https://acsparagonplus.acs.org/*",
+    "https://cts.sciencemag.org/*",
+    "https://openreview.net/*",
+    "https://*.openreview.net/*",
+    "https://*.cnki.net/*",
+    "https://*.manuscriptcloud.com/*",
+    "https://*.ijournals.cn/*",
+    "https://cmt3.research.microsoft.com/*",
+    "https://easychair.org/*",
+    "https://*.hotcrp.com/*"
   ],
   "optional_host_permissions": [
     "https://*/*",
@@ -58,11 +81,13 @@
   "content_scripts": [
     {
       "matches": [
-        "https://mc.manuscriptcentral.com/*",
+        "https://*.manuscriptcentral.com/*",
         "https://ieee.submission.researchexchange.com/*",
         "https://www.ieee.org/profile/*",
         "https://services10.ieee.org/*",
         "https://ifac-sms.org/*",
+        "https://*.papercept.net/*",
+        "https://*.paperplaza.net/*",
         "https://cms.amss.ac.cn/*"
       ],
       "js": [

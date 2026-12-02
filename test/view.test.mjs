@@ -106,5 +106,5 @@ test('界面语言：L 立即取当前语言，B 存两种、loc 显示时再取
   assert.equal(FAMILIES[0].name, 'IEEE journals');
   assert.equal(FILTERS.active.label, 'In progress');
   assert.equal(ACCOUNT_LABEL.scholarone, 'IEEE submission account');
-  assert.deepEqual(Object.keys(ACCOUNT_LABEL), ['scholarone', 'rex', 'paperplaza', 'tcct', 'elsevier', 'web']);
+  assert.deepEqual(Object.keys(ACCOUNT_LABEL), ['scholarone', 'rex', 'paperplaza', 'css', 'ras', 'tcct', 'elsevier', 'iop', 'aps', 'mdpi', 'web']);
 });

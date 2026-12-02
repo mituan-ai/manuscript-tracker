@@ -3,23 +3,27 @@
 
 import rex from './adapters/rex.js';
 import scholarone from './adapters/scholarone.js';
-import paperplaza from './adapters/paperplaza.js';
+import paperplaza, { css, ras } from './adapters/paperplaza.js';
 import tcct from './adapters/tcct.js';
 import elsevier, { parseTrackId } from './adapters/elsevier.js';
+import iop, { parseIopIds } from './adapters/iop.js';
+import aps, { parseApsEntries } from './adapters/aps.js';
+import mdpi from './adapters/mdpi.js';
 import web, { toItems, originPattern } from './adapters/web.js';
 import { siteOf, NATIVE_HOSTS } from './lib/scan.js';
+import { s1SiteOf, parseS1Site, s1Pattern, s1NeedsGrant, PERMISSION } from './lib/hosts.js';
 import { extract } from './lib/dom.js';
 import { log } from './lib/log.js';
-import { CREDENTIAL_ORIGINS, sleep, request, formWith } from './lib/http.js';
-import { getCredential, setCredential, removeCredential, credentialSummary, setElsevierIds, getElsevierIds, readVault, clearVault } from './lib/vault.js';
+import { credentialOriginOk, sleep, request, formWith } from './lib/http.js';
+import { getCredential, setCredential, removeCredential, credentialSummary, setElsevierIds, getElsevierIds, getTrackIds, setTrackIds, readVault, clearVault } from './lib/vault.js';
 import { getSettings, saveSettings, getPlatformState, patchPlatformState, updatePlatformState, setPlatformStatus, applyResults, markAllSeen, deleteItem } from './lib/store.js';
 import { getWorker, isWorkerTab, onWorkerPage, onWorkerAttempt, closeAllWorkers } from './lib/worker.js';
-import { stageOf, STAGES, hideDuplicates, baseManuscriptId } from './lib/normalize.js';
+import { stageOf, STAGES, hideDuplicates } from './lib/normalize.js';
 import { familyOf, ACCOUNT_LABEL } from './lib/view.js';
 import { L, B, loc, pair, mapB, setLang, resolveLang } from './lib/i18n.js';
 
 // 顺序有意义：ReX 先跑，ScholarOne 才知道要查哪些站点
-const ADAPTERS = [rex, scholarone, paperplaza, tcct, elsevier, web];
+const ADAPTERS = [rex, scholarone, paperplaza, css, ras, tcct, elsevier, iop, aps, mdpi, web];
 const byId = Object.fromEntries(ADAPTERS.map((a) => [a.id, a]));
 const TICK_MINUTES = 10;
 
@@ -89,6 +93,10 @@ async function makeCtx(adapter, { force = false } = {}) {
   };
 }
 
+// 断开平台、替换稿件号、删除账号时加一：在那之前发出的查询，结果不再写回（否则刚删的稿件会被写回来）
+const generation = {};
+const invalidate = (id) => (generation[id] = (generation[id] || 0) + 1);
+
 async function runPlatform(id, { force = false, reason = '定时' } = {}) {
   const adapter = byId[id];
   const ctx = await makeCtx(adapter, { force });
@@ -106,9 +114,11 @@ async function runPlatform(id, { force = false, reason = '定时' } = {}) {
   await log(adapter.label, `开始查询（${reason}）`);
   const started = Date.now();
   const myEpoch = epoch;
+  const myGen = generation[id];
   try {
     const res = await adapter.run(ctx);
     if (myEpoch !== epoch) return; // 运行期间你点了"全部清除"
+    if (myGen !== generation[id]) return; // 运行期间你断开了平台或改了稿件号；排在后面的那次查询会更新状态
     if (res.skipped) {
       await setPlatformStatus(id, { status: prev.status === 'ok' ? 'ok' : 'skipped', message: res.note, running: false, lastRunAt: Date.now() - (byInterval(ctx, id) - 15) * 60000 });
       await log(adapter.label, res.note);
@@ -132,7 +142,7 @@ async function runPlatform(id, { force = false, reason = '定时' } = {}) {
     // 部分站点留了窗口给你处理（例如人机验证）
     if (res.attention) await notifyAttention(adapter, res.attention);
   } catch (e) {
-    if (myEpoch !== epoch) return;
+    if (myEpoch !== epoch || myGen !== generation[id]) return;
     const code = e.code || 'error';
     const rejectedStamp = code === 'auth-rejected' ? credStamp(adapter, (await credentialSummary()).creds) : null;
     await setPlatformStatus(id, { status: code, message: e.message, running: false, lastRunAt: Date.now(), windowId: e.windowId || null, rejectedStamp });
@@ -140,7 +150,7 @@ async function runPlatform(id, { force = false, reason = '定时' } = {}) {
     if (code === 'auth-rejected' || code === 'need-human') await notifyAttention(adapter, e);
     if (code === 'error') console.error(e);
   } finally {
-    if (myEpoch !== epoch) await setPlatformStatus(id, { running: false });
+    if (myEpoch !== epoch || myGen !== generation[id]) await setPlatformStatus(id, { running: false });
     await updateBadge();
   }
 }
@@ -173,10 +183,10 @@ function runAll(reason, force = false) {
 
 async function notifyChanges(changes) {
   if (!changes.length || !(await getSettings()).notify) return;
-  // 同一篇稿件 ScholarOne 和 IEEE Author Portal 都有时，只按 ScholarOne 通知一次
+  // 同一篇稿件在两处都有时（IEEE Author Portal 和 ScholarOne、通用识别和专门支持的平台），和列表一样只按一处通知
   const { items = {} } = await chrome.storage.local.get('items');
-  const s1Ids = new Set(Object.values(items).filter((i) => i.platform === 'scholarone').map((i) => baseManuscriptId(i.manuscriptId)));
-  changes = changes.filter((c) => c.item.platform !== 'rex' || !s1Ids.has(baseManuscriptId(c.item.manuscriptId)));
+  const shown = new Set(hideDuplicates(Object.values(items)).map((i) => i.key));
+  changes = changes.filter((c) => shown.has(c.item.key));
   if (!changes.length) return;
   await syncLang();
   const lines = changes.map((c) => {
@@ -251,9 +261,16 @@ chrome.storage.local.get('platforms').then(async ({ platforms = {} }) => {
   for (const [id, p] of Object.entries(platforms)) if (p.running && !busy().includes(id)) await setPlatformStatus(id, { running: false });
 });
 
+/** 工具栏图标的提示里带上版本号；开发版另外标出来，和商店版同时装着时分得清。和扩展名称一样跟随浏览器语言。 */
+function setActionTitle() {
+  const m = chrome.runtime.getManifest();
+  return chrome.action.setTitle({ title: `${chrome.i18n.getMessage('actionTitle')} ${m.version}${m.update_url ? '' : chrome.i18n.getMessage('devSuffix')}` });
+}
+
 chrome.runtime.onInstalled.addListener(async ({ reason }) => {
   // 第一次安装：马上打开追踪面板告诉用户装好了、下一步做什么（更新、重新加载时不打开）
   if (reason === 'install') openPanel('#welcome').catch(() => {});
+  await setActionTitle();
   await ensureAlarms();
   await syncWebScripts();
   await updateBadge();
@@ -262,7 +279,7 @@ chrome.runtime.onInstalled.addListener(async ({ reason }) => {
 });
 
 /** 安装或更新后，给已经打开的平台页面补上页面脚本：你已登录的 ScholarOne 页面可以马上提供会话令牌。 */
-const CONTENT_MATCHES = chrome.runtime.getManifest().content_scripts.flatMap((c) => c.matches);
+const STATIC_MATCHES = chrome.runtime.getManifest().content_scripts.flatMap((c) => c.matches);
 
 function injectInto(tabId) {
   // 页面脚本自带防重复；休眠中的标签页注入会一直挂起，所以限时
@@ -271,16 +288,17 @@ function injectInto(tabId) {
 }
 
 async function injectIntoOpenTabs() {
-  const tabs = await chrome.tabs.query({ url: CONTENT_MATCHES });
+  const tabs = await chrome.tabs.query({ url: STATIC_MATCHES });
   await Promise.all(tabs.filter((t) => !t.discarded && !t.frozen).map((t) => injectInto(t.id)));
 }
 
 // 休眠的标签页等你切回去时再补
 chrome.tabs.onActivated.addListener(async ({ tabId }) => {
-  const [hit] = await chrome.tabs.query({ url: CONTENT_MATCHES }).then((ts) => ts.filter((t) => t.id === tabId));
+  const [hit] = await chrome.tabs.query({ url: STATIC_MATCHES }).then((ts) => ts.filter((t) => t.id === tabId));
   if (hit && !isWorkerTab(tabId)) injectInto(tabId);
 });
 chrome.runtime.onStartup.addListener(async () => {
+  await setActionTitle();
   await ensureAlarms();
   await syncWebScripts();
   chrome.alarms.create('startup', { delayInMinutes: 0.5 });
@@ -294,13 +312,7 @@ chrome.alarms.onAlarm.addListener((a) => {
 
 // ───────────────────────── 页面脚本的消息 ─────────────────────────
 
-function originAllowed(credPlatform, url) {
-  try {
-    return (CREDENTIAL_ORIGINS[credPlatform] || []).includes(new URL(url).origin);
-  } catch {
-    return false;
-  }
-}
+const originAllowed = (credPlatform, url) => credentialOriginOk(credPlatform, url);
 
 async function onContentMessage(msg, sender) {
   const tabId = sender.tab?.id;
@@ -327,7 +339,7 @@ async function onContentMessage(msg, sender) {
     case 'tracker:webpage':
       return onWebPage(msg, sender);
     case 'tracker:s1tokens': {
-      if (isWorkerTab(tabId) || !msg.site || !msg.roleId) return { ok: false };
+      if (isWorkerTab(tabId) || !msg.site || !msg.roleId || msg.site !== s1SiteOf(sender.url)) return { ok: false };
       const st = await getPlatformState('scholarone');
       await patchPlatformState('scholarone', { tokens: { ...(st.tokens || {}), [msg.site]: { pairs: msg.pairs, roleId: msg.roleId, at: Date.now(), from: 'page' } } });
       await retrySoonIfStuck('scholarone', 15);
@@ -345,6 +357,7 @@ async function onContentMessage(msg, sender) {
 async function captureCredential(msg, sender) {
   if (isWorkerTab(sender.tab?.id) || !(await getSettings()).captureLogins) return { ok: false };
   if (!originAllowed(msg.platform, sender.url) || !msg.username || !msg.password) return { ok: false };
+  if (msg.platform === 'scholarone' && msg.site !== s1SiteOf(sender.url)) return { ok: false };
   const staged = { platform: msg.platform, site: msg.site, username: msg.username, password: msg.password, host: new URL(sender.url).host, at: Date.now() };
   await chrome.storage.session.set({ [`capture:${sender.tab.id}`]: staged });
   return { ok: true, pending: true };
@@ -378,6 +391,12 @@ async function noticeSession(url, loginForm) {
   await retrySoonIfStuck(id, 1);
 }
 
+// MDPI 没有页面脚本：你打开了已登录的 MDPI 页面，而 MDPI 还停在「登录已过期」或「被拦截」时，一分钟后再查一次
+chrome.tabs.onUpdated.addListener(async (tabId, info, tab) => {
+  if (info.status !== 'complete' || !/^https:\/\/susy\.mdpi\.com\/user\/(?!login)/.test(tab.url || '')) return;
+  if ((await getPlatformState('mdpi')).connected) await retrySoonIfStuck('mdpi', 1);
+});
+
 /** 你在网页上处理好了（登录、过了验证码），平台却还停在"需要处理"时，不等 12 小时，尽快再查一次。 */
 async function retrySoonIfStuck(id, minutes) {
   const { platforms = {} } = await chrome.storage.local.get('platforms');
@@ -397,7 +416,7 @@ async function saveCaptured(c) {
   const changed = !(cur && cur.username === c.username && cur.password === c.password);
   if (changed) {
     await setCredential(id, c.username, c.password, 'captured');
-    const label = { scholarone: 'ScholarOne', ieee: 'IEEE', paperplaza: 'PaperPlaza', tcct: 'TCCT' }[c.platform];
+    const label = { scholarone: 'ScholarOne', ieee: 'IEEE', paperplaza: 'PaperPlaza', css: 'IEEE CSS PaperPlaza', ras: 'IEEE RAS PaperCept', tcct: 'TCCT' }[c.platform];
     await log('账号', `已记住 ${label}${id.includes(':') ? `（${c.site}）` : ''} 的账号（来自你的手动登录）`);
     if ((await getSettings()).notify) {
       await syncLang();
@@ -441,13 +460,17 @@ async function syncWebScripts() {
     if (cur) await chrome.scripting.unregisterContentScripts({ ids: [WEB_SCRIPT] });
     return;
   }
-  const def = { id: WEB_SCRIPT, matches, js: ['content/capture.js'], runAt: 'document_idle' };
+  const def = { id: WEB_SCRIPT, matches, js: ['content/capture.js'], runAt: 'document_idle', allFrames: true };
   await (cur ? chrome.scripting.updateContentScripts([def]) : chrome.scripting.registerContentScripts([def]));
 }
 
 chrome.permissions.onAdded.addListener(async (p) => {
   await syncWebScripts();
-  if (p.origins?.length && (await web.enabled(await makeCtx(web)))) enqueue('web', { force: true, reason: '允许后台更新' });
+  const origins = p.origins || [];
+  // 刚允许访问的平台：马上查一次
+  for (const [id, pattern] of Object.entries(PERMISSION)) if (origins.includes(pattern) && (await byId[id].enabled(await makeCtx(byId[id])))) enqueue(id, { force: true, reason: '允许访问后' });
+  if (origins.some((o) => /manuscriptcentral\.com/.test(o))) enqueue('scholarone', { force: true, reason: '允许访问后' });
+  if (origins.some((o) => !/manuscriptcentral\.com/.test(o) && !Object.values(PERMISSION).includes(o)) && (await web.enabled(await makeCtx(web)))) enqueue('web', { force: true, reason: '允许后台更新' });
 });
 chrome.permissions.onRemoved.addListener(() => syncWebScripts());
 
@@ -516,18 +539,34 @@ async function webPages() {
   );
 }
 
+/** mc 以外的 ScholarOne 服务器上、还没有允许访问的站点。 */
+async function s1Ungranted(...lists) {
+  const out = [];
+  for (const site of new Set(lists.flat().filter(Boolean)))
+    if (s1NeedsGrant(site) && !(await chrome.permissions.contains({ origins: [s1Pattern(site)] }))) out.push(site);
+  return out;
+}
+
 async function uiState() {
   const all = await chrome.storage.local.get(['items', 'platforms', 'logs']);
+  const settings = await getSettings();
   const s1 = await getPlatformState('scholarone');
   const rexState = await getPlatformState('rex');
   const tcctState = await getPlatformState('tcct');
   return {
     items: all.items || {},
     platforms: all.platforms || {},
-    settings: await getSettings(),
+    settings,
     creds: await credentialSummary(),
     elsevierIds: (await getElsevierIds()).map((x) => x.slice(0, 8) + '…'),
-    discovered: { scholaroneSites: [...new Set([...(rexState.sites || []), ...Object.keys(s1.tokens || {})])], siteNames: rexState.siteNames || {}, tcctConfids: tcctState.confids || [] },
+    discovered: {
+      scholaroneSites: [...new Set([...(rexState.sites || []), ...Object.keys(s1.tokens || {})])],
+      siteNames: rexState.siteNames || {},
+      tcctConfids: tcctState.confids || [],
+      s1Ungranted: await s1Ungranted(settings.scholaroneSites, rexState.sites, Object.keys(s1.tokens || {})),
+    },
+    mdpiConnected: !!(await getPlatformState('mdpi')).connected,
+    granted: Object.fromEntries(await Promise.all(Object.entries(PERMISSION).map(async ([k, o]) => [k, await chrome.permissions.contains({ origins: [o] })]))),
     s1Rejected: Object.keys(s1.rejected || {}),
     web: await webPages(),
     adapters: ADAPTERS.map((a) => ({ id: a.id, label: a.label, openUrl: a.openUrl })),
@@ -546,9 +585,15 @@ async function onUiMessage(msg) {
       return { ok: true };
     case 'ui:saveCred': {
       const id = String(msg.id || '');
-      if (!/^(scholarone(:[\w-]+)?|ieee|paperplaza|tcct)$/.test(id) || !msg.username || !msg.password) return { ok: false, error: L('参数不完整', 'Incomplete parameters') };
+      if (!/^(scholarone(:(mc\d+\/)?[\w-]+)?|ieee|paperplaza|css|ras|tcct)$/.test(id) || !msg.username || !msg.password) return { ok: false, error: L('参数不完整', 'Incomplete parameters') };
       await setCredential(id, msg.username.trim(), msg.password, 'manual');
       await log('账号', `已保存 ${id} 的账号`);
+      // 单个期刊的账号：把站点加进查询列表，否则没被自动发现的站点（例如 mc03 上的 JAS）永远不会被查询
+      const site = /^scholarone:(.+)$/.exec(id)?.[1];
+      if (site) {
+        const settings = await getSettings();
+        if (!settings.scholaroneSites.includes(site)) await saveSettings({ scholaroneSites: [...settings.scholaroneSites, site] });
+      }
       const adapterId = id === 'ieee' ? 'rex' : id.split(':')[0];
       if (adapterId === 'rex' || adapterId === 'tcct') await patchPlatformState(adapterId, { noSession: false });
       enqueue(adapterId, { force: true, reason: '保存账号后验证' });
@@ -559,7 +604,9 @@ async function onUiMessage(msg) {
       const id = String(msg.id);
       await removeCredential(id);
       await log('账号', `已删除 ${id} 的账号`);
-      enqueue(id === 'ieee' ? 'rex' : id.split(':')[0], { reason: '删除账号后更新状态' });
+      const pid = id === 'ieee' ? 'rex' : id.split(':')[0];
+      invalidate(pid);
+      enqueue(pid, { reason: '删除账号后更新状态' });
       return { ok: true };
     }
     case 'ui:saveSettings': {
@@ -567,14 +614,56 @@ async function onUiMessage(msg) {
       return { ok: true, settings: next };
     }
     case 'ui:setElsevier': {
-      const ids = String(msg.text || '')
-        .split(/\s+/)
-        .map(parseTrackId)
-        .filter(Boolean);
+      const text = String(msg.text || '');
+      const ids = text.split(/\s+/).map(parseTrackId).filter(Boolean);
+      // 一条都没认出来：什么都不改（文本框为空时点「替换全部」才是清空）
+      if (!ids.length && (msg.append || text.trim())) return { ok: false, count: 0 };
       const keep = msg.append ? await getElsevierIds() : [];
       await setElsevierIds([...keep, ...ids]);
+      if (!msg.append) invalidate('elsevier');
       enqueue('elsevier', { force: true, reason: '更新 Track 链接' });
       return { ok: true, count: ids.length };
+    }
+    case 'ui:setIds': {
+      const kind = String(msg.kind);
+      const parse = { iop: parseIopIds, aps: parseApsEntries }[kind];
+      if (!parse) return { ok: false };
+      const text = String(msg.text || '');
+      const ids = parse(text);
+      if (!ids.length && (msg.append || text.trim())) return { ok: false, count: 0 };
+      const keep = msg.append ? await getTrackIds(kind) : [];
+      await setTrackIds(kind, [...keep, ...ids]);
+      // 替换后不再追踪的稿件：删掉记录
+      if (!msg.append) {
+        invalidate(kind);
+        const live = new Set(ids.map((x) => `${kind}:${x.split('|')[0]}`));
+        const { items = {} } = await chrome.storage.local.get('items');
+        for (const k of Object.keys(items)) if (k.startsWith(`${kind}:`) && !live.has(k)) await deleteItem(k);
+      }
+      enqueue(kind, { force: true, reason: '更新稿件号' });
+      return { ok: true, count: ids.length };
+    }
+    case 'ui:mdpi': {
+      // 连接：要能访问 susy.mdpi.com（清单里已有，除非你在浏览器里限制了网站访问）；断开：不再查询，删掉 MDPI 稿件
+      if (msg.connect) {
+        if (!(await chrome.permissions.contains({ origins: [PERMISSION.mdpi] }))) return { ok: false };
+        await patchPlatformState('mdpi', { connected: true });
+        enqueue('mdpi', { force: true, reason: '连接 MDPI' });
+      } else {
+        await patchPlatformState('mdpi', { connected: false });
+        invalidate('mdpi');
+        enqueue('mdpi', { reason: '断开 MDPI' });
+        const { items = {} } = await chrome.storage.local.get('items');
+        for (const k of Object.keys(items)) if (k.startsWith('mdpi:')) await deleteItem(k);
+      }
+      return { ok: true };
+    }
+    case 'ui:s1Add': {
+      const site = parseS1Site(msg.site);
+      if (!site) return { ok: false };
+      const settings = await getSettings();
+      if (!settings.scholaroneSites.includes(site)) await saveSettings({ scholaroneSites: [...settings.scholaroneSites, site] });
+      return { ok: true, site };
     }
     case 'ui:webAdd': {
       const u = new URL(String(msg.url));
@@ -618,11 +707,11 @@ async function onUiMessage(msg) {
       await closeAllWorkers();
       await clearVault();
       await chrome.storage.local.clear();
-      await syncWebScripts();
-      // 收回为其他投稿网站授予的访问权限（清单里固定的那些不受影响）
+      // 收回为其他投稿网站授予的访问权限。逐个收回：和清单里的通配网址重叠的（例如 0.5.x 时单独允许过的
+      // www.editorialmanager.com）收不回，整批一起收会全部失败
       const fixed = new Set(chrome.runtime.getManifest().host_permissions);
-      const extra = ((await chrome.permissions.getAll()).origins || []).filter((o) => !fixed.has(o));
-      if (extra.length) await chrome.permissions.remove({ origins: extra }).catch(() => {});
+      for (const o of ((await chrome.permissions.getAll()).origins || []).filter((x) => !fixed.has(x))) await chrome.permissions.remove({ origins: [o] }).catch(() => {});
+      await syncWebScripts();
       await chrome.storage.session.clear(); // 暂存中、还没确认的手动登录
       await chrome.alarms.clearAll();
       await ensureAlarms();
