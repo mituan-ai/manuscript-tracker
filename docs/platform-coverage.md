@@ -2,7 +2,7 @@
 
 这份清单是「支持哪些期刊」的唯一底稿，供网站、扩展、README 和宣传文案取用。扩展按投稿系统接入，同一系统上的期刊都能用，所以表里列的是代表期刊，不是全部。
 
-最后更新：2026-12-01（随 0.6.0 发布）
+最后更新：2026-12-01（随 0.7.0 发布）
 
 **对外只说两种：支持、暂不支持。**「验证情况」一列只给自己看，用来决定宣传时点不点名、出问题先查哪里，不出现在网站和扩展里。
 
@@ -10,7 +10,7 @@
 
 | 投稿系统 | 代表期刊 / 会议 | 用户怎么连接 | 验证情况（自用） |
 | --- | --- | --- | --- |
-| IEEE ScholarOne、IEEE Author Portal | TPAMI、TNNLS、TII、TMI、TPWRS、T-ASE、TCYB 等绝大多数 IEEE 期刊 | 填一次 IEEE 账号，或在投稿网站登录一次 | ✅ 真实在审稿件跑通 |
+| IEEE ScholarOne、IEEE Author Portal | TPAMI、TNNLS、TII、TMI、TPWRS、T-ASE、TCYB 等绝大多数 IEEE 期刊 | 填一次 ScholarOne 账号，或在投稿网站登录一次 | ✅ 真实在审稿件跑通 |
 | ScholarOne 其他服务器（mc03、mc04…） | IEEE/CAA JAS；mc04 上的 SciELO 系、Duke UP 期刊 | 登录后打开一次该期刊的作者中心；或在 IEEE 卡片的「高级」里添加站点、单独填账号 | ⚠️ 代码和 mc 上的同一套，没用真实稿件跑过 |
 | 其他出版社的 ScholarOne 期刊 | Wiley、Taylor & Francis、SAGE、OUP、CUP、The BMJ 等仍用 ScholarOne 的期刊 | 打开一次该期刊的作者中心 | ⚠️ 同上 |
 | IEEE PaperCept | TAC、TCST、L-CSS、CDC、ACC（控制系统学会）；RA-L、T-RL、ICRA、IROS、CASE（机器人与自动化学会） | 填一次 PaperCept 账号（PIN 和 IFAC 的不通用） | ⚠️ 和 IFAC PaperPlaza 同一套，入口页已核实，没用真实稿件跑过 |
@@ -60,7 +60,7 @@
 
 ## 五、实现备注（给后续开发）
 
-- 权限（0.6.0 起）：已支持和计划支持的投稿系统都写进了清单的必需权限 `host_permissions`（`*.manuscriptcentral.com`、`*.papercept.net`、`*.editorialmanager.com`、`susy.mdpi.com`、Springer Nature、Frontiers、OpenReview、知网等），用户不用再逐个点「允许」。代价是：每次往必需权限里加新网址，已安装的扩展在商店更新后都会被停用一次，要用户去扩展页重新启用；所以以后接入新平台，尽量用已在名单里的网址。名单外的网站仍走可选权限 `https://*/*`，在用户添加时单独申请。`lib/hosts.js` 的 `PERMISSION` 和各处的 `permissions.contains` 检查仍然保留：用户在浏览器里把网站访问改成「点击时」或「特定网站」后，必需权限也会被收回，这时界面靠它们请用户再允许。
+- 权限（0.7.0 起）：已支持和计划支持的投稿系统都写进了清单的必需权限 `host_permissions`（`*.manuscriptcentral.com`、`*.papercept.net`、`*.editorialmanager.com`、`susy.mdpi.com`、Springer Nature、Frontiers、OpenReview、知网等），用户不用再逐个点「允许」。代价是：每次往必需权限里加新网址，已安装的扩展在商店更新后都会被停用一次，要用户去扩展页重新启用；所以以后接入新平台，尽量用已在名单里的网址。名单外的网站仍走可选权限 `https://*/*`，在用户添加时单独申请。`lib/hosts.js` 的 `PERMISSION` 和各处的 `permissions.contains` 检查仍然保留：用户在浏览器里把网站访问改成「点击时」或「特定网站」后，必需权限也会被收回，这时界面靠它们请用户再允许。
 - ScholarOne 站点标识：mc 上是 `tii`，其他服务器是 `mc03/ieee-jas`。旧数据都是 mc 上的，不需要迁移。会话按服务器分，某个站点需要重新登录时，只顺带重登同一台服务器上的站点。
 - 0.5.x 时 mc03、PaperCept、MDPI 还没有专门支持，用户可能把它们加成了「其他投稿网站」。升级后不做迁移：同一篇稿件在通用识别和专门支持的平台都有时，`hideDuplicates`（`lib/normalize.js`）只显示、只通知专门支持的那一条。
 - PaperCept 三个站点共用 `adapters/paperplaza.js` 的 `makePaperPlaza`，账号 id 分别是 `paperplaza`、`css`、`ras`。

@@ -16,7 +16,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-0.6.0-2b50c0" alt="版本 0.6.0">
+  <img src="https://img.shields.io/badge/version-0.7.0-2b50c0" alt="版本 0.7.0">
   <img src="https://img.shields.io/badge/Edge%20%7C%20Chrome-Manifest%20V3-9c7633" alt="Edge 和 Chrome，Manifest V3">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-PolyForm%20Noncommercial%201.0.0-596070" alt="许可证 PolyForm Noncommercial 1.0.0"></a>
 </p>
@@ -85,7 +85,7 @@
 | MDPI | 在「账号」页点「连接 MDPI」，或在 susy.mdpi.com 上点扩展图标，再点「连接 MDPI」。保持浏览器里登录着 MDPI 即可。 |
 | 其他投稿网站 | 登录后打开列出你稿件的页面，例如 Editorial Manager 的作者主菜单（Author Main Menu）或「Submissions Being Processed」。点扩展图标，识别到稿件时点「追踪这些稿件」，之后会在后台更新（不在常见投稿系统名单里的网站，浏览器会再问你一次是否允许访问）。 |
 
-之后的事都是自动的：IEEE 期刊默认每 2 小时查一次，其他平台每 6 小时一次，可以在「设置」里调整。点工具栏图标能看到按期刊分组的进行中稿件。追踪面板里有全部稿件，点开一篇可以看它的状态时间线。
+之后的事都是自动的：所有平台默认每 4 小时查一次，可以在「设置」里改成每 1 小时或每 12 小时。点工具栏图标能看到按期刊分组的进行中稿件。追踪面板里有全部稿件，点开一篇可以看它的状态时间线。
 
 MDPI 和通过通用识别添加的网站，扩展不保存密码，而是借用浏览器里的登录状态刷新。登录过期时，面板上会提示，你再打开一次那个页面就会恢复。没有允许访问的网站，只在你打开那个页面时更新。
 
@@ -153,9 +153,9 @@ MDPI 和通过通用识别添加的网站，扩展不保存密码，而是借用
 </details>
 
 <details>
-<summary><b>更新到 0.6.0 后扩展被停用了？</b></summary>
+<summary><b>更新到 0.7.0 后扩展被停用了？</b></summary>
 
-0.6.0 一次性加入了常见投稿系统的访问权限，以后新增期刊就不用你再逐个授权。浏览器遇到新权限时会先停用扩展，等你确认：打开扩展页（`edge://extensions` 或 `chrome://extensions`），在 mituan 投稿追踪的卡片上点「重新启用」或「接受权限」即可。账号和稿件记录都还在。
+0.7.0 一次性加入了常见投稿系统的访问权限，以后新增期刊就不用你再逐个授权。浏览器遇到新权限时会先停用扩展，等你确认：打开扩展页（`edge://extensions` 或 `chrome://extensions`），在 mituan 投稿追踪的卡片上点「重新启用」或「接受权限」即可。账号和稿件记录都还在。
 
 </details>
 

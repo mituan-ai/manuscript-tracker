@@ -16,7 +16,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-0.6.0-2b50c0" alt="Version 0.6.0">
+  <img src="https://img.shields.io/badge/version-0.7.0-2b50c0" alt="Version 0.7.0">
   <img src="https://img.shields.io/badge/Edge%20%7C%20Chrome-Manifest%20V3-9c7633" alt="Edge and Chrome, Manifest V3">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-PolyForm%20Noncommercial%201.0.0-596070" alt="License: PolyForm Noncommercial 1.0.0"></a>
 </p>
@@ -85,7 +85,7 @@ Click the mituan icon on the toolbar, then "Dashboard". Connect each platform yo
 | MDPI | Click "Connect MDPI" on the "Accounts" tab, or click the extension icon on susy.mdpi.com and then "Connect MDPI". Just stay signed in to MDPI in the browser. |
 | Other submission sites | Sign in and open the page that lists your manuscripts, such as the Author Main Menu in Editorial Manager. Click the extension icon and choose "Track these manuscripts" if manuscripts are found; it then updates in the background. For sites outside the list of common submission systems, the browser asks once whether to allow access. |
 
-Everything after that is automatic. By default, IEEE journals are checked every 2 hours and other platforms every 6 hours; you can change this in "Settings". Click the toolbar icon to see active manuscripts grouped by journal. The dashboard lists all manuscripts; open one to see its status timeline.
+Everything after that is automatic. All platforms are checked every 4 hours by default; you can change this to every hour or every 12 hours in "Settings". Click the toolbar icon to see active manuscripts grouped by journal. The dashboard lists all manuscripts; open one to see its status timeline.
 
 For MDPI and sites added through generic recognition, the extension does not store a password. It refreshes using your browser's existing sign-in. When that sign-in expires, the panel tells you, and opening the page once more brings it back. Sites you haven't allowed access to are updated only when you open that page.
 
@@ -153,9 +153,9 @@ Diagnostics include only the version, platform status and activity log, never ac
 </details>
 
 <details>
-<summary><b>The extension was turned off after updating to 0.6.0?</b></summary>
+<summary><b>The extension was turned off after updating to 0.7.0?</b></summary>
 
-Version 0.6.0 adds access to common submission systems in one go, so new journals won't need your approval one by one. When an extension asks for new permissions, the browser turns it off until you confirm: open the extensions page (`edge://extensions` or `chrome://extensions`) and click "Enable" or "Accept permissions" on the mituan Manuscript Tracker card. Your accounts and records are kept.
+Version 0.7.0 adds access to common submission systems in one go, so new journals won't need your approval one by one. When an extension asks for new permissions, the browser turns it off until you confirm: open the extensions page (`edge://extensions` or `chrome://extensions`) and click "Enable" or "Accept permissions" on the mituan Manuscript Tracker card. Your accounts and records are kept.
 
 </details>
 
