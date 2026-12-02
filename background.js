@@ -5,7 +5,7 @@ import rex from './adapters/rex.js';
 import scholarone from './adapters/scholarone.js';
 import paperplaza, { css, ras } from './adapters/paperplaza.js';
 import tcct from './adapters/tcct.js';
-import elsevier, { parseTrackId } from './adapters/elsevier.js';
+import elsevier, { parseTrackId, TRACK_LINK } from './adapters/elsevier.js';
 import iop, { parseIopIds } from './adapters/iop.js';
 import aps, { parseApsEntries } from './adapters/aps.js';
 import mdpi from './adapters/mdpi.js';
@@ -120,7 +120,7 @@ async function runPlatform(id, { force = false, reason = '定时' } = {}) {
     if (myEpoch !== epoch) return; // 运行期间你点了"全部清除"
     if (myGen !== generation[id]) return; // 运行期间你断开了平台或改了稿件号；排在后面的那次查询会更新状态
     if (res.skipped) {
-      await setPlatformStatus(id, { status: prev.status === 'ok' ? 'ok' : 'skipped', message: res.note, running: false, lastRunAt: Date.now() - (byInterval(ctx, id) - 15) * 60000 });
+      await setPlatformStatus(id, { status: prev.status === 'ok' ? 'ok' : 'skipped', message: res.note, running: false, lastRunAt: Date.now() - (ctx.settings.interval - 15) * 60000 });
       await log(adapter.label, res.note);
       return;
     }
@@ -155,17 +155,13 @@ async function runPlatform(id, { force = false, reason = '定时' } = {}) {
   }
 }
 
-function byInterval(ctx, id) {
-  return ctx.settings.intervals[id] || 360;
-}
-
 async function runDue(reason = '定时') {
   const settings = await getSettings();
   const { platforms = {} } = await chrome.storage.local.get('platforms');
   const { creds } = await credentialSummary();
+  const interval = settings.interval * 60000;
   for (const a of ADAPTERS) {
     const p = platforms[a.id] || {};
-    const interval = (settings.intervals[a.id] || 360) * 60000;
     // 密码被拒：等你更新账号；需要人工处理：12 小时后再试
     if (p.status === 'auth-rejected' && p.rejectedStamp != null && p.rejectedStamp === credStamp(a, creds)) continue;
     if (p.status === 'auth-rejected' || p.status === 'need-human') {
@@ -613,14 +609,27 @@ async function onUiMessage(msg) {
       const next = await saveSettings(msg.patch || {});
       return { ok: true, settings: next };
     }
+    case 'ui:getIds': {
+      // 「管理」：把已保存的内容原样放回文本框，改完整体保存
+      const kind = String(msg.kind);
+      if (kind === 'elsevier') return { ok: true, lines: (await getElsevierIds()).map((id) => `${TRACK_LINK}${id}`) };
+      if (kind === 'iop' || kind === 'aps') return { ok: true, lines: (await getTrackIds(kind)).map((x) => x.replace('|', ' ')) };
+      return { ok: false };
+    }
     case 'ui:setElsevier': {
       const text = String(msg.text || '');
       const ids = text.split(/\s+/).map(parseTrackId).filter(Boolean);
-      // 一条都没认出来：什么都不改（文本框为空时点「替换全部」才是清空）
+      // 一条都没认出来：什么都不改（文本框清空后保存才是清空）
       if (!ids.length && (msg.append || text.trim())) return { ok: false, count: 0 };
       const keep = msg.append ? await getElsevierIds() : [];
       await setElsevierIds([...keep, ...ids]);
-      if (!msg.append) invalidate('elsevier');
+      if (!msg.append) {
+        invalidate('elsevier');
+        // 删掉的链接：对应的稿件记录一起删（记录的网址里带着追踪链接的 uuid）
+        const live = new Set(ids);
+        const { items = {} } = await chrome.storage.local.get('items');
+        for (const [k, it] of Object.entries(items)) if (k.startsWith('elsevier:') && !live.has(parseTrackId(it.url))) await deleteItem(k);
+      }
       enqueue('elsevier', { force: true, reason: '更新 Track 链接' });
       return { ok: true, count: ids.length };
     }
@@ -629,11 +638,14 @@ async function onUiMessage(msg) {
       const parse = { iop: parseIopIds, aps: parseApsEntries }[kind];
       if (!parse) return { ok: false };
       const text = String(msg.text || '');
+      // 每行单独认：有认不出的行就整个不保存，免得写错一行就把那篇稿件的记录删了
+      const bad = text.split(/\n+/).map((l) => l.trim()).filter((l) => l && !parse(l).length);
+      if (bad.length) return { ok: false, bad };
       const ids = parse(text);
       if (!ids.length && (msg.append || text.trim())) return { ok: false, count: 0 };
       const keep = msg.append ? await getTrackIds(kind) : [];
       await setTrackIds(kind, [...keep, ...ids]);
-      // 替换后不再追踪的稿件：删掉记录
+      // 不再追踪的稿件：删掉记录
       if (!msg.append) {
         invalidate(kind);
         const live = new Set(ids.map((x) => `${kind}:${x.split('|')[0]}`));

@@ -84,7 +84,7 @@ export default {
       items.push({
         key: `iop:${id}`,
         platform: 'iop',
-        venue: `${journal} (IOP)`,
+        venue: journal,
         manuscriptId: id,
         title: '',
         status,

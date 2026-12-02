@@ -75,9 +75,10 @@ export function ago(ms) {
   const m = Math.round((Date.now() - ms) / 60000);
   if (m < 1) return L('刚刚', 'just now');
   if (m < 60) return L(`${m} 分钟前`, `${m} min ago`);
-  const h = Math.round(m / 60);
-  if (h < 48) return L(`${h} 小时前`, `${h} h ago`);
-  return L(`${Math.round(h / 24)} 天前`, `${Math.round(h / 24)} d ago`);
+  const h = Math.floor(m / 60);
+  if (h < 24) return L(`${h} 小时前`, `${h} h ago`);
+  const d = Math.floor(h / 24);
+  return L(`${d} 天前`, `${d} d ago`);
 }
 
 export const untitled = () => L('（无标题）', '(Untitled)');
@@ -89,33 +90,39 @@ const DAY = 86400000;
 /** 平台给的原始状态里常带上决定日期，例如 "Accept (18-Oct-2026)"，界面上单独显示日期，这里去掉。 */
 export const cleanStatus = (s) => String(s || '').replace(/\s*\(\d{1,2}-[A-Za-z]{3}-\d{4}\)/g, '').trim();
 
-/** 一篇稿件一行：阶段、标题、稿件号，下面一行是原始状态和时间。 */
+/** 一篇稿件一行：阶段、标题、稿件号，下面一行是原始状态和时间。
+ *  没有标题的（IOP、APS 只给稿件号）用稿件号当标题，右边不再重复。
+ *  compact（弹窗）：下面一行只留原始状态和最近一次变化，窄，放不下更多。 */
 export function msRow(it, { interactive = false, compact = false } = {}) {
   const active = isActive(it);
   const waited = days(it.submittedAt);
   const ch = changedAt(it);
-  const meta = [
-    compact && it.manuscriptId && `<span class="mid">${esc(it.manuscriptId)}</span>`,
+  const changed = ch && `<span class="${Date.now() - ch < 3 * DAY ? 'hot' : ''}">${L(`${ago(ch)}有变化`, `Changed ${ago(ch)}`)}</span>`;
+  const since = active && waited != null && L(`已投 ${waited} 天`, waited ? `Submitted ${waited} day${waited === 1 ? '' : 's'} ago` : 'Submitted today');
+  const decided = !active && it.decidedAt && L(`${fmtDate(it.decidedAt)} 决定`, `Decided ${fmtDate(it.decidedAt)}`);
+  const meta = (compact ? [esc(cleanStatus(it.status)), changed || since || decided] : [
     esc(cleanStatus(it.status)),
     it.resubmittedAs && L(`已重投为 ${esc(it.resubmittedAs)}`, `Resubmitted as ${esc(it.resubmittedAs)}`),
-    active && waited != null && L(`已投 ${waited} 天`, waited ? `Submitted ${waited} day${waited === 1 ? '' : 's'} ago` : 'Submitted today'),
-    !active && it.decidedAt && L(`${fmtDate(it.decidedAt)} 决定`, `Decided ${fmtDate(it.decidedAt)}`),
-    ch && `<span class="${Date.now() - ch < 3 * DAY ? 'hot' : ''}">${L(`${ago(ch)}有变化`, `Changed ${ago(ch)}`)}</span>`,
-  ].filter(Boolean);
+    since,
+    decided,
+    changed,
+  ]).filter(Boolean);
+  const idAsTitle = !it.title && !!it.manuscriptId;
+  const title = it.title || it.manuscriptId || untitled();
   const attrs = interactive ? ` tabindex="0" role="button" aria-expanded="false"` : '';
   return `<div class="ms${compact ? ' compact' : ''}${active ? '' : ' done'}${it.unseen ? ' unseen' : ''}" data-key="${esc(it.key)}"${attrs}>
     ${stageBadge(it.stage)}
-    <div class="t" title="${esc(it.title)}">${it.unseen ? `<span class="new">${L('新', 'New')}</span>` : ''}${esc(it.title || untitled())}</div>
-    ${compact ? '' : `<span class="id">${esc(it.manuscriptId || '')}</span>`}
+    <div class="t${idAsTitle ? ' idt' : ''}" title="${esc(title)}">${it.unseen ? `<span class="new">${L('新', 'New')}</span>` : ''}${esc(title)}</div>
+    ${compact || idAsTitle ? '' : `<span class="id">${esc(it.manuscriptId || '')}</span>`}
     <div class="meta">${meta.join(' · ')}</div>
   </div>`;
 }
 
-/** 期刊卡片的头部：全名、缩写、稿件数。 */
+/** 期刊卡片的头部：全名、缩写；同一期刊有多篇时写篇数（每篇的状态在行里，不再写「几篇进行中」）。 */
 export function journalHead(g) {
   const n = g.items.length;
-  const count = g.active ? L(`${g.active} 篇进行中`, `${g.active} in progress`) : L(`${n} 篇`, `${n} manuscript${n === 1 ? '' : 's'}`);
-  return `<header><h3 title="${esc(g.name)}">${esc(g.name)}</h3>${g.abbr ? `<span class="abbr">${esc(g.abbr)}</span>` : ''}<span class="count">${count}</span></header>`;
+  const count = n > 1 ? `<span class="count">${L(`${n} 篇`, `${n} manuscripts`)}</span>` : '';
+  return `<header><h3 title="${esc(g.name)}">${esc(g.name)}</h3>${g.abbr ? `<span class="abbr">${esc(g.abbr)}</span>` : ''}${count}</header>`;
 }
 
 /** 线条图标，来自 Lucide（ISC 许可）。 */
@@ -239,15 +246,10 @@ export function stageBadge(stage) {
   return `<span class="stage" style="--sc:${st.color}">${st.label}</span>`;
 }
 
-/* 主题：system / dark / light，与 mituan 控制台共用 mt-theme。图标来自 Lucide（ISC 许可）：monitor / moon / sun */
-const THEME_ICONS = {
-  system: '<rect width="20" height="14" x="2" y="3" rx="2"/><path d="M8 21h8M12 17v4"/>',
-  dark: '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
-  light: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>',
-};
-const THEME_TITLE = bilingual({ system: ['跟随系统', 'System'], dark: ['暗色', 'Dark'], light: ['亮色', 'Light'] });
+/* 主题：system / dark / light，与 mituan 控制台共用 localStorage mt-theme（ui/theme.js 在绘制前读取）。在设置页里选。 */
+export const THEME_TITLE = bilingual({ system: ['跟随系统', 'System'], dark: ['深色', 'Dark'], light: ['浅色', 'Light'] });
 
-function currentTheme() {
+export function currentTheme() {
   try {
     const t = localStorage.getItem('mt-theme');
     return t === 'light' || t === 'dark' ? t : 'system';
@@ -256,7 +258,7 @@ function currentTheme() {
   }
 }
 
-function setTheme(t) {
+export function setTheme(t) {
   try {
     if (t === 'system') localStorage.removeItem('mt-theme');
     else localStorage.setItem('mt-theme', t);
@@ -265,36 +267,14 @@ function setTheme(t) {
   else document.documentElement.dataset.theme = t;
 }
 
-const themeSvg = (t) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${THEME_ICONS[t]}</svg>`;
-
-/** 顶栏的主题、语言菜单（ui/dropdown.js，页面要先加载它）。与官网同一种样式和交互。 */
-export function mountPrefs(themeSlot, langSlot) {
-  globalThis.mtMenu(themeSlot, {
-    items: ['system', 'light', 'dark'].map((v) => ({ v, text: () => THEME_TITLE[v], icon: themeSvg(v) })),
-    get: currentTheme,
-    btn: themeSvg,
-    title: (v) => `${L('主题', 'Theme')}: ${THEME_TITLE[v]}`,
-    label: () => L('主题', 'Theme'),
-    pick: setTheme,
-  });
-  const LANG = { auto: L('跟随系统', 'System'), zh: '中文', en: 'English' };
-  globalThis.mtMenu(langSlot, {
-    items: ['auto', 'zh', 'en'].map((v) => ({ v, text: () => LANG[v] })),
-    get: currentLangPref,
-    // 按钮显示正在用的语言；选的是“跟随系统”时也显示系统对应的那种
-    btn: () => `<span class="glyph">${getLang() === 'en' ? 'EN' : '中'}</span>`,
-    title: (v) => `${L('语言', 'Language')}: ${LANG[v]}`,
-    label: () => L('语言', 'Language'),
-    // 记下偏好，同步给后台（通知用），然后重新加载页面，静态和动态文字一起切换
-    pick: async (v) => {
-      try {
-        if (v === 'auto') localStorage.removeItem('mt-lang');
-        else localStorage.setItem('mt-lang', v);
-      } catch {}
-      await send('ui:saveSettings', { patch: { lang: v } }).catch(() => {});
-      location.reload();
-    },
-  });
+/** 换语言：记下偏好，同步给后台（通知用），然后重新加载页面，静态和动态文字一起切换。 */
+export async function setLangPref(v) {
+  try {
+    if (v === 'auto') localStorage.removeItem('mt-lang');
+    else localStorage.setItem('mt-lang', v);
+  } catch {}
+  await send('ui:saveSettings', { patch: { lang: v } }).catch(() => {});
+  location.reload();
 }
 
 /** 静态 HTML 的属性（title、placeholder、aria-label）：中文写在属性里，英文写在 data-en-<属性>，英文界面时替换。 */

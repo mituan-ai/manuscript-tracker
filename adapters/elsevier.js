@@ -8,6 +8,9 @@ import { B } from '../lib/i18n.js';
 const API = 'https://tnlkuelk67.execute-api.us-east-1.amazonaws.com/tracker/';
 const STATUS = { 3: 'Under Review', 4: 'Required Reviews Complete', 23: 'Under Review' };
 
+/** 投稿确认邮件里「Track your submission」链接的样子，后面接 uuid。 */
+export const TRACK_LINK = 'https://track.authorhub.elsevier.com/?uuid=';
+
 /** 从链接或纯文本里取出 UUID。 */
 export function parseTrackId(s) {
   return /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i.exec(s || '')?.[0]?.toLowerCase() || null;
@@ -46,7 +49,7 @@ export default {
         submittedAt: d.SubmissionDate ? d.SubmissionDate * 1000 : null,
         updatedAt: d.LastUpdated ? d.LastUpdated * 1000 : null,
         extra: { statusCode: d.Status, revision: d.LatestRevisionNumber, reviewSummary: d.ReviewSummary || null },
-        url: `https://track.authorhub.elsevier.com/?uuid=${id}`,
+        url: `${TRACK_LINK}${id}`,
       });
     }
     for (const e of errors) ctx.log(e, 'error');

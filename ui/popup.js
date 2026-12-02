@@ -5,10 +5,14 @@ import { S1_HOST, s1SiteOf, s1NeedsGrant, s1Pattern, PERMISSION } from '../lib/h
 
 const $ = (s) => document.querySelector(s);
 
-function alertHtml(p) {
+/** 要你动手的提示：验证码窗口去窗口；需要登录的直接打开那个网站；密码被拒去账号页改密码。 */
+function alertHtml(p, s) {
+  const url = s.adapters.find((a) => a.id === p.id)?.openUrl;
   const btn = p.windowId
     ? `<button class="sm" data-window="${Number(p.windowId)}">${L('打开窗口', 'Open window')}</button>`
-    : `<button class="sm" data-panel="#accounts/${esc(p.family)}">${L('去处理', 'Resolve')}</button>`;
+    : p.fix === 'open' && url
+      ? `<a class="button sm" href="${esc(url)}" target="_blank">${L('去登录', 'Sign in')}</a>`
+      : `<button class="sm" data-panel="#accounts/${esc(p.family)}">${L('更新密码', 'Update password')}</button>`;
   return `<div class="banner${p.level === 'warn' ? ' warn' : ''}"><span class="ico">!</span><div class="grow"><b>${esc(p.title)}</b>${p.level === 'action' && p.detail ? `<div class="small">${esc(p.detail)}</div>` : ''}</div>${p.level === 'action' ? btn : ''}</div>`;
 }
 
@@ -20,17 +24,19 @@ async function render() {
   $('#refresh').disabled = running;
 
   // 只提示要你动手的；暂时失败的会自动重试，在追踪面板里能看到
-  setHtml($('#alerts'), problems(s).filter((p) => p.level === 'action').map(alertHtml).join(''));
+  setHtml($('#alerts'), problems(s).filter((p) => p.level === 'action').map((p) => alertHtml(p, s)).join(''));
 
   const all = prepareItems(s.items);
   const shown = all.filter((it) => isActive(it) || isRecentResult(it));
   const active = all.filter(isActive).length;
   const groups = groupByJournal(shown);
+  // 摘要只数进行中的：近期有结果的稿件也列在下面，但不算进「几本期刊」
+  const journals = groupByJournal(all.filter(isActive)).length;
   const checked = lastCheckedAt(s);
   setHtml(
     $('#summary'),
     all.length
-    ? `<span>${L(`<b>${active}</b> 篇进行中${groups.length ? ` · ${groups.length} 本期刊` : ''}`, `<b>${active}</b> in progress${groups.length ? ` · ${groups.length} journal${groups.length === 1 ? '' : 's'}` : ''}`)}</span><span class="when">${running ? L('正在查询…', 'Checking…') : checked ? L(`${ago(checked)}查询`, `Checked ${ago(checked)}`) : ''}</span>`
+    ? `<span>${L(`<b>${active}</b> 篇进行中${journals ? ` · ${journals} 本期刊` : ''}`, `<b>${active}</b> in progress${journals ? ` · ${journals} journal${journals === 1 ? '' : 's'}` : ''}`)}</span><span class="when">${running ? L('正在查询…', 'Checking…') : checked ? L(`${ago(checked)}查询`, `Checked ${ago(checked)}`) : ''}</span>`
       : '',
   );
 
@@ -40,7 +46,7 @@ async function render() {
       hasConnection(s)
       ? `<div class="card welcome"><b>${running ? L('正在查询你的稿件…', 'Checking your manuscripts…') : L('还没有查到稿件', 'No manuscripts found yet')}</b><p>${running ? L('首次查询通常需要几十秒。', 'The first check can take up to a minute.') : L('点右上角的刷新按钮立即查询。', 'Click the refresh button at the top right to check now.')}</p></div>`
       : `<div class="card welcome"><img src="logo.svg" alt=""><b>${L('连接投稿账号，开始自动追踪', 'Connect your accounts to start tracking')}</b>
-          <p>${L('填写一次账号，扩展会定时查询审稿状态，有变化时通知你。', 'Add your account once. Review status is checked on a schedule and you’re notified of changes.')}</p>
+          <p>${L('选择你投稿的平台，按提示连接一次。扩展会定时查询审稿状态，有变化时通知你。', 'Choose where you submit and connect it once. Review status is checked on a schedule and you’re notified of changes.')}</p>
           <button class="primary" data-panel="#accounts">${L('连接投稿账号', 'Connect accounts')}</button>
           <p class="small">${L('也可以直接在投稿网站登录一次，或在稿件列表页点击此图标添加。', 'Or sign in on the submission website once, or click this icon on a manuscript list page.')}</p></div>`,
     );

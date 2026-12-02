@@ -6,7 +6,6 @@
   <title>追踪面板 · mituan 投稿追踪</title>
   <link rel="icon" href="logo.svg">
   <script src="theme.js"></script>
-  <script src="dropdown.js"></script>
   <link rel="stylesheet" href="style.css">
   <style>
     .wrap { max-width: 1060px; margin: 0 auto; padding: 0 24px; }
@@ -18,39 +17,36 @@
     .bar .tabs button { padding: 7px 15px; font-size: 14px; }
     .bar .tabs button::after { left: 15px; right: 15px; }
     #checked { font-size: 12.5px; color: var(--faint); white-space: nowrap; }
-    /* 主题和语言切换放在顶栏，位置与官网、mituan 控制台一致 */
-    .bar .prefs { display: flex; gap: 8px; flex: none; }
-    .bar .prefs > span { display: flex; align-items: center; }
     main.wrap { padding-top: 26px; padding-bottom: 6px; }
     .view { display: grid; gap: 16px; }
     .alerts { display: grid; gap: 10px; }
     .alerts:empty { display: none; }
+    /* 文字样子的按钮：卡片里的次要操作（立即查询、复制诊断信息） */
+    button.link { border: 0; background: none; box-shadow: none; padding: 0; border-radius: 0; color: var(--accent-text); font: inherit; font-weight: 500; }
+    button.link:hover { background: none; text-decoration: underline; text-underline-offset: 3px; }
+    button.link:active { transform: none; }
 
     /* 稿件 */
-    /* 统计行：不做卡片，直接写在纸上，像论文里的统计表：上下两道细线，格子之间竖细线；选中的一格底边一道品牌蓝 */
-    .tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-top: 1px solid var(--line-strong); border-bottom: 1px solid var(--line); }
-    .tile { position: relative; display: grid; justify-items: start; justify-content: stretch; gap: 8px; padding: 14px 18px 13px; border: 0; border-radius: 0;
-            text-align: left; line-height: 1.15; background: none; box-shadow: none; }
-    .tile + .tile { border-left: 1px solid var(--line); }
-    .tile:hover { background: var(--hover); border-color: var(--line); }
-    .tile:active { transform: none; }
-    .tile b { font: 500 31px/1 var(--serif); letter-spacing: -.01em; }
-    .tile span { font-size: 12.5px; color: var(--muted); letter-spacing: .05em; }
-    .tile::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; background: var(--accent-text);
-                   transform: scaleX(0); transition: transform .35s cubic-bezier(.2, .7, .2, 1); }
-    .tile.on::after { transform: scaleX(1); }
-    .tile.on span { color: var(--text); }
-    .tile[data-filter="active"] b { color: var(--accent-text); }
-    .tile[data-filter="revision"].has b { color: var(--warn); }
-    .tile[data-filter="results"].has b { color: var(--ok); }
-    .toolbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 4px; }
-    .search { position: relative; flex: 0 1 360px; }
+    /* 筛选：一行写在纸上，像目录的一栏；数字用衬线，选中的那一项底下一道品牌蓝，压在细线上 */
+    .filters { display: flex; align-items: stretch; gap: 0 28px; flex-wrap: wrap; border-bottom: 1px solid var(--line); padding: 0 2px; }
+    .filters [data-filter] { position: relative; display: inline-flex; align-items: baseline; gap: 7px; padding: 12px 0 11px; border: 0; border-radius: 0;
+                             background: none; box-shadow: none; color: var(--muted); font-size: 14px; font-weight: 500; }
+    .filters [data-filter]:hover { background: none; color: var(--text); }
+    .filters [data-filter]:active { transform: none; }
+    .filters [data-filter] b { font: 600 17px/1 var(--serif); font-variant-numeric: lining-nums tabular-nums; color: var(--text); }
+    .filters [data-filter]::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; background: var(--accent-text);
+                                    transform: scaleX(0); transition: transform .3s cubic-bezier(.2, .7, .2, 1); }
+    .filters [data-filter].on { color: var(--text); font-weight: 600; }
+    .filters [data-filter].on::after { transform: scaleX(1); }
+    .filters [data-filter="revision"].has b { color: var(--warn); }
+    .filters .search { position: relative; margin-left: auto; align-self: center; flex: 0 1 300px; }
+    .filters .search[hidden] { display: none; }
     .search svg { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); width: 16px; height: 16px; color: var(--faint); pointer-events: none; }
     .search input { padding-left: 36px; background: var(--card-solid); }
-    #resultHint { font-size: 13px; color: var(--muted); }
     .journals { display: grid; gap: 14px; }
     .ms[role="button"] { cursor: pointer; transition: background .12s; }
     .ms[role="button"]:hover, .ms[aria-expanded="true"] { background: var(--hover); }
+    .ms .t.idt { font: 500 14px/1.5 var(--mono); letter-spacing: .01em; }
     .detail { padding: 6px 18px 18px 108px; background: var(--hover); display: grid; gap: 14px; border-top: 1px dashed var(--line); }
     .facts { display: flex; flex-wrap: wrap; gap: 10px 32px; font-size: 13px; }
     .facts span { display: block; font-size: 11.5px; color: var(--faint); letter-spacing: .05em; }
@@ -59,13 +55,14 @@
     .timeline li::before { content: ""; position: absolute; left: -23px; top: 5px; width: 8px; height: 8px; border-radius: 50%;
                            background: var(--bg); border: 2px solid var(--c, var(--line-strong)); }
     .timeline time { font: 12px var(--mono); color: var(--muted); margin-right: 12px; }
+    .timeline .from { color: var(--faint); }
     .detail .row a.button { color: var(--text); }
     .ms.flash { animation: flash 1.6s ease-out 2; }
     @keyframes flash { 30% { background: rgba(var(--gilt-rgb),.16); } }
     .onboard { display: grid; gap: 18px; justify-items: center; text-align: center; padding: 44px 24px; }
     .onboard img { width: 56px; height: 56px; border-radius: 14px; box-shadow: 0 1px 2px rgba(var(--brand-rgb), .25), 0 12px 26px -12px rgba(var(--brand-rgb), .5); }
     .onboard h2 { font: 600 24px/1.3 var(--serif); margin: 0; letter-spacing: -.005em; }
-    .onboard p { margin: 0; color: var(--muted); max-width: 34em; text-wrap: balance; }
+    .onboard p { margin: 0; color: var(--muted); max-width: 36em; text-wrap: balance; }
     .onboard .picks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; width: 100%; max-width: 760px; }
     .onboard .picks button { display: grid; gap: 4px; justify-items: start; align-content: start; text-align: left; white-space: normal; padding: 14px 16px; border-radius: var(--radius); }
     .onboard .picks button:hover { box-shadow: var(--shadow-lift); }
@@ -75,46 +72,59 @@
     .onboard .installed span { color: var(--muted); } .onboard .installed span b { color: var(--text); }
     .onboard .picks b { font: 600 15px/1.3 var(--serif); } .onboard .picks span { font-size: 12px; color: var(--muted); line-height: 1.5; }
 
-    /* 账号 */
-    /* 账号页说明：直接写在纸上，前面一个小锁 */
-    .intro { display: flex; align-items: flex-start; gap: 10px; padding: 0 2px; max-width: 760px; }
-    .intro .ico { flex: none; color: var(--muted); margin-top: 2px; }
-    .intro .ico svg { width: 16px; height: 16px; display: block; }
-    .intro p { margin: 0; font-size: 13px; color: var(--muted); }
-    .intro b { color: var(--text); }
+    /* 账号：连上的平台是卡片（你自己的东西），没连的平台是一张写在纸上的目录，点「连接」就地展开 */
+    .intro { display: flex; align-items: center; gap: 9px; margin: 0; padding: 0 2px; font-size: 13px; color: var(--muted); }
+    .intro .ico { flex: none; display: flex; }
+    .intro .ico svg { width: 15px; height: 15px; }
     .addr { color: var(--text); user-select: all; white-space: nowrap; }
-    .nosup { display: grid; gap: 6px; margin-top: 20px; padding: 14px 2px 0; border-top: 1px solid var(--line); font-size: 13px; color: var(--muted); }
-    .nosup p { margin: 0; }
-    .nosup b { color: var(--text); font-weight: 600; margin-right: 10px; }
+    .group { display: grid; gap: 12px; }
+    .group[hidden] { display: none; }
+    .group + .group { margin-top: 14px; }
+    h2.sec { font: 600 17px/1.3 var(--serif); margin: 0; padding: 0 2px; letter-spacing: .01em; }
     .families { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
-    .fam { display: grid; gap: 14px; align-content: start; transition: box-shadow .3s, border-color .3s; }
-    .fam.focus { border-color: rgba(var(--accent-rgb),.65); box-shadow: 0 0 0 1px rgba(var(--accent-rgb),.5) inset, var(--shadow); }
+    .fam { display: grid; gap: 14px; align-content: start; }
     .fam > header { display: flex; align-items: flex-start; gap: 12px; }
     .fam > header h3 { font: 600 17px/1.3 var(--serif); }
-    .fam > header .small { margin-top: 3px; }
-    .fam .found { font-size: 12.5px; color: var(--muted); margin-top: -6px; }
+    .fam .cov { font-size: 12.5px; color: var(--muted); margin-top: 3px; }
+    .fam .body { display: grid; gap: 14px; }
+    .families .fam { transition: box-shadow .3s, border-color .3s; }
+    .families .fam.focus { border-color: rgba(var(--accent-rgb),.65); box-shadow: 0 0 0 1px rgba(var(--accent-rgb),.5) inset, var(--shadow); }
+    .families .fam .cov, .families .fam [data-expand] { display: none; }
+    .fam .found { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 14px; font-size: 12.5px; color: var(--muted); margin-top: -6px; }
+    .fam .found .acts { margin-left: auto; display: inline-flex; align-items: baseline; gap: 14px; white-space: nowrap; }
+    .fam .found a { display: inline-flex; align-items: center; gap: 4px; font-weight: 500; }
+    .fam .found a svg { width: 12px; height: 12px; }
+    .catalog { border-top: 1px solid var(--line-strong); }
+    .catalog .fam { display: block; padding: 14px 4px 15px; border-bottom: 1px solid var(--line); }
+    .catalog .fam > header { display: grid; grid-template-columns: 14em minmax(0, 1fr) auto; align-items: baseline; gap: 4px 24px; }
+    .catalog .fam > header .grow { display: contents; }
+    .catalog .fam > header h3 { font-size: 16px; }
+    .catalog .fam .cov { margin: 0; font-size: 13px; line-height: 1.6; }
+    .catalog .fam [data-pill], .catalog .fam .found { display: none; }
+    .catalog .fam .body { margin: 14px 0 2px calc(14em + 24px); max-width: 620px; }
+    .catalog .fam:not(.open) .body { display: none; }
+    .catalog .fam.open [data-expand] { border-color: transparent; background: none; box-shadow: none; color: var(--muted); }
     .slot { border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; background: var(--soft); display: grid; gap: 10px; }
     .slot-head { display: flex; align-items: center; gap: 10px; }
     .slot-head .label { font-weight: 600; font-size: 13.5px; min-width: 0; }
     .slot-head [data-acts] { flex: none; }
     .slot-head .opt { font-size: 11.5px; color: var(--faint); border: 1px solid var(--line); border-radius: 6px; padding: 0 6px; }
     .slot .who { font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+    .slot .who:empty { display: none; }
     .slot .who b { color: var(--text); font-weight: 600; }
     .slot .who .bad { color: var(--bad); font-weight: 600; }
     .slot .hint { font-size: 12.5px; color: var(--muted); }
     .slot form { display: grid; gap: 8px; }
     .slot form .two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-    .fam .foot { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-    .fam .foot a { margin-left: auto; font-size: 12.5px; display: inline-flex; align-items: center; gap: 4px; }
-    .fam .foot a svg { width: 13px; height: 13px; }
+    .slot textarea { font: 12.5px/1.6 var(--mono); resize: vertical; }
     .fam .msg { font-size: 12.5px; color: var(--muted); overflow-wrap: anywhere; }
     .fam .msg:empty { display: none; }
+    .fam .msg.bad { color: var(--text); padding-left: 10px; border-left: 2px solid var(--bad); }
     .adv { border-top: 1px dashed var(--line); padding-top: 12px; }
     .adv > div { display: grid; gap: 10px; margin-top: 10px; }
     .adv code { font-size: 11.5px; }
     .sites { display: flex; flex-wrap: wrap; gap: 6px; }
     .sites span { font-size: 12px; border: 1px solid var(--line); border-radius: 8px; padding: 2px 8px; background: var(--card-solid); }
-    .fam[data-family=other] { grid-column: 1 / -1; }
     .webs { display: grid; gap: 8px; }
     .webs:empty { display: none; }
     .web { display: flex; align-items: center; gap: 10px; border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; background: var(--soft); }
@@ -123,55 +133,64 @@
     .web .bad { color: var(--bad); }
     .howto { display: grid; gap: 6px; font-size: 13px; color: var(--muted); }
     .howto ol { margin: 0; padding-left: 20px; display: grid; gap: 3px; }
-    .howto b { color: var(--text); font-weight: 600; }
+    .howto summary { color: var(--text); font-weight: 600; }
+    .howto[open] summary { margin-bottom: 4px; }
+    .nosup { display: grid; gap: 6px; margin-top: 6px; padding: 0 2px; font-size: 13px; color: var(--muted); }
+    .nosup p { margin: 0; }
+    .nosup b { color: var(--text); font-weight: 600; margin-right: 10px; }
 
     /* 设置 */
     .setlist { padding: 4px 22px; }
     .set { display: flex; align-items: center; gap: 18px; padding: 16px 0; border-top: 1px solid var(--line); }
     .set:first-child { border-top: 0; }
     .set .txt { flex: 1; min-width: 0; }
-    .set .txt b { display: block; font-size: 14px; font-weight: 600; }
+    .set .txt b { display: block; font-size: 14.5px; font-weight: 600; }
     .set .txt span { color: var(--muted); font-size: 12.5px; }
     .set .acts { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+    .set select { width: auto; min-width: 150px; }
     details.logs { padding: 14px 22px; }
     details.logs summary { font-size: 13.5px; }
     details.logs summary .faint { margin-left: 12px; }
-    .setlist .set .txt b { font-size: 14.5px; }
     #logs { margin-top: 12px; max-height: 360px; overflow: auto; font: 12px/1.7 var(--mono); white-space: pre-wrap; color: var(--muted); }
     #logs .err { color: var(--bad); }
 
     @media (max-width: 900px) {
       .families { grid-template-columns: minmax(0, 1fr); }
       .onboard .picks { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .catalog .fam > header { grid-template-columns: minmax(0, 1fr) auto; }
+      .catalog .fam > header .cov { grid-column: 1; grid-row: 2; }
+      .catalog .fam > header [data-expand] { grid-column: 2; grid-row: 1; }
+      .catalog .fam .body { margin-left: 0; }
     }
-    /* 顶栏一行放不下时（中文 966px、英文 1079px 以下）分两行：上面是品牌、查询状态和按钮，下面是页签和主题、语言切换。
+    /* 顶栏一行放不下时（中文 720px、英文 850px 以下）分两行：上面是品牌、查询状态和按钮，下面是页签。
        ::after 是占满一行的空元素，用来在按钮后面换行 */
-    @media (max-width: 966px) {
+    @media (max-width: 719px) {
       .bar .wrap { row-gap: 5px; }
       .bar .wrap::after { content: ""; order: 2; flex-basis: 100%; }
       .bar .tabs { margin-left: 0; order: 3; }
-      .bar .prefs { order: 4; margin-left: auto; }
     }
-    @media (min-width: 967px) and (max-width: 1079px) {
+    @media (min-width: 720px) and (max-width: 849px) {
       html[data-lang="en"] .bar .wrap { row-gap: 5px; }
       html[data-lang="en"] .bar .wrap::after { content: ""; order: 2; flex-basis: 100%; }
       html[data-lang="en"] .bar .tabs { margin-left: 0; order: 3; }
-      html[data-lang="en"] .bar .prefs { order: 4; margin-left: auto; }
     }
     @media (max-width: 680px) {
-      .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      .tile:nth-child(3) { border-left: 0; }
-      .tile:nth-child(n+3) { border-top: 1px solid var(--line); }
       .detail { padding-left: 18px; }
       #checked { display: none; }
+      .filters { gap: 0 20px; }
+      .filters .search { order: -1; flex-basis: 100%; margin: 0 0 4px; }
+      /* 窄屏时网站名和网址占满一行，按钮换到下一行，网址不再被挤得断开 */
+      .web { flex-wrap: wrap; row-gap: 8px; }
+      .web .grow { flex: 1 1 100%; }
     }
-    /* 英文顶栏更长：排成一行时（1080px 以上）和最窄时只显示 mituan 字标；最窄时标签页按钮收紧 */
-    @media (min-width: 1080px), (max-width: 640px) {
+    /* 英文顶栏更长：排成一行时（850px 以上）和最窄时只显示 mituan 字标 */
+    @media (min-width: 850px), (max-width: 640px) {
       html[data-lang="en"] .bar .brand .product { display: none; }
     }
     @media (max-width: 420px) {
       .bar .tabs button { padding: 7px 12px; }
       .bar .tabs button::after { left: 12px; right: 12px; }
+      .filters { gap: 0 16px; }
     }
     /* 手机宽度：衬线字标较宽，中文产品名也收起，让「立即查询」留在第一行 */
     @media (max-width: 400px) {
@@ -194,7 +213,6 @@
       <button type="button" data-tab="settings"><span data-l="zh">设置</span><span data-l="en">Settings</span></button>
     </nav>
     <span class="grow"></span>
-    <span class="prefs"><span id="themeSlot"></span><span id="langSlot"></span></span>
     <span id="checked"></span>
     <button class="primary" id="refreshAll"></button>
   </div>
@@ -213,51 +231,59 @@
       <h2 data-l="zh">连接投稿账号，开始自动追踪</h2><h2 data-l="en">Connect your submission accounts to start tracking</h2>
       <p data-l="zh">选择你投稿的期刊类型，按提示连接一次。<span class="nb">扩展会定时查询稿件状态，</span><span class="nb">有变化时通知你。</span></p><p data-l="en">Choose where you submit and connect it once. Manuscripts are checked on a schedule and you’re notified of changes.</p>
       <div class="picks" id="picks"></div>
-      <p class="small" data-l="zh">需要账号的平台，也可以直接在投稿网站登录一次，扩展会自动记下账号。</p><p class="small" data-l="en">For platforms that need an account, you can also sign in on the submission website once and the extension saves it.</p>
+      <p class="small" data-l="zh">需要账号的平台，也可以直接在投稿网站登录一次，扩展会自动记下账号。<br>其他网站：在稿件列表页点工具栏上的 mituan 图标添加。</p><p class="small" data-l="en">For platforms that need an account, you can also sign in on the submission website once and the extension saves it.<br>Other sites: open your manuscript list and click the mituan icon in the toolbar.</p>
       <p class="small" id="onboardAsk"></p>
     </div>
-    <div id="dash">
-      <div class="tiles" id="tiles"></div>
-      <div class="toolbar">
-        <label class="search"><span id="searchIcon"></span><input type="search" id="search" placeholder="搜索期刊、稿件号或标题" aria-label="搜索稿件" data-en-placeholder="Search journal, manuscript ID or title" data-en-aria-label="Search manuscripts"></label>
-        <span id="resultHint"></span>
-        <span class="grow"></span>
-        <button class="ghost sm" id="export" title="下载全部稿件和状态历史（Markdown）" data-en-title="Download all manuscripts and status history (Markdown)"></button>
-      </div>
+    <div class="filters" id="dash" role="group" aria-label="筛选稿件" data-en-aria-label="Filter manuscripts">
+      <span id="filterBtns" style="display:contents"></span>
+      <label class="search" id="searchBox" hidden><span id="searchIcon"></span><input type="search" id="search" placeholder="搜索期刊、稿件号或标题" aria-label="搜索稿件" data-en-placeholder="Search journals, IDs or titles" data-en-aria-label="Search manuscripts"></label>
     </div>
     <div class="journals" id="journals"></div>
   </section>
 
   <!-- 账号 -->
   <section class="view" id="view-accounts" hidden>
-    <div class="intro">
-      <span class="ico" id="lockIcon"></span>
-      <p data-l="zh"><b>每类期刊只需连接一次。</b>账号加密保存在本浏览器中，只发送到对应的投稿网站。也可以直接在投稿网站登录一次，扩展会自动保存。</p><p data-l="en"><b>Connect each type of journal once.</b> Accounts are encrypted in this browser and sent only to the matching submission website. Or sign in on the submission website once and the extension saves the account.</p>
+    <p class="intro"><span class="ico" id="lockIcon"></span><span data-l="zh">账号加密保存在本浏览器，只发给对应的投稿网站。</span><span data-l="en">Accounts are encrypted in this browser and sent only to the matching submission website.</span></p>
+    <div class="group" id="mineBox" hidden>
+      <h2 class="sec" data-l="zh">我的平台</h2><h2 class="sec" data-l="en">Your platforms</h2>
+      <div class="families" id="mine"></div>
     </div>
-    <div class="families" id="families"></div>
+    <div class="group" id="moreBox">
+      <h2 class="sec" id="moreTitle"></h2>
+      <div class="catalog" id="more"></div>
+      <div class="nosup" id="nosup"></div>
+    </div>
   </section>
 
   <!-- 设置 -->
   <section class="view" id="view-settings" hidden>
     <div class="card setlist">
       <div class="set">
-        <div class="txt"><b data-l="zh">状态变化时通知</b><b data-l="en">Notify on status changes</b><span data-l="zh">发送桌面通知。首次查询只记录当前状态，不发通知。</span><span data-l="en">Shows a desktop notification. The first check only records the current status.</span></div>
+        <div class="txt"><b data-l="zh">状态变化时通知</b><b data-l="en">Notify on status changes</b><span data-l="zh">第一次查询只记录当前状态，不发通知。</span><span data-l="en">The first check only records the current status.</span></div>
         <label class="switch"><input type="checkbox" id="notify" aria-label="状态变化时通知" data-en-aria-label="Notify on status changes"><i></i></label>
       </div>
       <div class="set">
-        <div class="txt"><b data-l="zh">查询频率</b><b data-l="en">Check frequency</b><span id="freqDesc"></span></div>
+        <div class="txt"><b data-l="zh">查询频率</b><b data-l="en">Check frequency</b><span data-l="zh">所有平台按同一频率查询。</span><span data-l="en">All platforms are checked at the same frequency.</span></div>
         <select id="freq" aria-label="查询频率" data-en-aria-label="Check frequency"></select>
       </div>
       <div class="set">
-        <div class="txt"><b data-l="zh">使用投稿网站时暂停查询</b><b data-l="en">Pause while you use a submission website</b><span data-l="zh">正在使用或 10 分钟内用过 IEEE 投稿网站时，跳过本轮查询，避免把你登出。</span><span data-l="en">Skips a round if you used an IEEE submission page in the last 10 minutes or are on one now, so you are not signed out.</span></div>
-        <label class="switch"><input type="checkbox" id="pause" aria-label="使用投稿网站时暂停查询" data-en-aria-label="Pause while you use a submission website"><i></i></label>
+        <div class="txt"><b data-l="zh">关闭浏览器窗口后继续查询</b><b data-l="en">Keep checking after closing the browser</b><span id="bgHint"></span></div>
+        <div class="acts"><button class="sm" id="openBgSetting"><span data-l="zh">打开浏览器设置</span><span data-l="en">Open browser settings</span></button></div>
       </div>
       <div class="set">
-        <div class="txt"><b data-l="zh">保存在投稿网站登录的账号</b><b data-l="en">Save accounts you sign in with</b><span data-l="zh">在投稿网站登录后，加密保存账号用于自动查询。</span><span data-l="en">When you sign in on a submission website, the account is saved encrypted for automatic checks.</span></div>
+        <div class="txt"><b data-l="zh">保存在投稿网站登录的账号</b><b data-l="en">Save accounts you sign in with</b><span data-l="zh">在投稿网站登录时，加密保存账号用于自动查询。</span><span data-l="en">When you sign in on a submission website, the account is saved encrypted for automatic checks.</span></div>
         <label class="switch"><input type="checkbox" id="capture" aria-label="保存在投稿网站登录的账号" data-en-aria-label="Save accounts you sign in with"><i></i></label>
       </div>
+    </div>
+
+    <div class="card setlist">
       <div class="set">
-        <div class="txt"><b data-l="zh">关闭浏览器窗口后继续查询</b><b data-l="en">Keep checking after closing the browser</b><span id="bgHint"></span></div>
+        <div class="txt"><b data-l="zh">主题</b><b data-l="en">Theme</b></div>
+        <select id="theme" aria-label="主题" data-en-aria-label="Theme"></select>
+      </div>
+      <div class="set">
+        <div class="txt"><b data-l="zh">语言</b><b data-l="en">Language</b></div>
+        <select id="lang" aria-label="语言" data-en-aria-label="Language"></select>
       </div>
     </div>
 
@@ -267,8 +293,8 @@
         <div class="acts"><button class="sm" id="copyMd"><span data-l="zh">复制</span><span data-l="en">Copy</span></button><button class="sm" id="downloadMd"><span data-l="zh">下载</span><span data-l="en">Download</span></button></div>
       </div>
       <div class="set">
-        <div class="txt"><b data-l="zh">反馈问题</b><b data-l="en">Report a problem</b><span data-l="zh">打开写好模板的邮件，诊断信息已自动复制，粘贴进正文即可（不含账号、密码和稿件标题）。也可以直接写信到 <span class="addr">mituan@eonmaze.com</span>。</span><span data-l="en">Opens an email with a template and copies the diagnostics for you to paste in (no accounts, passwords or manuscript titles). You can also write to <span class="addr">mituan@eonmaze.com</span>.</span></div>
-        <div class="acts"><button class="sm" id="copyDiag"><span data-l="zh">复制诊断信息</span><span data-l="en">Copy diagnostics</span></button><button class="sm" id="mailReport"><span data-l="zh">发邮件反馈</span><span data-l="en">Email us</span></button></div>
+        <div class="txt"><b data-l="zh">反馈问题</b><b data-l="en">Report a problem</b><span data-l="zh">打开写好模板的邮件，并复制诊断信息供粘贴（不含账号、密码和稿件标题）。用网页邮箱的话，<button type="button" class="link" data-copy-diag>复制诊断信息</button>后写信到 <span class="addr">mituan@eonmaze.com</span>。</span><span data-l="en">Opens an email with a template and copies the diagnostics for you to paste in (no accounts, passwords or manuscript titles). Using webmail? <button type="button" class="link" data-copy-diag>Copy diagnostics</button> and write to <span class="addr">mituan@eonmaze.com</span>.</span></div>
+        <div class="acts"><button class="sm" id="mailReport"><span data-l="zh">发邮件反馈</span><span data-l="en">Email us</span></button></div>
       </div>
       <div class="set">
         <div class="txt"><b data-l="zh">清除全部数据</b><b data-l="en">Clear all data</b><span data-l="zh">删除本机保存的全部账号、稿件记录和日志，不能撤销。</span><span data-l="en">Deletes all accounts, manuscript records and logs on this device. This can’t be undone.</span></div>

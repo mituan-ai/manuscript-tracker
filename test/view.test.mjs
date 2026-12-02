@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { abbrOf, journalKey, groupByJournal, prepareItems, problems, FILTERS, FAMILIES, ACCOUNT_LABEL, isRecentResult } from '../lib/view.js';
+import { abbrOf, journalKey, groupByJournal, prepareItems, problems, FILTERS, FAMILIES, ACCOUNT_LABEL, isRecentResult, familyOf, familyOfItem } from '../lib/view.js';
 import { STAGES } from '../lib/normalize.js';
 import { setLang, L, B, loc, pair, mapB, prefixB } from '../lib/i18n.js';
 
@@ -43,7 +43,7 @@ test('按期刊分组：同一篇稿件在两个渠道只算一次，进行中�
   assert.equal(groups[1].abbr, null);
 });
 
-test('筛选：需修改、近 30 天有结果', () => {
+test('筛选：需修改、已结束', () => {
   const items = prepareItems({
     a: { platform: 'scholarone', venue: 'X', status: 'Major Revision', decidedAt: now - 3 * D },
     b: { platform: 'scholarone', venue: 'X', status: 'Accept', decidedAt: now - 3 * D },
@@ -53,7 +53,9 @@ test('筛选：需修改、近 30 天有结果', () => {
   const pick = (f) => items.filter(FILTERS[f].test).map((i) => i.key).sort();
   assert.deepEqual(pick('active'), ['a', 'd']);
   assert.deepEqual(pick('revision'), ['a']);
-  assert.deepEqual(pick('results'), ['b']);
+  assert.deepEqual(pick('ended'), ['b', 'c']);
+  // 弹窗只显示 30 天内有结果的
+  assert.equal(isRecentResult(items.find((i) => i.key === 'b')), true);
   assert.equal(isRecentResult(items.find((i) => i.key === 'c')), false);
 });
 
@@ -72,12 +74,12 @@ test('问题提示按账号描述，不出现投稿系统内部名称', () => {
   setLang('zh');
   const p = problems(state);
   assert.deepEqual(p.map((x) => [x.id, x.level]), [['scholarone', 'action'], ['paperplaza', 'action'], ['tcct', 'warn']]);
-  assert.equal(p[0].title, 'IEEE 投稿账号的密码被拒绝了');
+  assert.equal(p[0].title, 'ScholarOne 账号的密码被拒绝了');
   assert.equal(p[1].windowId, 7);
-  for (const x of p) assert.doesNotMatch(x.title, /ScholarOne|Author Portal|PaperPlaza CMS/);
+  for (const x of p) assert.doesNotMatch(x.title, /Author Portal|PaperPlaza CMS/);
   setLang('en');
   const en = problems({ ...state, platforms: { ...state.platforms, tcct: { status: 'error', message: B('超时', 'Timed out') } } });
-  assert.equal(en[0].title, 'IEEE submission account: password rejected');
+  assert.equal(en[0].title, 'ScholarOne account: password rejected');
   assert.equal(en[2].detail, 'Timed out');
   for (const x of en) assert.doesNotMatch(`${x.title} ${x.detail || ''}`, /[\u4e00-\u9fa5]/);
 });
@@ -97,7 +99,7 @@ test('界面语言：L 立即取当前语言，B 存两种、loc 显示时再取
   assert.equal(STAGES.reviewing.label, '审稿中');
   assert.equal(FAMILIES[0].name, 'IEEE 期刊');
   assert.equal(FILTERS.active.label, '进行中');
-  assert.equal(ACCOUNT_LABEL.scholarone, 'IEEE 投稿账号');
+  assert.equal(ACCOUNT_LABEL.scholarone, 'ScholarOne 账号');
   setLang('en');
   assert.equal(L('中', 'en'), 'en');
   assert.equal(loc(msg), 'Account rejected');
@@ -105,6 +107,26 @@ test('界面语言：L 立即取当前语言，B 存两种、loc 显示时再取
   assert.equal(STAGES.reviewing.label, 'In review');
   assert.equal(FAMILIES[0].name, 'IEEE journals');
   assert.equal(FILTERS.active.label, 'In progress');
-  assert.equal(ACCOUNT_LABEL.scholarone, 'IEEE submission account');
+  assert.equal(ACCOUNT_LABEL.scholarone, 'ScholarOne account');
   assert.deepEqual(Object.keys(ACCOUNT_LABEL), ['scholarone', 'rex', 'paperplaza', 'css', 'ras', 'tcct', 'elsevier', 'iop', 'aps', 'mdpi', 'web']);
+});
+
+test('需要登录：平台已经说明了原因时，标题只写期刊类型，不重复「登录」', () => {
+  setLang('zh');
+  const state = { adapters: [{ id: 'mdpi' }, { id: 'tcct' }], running: [], platforms: { mdpi: { status: 'need-human', message: 'MDPI 的登录已过期：在浏览器里打开 susy.mdpi.com 登录一次即可恢复' }, tcct: { status: 'need-human' } } };
+  const [mdpi, tcct] = problems(state);
+  assert.equal(mdpi.title, 'MDPI 期刊');
+  assert.equal(mdpi.fix, 'open');
+  assert.equal(tcct.title, 'CCDC、CCC 等会议：需要你登录一次');
+});
+
+test('账号分组：默认顺序，Editorial Manager 上的网站归 Springer', () => {
+  assert.deepEqual(FAMILIES.map((f) => f.id), ['ieee', 'elsevier', 'springer', 'mdpi', 'iop', 'aps', 'papercept', 'ifac', 'tcct', 'other']);
+  assert.equal(familyOf('web').id, 'other');
+  assert.equal(familyOf('css').id, 'papercept');
+  assert.equal(familyOfItem({ platform: 'web', url: 'https://www.editorialmanager.com/jdsj/default2.aspx' }).id, 'springer');
+  assert.equal(familyOfItem({ platform: 'web', url: 'https://mc.manuscriptcentral.com/x' }).id, 'other');
+  assert.equal(familyOfItem({ platform: 'web', url: '' }).id, 'other');
+  const state = { adapters: [{ id: 'web' }], running: [], platforms: {}, web: [{ journal: 'J1', status: 'expired', url: 'https://www.editorialmanager.com/j1/' }, { journal: 'J2', status: 'expired', url: 'https://example.org/list' }] };
+  assert.deepEqual(problems(state).map((p) => p.family), ['springer', 'other']);
 });

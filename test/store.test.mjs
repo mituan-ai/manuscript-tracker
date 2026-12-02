@@ -16,7 +16,7 @@ globalThis.chrome = {
     },
   },
 };
-const { applyResults } = await import('../lib/store.js');
+const { applyResults, migrateInterval, INTERVALS } = await import('../lib/store.js');
 
 const DAY = 86400000;
 const item = (id, status, extra = {}) => ({ key: `scholarone:tii:${id}`, platform: 'scholarone', manuscriptId: id, status, ...extra });
@@ -53,4 +53,16 @@ test('Elsevier 审稿人数变化也算变化', async () => {
   await applyResults('elsevier', [e(0)], { firstRun: true });
   const ch = await applyResults('elsevier', [e(1)], { firstRun: false });
   assert.equal(ch.length, 1);
+});
+
+test('查询频率：旧的分平台间隔换成统一的一档', () => {
+  const old = (s1, other) => ({ intervals: { scholarone: s1, rex: other, paperplaza: other, css: other, ras: other, tcct: other, elsevier: other, web: other } });
+  assert.deepEqual(INTERVALS, [60, 240, 720]);
+  assert.equal(migrateInterval(old(60, 120)), 60); // 高频
+  assert.equal(migrateInterval(old(120, 360)), 240); // 标准
+  assert.equal(migrateInterval(old(360, 720)), 720); // 低频
+  assert.equal(migrateInterval(old(120, 180)), 240); // 自定义：取最近的一档
+  assert.equal(migrateInterval({}), 240); // 新装
+  assert.equal(migrateInterval({ interval: 720, intervals: { scholarone: 60 } }), 720); // 已经是新设置
+  assert.equal(migrateInterval({ interval: 99 }), 240); // 不认识的值
 });
