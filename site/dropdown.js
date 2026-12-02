@@ -1,5 +1,5 @@
 // 顶栏的小下拉菜单（主题、语言共用同一种）：一个按钮显示当前值，点开是单选菜单。
-// 扩展页面和官网共用（官网构建时复制）。普通脚本，挂在 globalThis.mtMenu 上，扩展的模块脚本和官网的普通脚本都能用。
+// 官网用的普通脚本，挂在 globalThis.mtMenu 上。
 // mtMenu(slot, o)：
 //   o.items  [{ v, text: () => 文字, icon?: svg 字符串 }]
 //   o.get()  当前值；o.btn(v) 按钮里的 HTML；o.title(v) 按钮提示；o.label() 菜单名；o.pick(v) 选了新值
