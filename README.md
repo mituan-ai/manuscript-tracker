@@ -48,7 +48,7 @@
 | **Elsevier** Track your submission | Pattern Recognition、Medical Image Analysis、Applied Energy、Neural Networks 等 | 投稿确认邮件里的追踪链接，无需登录 |
 | **Editorial Manager** | Springer、Elsevier、PLOS、Cell Press 等出版社的期刊 | 登录后在作者主菜单点扩展图标 |
 | **Springer Nature** Snapp | BMC 全系、Nature 系列、Scientific Reports 等 | 借用浏览器里的登录，无需密码 |
-| **MDPI** | Sensors、Applied Sciences、Remote Sensing、IJMS 等全部期刊，包括你作为共同作者的稿件 | 借用浏览器里的 MDPI 登录，无需密码 |
+| **MDPI** | Sensors、Applied Sciences、Remote Sensing、IJMS 等全部期刊 | 借用浏览器里的 MDPI 登录，无需密码 |
 | **Wiley** | Advanced Science、Advanced Functional Materials、Laser & Photonics Reviews 等 | 借用浏览器里的 Wiley 登录，无需密码 |
 | **AIP Publishing** | Journal of Applied Physics、Applied Physics Letters 等 | 借用浏览器里的登录，无需密码 |
 | IOP Publishing | Journal of Physics: Condensed Matter、Nanotechnology 等全部期刊 | 填稿件号，无需登录 |
@@ -60,7 +60,7 @@
 
 **暂不支持**：Frontiers、Taylor & Francis 的新投稿门户、ACS、Science、OpenReview，以及知网、玛格泰克等中文期刊系统。
 
-没有你投稿的期刊？[在 GitHub 提需求](https://github.com/mituan-ai/manuscript-tracker/issues/new?template=journal.yml)（附一张遮住标题和姓名的稿件列表页截图最有帮助），或[发邮件告诉我们](mailto:mituan@eonmaze.com?subject=%E5%B8%8C%E6%9C%9B%E6%94%AF%E6%8C%81%EF%BC%9A%EF%BC%88%E6%9C%9F%E5%88%8A%E5%90%8D%E7%A7%B0%EF%BC%89&body=%E4%BD%A0%E5%A5%BD%EF%BC%8C%E6%88%91%E5%B8%8C%E6%9C%9B%20mituan%20%E6%8A%95%E7%A8%BF%E8%BF%BD%E8%B8%AA%E6%94%AF%E6%8C%81%E4%B8%8B%E9%9D%A2%E7%9A%84%E6%9C%9F%E5%88%8A%E3%80%82%0A%0A%E6%9C%9F%E5%88%8A%E5%90%8D%E7%A7%B0%EF%BC%9A%0A%E5%87%BA%E7%89%88%E7%A4%BE%EF%BC%9A%0A%E6%8A%95%E7%A8%BF%E7%BD%91%E7%AB%99%E7%BD%91%E5%9D%80%EF%BC%88%E7%99%BB%E5%BD%95%E9%A1%B5%E6%88%96%E9%A6%96%E9%A1%B5%E5%8D%B3%E5%8F%AF%EF%BC%8C%E4%B8%8D%E7%94%A8%E8%B4%B4%E7%A8%BF%E4%BB%B6%E9%A1%B5%EF%BC%89%EF%BC%9A%0A%0A%E6%88%91%E7%9A%84%E7%A8%BF%E4%BB%B6%E5%9C%A8%E8%BF%99%E4%B8%AA%E7%BD%91%E7%AB%99%E4%B8%8A%E7%9A%84%E6%83%85%E5%86%B5%EF%BC%88%E6%9C%89%E5%87%A0%E7%AF%87%E3%80%81%E5%9C%A8%E5%93%AA%E4%B8%AA%E6%A0%8F%E7%9B%AE%E3%80%81%E7%8E%B0%E5%9C%A8%E6%98%AF%E4%BB%80%E4%B9%88%E7%8A%B6%E6%80%81%EF%BC%89%EF%BC%9A%0A%0A%E5%9C%A8%E7%A8%BF%E4%BB%B6%E5%88%97%E8%A1%A8%E9%A1%B5%E7%82%B9%E5%B7%A5%E5%85%B7%E6%A0%8F%E4%B8%8A%E7%9A%84%20mituan%20%E5%9B%BE%E6%A0%87%E5%90%8E%EF%BC%8C%E5%BC%B9%E7%AA%97%E9%87%8C%E5%86%99%E4%BA%86%E4%BB%80%E4%B9%88%EF%BC%9A%0A%0A%E7%A8%BF%E4%BB%B6%E5%88%97%E8%A1%A8%E9%A1%B5%E7%9A%84%E6%88%AA%E5%9B%BE%EF%BC%88%E6%9C%80%E6%9C%89%E5%B8%AE%E5%8A%A9%EF%BC%8C%E8%AF%B7%E5%85%88%E9%81%AE%E4%BD%8F%E7%A8%BF%E4%BB%B6%E6%A0%87%E9%A2%98%E3%80%81%E5%A7%93%E5%90%8D%E5%92%8C%E7%A8%BF%E4%BB%B6%E7%BC%96%E5%8F%B7%EF%BC%89%EF%BC%9A%0A)。
+没有你投稿的期刊？[在 GitHub 提需求](https://github.com/mituan-ai/manuscript-tracker/issues/new?template=journal.yml)，或[发邮件告诉我们](mailto:mituan@eonmaze.com?subject=%E5%B8%8C%E6%9C%9B%E6%94%AF%E6%8C%81%EF%BC%9A%EF%BC%88%E6%9C%9F%E5%88%8A%E5%90%8D%E7%A7%B0%EF%BC%89&body=%E4%BD%A0%E5%A5%BD%EF%BC%8C%E6%88%91%E5%B8%8C%E6%9C%9B%20mituan%20%E6%8A%95%E7%A8%BF%E8%BF%BD%E8%B8%AA%E6%94%AF%E6%8C%81%E4%B8%8B%E9%9D%A2%E7%9A%84%E6%9C%9F%E5%88%8A%E3%80%82%0A%0A%E6%9C%9F%E5%88%8A%E5%90%8D%E7%A7%B0%EF%BC%9A%0A%E5%87%BA%E7%89%88%E7%A4%BE%EF%BC%9A%0A%E6%8A%95%E7%A8%BF%E7%BD%91%E7%AB%99%E7%BD%91%E5%9D%80%EF%BC%88%E7%99%BB%E5%BD%95%E9%A1%B5%E6%88%96%E9%A6%96%E9%A1%B5%E5%8D%B3%E5%8F%AF%EF%BC%8C%E4%B8%8D%E7%94%A8%E8%B4%B4%E7%A8%BF%E4%BB%B6%E9%A1%B5%EF%BC%89%EF%BC%9A%0A%0A%E6%88%91%E7%9A%84%E7%A8%BF%E4%BB%B6%E5%9C%A8%E8%BF%99%E4%B8%AA%E7%BD%91%E7%AB%99%E4%B8%8A%E7%9A%84%E6%83%85%E5%86%B5%EF%BC%88%E6%9C%89%E5%87%A0%E7%AF%87%E3%80%81%E5%9C%A8%E5%93%AA%E4%B8%AA%E6%A0%8F%E7%9B%AE%E3%80%81%E7%8E%B0%E5%9C%A8%E6%98%AF%E4%BB%80%E4%B9%88%E7%8A%B6%E6%80%81%EF%BC%89%EF%BC%9A%0A%0A%E5%9C%A8%E7%A8%BF%E4%BB%B6%E5%88%97%E8%A1%A8%E9%A1%B5%E7%82%B9%E5%B7%A5%E5%85%B7%E6%A0%8F%E4%B8%8A%E7%9A%84%20mituan%20%E5%9B%BE%E6%A0%87%E5%90%8E%EF%BC%8C%E5%BC%B9%E7%AA%97%E9%87%8C%E5%86%99%E4%BA%86%E4%BB%80%E4%B9%88%EF%BC%9A%0A%0A%E7%A8%BF%E4%BB%B6%E5%88%97%E8%A1%A8%E9%A1%B5%E7%9A%84%E6%88%AA%E5%9B%BE%EF%BC%88%E8%AF%B7%E9%81%AE%E4%BD%8F%E7%A8%BF%E4%BB%B6%E6%A0%87%E9%A2%98%E3%80%81%E5%A7%93%E5%90%8D%E5%92%8C%E7%A8%BF%E4%BB%B6%E7%BC%96%E5%8F%B7%EF%BC%89%EF%BC%9A%0A)。
 
 ## 安装
 
@@ -145,17 +145,15 @@ MDPI、Wiley、AIP、Springer Nature 和通过通用识别添加的网站，扩�
 <details>
 <summary><b>遇到问题怎么反馈？</b></summary>
 
-推荐在追踪面板「设置 → 反馈问题」里点「在 GitHub 反馈」：扩展会复制诊断信息，打开带模板的 [GitHub 问题反馈](https://github.com/mituan-ai/manuscript-tracker/issues/new?template=bug.yml)。不想公开的话点「发邮件」，或写信到 mituan@eonmaze.com。
+在追踪面板「设置 → 反馈问题」里点「在 GitHub 反馈」，扩展会复制诊断信息并打开 [GitHub 问题反馈](https://github.com/mituan-ai/manuscript-tracker/issues/new?template=bug.yml)。不想公开的话点「发邮件」，或写信到 mituan@eonmaze.com。
 
-无论哪种方式，请写清楚：
+请写明：
 
 - 哪个期刊或投稿网站（例如 Sensors / susy.mdpi.com）
 - 看到了什么、本来应该是什么；有提示或报错请照抄原文
 - 做了哪几步，每次都这样还是偶尔
 - 扩展里和投稿网站上的截图各一张（先遮住稿件标题、姓名和稿件编号）
 - 诊断信息（点上面的按钮时已复制，不含账号、密码和稿件标题）
-
-只写一句「查不到」很难定位，多写一两句能省下来回询问的时间。GitHub 上的内容所有人可见。
 
 </details>
 

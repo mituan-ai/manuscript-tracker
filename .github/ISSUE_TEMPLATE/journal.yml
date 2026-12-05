@@ -6,10 +6,10 @@ body:
   - type: markdown
     attributes:
       value: |
-        先试试：登录投稿网站，打开列出你稿件的页面，点工具栏上的 mituan 图标，选「追踪这些稿件」。认不出来再提交这里。
-        **这里的内容所有人都能看到**，截图请先遮住稿件标题、姓名和稿件编号。不想公开的话，请改用邮件 mituan@eonmaze.com。
+        先试试：登录投稿网站，打开列出你稿件的页面，点工具栏上的 mituan 图标，选「追踪这些稿件」。
+        **这里的内容所有人可见**，截图里请遮住稿件标题、姓名和稿件编号。不想公开请发邮件到 mituan@eonmaze.com。
 
-        First try: sign in, open the page that lists your manuscripts and click the mituan icon in the toolbar, then Track these manuscripts. If that fails, request it here.
+        First try: sign in, open the page that lists your manuscripts, click the mituan icon in the toolbar and choose Track these manuscripts.
         **Everything here is public**; cover titles, names and IDs in screenshots, or email mituan@eonmaze.com.
   - type: input
     id: journal
@@ -35,13 +35,13 @@ body:
     id: status
     attributes:
       label: 你的稿件在这个网站上的情况 / Your manuscripts on this site
-      description: 有几篇、分别在哪个栏目（如 Submissions Being Processed、Co-Authored）、现在是什么状态。我们要照着真实页面来写识别，这些信息能帮我们判断还缺什么。/ How many, under which tab, and in what status. We build recognition from real pages, so this tells us what is still missing.
+      description: 有几篇、在哪个栏目、现在是什么状态 / How many, under which tab, and in what status
       placeholder: 1 篇在审（Under review），在「Submissions Being Processed」里
   - type: textarea
     id: screenshots
     attributes:
       label: 稿件列表页截图 / Screenshot of the manuscript list
-      description: 最有帮助的一项（先遮住标题、姓名和稿件编号）。可以直接把图片拖进来。/ The most useful part (cover titles, names and IDs). Drag images here.
+      description: 可以直接拖进来 / Drag images here
   - type: textarea
     id: tried
     attributes:

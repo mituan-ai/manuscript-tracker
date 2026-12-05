@@ -229,8 +229,8 @@ export const requestMail = ({ site = '' } = {}) =>
   mailto(
     L('希望支持：（期刊名称）', 'Support request: (journal name)'),
     L(
-      `你好，我希望 mituan 投稿追踪支持下面的期刊。\n\n期刊名称：\n出版社：\n投稿网站网址（登录页或首页即可，不用贴稿件页）：${site}\n\n我的稿件在这个网站上的情况（有几篇、在哪个栏目、现在是什么状态）：\n\n在稿件列表页点工具栏上的 mituan 图标后，弹窗里写了什么：\n\n稿件列表页的截图（最有帮助，请先遮住稿件标题、姓名和稿件编号）：\n`,
-      `Hi, I would like mituan Manuscript Tracker to support this journal.\n\nJournal:\nPublisher:\nSubmission site URL (the sign-in or home page; not a manuscript page): ${site}\n\nMy manuscripts on this site (how many, under which tab, current status):\n\nWhat the popup said when I clicked the mituan icon on the manuscript list:\n\nA screenshot of the manuscript list (the most useful part; please cover titles, names and manuscript IDs):\n`,
+      `你好，我希望 mituan 投稿追踪支持下面的期刊。\n\n期刊名称：\n出版社：\n投稿网站网址（登录页或首页即可，不用贴稿件页）：${site}\n\n我的稿件在这个网站上的情况（有几篇、在哪个栏目、现在是什么状态）：\n\n在稿件列表页点工具栏上的 mituan 图标后，弹窗里写了什么：\n\n稿件列表页的截图（请遮住稿件标题、姓名和稿件编号）：\n`,
+      `Hi, I would like mituan Manuscript Tracker to support this journal.\n\nJournal:\nPublisher:\nSubmission site URL (the sign-in or home page; not a manuscript page): ${site}\n\nMy manuscripts on this site (how many, under which tab, current status):\n\nWhat the popup said when I clicked the mituan icon on the manuscript list:\n\nA screenshot of the manuscript list (please cover titles, names and manuscript IDs):\n`,
     ),
   );
 
@@ -242,8 +242,8 @@ export const reportMail = ({ copied = false } = {}) =>
   mailto(
     L(`问题反馈：（一句话说明，例如「MDPI 共同作者的稿件不显示」） · v${version()}`, `Problem report: (one line, e.g. "MDPI co-authored manuscripts missing") · v${version()}`),
     L(
-      `期刊或投稿网站（例如 Sensors / susy.mdpi.com）：\n\n发生了什么（你看到了什么，本来应该是什么；有提示或报错请照抄原文）：\n\n怎么出现的（做了哪几步，每次都这样还是偶尔，从什么时候开始）：\n\n截图（扩展里和投稿网站上的各一张最有帮助，请先遮住稿件标题、姓名和稿件编号）：\n\n浏览器：${browserName()}\n\n诊断信息（不含账号、密码和稿件标题）：${copied ? '已经帮你复制好了，在下面粘贴即可' : '在追踪面板「设置 → 反馈问题」里点按钮会复制，再粘贴到下面'}\n\n`,
-      `Journal or submission site (e.g. Sensors / susy.mdpi.com):\n\nWhat happened (what you saw and what you expected; copy any message word for word):\n\nHow it happens (your steps; every time or sometimes; since when):\n\nScreenshots (one of the extension and one of the submission site help most; please cover titles, names and manuscript IDs):\n\nBrowser: ${browserName()}\n\nDiagnostics (no accounts, passwords or manuscript titles): ${copied ? 'already copied; paste them below' : 'the button under Settings → Report a problem in the dashboard copies them; paste them below'}\n\n`,
+      `期刊或投稿网站（例如 Sensors / susy.mdpi.com）：\n\n发生了什么（你看到了什么，本来应该是什么；有提示或报错请照抄原文）：\n\n怎么出现的（做了哪几步，每次都这样还是偶尔，从什么时候开始）：\n\n截图（扩展里和投稿网站上各一张，请遮住稿件标题、姓名和稿件编号）：\n\n浏览器：${browserName()}\n\n诊断信息（不含账号、密码和稿件标题）：${copied ? '已经帮你复制好了，在下面粘贴即可' : '在追踪面板「设置 → 反馈问题」里点按钮会复制，再粘贴到下面'}\n\n`,
+      `Journal or submission site (e.g. Sensors / susy.mdpi.com):\n\nWhat happened (what you saw and what you expected; copy any message word for word):\n\nHow it happens (your steps; every time or sometimes; since when):\n\nScreenshots (one of the extension and one of the submission site; please cover titles, names and manuscript IDs):\n\nBrowser: ${browserName()}\n\nDiagnostics (no accounts, passwords or manuscript titles): ${copied ? 'already copied; paste them below' : 'the button under Settings → Report a problem in the dashboard copies them; paste them below'}\n\n`,
     ),
   );
 
