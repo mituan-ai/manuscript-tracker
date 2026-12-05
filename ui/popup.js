@@ -179,7 +179,7 @@ async function detectHere(s) {
     const known = !s.web.some((w) => w.site === siteOf(tab.url)) && UNSUPPORTED_SITES.find((x) => x.host.test(host));
     if (known) {
       const mail = requestMail({ site: new URL(tab.url).origin });
-      slim(L(`暂不支持 ${esc(known.name)} 的投稿系统`, `${esc(known.name)} submissions are not supported yet`), L(`<a href="${esc(mail)}">告诉我们</a>你在用它投稿，我们会优先支持。`, `<a href="${esc(mail)}">Tell us</a> you submit here and we will prioritise it.`), 'i');
+      slim(L(`暂不支持 ${esc(known.name)} 的投稿系统`, `${esc(known.name)} submissions are not supported yet`), L(`需要追踪这里的稿件？<a href="${esc(mail)}">告诉我们</a>`, `Need to track manuscripts here? <a href="${esc(mail)}">Tell us</a>`), 'i');
     }
     return;
   }

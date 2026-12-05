@@ -465,7 +465,7 @@ function renderAccounts() {
       $('[data-who]', card).textContent = !sessionOn
         ? L(`先在浏览器里登录 ${site}，再点「连接 ${name}」。`, `Sign in at ${site} in this browser first, then click Connect ${name}.`)
         : !granted
-        ? L(`已连接，但浏览器收回了访问 ${site} 的权限，点「允许访问」后恢复查询。`, `Connected, but access to ${site} was withdrawn in the browser; click Allow access to resume.`)
+        ? L(`已连接，但浏览器已收回访问 ${site} 的权限。点「允许访问」恢复查询。`, `Connected, but the browser has withdrawn access to ${site}. Click Allow access to resume checks.`)
         : journals
         ? journals.length
           ? L(`已连接：${journals.join('、')}。登录其他 AIP 期刊网站后会自动加入。`, `Connected: ${journals.join(', ')}. Other AIP journal sites are added when you sign in to them in this browser.`)
@@ -854,8 +854,8 @@ function openBackupForm(mode) {
   f.reset();
   const exp = mode === 'export';
   $('#backupHint').textContent = exp
-    ? L(`设一个备份密码（至少 ${MIN_PASSWORD} 位）。恢复时要用到，忘了就无法恢复。`, `Choose a backup password (at least ${MIN_PASSWORD} characters). You will need it to restore; it can't be recovered.`)
-    : L('输入导出这个备份时设的密码。恢复不会删掉本机已有的账号和记录。', 'Enter the password you set when exporting this backup. Restoring keeps the accounts and records already on this device.');
+    ? L(`设置备份密码，至少 ${MIN_PASSWORD} 位。恢复时需要它，忘记后无法找回。`, `Set a backup password of at least ${MIN_PASSWORD} characters. You will need it to restore, and it cannot be recovered.`)
+    : L('输入导出时设置的备份密码。恢复不会删除本机已有的账号和记录。', 'Enter the password set when the backup was exported. Restoring keeps the accounts and records already on this device.');
   f.elements.password.placeholder = L('备份密码', 'Backup password');
   f.elements.confirm.hidden = !exp;
   f.elements.confirm.required = exp;
@@ -901,7 +901,7 @@ async function submitBackup() {
     Object.assign(document.createElement('a'), { href: url, download: `mituan-${L('备份', 'backup')}-${new Date().toISOString().slice(0, 10)}.json` }).click();
     setTimeout(() => URL.revokeObjectURL(url), 5000);
     closeBackupForm();
-    return toast(L('备份已下载。请连同密码一起妥善保管。', 'Backup downloaded. Keep it, and its password, somewhere safe.'));
+    return toast(L('备份已下载，请妥善保管文件和密码', 'Backup downloaded. Keep the file and its password safe.'));
   }
   const r = await send('ui:importBackup', { text: backupText, password: password.value });
   if (!r?.ok)
@@ -914,7 +914,7 @@ async function submitBackup() {
   const parts = [
     r.accounts && L(`${r.accounts} 个账号`, `${r.accounts} account${r.accounts === 1 ? '' : 's'}`),
     r.links && L(`${r.links} 个追踪链接或稿件号`, `${r.links} tracking link${r.links === 1 ? '' : 's'} or IDs`),
-    r.platforms.length && L(`连接 ${r.platforms.join('、')}`, `connected ${r.platforms.join(', ')}`),
+    r.platforms.length && L(`${r.platforms.join('、')} 的连接`, `the ${r.platforms.join(', ')} connection${r.platforms.length === 1 ? '' : 's'}`),
     r.pages && L(`${r.pages} 个网站`, `${r.pages} site${r.pages === 1 ? '' : 's'}`),
     r.items && L(`${r.items} 条稿件记录`, `${r.items} manuscript record${r.items === 1 ? '' : 's'}`),
   ].filter(Boolean);

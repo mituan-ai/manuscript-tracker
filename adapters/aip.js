@@ -45,7 +45,7 @@ async function readSite(ctx, site) {
     if (r.status >= 500 || r.status === 429) throw new Error(B(`暂时不可用（HTTP ${r.status}），稍后自动重试`, `temporarily unavailable (HTTP ${r.status}); it will be retried automatically`));
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     const p = await ctx.extract('pxpPage', r.text, r.url);
-    if (!p.login && !p.signedIn) throw parseError(B('打开的页面没有认出来（不是登录页，也不是登录后的页面），可能改版了', 'The page was not recognised (neither the sign-in page nor a signed-in page); the site may have changed'));
+    if (!p.login && !p.signedIn) throw parseError(B('页面没有认出来，可能改版了', 'The page was not recognised; the site may have changed'));
     return p;
   };
   const home = await open(pxpHome(site));
