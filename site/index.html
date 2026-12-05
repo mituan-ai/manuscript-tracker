@@ -79,6 +79,13 @@
     </div>
   </section>
 
+  <!-- 出版社剪影：只放确实有期刊能追踪的出版社，灰度、低对比，不抢主视觉 -->
+  <div class="wrap logoband">
+    <p><span data-l="zh">支持这些出版社的期刊</span><span data-l="en">Works with journals from</span></p>
+    <div class="logos"><img src="img/publishers/ieee.svg" alt="IEEE" loading="lazy"><img src="img/publishers/elsevier.svg" alt="Elsevier" loading="lazy"><img src="img/publishers/springer-nature.svg" alt="Springer Nature" loading="lazy"><img src="img/publishers/wiley.svg" alt="Wiley" loading="lazy"><img src="img/publishers/mdpi.svg" alt="MDPI" loading="lazy"><img src="img/publishers/taylor-francis.svg" alt="Taylor & Francis" loading="lazy"><img src="img/publishers/sage.svg" alt="Sage" loading="lazy"><img src="img/publishers/oxford.svg" alt="Oxford University Press" loading="lazy"><img src="img/publishers/cambridge.svg" alt="Cambridge University Press" loading="lazy"><img src="img/publishers/plos.svg" alt="PLOS" loading="lazy"></div>
+  </div>
+
+
   <!-- 功能 -->
   <section class="wrap sec" id="features">
     <div class="head"><h2><span data-l="zh">功能</span><span data-l="en">Features</span></h2></div>
@@ -104,64 +111,65 @@
 
   <!-- 支持范围：对外只分「支持」「暂不支持」；验证情况见 docs/platform-coverage.md -->
   <section class="wrap sec" id="support">
-    <div class="head"><h2><span data-l="zh">支持范围</span><span data-l="en">Supported systems</span></h2>
-      <p><span data-l="zh">使用同一投稿系统的期刊都能追踪，下列期刊仅为示例。</span><span data-l="en">Any journal on a supported submission system works. The journals below are examples.</span></p></div>
+    <div class="head"><h2><span data-l="zh">支持范围</span><span data-l="en">Supported journals</span></h2>
+      <p><span data-l="zh">下列期刊仅为示例，同一出版社用这些投稿系统的其他期刊同样支持。</span><span data-l="en">The journals below are examples. Other journals from these publishers on the same submission systems work too.</span></p></div>
     <div class="pubs">
       <article class="pub">
-        <header><h3>IEEE</h3></header>
-        <p data-l="zh">ScholarOne 和 IEEE Author Portal 上的期刊，填一次 ScholarOne 账号即可自动查询。TAC、RA-L 等 PaperCept 上的期刊另填 PaperCept 账号；IEEE/CAA JAS 登录后打开一次作者中心。</p>
-        <p data-l="en">Journals on ScholarOne and IEEE Author Portal are checked automatically once you enter your ScholarOne account. For TAC, RA-L and other journals on PaperCept, add your PaperCept account; for IEEE/CAA JAS, open its Author Center once after signing in.</p>
-        <ul class="jlist"><li><span class="jn">TPAMI</span><span class="js"><span data-l="zh">人工智能</span><span data-l="en">AI</span></span></li><li><span class="jn">TNNLS</span><span class="js"><span data-l="zh">机器学习</span><span data-l="en">Machine learning</span></span></li><li><span class="jn">TII</span><span class="js"><span data-l="zh">工业信息</span><span data-l="en">Industrial informatics</span></span></li><li><span class="jn">TMI</span><span class="js"><span data-l="zh">医学影像</span><span data-l="en">Medical imaging</span></span></li><li><span class="jn">IEEE/CAA JAS</span><span class="js"><span data-l="zh">自动化</span><span data-l="en">Automation</span></span></li><li><span class="jn">TAC</span><span class="js"><span data-l="zh">控制</span><span data-l="en">Control</span></span></li><li><span class="jn">RA-L</span><span class="js"><span data-l="zh">机器人</span><span data-l="en">Robotics</span></span></li></ul>
+        <h3 class="pub-logo pub-logo--ieee"><svg viewBox="-0.3 -0.3 61.91 17" role="img" aria-label="IEEE"><use href="img/publishers/ieee.svg#logo"/></svg></h3>
+        <ul class="jlist"><li><span class="jn">TPAMI</span><span class="js"><span data-l="zh">人工智能</span><span data-l="en">AI</span></span></li><li><span class="jn">TNNLS</span><span class="js"><span data-l="zh">机器学习</span><span data-l="en">Machine learning</span></span></li><li><span class="jn">TII</span><span class="js"><span data-l="zh">工业信息</span><span data-l="en">Industrial informatics</span></span></li><li><span class="jn">IEEE/CAA JAS</span><span class="js"><span data-l="zh">自动化</span><span data-l="en">Automation</span></span></li><li><span class="jn">TAC</span><span class="js"><span data-l="zh">控制</span><span data-l="en">Control</span></span></li><li><span class="jn">RA-L</span><span class="js"><span data-l="zh">机器人</span><span data-l="en">Robotics</span></span></li></ul>
+        <p class="sys"><span>ScholarOne</span><span>IEEE Author Portal</span><span>PaperCept</span></p>
+        <p class="how" data-l="zh">填一次 IEEE 账号自动查询；PaperCept 上的期刊另填 PaperCept 账号。</p>
+        <p class="how" data-l="en">Enter your IEEE account once. Journals on PaperCept use a PaperCept account.</p>
       </article>
       <article class="pub">
-        <header><h3>Elsevier</h3></header>
-        <p data-l="zh">打开投稿确认邮件中的「Track your submission」链接，点击扩展图标即可添加，无需登录。</p>
-        <p data-l="en">Open the “Track your submission” link from your confirmation email and click the extension icon to add it. No sign-in needed.</p>
+        <h3 class="pub-logo pub-logo--elsevier"><svg viewBox="0 0 600 91.37" role="img" aria-label="Elsevier"><use href="img/publishers/elsevier.svg#logo"/></svg></h3>
         <ul class="jlist"><li><span class="jn">Pattern Recognition</span><span class="js"><span data-l="zh">模式识别</span><span data-l="en">Pattern recognition</span></span></li><li><span class="jn">Medical Image Analysis</span><span class="js"><span data-l="zh">医学影像</span><span data-l="en">Medical imaging</span></span></li><li><span class="jn">Applied Energy</span><span class="js"><span data-l="zh">能源</span><span data-l="en">Energy</span></span></li><li><span class="jn">Water Research</span><span class="js"><span data-l="zh">环境</span><span data-l="en">Environment</span></span></li><li><span class="jn">Neural Networks</span><span class="js"><span data-l="zh">神经网络</span><span data-l="en">Neural networks</span></span></li><li><span class="jn">Knowledge-Based Systems</span><span class="js"><span data-l="zh">知识工程</span><span data-l="en">Knowledge systems</span></span></li></ul>
+        <p class="sys"><span>Track your submission</span><span>Editorial Manager</span></p>
+        <p class="how" data-l="zh">粘贴投稿确认邮件里的追踪链接，无需登录；Editorial Manager 上的期刊在作者主菜单点扩展图标。</p>
+        <p class="how" data-l="en">Paste the tracking link from the confirmation email, no sign-in needed. On Editorial Manager, click the extension icon on the Author Main Menu.</p>
+      </article>
+      <article class="pub">
+        <h3 class="pub-logo pub-logo--springer-nature"><svg viewBox="0 0 175 17" role="img" aria-label="Springer Nature"><use href="img/publishers/springer-nature.svg#logo"/></svg></h3>
+        <ul class="jlist"><li><span class="jn">Scientific Reports</span><span class="js"><span data-l="zh">综合</span><span data-l="en">Multidisciplinary</span></span></li><li><span class="jn">BMC Public Health</span><span class="js"><span data-l="zh">公共卫生</span><span data-l="en">Public health</span></span></li><li><span class="jn">BMC Medicine</span><span class="js"><span data-l="zh">医学</span><span data-l="en">Medicine</span></span></li><li><span class="jn">Applied Intelligence</span><span class="js"><span data-l="zh">人工智能</span><span data-l="en">AI</span></span></li><li><span class="jn">Neural Computing and Applications</span><span class="js"><span data-l="zh">神经计算</span><span data-l="en">Neural computing</span></span></li><li><span class="jn">Environmental Science and Pollution Research</span><span class="js"><span data-l="zh">环境</span><span data-l="en">Environment</span></span></li></ul>
+        <p class="sys"><span>Snapp</span><span>Editorial Manager</span></p>
+        <p class="how" data-l="zh">Snapp 上的期刊在账号页连接 Springer Nature；Editorial Manager 上的期刊在作者主菜单点扩展图标。</p>
+        <p class="how" data-l="en">For Snapp, connect Springer Nature on the Accounts tab. On Editorial Manager, click the extension icon on the Author Main Menu.</p>
+      </article>
+      <article class="pub">
+        <h3 class="pub-logo pub-logo--wiley"><svg viewBox="0 0 680 144" role="img" aria-label="Wiley"><use href="img/publishers/wiley.svg#logo"/></svg></h3>
+        <ul class="jlist"><li><span class="jn">Advanced Materials</span><span class="js"><span data-l="zh">材料</span><span data-l="en">Materials</span></span></li><li><span class="jn">Advanced Science</span><span class="js"><span data-l="zh">综合</span><span data-l="en">Multidisciplinary</span></span></li><li><span class="jn">Advanced Functional Materials</span><span class="js"><span data-l="zh">功能材料</span><span data-l="en">Functional materials</span></span></li><li><span class="jn">Advanced Energy Materials</span><span class="js"><span data-l="zh">能源材料</span><span data-l="en">Energy materials</span></span></li><li><span class="jn">Laser &amp; Photonics Reviews</span><span class="js"><span data-l="zh">光学</span><span data-l="en">Photonics</span></span></li><li><span class="jn">Int. J. Robust and Nonlinear Control</span><span class="js"><span data-l="zh">控制</span><span data-l="en">Control</span></span></li></ul>
+        <p class="sys"><span>Research Exchange</span><span>ScholarOne</span></p>
+        <p class="how" data-l="zh">在账号页连接 Wiley；还在 ScholarOne 上的期刊打开一次作者中心。</p>
+        <p class="how" data-l="en">Connect Wiley on the Accounts tab. For journals still on ScholarOne, open the Author Center once.</p>
+      </article>
+      <article class="pub">
+        <h3 class="pub-logo pub-logo--mdpi"><svg viewBox="0 0 598.7 394.9" role="img" aria-label="MDPI"><use href="img/publishers/mdpi.svg#logo"/></svg></h3>
+        <ul class="jlist"><li><span class="jn">Sensors</span><span class="js"><span data-l="zh">传感器</span><span data-l="en">Sensors</span></span></li><li><span class="jn">Applied Sciences</span><span class="js"><span data-l="zh">应用科学</span><span data-l="en">Applied sciences</span></span></li><li><span class="jn">Remote Sensing</span><span class="js"><span data-l="zh">遥感</span><span data-l="en">Remote sensing</span></span></li><li><span class="jn">IJMS</span><span class="js"><span data-l="zh">分子科学</span><span data-l="en">Molecular sciences</span></span></li><li><span class="jn">Energies</span><span class="js"><span data-l="zh">能源</span><span data-l="en">Energy</span></span></li><li><span class="jn">Molecules</span><span class="js"><span data-l="zh">化学</span><span data-l="en">Chemistry</span></span></li></ul>
+        <p class="sys"><span>SuSy</span></p>
+        <p class="how" data-l="zh">登录 MDPI 后，在账号页连接 MDPI。</p>
+        <p class="how" data-l="en">Sign in to MDPI, then connect it on the Accounts tab.</p>
+      </article>
+      <article class="pub pub-more">
+        <h3><span data-l="zh">其他出版社</span><span data-l="en">Other publishers</span></h3>
+        <ul class="plist">
+          <li><b>AIP Publishing</b><span><span data-l="zh">Journal of Applied Physics、Applied Physics Letters</span><span data-l="en">Journal of Applied Physics, Applied Physics Letters</span></span></li>
+          <li><b>IOP Publishing</b><span><span data-l="zh">Journal of Physics 系列、Nanotechnology</span><span data-l="en">Journal of Physics series, Nanotechnology</span></span></li>
+          <li><b>APS</b><span><span data-l="zh">PRL、PRX、PRB 等 Physical Review 期刊</span><span data-l="en">PRL, PRX, PRB and other Physical Review journals</span></span></li>
+          <li><b><span data-l="zh">Taylor &amp; Francis、Sage、Oxford、Cambridge</span><span data-l="en">Taylor &amp; Francis, Sage, Oxford, Cambridge</span></b><span><span data-l="zh">在 ScholarOne 上投稿的期刊</span><span data-l="en">Journals on ScholarOne</span></span></li>
+          <li><b><span data-l="zh">PLOS、Cell Press</span><span data-l="en">PLOS, Cell Press</span></b><span><span data-l="zh">在 Editorial Manager 上投稿的期刊</span><span data-l="en">Journals on Editorial Manager</span></span></li>
+        </ul>
       </article>
     </div>
-    <div class="systab-wrap">
-      <table class="systab">
-        <thead><tr>
-          <th><span data-l="zh">投稿系统</span><span data-l="en">System</span></th>
-          <th><span data-l="zh">期刊与会议</span><span data-l="en">Journals and conferences</span></th>
-          <th><span data-l="zh">接入方式</span><span data-l="en">How to connect</span></th></tr></thead>
-        <tbody>
-          <tr><th scope="row">Editorial Manager</th>
-            <td><span data-l="zh">Springer、Elsevier、PLOS、Cell Press 等</span><span data-l="en">Springer, Elsevier, PLOS, Cell Press and more</span></td>
-            <td><span data-l="zh">在作者主菜单点扩展图标</span><span data-l="en">Click the icon on the Author Main Menu</span></td></tr>
-          <tr><th scope="row">Springer Nature Snapp</th>
-            <td><span data-l="zh">BMC 全系、Nature 系列、Scientific Reports 等</span><span data-l="en">All BMC journals, Nature journals, Scientific Reports and more</span></td>
-            <td><span data-l="zh">登录后，在账号页点「连接 Springer Nature」</span><span data-l="en">Sign in, then click Connect Springer Nature on the Accounts tab</span></td></tr>
-          <tr><th scope="row">MDPI</th>
-            <td><span data-l="zh">Sensors、Applied Sciences、Remote Sensing 等全部期刊</span><span data-l="en">Sensors, Applied Sciences, Remote Sensing and all others</span></td>
-            <td><span data-l="zh">登录 MDPI 后，在账号页点「连接 MDPI」</span><span data-l="en">Sign in to MDPI, then click Connect MDPI on the Accounts tab</span></td></tr>
-          <tr><th scope="row">Wiley</th>
-            <td><span data-l="zh">Advanced Science、Advanced Functional Materials、Laser &amp; Photonics Reviews 等</span><span data-l="en">Advanced Science, Advanced Functional Materials, Laser &amp; Photonics Reviews and more</span></td>
-            <td><span data-l="zh">登录 Wiley 后，在账号页点「连接 Wiley」</span><span data-l="en">Sign in to Wiley, then click Connect Wiley on the Accounts tab</span></td></tr>
-          <tr><th scope="row">AIP Publishing</th>
-            <td><span data-l="zh">Journal of Applied Physics、Applied Physics Letters 等</span><span data-l="en">Journal of Applied Physics, Applied Physics Letters and more</span></td>
-            <td><span data-l="zh">登录期刊网站后，在账号页点「连接 AIP」</span><span data-l="en">Sign in to the journal site, then click Connect AIP on the Accounts tab</span></td></tr>
-          <tr><th scope="row">ScholarOne</th>
-            <td><span data-l="zh">Wiley、Taylor &amp; Francis、SAGE、The BMJ 等</span><span data-l="en">Wiley, Taylor &amp; Francis, SAGE, The BMJ and more</span></td>
-            <td><span data-l="zh">打开一次作者中心</span><span data-l="en">Open the Author Center once</span></td></tr>
-          <tr><th scope="row">IOP Publishing</th>
-            <td><span data-l="zh">Journal of Physics、Nanotechnology 等</span><span data-l="en">Journal of Physics, Nanotechnology and more</span></td>
-            <td><span data-l="zh">填写稿件号</span><span data-l="en">Enter the manuscript ID</span></td></tr>
-          <tr><th scope="row">APS</th>
-            <td><span data-l="zh">PRL、PRX、PRB 等 Physical Review 期刊</span><span data-l="en">PRL, PRX, PRB and other Physical Review journals</span></td>
-            <td><span data-l="zh">填写稿件号和作者姓</span><span data-l="en">Enter the manuscript code and a surname</span></td></tr>
-          <tr><th scope="row">IFAC PaperPlaza</th>
-            <td><span data-l="zh">Automatica、IFAC 世界大会等</span><span data-l="en">Automatica, IFAC World Congress and more</span></td>
-            <td><span data-l="zh">填写账号</span><span data-l="en">Enter your account</span></td></tr>
-          <tr><th scope="row"><span data-l="zh">TCCT 会议系统</span><span data-l="en">TCCT conference system</span></th>
-            <td><span data-l="zh">CCDC、CCC</span><span data-l="en">CCDC, CCC</span></td>
-            <td><span data-l="zh">填写账号</span><span data-l="en">Enter your account</span></td></tr>
-          <tr><th scope="row"><span data-l="zh">其他投稿网站</span><span data-l="en">Other submission sites</span></th>
-            <td><span data-l="zh">用表格列出稿件的系统，如 eJournalPress、OJS</span><span data-l="en">Systems that list manuscripts in a table, such as eJournalPress and OJS</span></td>
-            <td><span data-l="zh">在稿件列表页点扩展图标</span><span data-l="en">Click the icon on the manuscript list</span></td></tr>
-        </tbody>
-      </table>
+    <div class="groups">
+      <div>
+        <h3><span data-l="zh">学会与会议</span><span data-l="en">Societies and conferences</span></h3>
+        <ul class="jlist"><li><span class="jn"><span data-l="zh">CDC、ACC</span><span data-l="en">CDC, ACC</span></span><span class="js"><span data-l="zh">IEEE 控制系统学会</span><span data-l="en">IEEE Control Systems Society</span></span></li><li><span class="jn"><span data-l="zh">ICRA、IROS、CASE</span><span data-l="en">ICRA, IROS, CASE</span></span><span class="js"><span data-l="zh">IEEE 机器人与自动化学会</span><span data-l="en">IEEE Robotics and Automation Society</span></span></li><li><span class="jn"><span data-l="zh">Automatica、IFAC World Congress</span><span data-l="en">Automatica, IFAC World Congress</span></span><span class="js"><span data-l="zh">IFAC</span><span data-l="en">IFAC</span></span></li><li><span class="jn"><span data-l="zh">CCDC、CCC</span><span data-l="en">CCDC, CCC</span></span><span class="js"><span data-l="zh">TCCT</span><span data-l="en">TCCT</span></span></li></ul>
+      </div>
+      <div>
+        <h3><span data-l="zh">其他投稿网站</span><span data-l="en">Other submission sites</span></h3>
+        <p data-l="zh">eJournalPress、OJS 等用表格列出稿件的网站，在稿件列表页点扩展图标即可添加。</p>
+        <p data-l="en">Sites that list your manuscripts in a table, such as eJournalPress and OJS: click the extension icon on the list to add them.</p>
+      </div>
     </div>
     <div class="nosup">
       <div>
