@@ -19,6 +19,8 @@
 | Elsevier Track your submission | Pattern Recognition、Neural Networks、Applied Energy、Water Research 等 | 粘贴投稿确认邮件里的追踪链接，不用登录 | 🔶 接口用官方示例稿件核实，没有真实在审稿件 |
 | Editorial Manager | 大部分 Elsevier 期刊、Springer、PLOS、Cell Press、Wolters Kluwer 等 | 登录后在作者主菜单点扩展图标 →「追踪这些稿件」 | 🔶 菜单和文件夹页用真实账号核对过，缺审稿中稿件的样本 |
 | MDPI | Sensors、Applied Sciences、Remote Sensing、IJMS、Energies 等全部 MDPI 期刊 | 账号页点「连接 MDPI」，保持浏览器登录 MDPI | 🔶 接口用真实账号核实；扩展后台调用还没在真实浏览器里跑过 |
+| Wiley 作者看板 | Advanced Science、Advanced Functional Materials、Laser & Photonics Reviews 等在 Wiley 投稿系统（Research Exchange）上的期刊，录用后的出版进度也在 | 账号页点「连接 Wiley」，保持浏览器登录 authors.wiley.com | 🔶 接口用真实账号和一份草稿核实，没有在审稿件 |
+| AIP Publishing（Peer X-Press） | Journal of Applied Physics、Applied Physics Letters 等，每本期刊一个网站（jap.peerx-press.org…） | 账号页点「连接 AIP」，之后在浏览器里登录过的 AIP 期刊自动加入 | ⚠️ 主页、草稿详情页、登录页用真实账号核实；投出后的「Live Manuscripts」文件夹没见过，按 APL 作者说明处理 |
 | IOP Publishing | JPCM、Nanotechnology、MLST、PMB 等全部 IOP 期刊 | 填稿件号（如 JPCM-123456），不用登录 | 🔶 接口和 19 个阶段名称已核实，没有真实在审稿件 |
 | APS | PRL、PRX、PRA–PRE、PR Applied 等 Physical Review 系列 | 填稿件号和作者姓，不用登录 | ⚠️ 查询表单和「查不到」页已核实，查到时的结果页没有样本 |
 | 其他用表格列出稿件的网站 | eJournalPress（*.msubmit.net）、OJS、部分中文期刊采编系统 | 在稿件列表页点扩展图标 →「追踪这些稿件」 | ⚠️ 通用识别，未逐一核对；识别不到时不显示 |
@@ -33,7 +35,6 @@
 | --- | --- | --- | --- |
 | Springer Nature Snapp | Nature 系列、Scientific Reports、BMC、新迁过去的 Springer 期刊 | 暂不支持 | 单页应用，通用识别读不到；需要真实账号抓「Your research」背后的接口 |
 | Frontiers | Frontiers 全部期刊 | 暂不支持 | 单页应用；需要真实账号抓 My Submissions 的接口 |
-| Wiley Research Exchange | 已迁到新门户的 Wiley 期刊（还在 ScholarOne 上的已支持） | 暂不支持 | 和 IEEE Author Portal 同一产品，只差租户编号；需要一个 Wiley ReX 账号，看一次 `api/dashboard/<编号>/submissions` 请求 |
 | Taylor & Francis 新投稿门户 | 迁到 rp.tandfonline.com 的期刊（还在 ScholarOne 上的已支持） | 暂不支持 | 单页应用；需要真实账号抓 dashboard 接口 |
 | ACS Paragon Plus | ACS 全部期刊 | 暂不支持 | 底层是 ScholarOne，但用 ACS ID 登录，还在迁新门户；需要真实账号 |
 | Science CTS | Science、Science Advances 等 | 暂不支持 | 不清楚页面结构；需要真实账号 |
@@ -64,6 +65,8 @@
 - ScholarOne 站点标识：mc 上是 `tii`，其他服务器是 `mc03/ieee-jas`。旧数据都是 mc 上的，不需要迁移。会话按服务器分，某个站点需要重新登录时，只顺带重登同一台服务器上的站点。
 - 0.5.x 时 mc03、PaperCept、MDPI 还没有专门支持，用户可能把它们加成了「其他投稿网站」。升级后不做迁移：同一篇稿件在通用识别和专门支持的平台都有时，`hideDuplicates`（`lib/normalize.js`）只显示、只通知专门支持的那一条。
 - PaperCept 三个站点共用 `adapters/paperplaza.js` 的 `makePaperPlaza`，账号 id 分别是 `paperplaza`、`css`、`ras`。
-- MDPI：`adapters/mdpi.js`。先打开 `/user/my_manuscripts/status` 取页面里的 `susy_csrf_token`，再从 `/user/ajax/get_api_jwt` 取令牌，然后带 `susy-auth-token: Bearer …` 和 `susy-csrf-token` 请求头调 `/restapi/my_manuscript/list?status_type=…`，少了这两个头会返回 403。MDPI 的 CDN 会拦无头浏览器（403「Access Denied」），扩展里提示「被拦截」，在 MDPI 页面上点扩展图标会马上重试。
+- MDPI：`adapters/mdpi.js`。没登录时稿件页经 `/user/login` 跳到 `auth.mdpi.com`，扩展没有那个网站的权限，请求直接失败；这时再请求一次 MDPI 首页，能打开就按「需要登录」处理（0.6.0 起一直误报成网络错误，2026-12-04 真实测试发现）。先打开 `/user/my_manuscripts/status` 取页面里的 `susy_csrf_token`，再从 `/user/ajax/get_api_jwt` 取令牌，然后带 `susy-auth-token: Bearer …` 和 `susy-csrf-token` 请求头调 `/restapi/my_manuscript/list?status_type=…`，少了这两个头会返回 403。MDPI 的 CDN 会拦无头浏览器（403「Access Denied」），扩展里提示「被拦截」，在 MDPI 页面上点扩展图标会马上重试。
 - Editorial Manager：`lib/scan.js` 的 `framesOf`（跟进同源 iframe）、`countAfter`（文件夹数字在旁边的 span 里）、`menuLike`（全是 0 篇的菜单不算登录过期）；弹窗读取所有同源框架。
+- Wiley：`adapters/wiley.js`。读 `authors.wiley.com/dashboard/api/v2/cards`（带 Cookie，一次返回全部），草稿不追踪，稿件的键用不变的 `submissionId`；206 或带 `affectedSystem`/`errorMessage` 时结果不全，拿到的照常更新并提示部分没查到。没登录时 cards 302 到 `/dashboard/error`。会话约两天过期，重新登录走 `/dashboard/api/v1/auth/login?returnUrl=…` → `wiley.scienceconnect.io`；SSO 还在时能否静默登回去没验证过，验证后可以照 `rex.js` 的 `loginWindow` 在最小化窗口里自动登录。投稿系统本身是 `submission.wiley.com`（ReX 租户 1，`api/dashboard/1/submissions/_search`，和 IEEE 同一套），没有用，因为它不含录用后的出版阶段。MDPI、Wiley、AIP 共用 `lib/hosts.js` 的 `SESSION_SITES`（连接按钮、弹窗入口、打开它们的页面后重试）。
+- AIP：`adapters/aip.js` 加 `lib/extract.js` 的 `pxpPage`。每本期刊：主页 `/cgi-bin/main.plex?form_type=home`（只靠 Cookie）→ 文字里带 Manuscripts 的文件夹链接（只跟一层，不跟投稿、说明、出版状态）→ `form_type=view_ms` 稿件详情页的 Current Stage。页面用 `<base href>` 配相对链接。详情页里有「Continue Partial Submission」的是草稿。要加的期刊记在平台状态 `sites` 里：连接时（加上已经打开的 AIP 标签页）、连接后打开 `*.peerx-press.org/cgi-bin/main.plex` 时由 `background.js` 的 `addAipSite` 加入。只跟同一网站 `/cgi-bin/main.plex` 下的链接，`form_type` 像操作的不跟；已登录的页面靠退出链接判断。期刊记录里的 `okAt` 是最近一次读成功的时间：只打开过登录页、从没读成功的期刊不提示也不列出；读成功过、后来遇到登录页的记进 `expired`，和「其他网站」一样单独提示。拿到第一份在审稿件后，核对文件夹页和阶段名称（`lib/normalize.js` 里 eJournalPress 的说法未实测）。
 - 升级验证情况：用真实稿件跑一次，把页面样本放进 `test/fixtures.local/`（不入库），在测试里加用例。APS 尤其需要一份查到稿件时的结果页。

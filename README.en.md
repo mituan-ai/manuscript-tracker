@@ -48,6 +48,8 @@ The extension works per submission system, so every journal on a supported syste
 | **Elsevier** Track your submission | Pattern Recognition, Medical Image Analysis, Applied Energy, Neural Networks and more | Tracking link from the submission confirmation email; no sign-in needed |
 | **Editorial Manager** | Journals from Springer, Elsevier, PLOS, Cell Press and others | Sign in, then click the extension icon on the Author Main Menu |
 | **MDPI** | Sensors, Applied Sciences, Remote Sensing, IJMS and all other MDPI journals | Uses your MDPI sign-in in the browser; no password needed |
+| **Wiley** | Advanced Science, Advanced Functional Materials, Laser & Photonics Reviews and other journals on the Wiley submission system | Uses your Wiley sign-in in the browser; no password needed |
+| **AIP Publishing** | Journal of Applied Physics, Applied Physics Letters and more | Uses your sign-in in the browser; no password needed |
 | IOP Publishing | Journal of Physics: Condensed Matter, Nanotechnology and all other IOP journals | Manuscript ID; no sign-in needed |
 | APS | PRL, PRX, PRA through PRE and the rest of the Physical Review family | Manuscript code and author surname; no sign-in needed |
 | ScholarOne journals of other publishers | Wiley, Taylor & Francis, SAGE, The BMJ and more | Added after you open the journal's Author Center once |
@@ -55,7 +57,7 @@ The extension works per submission system, so every journal on a supported syste
 | TCCT CMS | CCDC, CCC | Enter your account once; signs in automatically |
 | Other submission sites | eJournalPress, OJS and other systems that list manuscripts in a table | Click the extension icon on the manuscript list |
 
-**Not yet supported**: Nature journals and BMC, Frontiers, the new Wiley and Taylor & Francis portals, ACS, Science, OpenReview, and Chinese systems such as CNKI and Magtech.
+**Not yet supported**: Nature journals and BMC, Frontiers, the new Taylor & Francis portal, ACS, Science, OpenReview, and Chinese systems such as CNKI and Magtech.
 
 Don't see your journal? [Tell us](mailto:mituan@eonmaze.com?subject=Support%20request%3A%20%28journal%20name%29&body=Hi%2C%20I%20would%20like%20mituan%20Manuscript%20Tracker%20to%20support%20this%20journal%3A%0A%0AJournal%20name%3A%0ASubmission%20site%20URL%20%28the%20sign-in%20page%20or%20home%20page%20is%20enough%29%3A%0A%0A%28Optional%29%20A%20screenshot%20of%20the%20manuscript%20list%2C%20with%20titles%20and%20names%20covered.%0A): it opens an email with a template; fill in the journal name and submission site and send it. You can also write to mituan@eonmaze.com directly.
 
@@ -83,11 +85,13 @@ Click the mituan icon on the toolbar, then "Dashboard". Connect each platform yo
 | Elsevier | Open the "Track your submission" link from the submission confirmation email, click the extension icon on that page, then "Track this manuscript". You can also paste the link on the "Accounts" tab. |
 | IOP, APS | Enter the manuscript IDs on the "Accounts" tab (for APS, add the surname of one of the first three authors). |
 | MDPI | Click "Connect MDPI" on the "Accounts" tab, or click the extension icon on susy.mdpi.com and then "Connect MDPI". Just stay signed in to MDPI in the browser. |
+| Wiley | Click "Connect Wiley" on the "Accounts" tab, or click the extension icon on authors.wiley.com and then "Connect Wiley". Just stay signed in to Wiley in the browser. |
+| AIP Publishing | Click "Connect AIP" on the "Accounts" tab, or click the extension icon on a journal site such as jap.peerx-press.org and then "Connect AIP". AIP journals you sign in to in the browser are then added automatically. |
 | Other submission sites | Sign in and open the page that lists your manuscripts, such as the Author Main Menu in Editorial Manager. Click the extension icon and choose "Track these manuscripts" if manuscripts are found; it then updates in the background. For sites outside the list of common submission systems, the browser asks once whether to allow access. |
 
 Everything after that is automatic. All platforms are checked every 4 hours by default; you can change this to every hour or every 12 hours in "Settings". Click the toolbar icon to see active manuscripts grouped by journal. The dashboard lists all manuscripts; open one to see its status timeline.
 
-For MDPI and sites added through generic recognition, the extension does not store a password. It refreshes using your browser's existing sign-in. When that sign-in expires, the panel tells you, and opening the page once more brings it back. Sites you haven't allowed access to are updated only when you open that page.
+For MDPI, Wiley, AIP and sites added through generic recognition, the extension does not store a password. It refreshes using your browser's existing sign-in. When that sign-in expires, the panel tells you, and opening the page once more brings it back. Sites you haven't allowed access to are updated only when you open that page.
 
 ## Accounts and privacy
 
@@ -153,7 +157,7 @@ Diagnostics include only the version, platform status and activity log, never ac
 </details>
 
 <details>
-<summary><b>The extension was turned off after updating to 0.7.0?</b></summary>
+<summary><b>The extension was turned off after an update?</b></summary>
 
 Version 0.7.0 adds access to common submission systems in one go, so new journals won't need your approval one by one. When an extension asks for new permissions, the browser turns it off until you confirm: open the extensions page (`edge://extensions` or `chrome://extensions`) and click "Enable" or "Accept permissions" on the mituan Manuscript Tracker card. Your accounts and records are kept.
 
@@ -165,7 +169,7 @@ Plain JavaScript (Manifest V3) with no build step. After making changes, click "
 
 ```text
 background.js        scheduling, notifications, message handling
-adapters/            one file per platform: rex, scholarone, paperplaza, tcct, elsevier, iop, aps, mdpi, web (generic recognition)
+adapters/            one file per platform: rex, scholarone, paperplaza, tcct, elsevier, iop, aps, mdpi, wiley, aip, web (generic recognition)
 content/login.js     fills in forms in sign-in windows; remembers sign-ins in your tabs
 content/capture.js   recognizes manuscripts when you open a site you've added
 lib/scan.js          generic recognition: finds manuscript tables on any page

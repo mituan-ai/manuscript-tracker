@@ -48,6 +48,8 @@
 | **Elsevier** Track your submission | Pattern Recognition、Medical Image Analysis、Applied Energy、Neural Networks 等 | 投稿确认邮件里的追踪链接，无需登录 |
 | **Editorial Manager** | Springer、Elsevier、PLOS、Cell Press 等出版社的期刊 | 登录后在作者主菜单点扩展图标 |
 | **MDPI** | Sensors、Applied Sciences、Remote Sensing、IJMS 等全部期刊 | 借用浏览器里的 MDPI 登录，无需密码 |
+| **Wiley** | Advanced Science、Advanced Functional Materials、Laser & Photonics Reviews 等在 Wiley 投稿系统投稿的期刊 | 借用浏览器里的 Wiley 登录，无需密码 |
+| **AIP Publishing** | Journal of Applied Physics、Applied Physics Letters 等 | 借用浏览器里的登录，无需密码 |
 | IOP Publishing | Journal of Physics: Condensed Matter、Nanotechnology 等全部期刊 | 填稿件号，无需登录 |
 | APS | PRL、PRX、PRA 到 PRE 等 Physical Review 系列 | 填稿件号和作者姓，无需登录 |
 | 其他出版社的 ScholarOne 期刊 | Wiley、Taylor & Francis、SAGE、The BMJ 等 | 打开一次该期刊的作者中心后自动加入 |
@@ -55,7 +57,7 @@
 | TCCT CMS | CCDC 中国控制与决策会议、CCC 中国控制会议 | 填一次账号，自动登录 |
 | 其他投稿网站 | eJournalPress、OJS 等用表格列出稿件的系统 | 在稿件列表页点扩展图标 |
 
-**暂不支持**：Nature 系列与 BMC、Frontiers、Wiley 与 Taylor & Francis 的新投稿门户、ACS、Science、OpenReview，以及知网、玛格泰克等中文期刊系统。
+**暂不支持**：Nature 系列与 BMC、Frontiers、Taylor & Francis 的新投稿门户、ACS、Science、OpenReview，以及知网、玛格泰克等中文期刊系统。
 
 没有你投稿的期刊？[告诉我们](mailto:mituan@eonmaze.com?subject=%E5%B8%8C%E6%9C%9B%E6%94%AF%E6%8C%81%EF%BC%9A%EF%BC%88%E6%9C%9F%E5%88%8A%E5%90%8D%E7%A7%B0%EF%BC%89&body=%E4%BD%A0%E5%A5%BD%EF%BC%8C%E6%88%91%E5%B8%8C%E6%9C%9B%20mituan%20%E6%8A%95%E7%A8%BF%E8%BF%BD%E8%B8%AA%E6%94%AF%E6%8C%81%E4%B8%8B%E9%9D%A2%E7%9A%84%E6%9C%9F%E5%88%8A%EF%BC%9A%0A%0A%E6%9C%9F%E5%88%8A%E5%90%8D%E7%A7%B0%EF%BC%9A%0A%E6%8A%95%E7%A8%BF%E7%BD%91%E7%AB%99%E7%BD%91%E5%9D%80%EF%BC%88%E7%99%BB%E5%BD%95%E9%A1%B5%E6%88%96%E9%A6%96%E9%A1%B5%E5%8D%B3%E5%8F%AF%EF%BC%89%EF%BC%9A%0A%0A%EF%BC%88%E5%8F%AF%E9%80%89%EF%BC%89%E7%A8%BF%E4%BB%B6%E5%88%97%E8%A1%A8%E9%A1%B5%E7%9A%84%E6%88%AA%E5%9B%BE%EF%BC%8C%E8%AF%B7%E5%85%88%E9%81%AE%E4%BD%8F%E7%A8%BF%E4%BB%B6%E9%A2%98%E7%9B%AE%E5%92%8C%E5%A7%93%E5%90%8D%E3%80%82%0A)：点开会生成一封写好模板的邮件，填上期刊名称和投稿网址就能发送。也可以直接写信到 mituan@eonmaze.com。
 
@@ -83,11 +85,13 @@
 | Elsevier | 打开投稿确认邮件里的「Track your submission」链接，在追踪页上点扩展图标，再点「追踪这篇稿件」；也可以把链接粘贴到「账号」页。 |
 | IOP、APS | 在「账号」页填写稿件号（APS 另加前三位作者之一的姓）。 |
 | MDPI | 在「账号」页点「连接 MDPI」，或在 susy.mdpi.com 上点扩展图标，再点「连接 MDPI」。保持浏览器里登录着 MDPI 即可。 |
+| Wiley | 在「账号」页点「连接 Wiley」，或在 authors.wiley.com 上点扩展图标，再点「连接 Wiley」。保持浏览器里登录着 Wiley 即可。 |
+| AIP Publishing | 在「账号」页点「连接 AIP」，或在 jap.peerx-press.org 等期刊网站上点扩展图标，再点「连接 AIP」。之后在浏览器里登录过的 AIP 期刊会自动加入。 |
 | 其他投稿网站 | 登录后打开列出你稿件的页面，例如 Editorial Manager 的作者主菜单（Author Main Menu）或「Submissions Being Processed」。点扩展图标，识别到稿件时点「追踪这些稿件」，之后会在后台更新（不在常见投稿系统名单里的网站，浏览器会再问你一次是否允许访问）。 |
 
 之后的事都是自动的：所有平台默认每 4 小时查一次，可以在「设置」里改成每 1 小时或每 12 小时。点工具栏图标能看到按期刊分组的进行中稿件。追踪面板里有全部稿件，点开一篇可以看它的状态时间线。
 
-MDPI 和通过通用识别添加的网站，扩展不保存密码，而是借用浏览器里的登录状态刷新。登录过期时，面板上会提示，你再打开一次那个页面就会恢复。没有允许访问的网站，只在你打开那个页面时更新。
+MDPI、Wiley、AIP 和通过通用识别添加的网站，扩展不保存密码，而是借用浏览器里的登录状态刷新。登录过期时，面板上会提示，你再打开一次那个页面就会恢复。没有允许访问的网站，只在你打开那个页面时更新。
 
 ## 账号与隐私
 
@@ -153,7 +157,7 @@ MDPI 和通过通用识别添加的网站，扩展不保存密码，而是借用
 </details>
 
 <details>
-<summary><b>更新到 0.7.0 后扩展被停用了？</b></summary>
+<summary><b>更新到新版本后扩展被停用了？</b></summary>
 
 0.7.0 一次性加入了常见投稿系统的访问权限，以后新增期刊就不用你再逐个授权。浏览器遇到新权限时会先停用扩展，等你确认：打开扩展页（`edge://extensions` 或 `chrome://extensions`），在 mituan 投稿追踪的卡片上点「重新启用」或「接受权限」即可。账号和稿件记录都还在。
 
@@ -165,7 +169,7 @@ MDPI 和通过通用识别添加的网站，扩展不保存密码，而是借用
 
 ```text
 background.js        调度、通知、消息处理
-adapters/            每个平台一个文件：rex、scholarone、paperplaza、tcct、elsevier、iop、aps、mdpi、web（通用识别）
+adapters/            每个平台一个文件：rex、scholarone、paperplaza、tcct、elsevier、iop、aps、mdpi、wiley、aip、web（通用识别）
 content/login.js     登录窗口里自动填表；在你的标签页里记下登录
 content/capture.js   你打开已添加的网站时，顺手识别稿件
 lib/scan.js          通用识别：在任意页面里找稿件表格
