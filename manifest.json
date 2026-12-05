@@ -54,6 +54,8 @@
     "https://tnlkuelk67.execute-api.us-east-1.amazonaws.com/*",
     "https://*.editorialmanager.com/*",
     "https://susy.mdpi.com/*",
+    "https://authors.wiley.com/*",
+    "https://*.peerx-press.org/*",
     "https://oh0l6sxf16.execute-api.eu-west-1.amazonaws.com/*",
     "https://authors.aps.org/*",
     "https://*.msubmit.net/*",

@@ -108,7 +108,7 @@ test('界面语言：L 立即取当前语言，B 存两种、loc 显示时再取
   assert.equal(FAMILIES[0].name, 'IEEE journals');
   assert.equal(FILTERS.active.label, 'In progress');
   assert.equal(ACCOUNT_LABEL.scholarone, 'ScholarOne account');
-  assert.deepEqual(Object.keys(ACCOUNT_LABEL), ['scholarone', 'rex', 'paperplaza', 'css', 'ras', 'tcct', 'elsevier', 'iop', 'aps', 'mdpi', 'web']);
+  assert.deepEqual(Object.keys(ACCOUNT_LABEL), ['scholarone', 'rex', 'paperplaza', 'css', 'ras', 'tcct', 'elsevier', 'iop', 'aps', 'mdpi', 'wiley', 'aip', 'web']);
 });
 
 test('需要登录：平台已经说明了原因时，标题只写期刊类型，不重复「登录」', () => {
@@ -121,7 +121,7 @@ test('需要登录：平台已经说明了原因时，标题只写期刊类型�
 });
 
 test('账号分组：默认顺序，Editorial Manager 上的网站归 Springer', () => {
-  assert.deepEqual(FAMILIES.map((f) => f.id), ['ieee', 'elsevier', 'springer', 'mdpi', 'iop', 'aps', 'papercept', 'ifac', 'tcct', 'other']);
+  assert.deepEqual(FAMILIES.map((f) => f.id), ['ieee', 'elsevier', 'springer', 'mdpi', 'wiley', 'aip', 'iop', 'aps', 'papercept', 'ifac', 'tcct', 'other']);
   assert.equal(familyOf('web').id, 'other');
   assert.equal(familyOf('css').id, 'papercept');
   assert.equal(familyOfItem({ platform: 'web', url: 'https://www.editorialmanager.com/jdsj/default2.aspx' }).id, 'springer');
@@ -129,4 +129,16 @@ test('账号分组：默认顺序，Editorial Manager 上的网站归 Springer',
   assert.equal(familyOfItem({ platform: 'web', url: '' }).id, 'other');
   const state = { adapters: [{ id: 'web' }], running: [], platforms: {}, web: [{ journal: 'J1', status: 'expired', url: 'https://www.editorialmanager.com/j1/' }, { journal: 'J2', status: 'expired', url: 'https://example.org/list' }] };
   assert.deepEqual(problems(state).map((p) => p.family), ['springer', 'other']);
+});
+
+test('AIP 个别期刊登录过期：单独提示怎么恢复；全部过期时只提示一次', () => {
+  setLang('zh');
+  const base = { adapters: [{ id: 'aip' }], running: [], sessions: { aip: { journals: ['Journal of Applied Physics', 'Applied Physics Letters'], expired: ['Applied Physics Letters'] } } };
+  const [one] = problems({ ...base, platforms: { aip: { status: 'ok' } } });
+  assert.equal(one.title, 'Applied Physics Letters的登录已过期');
+  assert.equal(one.own, true);
+  assert.equal(one.family, 'aip');
+  const all = problems({ ...base, platforms: { aip: { status: 'need-human', message: 'AIP 期刊的登录已过期' } } });
+  assert.equal(all.length, 1);
+  assert.equal(all[0].level, 'action');
 });

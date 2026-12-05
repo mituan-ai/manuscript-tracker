@@ -1,7 +1,7 @@
 // 弹窗：一眼看到各期刊里进行中、以及 30 天内刚有结果的稿件。账号、全部稿件和设置在追踪面板里。
 import { send, esc, ago, prepareItems, isActive, isRecentResult, groupByJournal, problems, lastCheckedAt, msRow, journalHead, ICON, openPanel, BRAND, footerHtml, L, localizeAttrs, setHtml, onlyLogs, hasConnection } from './common.js';
 import { scanPage, siteOf, originPattern, NATIVE_HOSTS } from '../lib/scan.js';
-import { S1_HOST, s1SiteOf, s1NeedsGrant, s1Pattern, PERMISSION } from '../lib/hosts.js';
+import { S1_HOST, s1SiteOf, s1NeedsGrant, s1Pattern, PERMISSION, SESSION_SITES } from '../lib/hosts.js';
 
 const $ = (s) => document.querySelector(s);
 
@@ -116,26 +116,35 @@ async function detectHere(s) {
     });
     return;
   }
-  if (host === 'susy.mdpi.com') {
-    if (s.mdpiConnected && s.granted?.mdpi) {
-      // 上次没查成（登录过期或被拦截）：你现在打开了 MDPI，马上再查一次
-      const st = s.platforms.mdpi?.status;
-      if (['need-human', 'blocked'].includes(st) && !s.running.includes('mdpi')) {
-        await send('ui:refresh', { id: 'mdpi' });
-        return slim(L('正在重新查询 MDPI', 'Checking MDPI again'), L('上次没有查到；确认你已登录 susy.mdpi.com。', 'The last check failed; make sure you are signed in to susy.mdpi.com.'), 'i');
+  const sid = Object.keys(SESSION_SITES).find((k) => SESSION_SITES[k].host.test(host));
+  if (sid) {
+    const { name } = SESSION_SITES[sid];
+    const site = L(...SESSION_SITES[sid].site);
+    if (s.sessions?.[sid] && s.granted?.[sid]) {
+      // AIP 按期刊加：这本期刊还没加进来（连接之前就打开的）就加上；在等你登录的，马上再查
+      if (sid === 'aip') {
+        const r = await send('ui:aipSite', { url: tab.url, journal: tab.title });
+        if (r?.added) return slim(L('已加入这本 AIP 期刊', 'This AIP journal was added'), L('正在查询，结果会出现在稿件列表里。', 'Checking now; results will appear in the manuscript list.'));
+        if (r?.checking) return slim(L('正在重新查询这本 AIP 期刊', 'Checking this AIP journal again'), L('确认你已在这个网站登录。', 'Make sure you are signed in on this site.'), 'i');
       }
-      return slim(L('MDPI 已在追踪', 'MDPI is being tracked'));
+      // 上次没查成（登录过期或被拦截）：你现在打开了这个网站，马上再查一次
+      const st = s.platforms[sid]?.status;
+      if (['need-human', 'blocked'].includes(st) && !s.running.includes(sid)) {
+        await send('ui:refresh', { id: sid });
+        return slim(L(`正在重新查询 ${name}`, `Checking ${name} again`), L(`上次没有查到；确认你已登录 ${site}。`, `The last check failed; make sure you are signed in to ${site}.`), 'i');
+      }
+      return slim(L(`${name} 已在追踪`, `${name} is being tracked`));
     }
     here(`<div class="card here">
-      <div class="here-head"><span class="ico">${ICON.search}</span><div class="grow"><b>${L('追踪你的 MDPI 稿件', 'Track your MDPI manuscripts')}</b><div class="small">${L('借用这个浏览器里的 MDPI 登录，不用填密码', "Uses your MDPI sign-in in this browser; no password needed")}</div></div></div>
-      <button class="primary" id="hereMdpi" type="button">${L('连接 MDPI', 'Connect MDPI')}</button>
+      <div class="here-head"><span class="ico">${ICON.search}</span><div class="grow"><b>${L(`追踪你的 ${name} 稿件`, `Track your ${name} manuscripts`)}</b><div class="small">${L(`借用这个浏览器里的 ${name} 登录，不用填密码`, `Uses your ${name} sign-in in this browser; no password needed`)}</div></div></div>
+      <button class="primary" id="hereSession" type="button">${L(`连接 ${name}`, `Connect ${name}`)}</button>
     </div>`);
-    $('#hereMdpi').addEventListener('click', () => {
-      chrome.permissions.request({ origins: [PERMISSION.mdpi] }).then(
+    $('#hereSession').addEventListener('click', () => {
+      chrome.permissions.request({ origins: [PERMISSION[sid]] }).then(
         async (ok) => {
-          if (!ok) return slim(L('未授权，暂时无法追踪 MDPI', 'Not allowed; MDPI cannot be tracked yet'), '', '!');
-          await send('ui:mdpi', { connect: true });
-          slim(L('已连接 MDPI', 'MDPI connected'), L('正在查询，结果会出现在稿件列表里。', 'Checking now; results will appear in the manuscript list.'));
+          if (!ok) return slim(L(`未授权，暂时无法追踪 ${name}`, `Not allowed; ${name} cannot be tracked yet`), '', '!');
+          const r = await send('ui:session', { id: sid, connect: true, url: tab.url, journal: tab.title });
+          slim(L(`已连接 ${name}`, `${name} connected`), r?.checking ? L('正在查询，结果会出现在稿件列表里。', 'Checking now; results will appear in the manuscript list.') : L(`登录 ${site} 后会自动开始查询。`, `Checking starts once you sign in at ${site}.`));
         },
         () => {},
       );

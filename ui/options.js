@@ -7,7 +7,7 @@ import {
 } from './common.js';
 import { INTERVALS } from '../lib/store.js';
 import { originPattern } from '../lib/scan.js';
-import { parseS1Site, s1NeedsGrant, s1Pattern, PERMISSION } from '../lib/hosts.js';
+import { parseS1Site, s1NeedsGrant, s1Pattern, PERMISSION, SESSION_SITES } from '../lib/hosts.js';
 
 // 界面文字用 L(中文, English)。切换语言会重新加载页面，所以模块顶层的 L() 也总是当前语言。
 const $ = (s, root = document) => root.querySelector(s);
@@ -88,7 +88,7 @@ function renderAlerts() {
   const action = list.filter((p) => p.level === 'action');
   const warn = list.filter((p) => p.level === 'warn' && !p.own);
   let html = action.map(alertHtml).join('');
-  // 其他投稿网站登录过期：不会自己恢复，单独说明怎么办
+  // 其他投稿网站、AIP 期刊的登录过期：不会自己恢复，单独说明怎么办
   html += list
     .filter((p) => p.own)
     .map((p) => `<div class="banner warn"><span class="ico">i</span><div class="grow"><b>${esc(p.title)}</b><div class="small">${esc(p.detail)}</div></div><button class="sm ghost" data-goto="#accounts/${esc(p.family)}">${L('查看', 'View')}</button></div>`)
@@ -296,9 +296,9 @@ function slotHtml(s) {
   </div>`;
 }
 
-function mdpiHtml() {
-  return `<div class="slot" data-mdpi>
-    <div class="slot-head"><span class="label">${L('MDPI 账号', 'MDPI account')}</span><span class="grow"></span><span class="row" data-acts></span></div>
+function sessionHtml(id) {
+  return `<div class="slot" data-session="${id}">
+    <div class="slot-head"><span class="label">${L(`${SESSION_SITES[id].name} 账号`, `${SESSION_SITES[id].name} account`)}</span><span class="grow"></span><span class="row" data-acts></span></div>
     <div class="who" data-who></div>
   </div>`;
 }
@@ -356,8 +356,8 @@ function buildFamilies() {
       ? `<div class="webs" data-webs></div>${HOWTO[f.id]()}`
       : ID_SLOTS[f.id]
       ? idSlotHtml(f.id)
-      : f.id === 'mdpi'
-      ? mdpiHtml()
+      : SESSION_SITES[f.id]
+      ? sessionHtml(f.id)
       : SLOTS[f.id].map(slotHtml).join('') + (f.id === 'ieee' ? ieeeAdvanced() : '');
     return `<div class="fam" data-family="${f.id}">
       <header><div class="grow"><h3>${esc(f.name)}</h3><div class="cov">${esc(f.covers)}</div></div><span class="pill idle" data-pill>…</span><button class="sm" type="button" data-expand>${L('连接', 'Connect')}</button></header>
@@ -369,8 +369,8 @@ function buildFamilies() {
     </div>`;
   }).join('');
   $('#nosup').innerHTML = `<p><b>${L('暂不支持', 'Not yet supported')}</b>${L(
-    'Nature 系列与 BMC、Frontiers、Wiley 与 Taylor & Francis 的新投稿门户、ACS、Science、OpenReview，以及知网、玛格泰克等中文期刊系统。',
-    'Nature journals and BMC, Frontiers, the new Wiley and Taylor & Francis portals, ACS, Science, OpenReview, and Chinese systems such as CNKI and Magtech.',
+    'Nature 系列与 BMC、Frontiers、Taylor & Francis 的新投稿门户、ACS、Science、OpenReview，以及知网、玛格泰克等中文期刊系统。',
+    'Nature journals and BMC, Frontiers, the new Taylor & Francis portal, ACS, Science, OpenReview, and Chinese systems such as CNKI and Magtech.',
   )}</p><p>${askLine()}</p>`;
   const root = $('#view-accounts');
   root.addEventListener('submit', onSubmit);
@@ -430,8 +430,9 @@ function renderAccounts() {
     const fam = FAMILIES.find((f) => f.id === card.dataset.family);
     const famItems = items.filter((i) => familyOfItem(i) === fam);
     const pages = fam.web ? state.web.filter((w) => familyOfWeb(w.url) === fam) : [];
-    const mdpiOn = state.mdpiConnected && state.granted?.mdpi;
-    const hasCred = ID_SLOTS[fam.id] ? idCount(fam.id) > 0 : fam.web ? pages.length > 0 : fam.id === 'mdpi' ? mdpiOn : SLOTS[fam.id].some((s) => creds[s.cred]);
+    // 借用浏览器登录的平台：连接状态和网站权限分开看（你可能在浏览器里收回了权限，这时仍要能断开）
+    const sessionOn = !!state.sessions?.[fam.id];
+    const hasCred = ID_SLOTS[fam.id] ? idCount(fam.id) > 0 : fam.web ? pages.length > 0 : SESSION_SITES[fam.id] ? sessionOn : SLOTS[fam.id].some((s) => creds[s.cred]);
     const [tone, text] = famStatus(fam, hasCred);
     const pill = $('[data-pill]', card);
     pill.className = `pill ${tone}`;
@@ -445,7 +446,8 @@ function renderAccounts() {
     // 卡片里写明为什么「需要处理」或「部分没查到」；密码被拒的在账号那一格里已经标红，这里不重复
     const famProbs = probs.filter((p) => p.family === fam.id && p.fix !== 'account');
     const msg = $('[data-msg]', card);
-    msg.textContent = famProbs.map((p) => p.detail || (p.level === 'action' ? p.title : '')).filter(Boolean).join(' ');
+    // 按网站各自登录的（其他网站、AIP）：标题里写着是哪个网站过期了
+    msg.textContent = famProbs.map((p) => (p.own ? `${p.title}${L('。', '. ')}${p.detail}` : p.detail || (p.level === 'action' ? p.title : ''))).filter(Boolean).join(' ');
     msg.classList.toggle('bad', famProbs.some((p) => p.level === 'action'));
     const open = $('[data-open]', card);
     if (open) open.href = openUrlOf(fam);
@@ -453,13 +455,24 @@ function renderAccounts() {
     (connected ? mine : more).push({ card, tone, connected });
 
     if (ID_SLOTS[fam.id]) renderIdSlot(card, fam);
-    else if (fam.id === 'mdpi') {
-      $('[data-who]', card).textContent = mdpiOn
-        ? L('已连接，借用浏览器里的 MDPI 登录', "Connected; using the browser's MDPI sign-in")
-        : L('先在浏览器里登录 susy.mdpi.com，再点「连接 MDPI」。', 'Sign in at susy.mdpi.com in this browser first, then click Connect MDPI.');
-      setHtml($('[data-acts]', card), mdpiOn
-        ? `<button class="sm ghost danger" type="button" data-mdpi-off>${L('断开', 'Disconnect')}</button>`
-        : `<button class="sm primary" type="button" data-mdpi-on>${L('连接 MDPI', 'Connect MDPI')}</button>`);
+    else if (SESSION_SITES[fam.id]) {
+      const { name } = SESSION_SITES[fam.id];
+      const site = L(...SESSION_SITES[fam.id].site);
+      // AIP 按期刊加：列出已加进来的期刊
+      const journals = fam.id === 'aip' && sessionOn ? state.sessions.aip.journals : null;
+      const granted = !!state.granted?.[fam.id];
+      $('[data-who]', card).textContent = !sessionOn
+        ? L(`先在浏览器里登录 ${site}，再点「连接 ${name}」。`, `Sign in at ${site} in this browser first, then click Connect ${name}.`)
+        : !granted
+        ? L(`已连接，但浏览器收回了访问 ${site} 的权限，点「允许访问」后恢复查询。`, `Connected, but access to ${site} was withdrawn in the browser; click Allow access to resume.`)
+        : journals
+        ? journals.length
+          ? L(`已连接：${journals.join('、')}。登录其他 AIP 期刊网站后会自动加入。`, `Connected: ${journals.join(', ')}. Other AIP journal sites are added when you sign in to them in this browser.`)
+          : L('已连接。在浏览器里登录你投稿的 AIP 期刊网站后会自动加入。', 'Connected. Sign in to the AIP journal site you submitted to in this browser and it is added automatically.')
+        : L(`已连接，借用浏览器里的 ${name} 登录`, `Connected; using the browser's ${name} sign-in`);
+      setHtml($('[data-acts]', card), sessionOn
+        ? `${granted ? '' : `<button class="sm primary" type="button" data-session-on="${fam.id}">${L('允许访问', 'Allow access')}</button>`}<button class="sm ghost danger" type="button" data-session-off="${fam.id}">${L('断开', 'Disconnect')}</button>`
+        : `<button class="sm primary" type="button" data-session-on="${fam.id}">${L(`连接 ${name}`, `Connect ${name}`)}</button>`);
     } else if (fam.web) {
       setHtml($('[data-webs]', card), pages.map(webHtml).join(''));
       // 还没有网站时展开添加方法；有了以后收起（之后你自己展开、收起，不再改它）
@@ -657,13 +670,20 @@ async function onAccountClick(e) {
   } else if (t.matches('[data-cancel-ids]')) {
     closeIds(t.closest('form'));
     render(false);
-  } else if (t.matches('[data-mdpi-on]')) {
-    if (!(await askAccess([PERMISSION.mdpi]))) return toast(L('需要允许访问 susy.mdpi.com，扩展才能读取稿件列表', 'Access to susy.mdpi.com is needed to read your manuscript list'));
-    await send('ui:mdpi', { connect: true });
+  } else if (t.matches('[data-session-on]')) {
+    const id = t.dataset.sessionOn;
+    if (!(await askAccess([PERMISSION[id]]))) return toast(L(`需要允许访问 ${L(...SESSION_SITES[id].site)}，扩展才能读取稿件列表`, `Access to ${L(...SESSION_SITES[id].site)} is needed to read your manuscript list`));
+    const r = await send('ui:session', { id, connect: true });
+    if (!r?.checking) {
+      render(); // 可能只是重新允许了访问，存储没变，不会自己重绘
+      return toast(L(`已连接。登录 ${L(...SESSION_SITES[id].site)} 后会自动开始查询。`, `Connected. Checking starts once you sign in at ${L(...SESSION_SITES[id].site)}.`));
+    }
     pillRunning(card);
     toast(L('已连接，正在查询…', 'Connected. Checking…'));
-  } else if (t.matches('[data-mdpi-off]')) {
-    if (confirm(L('断开 MDPI？MDPI 稿件的记录将一并删除。', 'Disconnect MDPI? Its manuscript records will also be deleted.'))) await send('ui:mdpi', { connect: false });
+  } else if (t.matches('[data-session-off]')) {
+    const id = t.dataset.sessionOff;
+    const { name } = SESSION_SITES[id];
+    if (confirm(L(`断开 ${name}？${name} 稿件的记录将一并删除。`, `Disconnect ${name}? Its manuscript records will also be deleted.`))) await send('ui:session', { id, connect: false });
   } else if (t.matches('[data-grant-s1]')) {
     const ok = await askAccess([s1Pattern(t.dataset.grantS1)]);
     toast(ok ? L('已允许，正在查询', 'Allowed. Checking now.') : L('未授权，这个期刊暂时无法查询', 'Not allowed; this journal cannot be checked yet'));

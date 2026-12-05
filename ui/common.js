@@ -35,6 +35,8 @@ export const PLATFORM_LABEL = {
   iop: 'IOP Publishing',
   aps: 'APS',
   mdpi: 'MDPI',
+  wiley: 'Wiley',
+  aip: 'AIP Publishing',
   get web() {
     return L('其他投稿网站', 'Other sites');
   },
@@ -227,9 +229,9 @@ export const reportMail = ({ copied = false } = {}) =>
     ),
   );
 
-/** 连接过任何一个平台：填过账号、追踪链接或稿件号，连了 MDPI，或添加过网站。弹窗和稿件页据此决定显示首次引导还是「还没有查到稿件」。 */
+/** 连接过任何一个平台：填过账号、追踪链接或稿件号，连了 MDPI、Wiley 或 AIP，或添加过网站。弹窗和稿件页据此决定显示首次引导还是「还没有查到稿件」。 */
 export const hasConnection = (s) =>
-  !!(Object.keys(s.creds.creds).length || s.creds.elsevierCount || Object.values(s.creds.trackCounts || {}).some(Boolean) || s.mdpiConnected || s.web.length);
+  !!(Object.keys(s.creds.creds).length || s.creds.elsevierCount || Object.values(s.creds.trackCounts || {}).some(Boolean) || Object.values(s.sessions || {}).some(Boolean) || s.web.length);
 
 /** 「加载解压缩的扩展」装的开发版：商店安装时会往清单里加 update_url，开发版没有。开发版不会自动更新。 */
 const isDev = () => !chrome.runtime.getManifest().update_url;

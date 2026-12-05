@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { parseHTML } from 'linkedom';
-import { s1Page, ppPage, tcctAuthor, tcctConfids } from '../lib/extract.js';
+import { s1Page, ppPage, tcctAuthor, tcctConfids, pxpPage } from '../lib/extract.js';
 
 const DIR = new URL('./fixtures.local/', import.meta.url);
 const has = (f) => fs.existsSync(new URL(f, DIR));
@@ -75,4 +75,41 @@ test('TCCT 作者工作区', opt('tcct-author.raw'), () => {
 test('TCCT 会议列表', opt('tcct-default.html'), () => {
   const ids = tcctConfids(load('tcct-default.html'));
   assert.ok(ids.includes(171) && ids.length > 5);
+});
+
+// AIP（jap.peerx-press.org）：2026-12 真实账号的主页、草稿详情页、登录页
+const aipOpt = (f) => ({ skip: !has(f) && `缺少样本 ${f}` });
+const AIP_HOME = 'https://jap.peerx-press.org/cgi-bin/main.plex?form_type=home';
+
+test('AIP 主页：草稿的稿件链接', aipOpt('aip/home-draft.html'), () => {
+  const p = pxpPage(load('aip/home-draft.html'), AIP_HOME);
+  assert.equal(p.login, false);
+  assert.equal(p.signedIn, true);
+  assert.equal(p.journal, 'Journal of Applied Physics');
+  assert.equal(p.manuscripts.length, 1);
+  assert.match(p.manuscripts[0].url, /^https:\/\/jap\.peerx-press\.org\/cgi-bin\/main\.plex\?form_type=view_ms&/);
+  assert.deepEqual(p.folders, []);
+});
+
+test('AIP 草稿详情页', aipOpt('aip/view-ms-draft.html'), () => {
+  const d = pxpPage(load('aip/view-ms-draft.html'), AIP_HOME).detail;
+  assert.equal(d.status, 'Preliminary Manuscript Data Submitted');
+  assert.equal(d.journal, 'Journal of Applied Physics');
+  assert.match(d.submitted, /^\d{2}-[A-Z][a-z]{2}-\d{4} \d{2}:\d{2}:\d{2}$/);
+  assert.equal(d.draft, true);
+  assert.equal(pxpPage(load('aip/view-ms-draft.html'), AIP_HOME).signedIn, true);
+});
+
+test('AIP 登录页', aipOpt('aip/login.html'), () => {
+  const p = pxpPage(load('aip/login.html'), AIP_HOME);
+  assert.equal(p.login, true);
+  assert.equal(p.signedIn, false);
+});
+
+// Wiley：2026-12 真实账号的 cards 接口（一份草稿）
+test('Wiley cards：草稿不追踪', { skip: !has('wiley/cards-draft.json') && '缺少样本' }, async () => {
+  const { wileyItems } = await import('../adapters/wiley.js');
+  const j = JSON.parse(fs.readFileSync(new URL('wiley/cards-draft.json', DIR), 'utf8'));
+  assert.equal(j.content.length, 1);
+  assert.deepEqual(wileyItems(j), []);
 });

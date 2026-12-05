@@ -7,7 +7,7 @@ import { s1SiteOf, parseS1Site, s1Url, s1Pattern, s1NeedsGrant, S1_SITE, PERMISS
 import { credentialOriginOk } from '../lib/http.js';
 import { NATIVE_HOSTS } from '../lib/scan.js';
 import { stageOf, hideDuplicates } from '../lib/normalize.js';
-import { apsStatus } from '../lib/extract.js';
+import { apsStatus, pxpPage } from '../lib/extract.js';
 import { IOP_STAGES, iopStatus, parseIopIds } from '../adapters/iop.js';
 import { parseApsEntries } from '../adapters/aps.js';
 
@@ -100,6 +100,9 @@ test('APS 结果页：带日期的事件表（虚构的样式）', () => {
 
 import { scanPage } from '../lib/scan.js';
 import { mdpiItem } from '../adapters/mdpi.js';
+import { wileyItems } from '../adapters/wiley.js';
+import { aipItem } from '../adapters/aip.js';
+import { pxpSite, SESSION_SITES } from '../lib/hosts.js';
 
 test('MDPI：列表接口的一条 → 稿件（虚构数据）', () => {
   const it = mdpiItem({ ms_id: 'sensors-1234567', title: 'A Synthetic Paper', journal: 'Sensors', submission_date: '2026-10-02 08:15:00', status: 'Under review', view_url: 'https://susy.mdpi.com/user/manuscripts/review_info/abc' });
@@ -161,4 +164,126 @@ test('同一篇稿件只算一次：通用识别让给专门支持的平台，IE
   ];
   assert.deepEqual(hideDuplicates(items).map((i) => i.key), ['scholarone:b', 'web:d', 'web:e', 'web:f']);
   assert.equal(stageOf('Sent Back to Author'), 'revision');
+});
+
+// 结构照 2026-12 真实 cards 接口的返回（草稿那张原样，在审那张按看板截图虚构）
+const wileyCard = (o) => ({
+  submissionId: 'sub-1', journalId: 'j-advs', manuscriptId: null, sourceSystem: 'rex', modifiedAt: '2026-12-05T04:22:44.142Z',
+  title: { format: 'text/markdown', text: 'A Synthetic Paper', variables: [{ name: 'url', type: 'link', value: 'https://submission.wiley.com/submission/submissionBoard/sub-1' }] },
+  cardState: { name: 'Draft', status: 'InProgress' },
+  metaData: { articleDisplayType: 'Research Article' },
+  dates: [{ label: 'Started', dateValue: { text: '{{date}}', variables: [{ name: 'date', type: 'date-time', value: '2026-12-05T04:22:44.142Z' }] } }],
+  ...o,
+});
+
+test('Wiley：看板卡片 → 稿件，草稿不追踪（虚构数据）', () => {
+  const items = wileyItems({
+    journalInfoList: [{ journalId: 'j-advs', publicationName: 'Advanced Science' }, { journalId: 'j-lpor', publicationName: 'Laser & Photonics Reviews' }],
+    content: [
+      wileyCard({}),
+      wileyCard({
+        submissionId: 'sub-2', journalId: 'j-lpor', manuscriptId: 'lpor.202612345',
+        cardState: { name: 'Editor Assignment in Progress', status: 'InProgress' },
+        dates: [
+          { label: 'Submitted', dateValue: { variables: [{ type: 'date-time', value: '2026-11-20T08:00:00Z' }] } },
+          { label: 'Revised', dateValue: { variables: [{ type: 'date-time', value: '2026-12-01T08:00:00Z' }] } },
+        ],
+      }),
+      wileyCard({ submissionId: 'sub-3', manuscriptId: 'advs.1', title: { text: 'x', variables: [{ type: 'link', value: 'https://evil.example.com/' }] }, cardState: { name: 'Submitted', status: 'InProgress' } }),
+    ],
+  });
+  assert.equal(items.length, 2);
+  const [lpr, advs] = items;
+  assert.equal(lpr.key, 'wiley:sub-2'); // 稿号可能晚出现，键用不变的 submissionId
+  assert.equal(lpr.manuscriptId, 'lpor.202612345');
+  assert.equal(lpr.venue, 'Laser & Photonics Reviews');
+  assert.equal(stageOf(lpr.status), 'editor');
+  assert.equal(new Date(lpr.submittedAt).toISOString(), '2026-11-20T08:00:00.000Z');
+  assert.equal(lpr.extra.revisedAt, Date.parse('2026-12-01T08:00:00Z'));
+  assert.equal(lpr.url, 'https://submission.wiley.com/submission/submissionBoard/sub-1');
+  assert.equal(advs.url, 'https://authors.wiley.com/dashboard');
+});
+
+test('Wiley 作者帮助里的状态都能归到统一阶段', () => {
+  const want = {
+    Submitted: 'submitted', 'In Screening': 'submitted', 'Editor Assignment in Progress': 'editor', 'Editor Assigned': 'editor', 'Under Review': 'reviewing',
+    'Decision in Progress': 'deciding', 'In Revision': 'revision', Accepted: 'accepted', Rejected: 'rejected', Withdrawn: 'withdrawn', Published: 'accepted',
+  };
+  for (const [s, st] of Object.entries(want)) assert.equal(stageOf(s), st, s);
+});
+
+// 结构照 2026-12 真实的 jap.peerx-press.org 页面（<base> 加相对链接、详情页的 th/td 表格），内容虚构
+const pxp = (body) => parseHTML(`<html><head><title>Journal of Applied Physics</title><base href="https://jap.peerx-press.org/"></head><body>${body}</body></html>`).document;
+const PXP_URL = 'https://jap.peerx-press.org/cgi-bin/main.plex?form_type=home';
+
+test('AIP：作者主页给出稿件链接和稿件文件夹，不碰投稿、退出等链接', () => {
+  const p = pxpPage(pxp(`
+    <a href="cgi-bin/main.plex?form_type=submit_ms_check_pending&j_id=13">Submit Manuscript</a>
+    <a href="cgi-bin/main.plex?form_type=display_auth_instructions&j_id=13">How to Submit</a>
+    <a href="cgi-bin/main.plex?form_type=browse_mss&j_id=13&ms_id_key=k1">Live Manuscripts (1)</a>
+    <a href="cgi-bin/main.plex?form_type=view_ms&j_id=13&ms_id=101&ms_rev_no=0&ms_id_key=k2"># JAP26-AR-00001 - A Synthetic Paper</a>
+    <a href="cgi-bin/main.plex?form_type=view_ms&j_id=13&ms_id=101&ms_rev_no=0&ms_id_key=k3">again</a>
+    <a href="/cgi-bin/main.plex?form_type=logout">Log Out</a>
+    <a href="cgi-bin/main.plex?form_type=prod_status">Check Production Status of Accepted Manuscripts</a>
+    <a href="cgi-bin/main.plex?form_type=browse_submitted&j_id=13">Submitted Manuscripts (2)</a>
+    <a href="cgi-bin/main.plex?form_type=delete_ms&j_id=13">Delete Manuscripts</a>
+    <a href="https://evil.example.com/cgi-bin/main.plex?form_type=view_ms&ms_id=999">Other Manuscripts</a>
+    <a href="?form_type=view_ms&ms_id=102">relative to base</a>
+    <a href="cgi-bin/main.plex?form_type=archive_mss&j_id=13">Archive Manuscripts</a>
+    <a href="cgi-bin/main.plex?form_type=ms_actions&ms_id=101">Manuscripts actions</a>
+    <a href="cgi-bin/main.plex?form_type=ms_actions&ms_id=">Manuscripts actions (empty id)</a>`), PXP_URL);
+  assert.equal(p.login, false);
+  assert.equal(p.signedIn, true);
+  assert.equal(p.journal, 'Journal of Applied Physics');
+  // 别的网站的链接、<base> 指向网站根时不在 main.plex 下的相对链接都不跟
+  assert.deepEqual(p.manuscripts, [{ msId: '101', url: 'https://jap.peerx-press.org/cgi-bin/main.plex?form_type=view_ms&j_id=13&ms_id=101&ms_rev_no=0&ms_id_key=k2' }]);
+  assert.deepEqual(p.folders, ['https://jap.peerx-press.org/cgi-bin/main.plex?form_type=browse_mss&j_id=13&ms_id_key=k1', 'https://jap.peerx-press.org/cgi-bin/main.plex?form_type=browse_submitted&j_id=13']);
+  assert.equal(p.detail, null);
+  const login = pxpPage(pxp('<form><input name="login"><input type="password" name="password"></form>'), PXP_URL);
+  assert.equal(login.login, true);
+  assert.equal(login.signedIn, false);
+  // 没有 <base> 时，?form_type=… 相对于当前的 main.plex
+  const noBase = pxpPage(parseHTML('<html><body><a href="?form_type=view_ms&ms_id=7">x</a></body></html>').document, PXP_URL);
+  assert.deepEqual(noBase.manuscripts.map((m) => m.msId), ['7']);
+});
+
+const pxpDetail = (extra = '') => pxp(`<table>
+  <tr><th>Manuscript #</th><td>JAP26-AR-00001&nbsp;</td></tr>
+  <tr><th>Journal</th><td>Journal of Applied Physics</td></tr>
+  <tr><th>Current Revision #</th><td>1</td></tr>
+  <tr><th>Submission Date</th><td>04-Dec-2026  23:50:30&nbsp;<strong>Days Since Original Submission: 3</strong></td></tr>
+  <tr><th><a href="cgi-bin/main.plex?form_type=status_details&ms_id=101">Current Stage</a></th><td>Under Review &nbsp;<b><font>Days in Folder: 2</font></b></td></tr>
+  <tr><th>Title</th><td><b>Days</b> of <b>k</b>-space</td></tr></table>${extra}`);
+
+test('AIP：稿件详情页 → 稿件，草稿不追踪', () => {
+  const d = pxpPage(pxpDetail(), PXP_URL).detail;
+  assert.deepEqual(d, { id: 'JAP26-AR-00001', title: 'Days of k-space', journal: 'Journal of Applied Physics', status: 'Under Review', submitted: '04-Dec-2026 23:50:30', revision: '1', draft: false });
+  const it = aipItem(d, 'jap.peerx-press.org', 'Journal of Applied Physics');
+  assert.equal(it.key, 'aip:JAP26-AR-00001');
+  assert.equal(it.venue, 'Journal of Applied Physics');
+  assert.equal(new Date(it.submittedAt).getDate(), 4);
+  assert.equal(it.url, PXP_URL);
+  assert.equal(stageOf(it.status), 'reviewing');
+  const draft = pxpPage(pxpDetail('<a href="cgi-bin/main.plex?form_type=continue_halted_submission&ms_id=101">Continue Partial Submission</a>'), PXP_URL).detail;
+  assert.equal(draft.draft, true);
+  assert.equal(aipItem(draft, 'jap.peerx-press.org'), null);
+  // 不是草稿却没有稿件号：报改版，不静默丢掉
+  assert.throws(() => aipItem({ ...d, id: null }, 'jap.peerx-press.org'), (e) => e.code === 'parse-error');
+  // 列头表（<th>Title</th><th>…</th>）不算字段
+  const withHeader = pxpPage(pxp(`<table><tr><th>Title</th><th>Status</th></tr></table>${pxpDetail().body.innerHTML}`), PXP_URL).detail;
+  assert.equal(withHeader.title, 'Days of k-space');
+});
+
+test('AIP 期刊网站：只认 https 的 *.peerx-press.org', () => {
+  assert.equal(pxpSite('https://JAP.peerx-press.org/cgi-bin/main.plex'), 'jap.peerx-press.org');
+  assert.equal(pxpSite('http://jap.peerx-press.org/'), null);
+  assert.equal(pxpSite('https://peerx-press.org.evil.com/'), null);
+  assert.equal(pxpSite('not a url'), null);
+  assert.ok(SESSION_SITES.aip.host.test('apl.peerx-press.org'));
+  assert.ok(SESSION_SITES.aip.pages.test('https://apl.peerx-press.org/cgi-bin/main.plex?form_type=home'));
+  assert.ok(!SESSION_SITES.aip.pages.test('https://apl.peerx-press.org/cgi-bin/main.plex?form_type=logout&ms_id_key=x'));
+  assert.ok(SESSION_SITES.wiley.pages.test('https://authors.wiley.com/dashboard'));
+  assert.ok(SESSION_SITES.wiley.host.test('submission.wiley.com'));
+  assert.ok(!SESSION_SITES.wiley.pages.test('https://authors.wiley.com/dashboard/error'));
+  assert.ok(NATIVE_HOSTS.test('jap.peerx-press.org') && NATIVE_HOSTS.test('authors.wiley.com'));
 });
