@@ -16,7 +16,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-0.8.0-2b50c0" alt="Version 0.8.0">
+  <img src="https://img.shields.io/badge/version-0.8.1-2b50c0" alt="Version 0.8.1">
   <img src="https://img.shields.io/badge/Edge%20%7C%20Chrome-Manifest%20V3-9c7633" alt="Edge and Chrome, Manifest V3">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-PolyForm%20Noncommercial%201.0.0-596070" alt="License: PolyForm Noncommercial 1.0.0"></a>
 </p>
@@ -162,7 +162,7 @@ Diagnostics include only the version, platform status and activity log, never ac
 <details>
 <summary><b>The extension was turned off after an update?</b></summary>
 
-Version 0.7.0 added access to common submission systems in one go, and 0.8.0 adds the Wiley and AIP Publishing sites. When an extension asks for new permissions, the browser turns it off until you confirm: open the extensions page (`edge://extensions` or `chrome://extensions`) and click "Enable" or "Accept permissions" on the mituan Manuscript Tracker card. Your accounts and records are kept.
+Version 0.7.0 added access to common submission systems in one go, and 0.8.1 adds the Wiley and AIP Publishing sites. When an extension asks for new permissions, the browser turns it off until you confirm: open the extensions page (`edge://extensions` or `chrome://extensions`) and click "Enable" or "Accept permissions" on the mituan Manuscript Tracker card. Your accounts and records are kept.
 
 </details>
 
