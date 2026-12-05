@@ -1,5 +1,5 @@
 // MDPI SuSy：借用浏览器里的 MDPI 登录，不保存密码。2026-12 用真实账号核实的流程：
-//   1. GET /user/my_manuscripts/status：页面脚本里有 susy_csrf_token；没登录时跳到 /user/login
+//   1. GET /user/my_manuscripts/status：页面脚本里有 susy_csrf_token；没登录时经 /user/login 跳到 auth.mdpi.com（扩展没有权限，请求失败）
 //   2. GET /user/ajax/get_api_jwt → {"token": "…"}
 //   3. GET /restapi/my_manuscript/list?status_type=<分类>&current_page=1&page_size=50，
 //      带请求头 susy-auth-token: Bearer <token>、susy-csrf-token、X-Requested-With
@@ -44,6 +44,19 @@ const checkUp = (r) => {
   if (r.status >= 500 || r.status === 429) throw new Error(B(`MDPI 暂时不可用（HTTP ${r.status}），稍后自动重试`, `MDPI is temporarily unavailable (HTTP ${r.status}); it will be retried automatically`));
 };
 
+/**
+ * 没登录时稿件页经 /user/login 跳到 auth.mdpi.com 登录，扩展没有那个网站的权限，fetch 直接失败（TypeError）。
+ * 只在这种失败时，对稿件页再发一次不跟随跳转的请求：是跳转就是没登录，否则原样报错（超时、被拦截都不在此列）。
+ */
+async function signedOutOrRethrow(e) {
+  if (!(e instanceof TypeError)) throw e;
+  const redirected = await fetch(LIST_PAGE, { credentials: 'include', cache: 'no-store', redirect: 'manual', signal: AbortSignal.timeout(8000) }).then(
+    (r) => r.type === 'opaqueredirect',
+    () => false,
+  );
+  throw redirected ? expired() : e;
+}
+
 const expired = () => needHuman(B('MDPI 的登录已过期：在浏览器里打开 susy.mdpi.com 登录一次即可恢复', 'Your MDPI sign-in has expired; sign in at susy.mdpi.com in the browser once to resume'));
 
 export default {
@@ -60,7 +73,7 @@ export default {
     if (!(await chrome.permissions.contains({ origins: [PERMISSION.mdpi] })))
       throw needCredential(B('还没有允许扩展访问 susy.mdpi.com，请在账号页点「连接 MDPI」', 'Access to susy.mdpi.com has not been allowed; click Connect MDPI on the Accounts tab'));
 
-    const page = await request(LIST_PAGE);
+    const page = await request(LIST_PAGE).catch(signedOutOrRethrow);
     checkUp(page);
     if (/\/user\/login/.test(new URL(page.url).pathname) || /name=["']?password/i.test(page.text)) throw expired();
     const csrf = /susy_csrf_token:\s*'([^']+)'/.exec(page.text)?.[1];
