@@ -2,7 +2,7 @@
 
 这份清单是「支持哪些期刊」的唯一底稿，供网站、扩展、README 和宣传文案取用。扩展按投稿系统接入，同一系统上的期刊都能用，所以表里列的是代表期刊，不是全部。
 
-最后更新：2026-12-04（随 0.8.0 发布：加入 Wiley 作者看板、AIP Publishing 和 Springer Nature Snapp）
+最后更新：2026-12-04（随 0.8.1 发布：加入 Wiley 作者看板、AIP Publishing 和 Springer Nature Snapp）
 
 **对外只说两种：支持、暂不支持。**「验证情况」一列只给自己看，用来决定宣传时点不点名、出问题先查哪里，不出现在网站和扩展里。
 
@@ -18,7 +18,7 @@
 | TCCT 会议系统 | CCDC、CCC | 填一次账号 | ✅ 真实稿件跑通 |
 | Elsevier Track your submission | Pattern Recognition、Neural Networks、Applied Energy、Water Research 等 | 粘贴投稿确认邮件里的追踪链接，不用登录 | 🔶 接口用官方示例稿件核实，没有真实在审稿件 |
 | Editorial Manager | 大部分 Elsevier 期刊、Springer、PLOS、Cell Press、Wolters Kluwer 等 | 登录后在作者主菜单点扩展图标 →「追踪这些稿件」 | 🔶 菜单和文件夹页用真实账号核对过，缺审稿中稿件的样本 |
-| MDPI | Sensors、Applied Sciences、Remote Sensing、IJMS、Energies 等全部 MDPI 期刊 | 账号页点「连接 MDPI」，保持浏览器登录 MDPI | 🔶 接口用真实账号核实；扩展后台调用还没在真实浏览器里跑过 |
+| MDPI | Sensors、Applied Sciences、Remote Sensing、IJMS、Energies 等全部 MDPI 期刊，包括你作为共同作者的稿件 | 账号页点「连接 MDPI」，保持浏览器登录 MDPI | 🔶 自己的稿件：接口和扩展后台查询用真实账号跑通；⚠️ 共同作者的稿件：页面没有接口，没有稿件时的页面已核实，有稿件时没有样本，按稿件号（如 jcm-4360823）识别，认不出时提示用户反馈 |
 | Wiley 作者看板 | Advanced Science、Advanced Functional Materials、Laser & Photonics Reviews 等在 Wiley 投稿系统（Research Exchange）上的期刊，录用后的出版进度也在 | 账号页点「连接 Wiley」，保持浏览器登录 authors.wiley.com | 🔶 接口用真实账号和一份草稿核实，没有在审稿件 |
 | Springer Nature Snapp | BMC 全系、Nature 系列、Scientific Reports、迁过去的 Springer 期刊 | 账号页点「连接 Springer Nature」，保持浏览器登录 submission.springernature.com | ⚠️ 空列表、登录跳转用真实账号核实；有稿件时的列表页没见过，详情页按用户截图和第三方扩展的结构处理 |
 | AIP Publishing（Peer X-Press） | Journal of Applied Physics、Applied Physics Letters 等，每本期刊一个网站（jap.peerx-press.org…） | 账号页点「连接 AIP」，之后在浏览器里登录过的 AIP 期刊自动加入 | ⚠️ 主页、草稿详情页、登录页用真实账号核实；投出后的「Live Manuscripts」文件夹没见过，按 APL 作者说明处理 |
@@ -40,7 +40,6 @@
 | Science CTS | Science、Science Advances 等 | 暂不支持 | 不清楚页面结构；需要真实账号 |
 | OpenReview | ICLR、NeurIPS、ICML、TMLR | 暂不支持 | 有官方 API，但不登录会被人机验证拦下；需要有投稿的账号核对字段 |
 | 知网腾云、玛格泰克、勤云 | 大量中文期刊 | 暂不支持；表格形式的稿件页可以试试点扩展图标 | 每本期刊一个子域名，登录常带验证码；需要一本有稿件的期刊账号 |
-| MDPI 合作者稿件 | 你不是通讯作者的 MDPI 稿件 | 暂不支持 | 服务器渲染页，没见过有内容时的格式；需要有合作者稿件的账号 |
 | Editorial Manager 填账号自动登录 | — | 不对外提（EM 已支持，只是用浏览器登录） | 每本期刊账号独立、常带验证码，收益小 |
 | Microsoft CMT、EasyChair、HotCRP | 各类会议 | 不对外提 | 通用识别够用 |
 | 微信小程序查询、Hindawi | — | 不对外提 | 扩展接不了；Hindawi 已并入 Wiley |

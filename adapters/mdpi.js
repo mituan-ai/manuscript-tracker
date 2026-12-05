@@ -5,16 +5,19 @@
 //      带请求头 susy-auth-token: Bearer <token>、susy-csrf-token、X-Requested-With
 //      → {"success": true, "data": {"results": [{ms_id, title, journal, submission_date, status, view_url…}], "count": n}}
 // 分类：under_processing（处理中）、published、rejected；incomplete_submission 是没交的草稿，不查。
-// 只读：只调用列表接口，不打开、不提交任何稿件操作。
+// 列表接口只有你提交或作为通讯作者的稿件。你是共同作者的稿件在「Co-Authored Manuscripts」页（/user/manuscripts/co-authored），
+// 服务器渲染、没有接口（status_type 只认上面几类），从页面上读（lib/extract.js 的 mdpiCoAuthored）。
+// 只读：只调用列表接口、打开列表页，不打开、不提交任何稿件操作。
 
 import { request, sleep } from '../lib/http.js';
 import { PERMISSION } from '../lib/hosts.js';
 import { needCredential, needHuman, parseError, blocked } from '../lib/errors.js';
 import { parseDate } from '../lib/normalize.js';
-import { B } from '../lib/i18n.js';
+import { B, mapB, pair } from '../lib/i18n.js';
 
 const ORIGIN = 'https://susy.mdpi.com';
 const LIST_PAGE = `${ORIGIN}/user/my_manuscripts/status`;
+const CO_PAGE = `${ORIGIN}/user/manuscripts/co-authored`;
 const TYPES = ['under_processing', 'published', 'rejected'];
 const PAGE_SIZE = 50;
 const MAX_PAGES = 20; // 每类最多 1000 篇
@@ -33,6 +36,42 @@ export function mdpiItem(r) {
     extra: { section: r.section || null, specialIssue: r.special_issue || null, doi: r.doi || null },
     url: /^https:\/\/susy\.mdpi\.com\//.test(r.view_url || '') ? r.view_url : LIST_PAGE,
   };
+}
+
+/** 共同作者稿件页的一行 → 稿件。期刊名没写时用稿件号前面的缩写（jcm → JCM，diagnostics → Diagnostics）。 */
+export function mdpiCoItem(r) {
+  const abbr = r.id.split('-')[0];
+  return {
+    key: `mdpi:${r.id}`,
+    platform: 'mdpi',
+    venue: r.journal || (abbr.length <= 5 ? abbr.toUpperCase() : abbr[0].toUpperCase() + abbr.slice(1)),
+    manuscriptId: r.id,
+    title: r.title || '',
+    status: r.status,
+    submittedAt: parseDate(r.submitted),
+    extra: { coAuthor: true },
+    url: /^https:\/\/susy\.mdpi\.com\//.test(r.url || '') ? r.url : CO_PAGE,
+  };
+}
+
+/**
+ * 你是共同作者的稿件。有稿件时的页面没有样本：没认全、可能有下一页时都给提示（请用户告诉我们），不当成没有稿件。
+ * 出错时抛出，由调用方降级成提示，不影响已经查到的自己的稿件。
+ */
+async function coAuthored(ctx) {
+  const r = await request(CO_PAGE);
+  checkUp(r);
+  const u = new URL(r.url);
+  if (u.origin !== ORIGIN || /\/user\/login/.test(u.pathname) || /name=["']?password/i.test(r.text)) throw new Error(B('登录状态不对，打开一次 susy.mdpi.com 即可', 'not signed in; open susy.mdpi.com once'));
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  const p = await ctx.extract('mdpiCoAuthored', r.text, r.url);
+  const tell = B('请发邮件告诉我们（附上该页截图，遮住标题即可）', 'please email us (a screenshot of that page with titles hidden helps)');
+  const warn =
+    p.unknown || (!p.empty && !p.rows.length) ? mapB(tell, (t, l) => (l === 'zh' ? `共同作者的稿件页和预想的不一样，没有认出稿件，${t}` : `The co-authored manuscripts page looks different than expected and none were recognised; ${t}`))
+    : p.ids > p.rows.length ? mapB(tell, (t, l) => (l === 'zh' ? `共同作者的稿件只认出 ${p.rows.length} 篇（页面上有 ${p.ids} 个稿件号），${t}` : `Only ${p.rows.length} of ${p.ids} co-authored manuscripts were recognised; ${t}`))
+    : p.more ? mapB(tell, (t, l) => (l === 'zh' ? `共同作者的稿件可能还有下一页，目前只查了第一页，${t}` : `The co-authored list may have more pages and only the first was checked; ${t}`))
+    : null;
+  return { items: p.rows.map(mdpiCoItem), warning: warn };
 }
 
 /** MDPI 前面的 CDN 认为是机器人时返回 403「Access Denied」（无头浏览器里能复现），任何一步都可能；打开一次网站通常就好。 */
@@ -110,7 +149,20 @@ export default {
       }
       await sleep(400);
     }
-    ctx.log(`${items.length} 篇`);
-    return { items };
+    // 共同作者的稿件：和上面重复的（你也是通讯作者）以上面的为准
+    const warnings = [];
+    try {
+      await sleep(400);
+      const co = await coAuthored(ctx);
+      const own = new Set(items.map((x) => x.key));
+      items.push(...co.items.filter((x) => !own.has(x.key)));
+      if (co.warning) warnings.push(co.warning);
+      ctx.log(`${items.length} 篇（其中共同作者 ${co.items.filter((x) => !own.has(x.key)).length} 篇）`);
+    } catch (e) {
+      // 自己的稿件已经查到了：共同作者这一步出什么错（被拦截、超时、登录状态不对）都只提示，下次再试
+      warnings.push(mapB(e.message, (t, l) => (l === 'zh' ? `共同作者的稿件暂时没查到：${t}` : `Co-authored manuscripts could not be checked: ${t}`)));
+      ctx.log(`${items.length} 篇；共同作者的稿件没查到：${pair(e.message)[0]}`, 'error');
+    }
+    return { items, warnings };
   },
 };

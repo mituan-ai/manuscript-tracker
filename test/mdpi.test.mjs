@@ -52,3 +52,104 @@ test('MDPI：超时 → 原样报错，不探测', async () => {
   await assert.rejects(mdpi.run(ctx), (e) => !e.code && /25/.test(e.message));
   assert.deepEqual(calls, ['follow']);
 });
+
+// 共同作者的稿件页：没有稿件时的写法是 2026-12 实测的；有稿件时没有样本，下面两种排版是按常见写法虚构的
+import { parseHTML } from 'linkedom';
+import { mdpiCoAuthored } from '../lib/extract.js';
+import { mdpiCoItem } from '../adapters/mdpi.js';
+const co = (main) => mdpiCoAuthored(parseHTML(`<html><body><div id="leftcol"><a href="/user/manuscripts/co-authored">Co-Authored Manuscripts</a></div><div id="maincol"><h1>Co-Authored Manuscripts</h1>${main}</div></body></html>`).document, 'https://susy.mdpi.com/user/manuscripts/co-authored');
+
+test('MDPI 共同作者：没有稿件', () => {
+  assert.deepEqual(co('There are no co-authored manuscripts. <a href="/user/manuscripts/upload/null/1">Click here to submit your manuscript.</a>'), { empty: true, rows: [], ids: 0 });
+});
+
+test('MDPI 共同作者：表格，按表头取列', () => {
+  const r = co(`<table><thead><tr><th>Manuscript ID</th><th>Title</th><th>Journal</th><th>Status</th><th>Submission Date</th></tr></thead><tbody>
+    <tr><td><a href="/user/manuscripts/review_info/abc123">sensors-3123456</a></td><td>A study of things</td><td>Sensors</td><td>Under review</td><td>3 November 2026</td></tr>
+    <tr><td>applsci-3999999</td><td>Another paper</td><td>Applied Sciences</td><td>Pending minor revision</td><td>1 December 2026</td></tr></tbody></table>`);
+  assert.equal(r.empty, false);
+  assert.deepEqual(r.rows.map((x) => [x.id, x.title, x.journal, x.status, x.submitted]), [
+    ['sensors-3123456', 'A study of things', 'Sensors', 'Under review', '3 November 2026'],
+    ['applsci-3999999', 'Another paper', 'Applied Sciences', 'Pending minor revision', '1 December 2026'],
+  ]);
+  assert.equal(r.rows[0].url, 'https://susy.mdpi.com/user/manuscripts/review_info/abc123');
+  const it = mdpiCoItem(r.rows[1]);
+  assert.equal(it.key, 'mdpi:applsci-3999999');
+  assert.equal(it.extra.coAuthor, true);
+  assert.equal(it.url, 'https://susy.mdpi.com/user/manuscripts/co-authored');
+});
+
+test('MDPI 共同作者：不是表格的卡片排版，期刊名没写时用稿件号前缀', () => {
+  const r = co(`<div class="ms"><div><b>jcm-4111111</b></div><div>Effects of X on Y in patients</div><div><span>Status:</span> <span>Under review</span></div></div>
+    <div class="ms"><div><b>diagnostics-4222222</b></div><div class="t">A diagnostic method</div><div>Status: Accepted</div></div>`);
+  assert.deepEqual(r.rows.map((x) => [x.id, x.title, x.status]), [
+    ['jcm-4111111', 'Effects of X on Y in patients', 'Under review'],
+    ['diagnostics-4222222', 'A diagnostic method', 'Accepted'],
+  ]);
+  assert.equal(mdpiCoItem(r.rows[0]).venue, 'JCM');
+  assert.equal(mdpiCoItem(r.rows[1]).venue, 'Diagnostics');
+});
+
+test('MDPI 共同作者：页面有内容却没认出来 → 交给调用方提示，不当成 0 篇', () => {
+  const r = co('<p>Something new that we have never seen.</p>');
+  assert.equal(r.empty, false);
+  assert.equal(r.rows.length, 0);
+  assert.equal(mdpiCoItem({ id: 'x-12345', status: 's', url: 'https://evil.example/' }).url, 'https://susy.mdpi.com/user/manuscripts/co-authored');
+});
+
+test('MDPI 共同作者：认错不如认不出——字段要带冒号，脚本和下拉框不算，同一块里两个稿件号不猜', () => {
+  const r = co(`<script>var x = "bundle-20261201";</script>
+    <div class="card"><div><strong>ID:</strong> jcm-4111112</div><div>Journal of Clinical Medicine</div><div><strong>Status:</strong> Under review</div><div>Effects of <em>E. coli</em> on CO<sub>2</sub> uptake</div></div>
+    <div class="card"><div>sensors-4333333 (transferred from applsci-4444444)</div><div>Status: Accepted</div></div>
+    <div class="card"><div>energies-4555555</div><div>Status monitoring of power grids with sensors</div></div>
+    <label>Status</label><select><option>All</option><option>nutrients-4666666</option></select>`);
+  assert.deepEqual(r.rows.map((x) => [x.id, x.status, x.journal, x.title]), [['jcm-4111112', 'Under review', null, 'Effects of E. coli on CO 2 uptake']]);
+  assert.equal(r.ids, 4); // jcm、sensors、applsci、energies；脚本和下拉框里的不算
+});
+
+test('MDPI 共同作者：表格表头不在第一行、列名有干扰、合并单元格的行不猜', () => {
+  const r = co(`<table><tr><td colspan="4">My co-authored manuscripts</td></tr>
+    <tr><th>Manuscript</th><th>Submitting Author</th><th>Status Date</th><th>Status</th></tr>
+    <tr><td><a href="https://evil.example/user/manuscripts/review_info/x">ijms-4777777</a> <a href="/user/manuscripts/review_info/aa11">View</a></td><td>Alice</td><td>2026-11-01</td><td>Under review</td></tr>
+    <tr><td colspan="4">ijms-4888888 details</td></tr></table>`);
+  assert.deepEqual(r.rows.map((x) => [x.id, x.status, x.submitted, x.url]), [['ijms-4777777', 'Under review', null, 'https://susy.mdpi.com/user/manuscripts/review_info/aa11']]);
+  assert.equal(r.ids, 2);
+});
+
+test('MDPI 共同作者：有下一页、页面结构对不上', () => {
+  assert.equal(co('<div>Status: Under review</div><div>jcm-4999999</div><a href="?page=2">2</a>').more, true);
+  const none = mdpiCoAuthored(parseHTML('<html><body><main>There are no co-authored manuscripts.</main></body></html>').document, 'https://susy.mdpi.com/user/manuscripts/co-authored');
+  assert.equal(none.unknown, true);
+  assert.equal(none.empty, false);
+});
+
+// 整个查询：自己的稿件查到后，共同作者页出错只给提示，自己的稿件照样返回
+import { EXTRACTORS } from '../lib/extract.js';
+import { pair } from '../lib/i18n.js';
+const json = (url, body) => page(url, 200, JSON.stringify(body));
+function site(coPage) {
+  globalThis.fetch = async (url) => {
+    if (url.endsWith('/user/my_manuscripts/status')) return page(url, 200, "<script>susy_csrf_token: 'c'</script>");
+    if (url.includes('get_api_jwt')) return json(url, { token: 't' });
+    if (url.includes('/restapi/my_manuscript/list')) return json(url, { success: true, data: { count: url.includes('under_processing') ? 1 : 0, results: url.includes('under_processing') ? [{ ms_id: 'jcm-1000001', title: 'Mine', journal: 'JCM', status: 'Under review' }] : [] } });
+    if (url.endsWith('/user/manuscripts/co-authored')) return coPage(url);
+    throw new Error(`unexpected ${url}`);
+  };
+}
+const runCtx = { log: () => {}, extract: async (name, html, url) => EXTRACTORS[name](parseHTML(html).document, url) };
+
+test('MDPI 查询：共同作者页被拦截 → 自己的稿件照常，中英文提示都完整', async () => {
+  site((url) => page(url, 403, 'Access Denied'));
+  const r = await mdpi.run(runCtx);
+  assert.deepEqual(r.items.map((x) => x.key), ['mdpi:jcm-1000001']);
+  const [zh, en] = pair(r.warnings[0]);
+  assert.match(zh, /^共同作者的稿件暂时没查到：MDPI 拦截了后台请求/);
+  assert.match(en, /^Co-authored manuscripts could not be checked: MDPI blocked/);
+});
+
+test('MDPI 查询：共同作者的稿件并进来，和自己的重复时以自己的为准', async () => {
+  site((url) => page(url, 200, `<div id="maincol"><table><tr><th>ID</th><th>Status</th></tr><tr><td>jcm-1000001</td><td>X</td></tr><tr><td>sensors-2000002</td><td>Under review</td></tr></table></div>`));
+  const r = await mdpi.run(runCtx);
+  assert.deepEqual(r.items.map((x) => [x.key, x.status, !!x.extra.coAuthor]), [['mdpi:jcm-1000001', 'Under review', false], ['mdpi:sensors-2000002', 'Under review', true]]);
+  assert.deepEqual(r.warnings, []);
+});
