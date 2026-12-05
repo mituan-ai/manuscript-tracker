@@ -47,6 +47,7 @@
 | IEEE PaperCept | TAC、TCST、L-CSS、CDC、ACC，RA-L、T-RL、ICRA、IROS、CASE | 填一次账号，自动登录 |
 | **Elsevier** Track your submission | Pattern Recognition、Medical Image Analysis、Applied Energy、Neural Networks 等 | 投稿确认邮件里的追踪链接，无需登录 |
 | **Editorial Manager** | Springer、Elsevier、PLOS、Cell Press 等出版社的期刊 | 登录后在作者主菜单点扩展图标 |
+| **Springer Nature** Snapp | BMC 全系、Nature 系列、Scientific Reports 等 | 借用浏览器里的登录，无需密码 |
 | **MDPI** | Sensors、Applied Sciences、Remote Sensing、IJMS 等全部期刊 | 借用浏览器里的 MDPI 登录，无需密码 |
 | **Wiley** | Advanced Science、Advanced Functional Materials、Laser & Photonics Reviews 等在 Wiley 投稿系统投稿的期刊 | 借用浏览器里的 Wiley 登录，无需密码 |
 | **AIP Publishing** | Journal of Applied Physics、Applied Physics Letters 等 | 借用浏览器里的登录，无需密码 |
@@ -57,7 +58,7 @@
 | TCCT CMS | CCDC 中国控制与决策会议、CCC 中国控制会议 | 填一次账号，自动登录 |
 | 其他投稿网站 | eJournalPress、OJS 等用表格列出稿件的系统 | 在稿件列表页点扩展图标 |
 
-**暂不支持**：Nature 系列与 BMC、Frontiers、Taylor & Francis 的新投稿门户、ACS、Science、OpenReview，以及知网、玛格泰克等中文期刊系统。
+**暂不支持**：Frontiers、Taylor & Francis 的新投稿门户、ACS、Science、OpenReview，以及知网、玛格泰克等中文期刊系统。
 
 没有你投稿的期刊？[告诉我们](mailto:mituan@eonmaze.com?subject=%E5%B8%8C%E6%9C%9B%E6%94%AF%E6%8C%81%EF%BC%9A%EF%BC%88%E6%9C%9F%E5%88%8A%E5%90%8D%E7%A7%B0%EF%BC%89&body=%E4%BD%A0%E5%A5%BD%EF%BC%8C%E6%88%91%E5%B8%8C%E6%9C%9B%20mituan%20%E6%8A%95%E7%A8%BF%E8%BF%BD%E8%B8%AA%E6%94%AF%E6%8C%81%E4%B8%8B%E9%9D%A2%E7%9A%84%E6%9C%9F%E5%88%8A%EF%BC%9A%0A%0A%E6%9C%9F%E5%88%8A%E5%90%8D%E7%A7%B0%EF%BC%9A%0A%E6%8A%95%E7%A8%BF%E7%BD%91%E7%AB%99%E7%BD%91%E5%9D%80%EF%BC%88%E7%99%BB%E5%BD%95%E9%A1%B5%E6%88%96%E9%A6%96%E9%A1%B5%E5%8D%B3%E5%8F%AF%EF%BC%89%EF%BC%9A%0A%0A%EF%BC%88%E5%8F%AF%E9%80%89%EF%BC%89%E7%A8%BF%E4%BB%B6%E5%88%97%E8%A1%A8%E9%A1%B5%E7%9A%84%E6%88%AA%E5%9B%BE%EF%BC%8C%E8%AF%B7%E5%85%88%E9%81%AE%E4%BD%8F%E7%A8%BF%E4%BB%B6%E9%A2%98%E7%9B%AE%E5%92%8C%E5%A7%93%E5%90%8D%E3%80%82%0A)：点开会生成一封写好模板的邮件，填上期刊名称和投稿网址就能发送。也可以直接写信到 mituan@eonmaze.com。
 
@@ -86,12 +87,13 @@
 | IOP、APS | 在「账号」页填写稿件号（APS 另加前三位作者之一的姓）。 |
 | MDPI | 在「账号」页点「连接 MDPI」，或在 susy.mdpi.com 上点扩展图标，再点「连接 MDPI」。保持浏览器里登录着 MDPI 即可。 |
 | Wiley | 在「账号」页点「连接 Wiley」，或在 authors.wiley.com 上点扩展图标，再点「连接 Wiley」。保持浏览器里登录着 Wiley 即可。 |
+| Springer Nature | 在「账号」页点「连接 Springer Nature」，或在 submission.springernature.com 上点扩展图标，再点「连接 Springer Nature」。保持浏览器里登录着 Springer Nature 即可。 |
 | AIP Publishing | 在「账号」页点「连接 AIP」，或在 jap.peerx-press.org 等期刊网站上点扩展图标，再点「连接 AIP」。之后在浏览器里登录过的 AIP 期刊会自动加入。 |
 | 其他投稿网站 | 登录后打开列出你稿件的页面，例如 Editorial Manager 的作者主菜单（Author Main Menu）或「Submissions Being Processed」。点扩展图标，识别到稿件时点「追踪这些稿件」，之后会在后台更新（不在常见投稿系统名单里的网站，浏览器会再问你一次是否允许访问）。 |
 
 之后的事都是自动的：所有平台默认每 4 小时查一次，可以在「设置」里改成每 1 小时或每 12 小时。点工具栏图标能看到按期刊分组的进行中稿件。追踪面板里有全部稿件，点开一篇可以看它的状态时间线。
 
-MDPI、Wiley、AIP 和通过通用识别添加的网站，扩展不保存密码，而是借用浏览器里的登录状态刷新。登录过期时，面板上会提示，你再打开一次那个页面就会恢复。没有允许访问的网站，只在你打开那个页面时更新。
+MDPI、Wiley、AIP、Springer Nature 和通过通用识别添加的网站，扩展不保存密码，而是借用浏览器里的登录状态刷新。登录过期时，面板上会提示，你再打开一次那个页面就会恢复。没有允许访问的网站，只在你打开那个页面时更新。
 
 ## 账号与隐私
 
@@ -100,6 +102,7 @@ MDPI、Wiley、AIP 和通过通用识别添加的网站，扩展不保存密码�
 - **只读**：只打开查看状态需要的页面，不会提交、修改或撤回任何稿件。
 - **没有服务器**：除了你使用的投稿平台，扩展不联网。安装时申请的网站权限只限学术投稿系统和出版社的查询接口，你没连接的平台不会被访问。
 - **不反复试密码**：密码被平台拒绝一次后，扩展会停止自动重试，等你更新密码，以免账号被锁定或触发验证码。
+- **加密备份**：「设置」的「备份账号和设置」一栏点「导出备份」，会导出一个用你自己设的密码加密的文件，换电脑或重装后用它恢复。文件里看不到明文；密码忘了就无法恢复。
 - **一键清除**：「设置」里的「全部清除」会删除所有账号、密钥和记录；卸载扩展也会一并删除。
 
 ## 常见问题
@@ -169,7 +172,7 @@ MDPI、Wiley、AIP 和通过通用识别添加的网站，扩展不保存密码�
 
 ```text
 background.js        调度、通知、消息处理
-adapters/            每个平台一个文件：rex、scholarone、paperplaza、tcct、elsevier、iop、aps、mdpi、wiley、aip、web（通用识别）
+adapters/            每个平台一个文件：rex、scholarone、paperplaza、tcct、elsevier、iop、aps、mdpi、wiley、aip、snapp、web（通用识别）
 content/login.js     登录窗口里自动填表；在你的标签页里记下登录
 content/capture.js   你打开已添加的网站时，顺手识别稿件
 lib/scan.js          通用识别：在任意页面里找稿件表格

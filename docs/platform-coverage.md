@@ -2,7 +2,7 @@
 
 这份清单是「支持哪些期刊」的唯一底稿，供网站、扩展、README 和宣传文案取用。扩展按投稿系统接入，同一系统上的期刊都能用，所以表里列的是代表期刊，不是全部。
 
-最后更新：2026-12-04（随 0.8.0 发布：加入 Wiley 作者看板和 AIP Publishing）
+最后更新：2026-12-04（随 0.8.0 发布：加入 Wiley 作者看板、AIP Publishing 和 Springer Nature Snapp）
 
 **对外只说两种：支持、暂不支持。**「验证情况」一列只给自己看，用来决定宣传时点不点名、出问题先查哪里，不出现在网站和扩展里。
 
@@ -20,6 +20,7 @@
 | Editorial Manager | 大部分 Elsevier 期刊、Springer、PLOS、Cell Press、Wolters Kluwer 等 | 登录后在作者主菜单点扩展图标 →「追踪这些稿件」 | 🔶 菜单和文件夹页用真实账号核对过，缺审稿中稿件的样本 |
 | MDPI | Sensors、Applied Sciences、Remote Sensing、IJMS、Energies 等全部 MDPI 期刊 | 账号页点「连接 MDPI」，保持浏览器登录 MDPI | 🔶 接口用真实账号核实；扩展后台调用还没在真实浏览器里跑过 |
 | Wiley 作者看板 | Advanced Science、Advanced Functional Materials、Laser & Photonics Reviews 等在 Wiley 投稿系统（Research Exchange）上的期刊，录用后的出版进度也在 | 账号页点「连接 Wiley」，保持浏览器登录 authors.wiley.com | 🔶 接口用真实账号和一份草稿核实，没有在审稿件 |
+| Springer Nature Snapp | BMC 全系、Nature 系列、Scientific Reports、迁过去的 Springer 期刊 | 账号页点「连接 Springer Nature」，保持浏览器登录 submission.springernature.com | ⚠️ 空列表、登录跳转用真实账号核实；有稿件时的列表页没见过，详情页按用户截图和第三方扩展的结构处理 |
 | AIP Publishing（Peer X-Press） | Journal of Applied Physics、Applied Physics Letters 等，每本期刊一个网站（jap.peerx-press.org…） | 账号页点「连接 AIP」，之后在浏览器里登录过的 AIP 期刊自动加入 | ⚠️ 主页、草稿详情页、登录页用真实账号核实；投出后的「Live Manuscripts」文件夹没见过，按 APL 作者说明处理 |
 | IOP Publishing | JPCM、Nanotechnology、MLST、PMB 等全部 IOP 期刊 | 填稿件号（如 JPCM-123456），不用登录 | 🔶 接口和 19 个阶段名称已核实，没有真实在审稿件 |
 | APS | PRL、PRX、PRA–PRE、PR Applied 等 Physical Review 系列 | 填稿件号和作者姓，不用登录 | ⚠️ 查询表单和「查不到」页已核实，查到时的结果页没有样本 |
@@ -33,7 +34,6 @@
 
 | 平台 | 覆盖范围 | 对用户怎么说 | 原因与要做需要什么（自用） |
 | --- | --- | --- | --- |
-| Springer Nature Snapp | Nature 系列、Scientific Reports、BMC、新迁过去的 Springer 期刊 | 暂不支持 | 单页应用，通用识别读不到；需要真实账号抓「Your research」背后的接口 |
 | Frontiers | Frontiers 全部期刊 | 暂不支持 | 单页应用；需要真实账号抓 My Submissions 的接口 |
 | Taylor & Francis 新投稿门户 | 迁到 rp.tandfonline.com 的期刊（还在 ScholarOne 上的已支持） | 暂不支持 | 单页应用；需要真实账号抓 dashboard 接口 |
 | ACS Paragon Plus | ACS 全部期刊 | 暂不支持 | 底层是 ScholarOne，但用 ACS ID 登录，还在迁新门户；需要真实账号 |
@@ -69,4 +69,7 @@
 - Editorial Manager：`lib/scan.js` 的 `framesOf`（跟进同源 iframe）、`countAfter`（文件夹数字在旁边的 span 里）、`menuLike`（全是 0 篇的菜单不算登录过期）；弹窗读取所有同源框架。
 - Wiley：`adapters/wiley.js`。读 `authors.wiley.com/dashboard/api/v2/cards`（带 Cookie，一次返回全部），草稿不追踪，稿件的键用不变的 `submissionId`；206 或带 `affectedSystem`/`errorMessage` 时结果不全，拿到的照常更新并提示部分没查到。没登录时 cards 302 到 `/dashboard/error`。会话约两天过期，重新登录走 `/dashboard/api/v1/auth/login?returnUrl=…` → `wiley.scienceconnect.io`；SSO 还在时能否静默登回去没验证过，验证后可以照 `rex.js` 的 `loginWindow` 在最小化窗口里自动登录。投稿系统本身是 `submission.wiley.com`（ReX 租户 1，`api/dashboard/1/submissions/_search`，和 IEEE 同一套），没有用，因为它不含录用后的出版阶段。MDPI、Wiley、AIP 共用 `lib/hosts.js` 的 `SESSION_SITES`（连接按钮、弹窗入口、打开它们的页面后重试）。
 - AIP：`adapters/aip.js` 加 `lib/extract.js` 的 `pxpPage`。每本期刊：主页 `/cgi-bin/main.plex?form_type=home`（只靠 Cookie）→ 文字里带 Manuscripts 的文件夹链接（只跟一层，不跟投稿、说明、出版状态）→ `form_type=view_ms` 稿件详情页的 Current Stage。页面用 `<base href>` 配相对链接。详情页里有「Continue Partial Submission」的是草稿。要加的期刊记在平台状态 `sites` 里：连接时（加上已经打开的 AIP 标签页）、连接后打开 `*.peerx-press.org/cgi-bin/main.plex` 时由 `background.js` 的 `addAipSite` 加入。只跟同一网站 `/cgi-bin/main.plex` 下的链接，`form_type` 像操作的不跟；已登录的页面靠退出链接判断。期刊记录里的 `okAt` 是最近一次读成功的时间：只打开过登录页、从没读成功的期刊不提示也不列出；读成功过、后来遇到登录页的记进 `expired`，和「其他网站」一样单独提示。拿到第一份在审稿件后，核对文件夹页和阶段名称（`lib/normalize.js` 里 eJournalPress 的说法未实测）。
+- Springer Nature Snapp：`adapters/snapp.js` 加 `lib/extract.js` 的 `snappPage`。列表页 `submission.springernature.com/your-submissions` 由服务器渲染，只靠 Cookie；没登录时经 `idp.springernature.com` 跳到 `idp-personal-authenticator.springernature.com` 的登录页（只有邮箱框，没有密码框，所以按最终域名判断）；没有稿件时 `.c-submissions-list` 里是「No records found」。草稿不在列表里，草稿的详情页返回 500，所以至今没见过有稿件时的列表。详情页 `/submission-details/<uuid>`（地址来自第三方扩展 doctorqing/manuscript-tracker）都按文字找、限定在各自那一节：状态取「Current status」之后、下一节之前的第一个标题，备选「Progress so far」后面列表里带 `aria-current` 的一步（这一节只列走过的步骤，没有标记时取最后一项）；Title、Type、Journal 在「Your submission」之后找。列表页既不是空列表、又找不到详情页链接时报改版，不当成 0 篇；有下一页时提示只查了第一页；单篇详情页出错不影响其他稿件。拿到第一份真实稿件后，核对列表页的链接和详情页。
+- 弹窗里的「暂不支持」提示：`lib/hosts.js` 的 `UNSUPPORTED_SITES`（Frontiers、Taylor & Francis 新门户、ACS、Science、OpenReview），和本文「暂不支持」表一致；中文期刊系统各用各的域名，不在里面。只在没识别到稿件、又不是已添加的网站时显示；邮件模板只带网站首页，期刊名留给用户填（页面上猜出来的可能是稿件标题）。
+- 备份与恢复：`lib/backup.js`（PBKDF2-SHA256 60 万次派生 AES-GCM 密钥加密，格式 `mituan-backup` v1）和 `background.js` 的 `collectBackup`、`restoreBackup`。备份含凭证库、设置、已连接的平台（AIP 带期刊）、添加的网站和稿件记录，不含日志、会话和 ScholarOne 令牌。文件不可信：文件头（哈希、迭代次数 10 万到 200 万、各段编码和长度）严格校验，内容按白名单重建（`cleanVault`、`cleanSettings`、`newItems`）。恢复是合并：同一账号保留保存时间更晚的（一样新时保留本机的），链接和稿件号取并集，本机已有的稿件不被覆盖；恢复前作废正在进行的查询，之后全部查询一次。
 - 升级验证情况：用真实稿件跑一次，把页面样本放进 `test/fixtures.local/`（不入库），在测试里加用例。APS 尤其需要一份查到稿件时的结果页。

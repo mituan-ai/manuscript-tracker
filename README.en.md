@@ -47,6 +47,7 @@ The extension works per submission system, so every journal on a supported syste
 | IEEE PaperCept | TAC, TCST, L-CSS, CDC, ACC; RA-L, T-RL, ICRA, IROS, CASE | Enter your account once; signs in automatically |
 | **Elsevier** Track your submission | Pattern Recognition, Medical Image Analysis, Applied Energy, Neural Networks and more | Tracking link from the submission confirmation email; no sign-in needed |
 | **Editorial Manager** | Journals from Springer, Elsevier, PLOS, Cell Press and others | Sign in, then click the extension icon on the Author Main Menu |
+| **Springer Nature** Snapp | All BMC journals, Nature journals, Scientific Reports and more | Uses your sign-in in the browser; no password needed |
 | **MDPI** | Sensors, Applied Sciences, Remote Sensing, IJMS and all other MDPI journals | Uses your MDPI sign-in in the browser; no password needed |
 | **Wiley** | Advanced Science, Advanced Functional Materials, Laser & Photonics Reviews and other journals on the Wiley submission system | Uses your Wiley sign-in in the browser; no password needed |
 | **AIP Publishing** | Journal of Applied Physics, Applied Physics Letters and more | Uses your sign-in in the browser; no password needed |
@@ -57,7 +58,7 @@ The extension works per submission system, so every journal on a supported syste
 | TCCT CMS | CCDC, CCC | Enter your account once; signs in automatically |
 | Other submission sites | eJournalPress, OJS and other systems that list manuscripts in a table | Click the extension icon on the manuscript list |
 
-**Not yet supported**: Nature journals and BMC, Frontiers, the new Taylor & Francis portal, ACS, Science, OpenReview, and Chinese systems such as CNKI and Magtech.
+**Not yet supported**: Frontiers, the new Taylor & Francis portal, ACS, Science, OpenReview, and Chinese systems such as CNKI and Magtech.
 
 Don't see your journal? [Tell us](mailto:mituan@eonmaze.com?subject=Support%20request%3A%20%28journal%20name%29&body=Hi%2C%20I%20would%20like%20mituan%20Manuscript%20Tracker%20to%20support%20this%20journal%3A%0A%0AJournal%20name%3A%0ASubmission%20site%20URL%20%28the%20sign-in%20page%20or%20home%20page%20is%20enough%29%3A%0A%0A%28Optional%29%20A%20screenshot%20of%20the%20manuscript%20list%2C%20with%20titles%20and%20names%20covered.%0A): it opens an email with a template; fill in the journal name and submission site and send it. You can also write to mituan@eonmaze.com directly.
 
@@ -86,12 +87,13 @@ Click the mituan icon on the toolbar, then "Dashboard". Connect each platform yo
 | IOP, APS | Enter the manuscript IDs on the "Accounts" tab (for APS, add the surname of one of the first three authors). |
 | MDPI | Click "Connect MDPI" on the "Accounts" tab, or click the extension icon on susy.mdpi.com and then "Connect MDPI". Just stay signed in to MDPI in the browser. |
 | Wiley | Click "Connect Wiley" on the "Accounts" tab, or click the extension icon on authors.wiley.com and then "Connect Wiley". Just stay signed in to Wiley in the browser. |
+| Springer Nature | Click "Connect Springer Nature" on the "Accounts" tab, or click the extension icon on submission.springernature.com and then "Connect Springer Nature". Just stay signed in to Springer Nature in the browser. |
 | AIP Publishing | Click "Connect AIP" on the "Accounts" tab, or click the extension icon on a journal site such as jap.peerx-press.org and then "Connect AIP". AIP journals you sign in to in the browser are then added automatically. |
 | Other submission sites | Sign in and open the page that lists your manuscripts, such as the Author Main Menu in Editorial Manager. Click the extension icon and choose "Track these manuscripts" if manuscripts are found; it then updates in the background. For sites outside the list of common submission systems, the browser asks once whether to allow access. |
 
 Everything after that is automatic. All platforms are checked every 4 hours by default; you can change this to every hour or every 12 hours in "Settings". Click the toolbar icon to see active manuscripts grouped by journal. The dashboard lists all manuscripts; open one to see its status timeline.
 
-For MDPI, Wiley, AIP and sites added through generic recognition, the extension does not store a password. It refreshes using your browser's existing sign-in. When that sign-in expires, the panel tells you, and opening the page once more brings it back. Sites you haven't allowed access to are updated only when you open that page.
+For MDPI, Wiley, AIP, Springer Nature and sites added through generic recognition, the extension does not store a password. It refreshes using your browser's existing sign-in. When that sign-in expires, the panel tells you, and opening the page once more brings it back. Sites you haven't allowed access to are updated only when you open that page.
 
 ## Accounts and privacy
 
@@ -100,6 +102,7 @@ For MDPI, Wiley, AIP and sites added through generic recognition, the extension 
 - **Read-only**: The extension opens only the pages needed to read status. It never submits, edits or withdraws a manuscript.
 - **No server**: The extension connects only to the submission platforms you use. The site access requested at install covers only academic submission systems and publishers' status services, and platforms you haven't connected are never contacted.
 - **No repeated password attempts**: If a platform rejects a password once, the extension stops retrying automatically until you update it, so your account doesn't get locked or hit a CAPTCHA.
+- **Encrypted backup**: "Export" under "Back up accounts and settings" in "Settings" saves a file encrypted with a password you choose, to restore everything on another computer or after reinstalling. Nothing in the file is readable without the password, and a forgotten password cannot be recovered.
 - **Clear everything**: "Clear all" in "Settings" deletes all accounts, keys and records. Uninstalling the extension deletes them too.
 
 ## FAQ
@@ -169,7 +172,7 @@ Plain JavaScript (Manifest V3) with no build step. After making changes, click "
 
 ```text
 background.js        scheduling, notifications, message handling
-adapters/            one file per platform: rex, scholarone, paperplaza, tcct, elsevier, iop, aps, mdpi, wiley, aip, web (generic recognition)
+adapters/            one file per platform: rex, scholarone, paperplaza, tcct, elsevier, iop, aps, mdpi, wiley, aip, snapp, web (generic recognition)
 content/login.js     fills in forms in sign-in windows; remembers sign-ins in your tabs
 content/capture.js   recognizes manuscripts when you open a site you've added
 lib/scan.js          generic recognition: finds manuscript tables on any page
