@@ -31,12 +31,13 @@ try {
     await new Promise((r) => setTimeout(r, 3000));
     console.log('扩展已重新加载');
   } else {
-    let sw = ctx.serviceWorkers().find((w) => w.url().includes(EXT));
-    if (!sw) {
-      // MV3 的 service worker 空闲后会被停掉：打开扩展页面把它唤醒
-      const waiting = ctx.waitForEvent('serviceworker', (w) => w.url().includes(EXT));
+    const findSw = () => ctx.serviceWorkers().find((w) => w.url().includes(EXT));
+    let sw = findSw();
+    if (!sw && /\bsw\b/.test(arg)) {
+      // MV3 的 service worker 空闲后会被停掉：打开扩展页面（它会给后台发消息）把它唤醒
       await extPage();
-      sw = ctx.serviceWorkers().find((w) => w.url().includes(EXT)) || (await waiting);
+      for (let i = 0; i < 20 && !(sw = findSw()); i++) await new Promise((r) => setTimeout(r, 500));
+      if (!sw) throw new Error('扩展的 service worker 没有起来，先运行 npm run e2e:reload');
     }
     const fn = new Function('ctx', 'sw', 'EXT', `return (async () => { ${arg} })()`);
     const out = await fn(ctx, sw, EXT);
