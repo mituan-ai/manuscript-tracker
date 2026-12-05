@@ -206,27 +206,44 @@ export const BRAND = {
   github: 'https://github.com/mituan-ai/manuscript-tracker',
 };
 
-/** 反馈都发到这个邮箱；邮件里预先填好模板，用户照着填空就行。 */
+/**
+ * 反馈有两条路：GitHub issue（推荐，公开，可以贴截图、来回讨论，模板在 .github/ISSUE_TEMPLATE/）和邮件（不公开）。
+ * 两边都按「哪个期刊或网站、看到什么、本来应该是什么、怎么出现的、截图、诊断信息」引导，免得只写一句话没法查。
+ * GitHub 链接只预填版本号和浏览器这类不敏感的信息；诊断信息复制到剪贴板，由用户决定贴不贴（issue 是公开的）。
+ */
 export const FEEDBACK_EMAIL = 'mituan@eonmaze.com';
 const mailto = (subject, body) => `mailto:${FEEDBACK_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+const issueUrl = (template, fields) => `${BRAND.github}/issues/new?${new URLSearchParams({ template, ...Object.fromEntries(Object.entries(fields).filter(([, v]) => v)) })}`;
+const version = () => chrome.runtime.getManifest().version;
+const browserName = () => {
+  const m = /(Edg|OPR|Chrome)\/(\d+)/.exec(navigator.userAgent) || [];
+  const os = /Windows/.test(navigator.userAgent) ? 'Windows' : /Mac OS X/.test(navigator.userAgent) ? 'macOS' : /Linux/.test(navigator.userAgent) ? 'Linux' : '';
+  return [m[1] && `${{ Edg: 'Edge', OPR: 'Opera' }[m[1]] || m[1]} ${m[2]}`, os].filter(Boolean).join(' / ');
+};
 
-/** 「没有你投稿的期刊？告诉我们」。在投稿网站上点开时带上网站首页（不带稿件页的网址）。 */
+/** 「没有你投稿的期刊？」：GitHub 上提需求。在投稿网站上点开时带上网站首页（不带稿件页的网址）。 */
+export const requestIssue = ({ site = '' } = {}) => issueUrl('journal.yml', { site });
+
+/** 同上，用邮件。 */
 export const requestMail = ({ site = '' } = {}) =>
   mailto(
     L('希望支持：（期刊名称）', 'Support request: (journal name)'),
     L(
-      `你好，我希望 mituan 投稿追踪支持下面的期刊：\n\n期刊名称：\n投稿网站网址（登录页或首页即可）：${site}\n\n（可选）稿件列表页的截图，请先遮住稿件题目和姓名。\n`,
-      `Hi, I would like mituan Manuscript Tracker to support this journal:\n\nJournal name:\nSubmission site URL (the sign-in page or home page is enough): ${site}\n\n(Optional) A screenshot of the manuscript list, with titles and names covered.\n`,
+      `你好，我希望 mituan 投稿追踪支持下面的期刊。\n\n期刊名称：\n出版社：\n投稿网站网址（登录页或首页即可，不用贴稿件页）：${site}\n\n我的稿件在这个网站上的情况（有几篇、在哪个栏目、现在是什么状态）：\n\n在稿件列表页点工具栏上的 mituan 图标后，弹窗里写了什么：\n\n稿件列表页的截图（最有帮助，请先遮住稿件标题、姓名和稿件编号）：\n`,
+      `Hi, I would like mituan Manuscript Tracker to support this journal.\n\nJournal:\nPublisher:\nSubmission site URL (the sign-in or home page; not a manuscript page): ${site}\n\nMy manuscripts on this site (how many, under which tab, current status):\n\nWhat the popup said when I clicked the mituan icon on the manuscript list:\n\nA screenshot of the manuscript list (the most useful part; please cover titles, names and manuscript IDs):\n`,
     ),
   );
 
-/** 「问题反馈」。copied：诊断信息已经复制到剪贴板，正文里请用户直接粘贴；没复制时告诉用户去哪里复制。 */
+/** 「问题反馈」：GitHub 上提交。 */
+export const reportIssue = () => issueUrl('bug.yml', { version: version(), browser: browserName() });
+
+/** 同上，用邮件。copied：诊断信息已经复制到剪贴板，正文里请用户直接粘贴；没复制时告诉用户去哪里复制。 */
 export const reportMail = ({ copied = false } = {}) =>
   mailto(
-    L(`问题反馈：（一句话描述） · v${chrome.runtime.getManifest().version}`, `Problem report: (one line) · v${chrome.runtime.getManifest().version}`),
+    L(`问题反馈：（一句话说明，例如「MDPI 共同作者的稿件不显示」） · v${version()}`, `Problem report: (one line, e.g. "MDPI co-authored manuscripts missing") · v${version()}`),
     L(
-      `遇到的问题：\n\n期刊或投稿网站：\n\n诊断信息（不含账号、密码和稿件标题）：${copied ? '已经帮你复制好了，在下面粘贴即可' : '在追踪面板的「设置 → 反馈问题」里点「复制诊断信息」，再粘贴到下面'}\n\n`,
-      `What went wrong:\n\nJournal or submission site:\n\nDiagnostics (no accounts, passwords or manuscript titles): ${copied ? 'already copied; paste them below' : 'click Copy diagnostics under Settings → Report a problem in the dashboard, then paste them below'}\n\n`,
+      `期刊或投稿网站（例如 Sensors / susy.mdpi.com）：\n\n发生了什么（你看到了什么，本来应该是什么；有提示或报错请照抄原文）：\n\n怎么出现的（做了哪几步，每次都这样还是偶尔，从什么时候开始）：\n\n截图（扩展里和投稿网站上的各一张最有帮助，请先遮住稿件标题、姓名和稿件编号）：\n\n浏览器：${browserName()}\n\n诊断信息（不含账号、密码和稿件标题）：${copied ? '已经帮你复制好了，在下面粘贴即可' : '在追踪面板「设置 → 反馈问题」里点按钮会复制，再粘贴到下面'}\n\n`,
+      `Journal or submission site (e.g. Sensors / susy.mdpi.com):\n\nWhat happened (what you saw and what you expected; copy any message word for word):\n\nHow it happens (your steps; every time or sometimes; since when):\n\nScreenshots (one of the extension and one of the submission site help most; please cover titles, names and manuscript IDs):\n\nBrowser: ${browserName()}\n\nDiagnostics (no accounts, passwords or manuscript titles): ${copied ? 'already copied; paste them below' : 'the button under Settings → Report a problem in the dashboard copies them; paste them below'}\n\n`,
     ),
   );
 
@@ -241,7 +258,7 @@ const versionHtml = (dev = isDev()) =>
   `<span class="ver" title="${dev ? L('从文件夹加载的开发版，不会自动更新', 'Developer copy loaded from a folder; it does not update automatically') : L('从扩展商店安装，会自动更新', 'Installed from the store; it updates automatically')}">v${chrome.runtime.getManifest().version}${dev ? L(' 开发版', ' dev') : ''}</span>`;
 
 export const footerHtml = () =>
-  `<span>© <a href="${BRAND.author}" target="_blank"><b>mituan</b></a></span><a href="${BRAND.homepage}" target="_blank">${L('官网', 'Website')}</a><a href="${BRAND.github}" target="_blank">GitHub</a><a href="${reportMail()}">${L('问题反馈', 'Feedback')}</a>${versionHtml()}`;
+  `<span>© <a href="${BRAND.author}" target="_blank"><b>mituan</b></a></span><a href="${BRAND.homepage}" target="_blank">${L('官网', 'Website')}</a><a href="${BRAND.github}" target="_blank">GitHub</a><a href="#feedback" data-panel="#feedback">${L('问题反馈', 'Feedback')}</a>${versionHtml()}`;
 
 /** 阶段徽章：只传阶段色，文字、底色和边框的深浅由 style.css 按亮暗主题混出来。 */
 export function stageBadge(stage) {

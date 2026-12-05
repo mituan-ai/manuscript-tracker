@@ -57,7 +57,7 @@
     .timeline time { font: 12px var(--mono); color: var(--muted); margin-right: 12px; }
     .timeline .from { color: var(--faint); }
     .detail .row a.button { color: var(--text); }
-    .ms.flash { animation: flash 1.6s ease-out 2; }
+    .ms.flash, .set.flash { animation: flash 1.6s ease-out 2; }
     @keyframes flash { 30% { background: rgba(var(--gilt-rgb),.16); } }
     .onboard { display: grid; gap: 18px; justify-items: center; text-align: center; padding: 44px 24px; }
     .onboard img { width: 56px; height: 56px; border-radius: 14px; box-shadow: 0 1px 2px rgba(var(--brand-rgb), .25), 0 12px 26px -12px rgba(var(--brand-rgb), .5); }
@@ -254,7 +254,7 @@
       <h2 data-l="zh">连接投稿账号，开始自动追踪</h2><h2 data-l="en">Connect your submission accounts to start tracking</h2>
       <p data-l="zh">选择你投稿的出版社，按提示连接一次。<span class="nb">扩展会定时查询稿件状态，</span><span class="nb">有变化时通知你。</span></p><p data-l="en">Choose your publisher and connect it once. Manuscripts are checked on a schedule and you’re notified of changes.</p>
       <div class="picks" id="picks"></div>
-      <p class="small picks-more"><span data-l="zh">另有：</span><span data-l="en">Also:</span> <span id="picksMore"></span></p>
+      <p class="small picks-more"><span data-l="zh">另有：</span><span data-l="en">Also:&nbsp;</span><span id="picksMore"></span></p>
       <p class="small" data-l="zh">需要账号的平台，也可以直接在投稿网站登录一次，扩展会自动记下账号。</p><p class="small" data-l="en">For platforms that need an account, you can also sign in on the submission website once and the extension saves it.</p>
       <p class="small" id="onboardAsk"></p>
     </div>
@@ -325,9 +325,9 @@
         <div class="two"><input type="password" name="password" autocomplete="new-password" required><input type="password" name="confirm" autocomplete="new-password"></div>
         <div class="row"><button class="primary sm" type="submit" id="backupGo"></button><button class="sm ghost" type="button" id="backupCancel"><span data-l="zh">取消</span><span data-l="en">Cancel</span></button></div>
       </form>
-      <div class="set">
-        <div class="txt"><b data-l="zh">反馈问题</b><b data-l="en">Report a problem</b><span data-l="zh">打开写好模板的邮件，并复制诊断信息供粘贴（不含账号、密码和稿件标题）。用网页邮箱的话，<button type="button" class="link" data-copy-diag>复制诊断信息</button>后写信到 <span class="addr">mituan@eonmaze.com</span>。</span><span data-l="en">Opens an email with a template and copies the diagnostics for you to paste in (no accounts, passwords or manuscript titles). Using webmail? <button type="button" class="link" data-copy-diag>Copy diagnostics</button> and write to <span class="addr">mituan@eonmaze.com</span>.</span></div>
-        <div class="acts"><button class="sm" id="mailReport"><span data-l="zh">发邮件反馈</span><span data-l="en">Email us</span></button></div>
+      <div class="set" id="feedback">
+        <div class="txt"><b data-l="zh">反馈问题</b><b data-l="en">Report a problem</b><span data-l="zh">写清哪个期刊或网站、看到了什么、本来应该是什么，附上截图（先遮住标题和姓名）。点按钮会同时复制诊断信息，粘贴进去能更快查到原因，其中不含账号、密码和稿件标题。GitHub 上所有人可见，不想公开就发邮件；用网页邮箱可<button type="button" class="link" data-copy-diag>复制诊断信息</button>后写信到 <span class="addr">mituan@eonmaze.com</span>。</span><span data-l="en">Say which journal or site, what you saw and what you expected, with screenshots (titles and names covered). The buttons also copy the diagnostics, which help us find the cause faster and contain no accounts, passwords or titles. GitHub is public; email us to report privately. Using webmail? <button type="button" class="link" data-copy-diag>Copy diagnostics</button> and write to <span class="addr">mituan@eonmaze.com</span>.</span></div>
+        <div class="acts"><button class="sm primary" id="issueReport"><span data-l="zh">在 GitHub 反馈（推荐）</span><span data-l="en">Report on GitHub (recommended)</span></button><button class="sm" id="mailReport"><span data-l="zh">发邮件</span><span data-l="en">Email us</span></button></div>
       </div>
       <div class="set">
         <div class="txt"><b data-l="zh">清除全部数据</b><b data-l="en">Clear all data</b><span data-l="zh">删除本机保存的全部账号、稿件记录和日志，不能撤销。</span><span data-l="en">Deletes all accounts, manuscript records and logs on this device. This can’t be undone.</span></div>

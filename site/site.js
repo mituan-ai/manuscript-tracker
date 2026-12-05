@@ -132,6 +132,14 @@
     applyLang();
   });
 
+  // 链接到某条常见问题（#feedback 等）：展开它
+  const openFaq = () => {
+    const d = location.hash.length > 1 && document.getElementById(location.hash.slice(1));
+    if (d && d.tagName === 'DETAILS') d.open = true;
+  };
+  openFaq();
+  addEventListener('hashchange', openFaq);
+
   // 首屏示意：先显示变化前（TPAMI 稿件审稿中），稍后切到变化后并弹出桌面通知。要求减少动效时直接显示变化后的样子
   if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
     const shot = $('.shot');

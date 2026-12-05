@@ -12,7 +12,7 @@
   <a href="https://chromewebstore.google.com/detail/cgegoafnapldoacegnnapjbhpfnmjijo">Chrome Web Store</a> ·
   <a href="#install">Install</a> ·
   <a href="#supported-platforms">Supported platforms</a> ·
-  <a href="mailto:mituan@eonmaze.com?subject=Problem%20report%3A%20%28one%20line%29&body=What%20went%20wrong%3A%0A%0AJournal%20or%20submission%20site%3A%0A%0ADiagnostics%20%28no%20accounts%2C%20passwords%20or%20manuscript%20titles%29%3A%20click%20Copy%20diagnostics%20under%20Settings%20%E2%86%92%20Report%20a%20problem%20in%20the%20dashboard%2C%20then%20paste%20them%20below%0A%0A">Feedback</a>
+  <a href="https://github.com/mituan-ai/manuscript-tracker/issues/new/choose">Feedback</a>
 </p>
 
 <p align="center">
@@ -48,7 +48,7 @@ The extension works per submission system, so every journal on a supported syste
 | **Elsevier** Track your submission | Pattern Recognition, Medical Image Analysis, Applied Energy, Neural Networks and more | Tracking link from the submission confirmation email; no sign-in needed |
 | **Editorial Manager** | Journals from Springer, Elsevier, PLOS, Cell Press and others | Sign in, then click the extension icon on the Author Main Menu |
 | **Springer Nature** Snapp | All BMC journals, Nature journals, Scientific Reports and more | Uses your sign-in in the browser; no password needed |
-| **MDPI** | Sensors, Applied Sciences, Remote Sensing, IJMS and all other MDPI journals | Uses your MDPI sign-in in the browser; no password needed |
+| **MDPI** | Sensors, Applied Sciences, Remote Sensing, IJMS and all other MDPI journals, including manuscripts where you are a co-author | Uses your MDPI sign-in in the browser; no password needed |
 | **Wiley** | Advanced Science, Advanced Functional Materials, Laser & Photonics Reviews and more | Uses your Wiley sign-in in the browser; no password needed |
 | **AIP Publishing** | Journal of Applied Physics, Applied Physics Letters and more | Uses your sign-in in the browser; no password needed |
 | IOP Publishing | Journal of Physics: Condensed Matter, Nanotechnology and all other IOP journals | Manuscript ID; no sign-in needed |
@@ -60,7 +60,7 @@ The extension works per submission system, so every journal on a supported syste
 
 **Not yet supported**: Frontiers, the new Taylor & Francis portal, ACS, Science, OpenReview, and Chinese systems such as CNKI and Magtech.
 
-Don't see your journal? [Tell us](mailto:mituan@eonmaze.com?subject=Support%20request%3A%20%28journal%20name%29&body=Hi%2C%20I%20would%20like%20mituan%20Manuscript%20Tracker%20to%20support%20this%20journal%3A%0A%0AJournal%20name%3A%0ASubmission%20site%20URL%20%28the%20sign-in%20page%20or%20home%20page%20is%20enough%29%3A%0A%0A%28Optional%29%20A%20screenshot%20of%20the%20manuscript%20list%2C%20with%20titles%20and%20names%20covered.%0A): it opens an email with a template; fill in the journal name and submission site and send it. You can also write to mituan@eonmaze.com directly.
+Don't see your journal? [Request it on GitHub](https://github.com/mituan-ai/manuscript-tracker/issues/new?template=journal.yml) (a screenshot of your manuscript list with titles and names covered helps most), or [email us](mailto:mituan@eonmaze.com?subject=Support%20request%3A%20%28journal%20name%29&body=Hi%2C%20I%20would%20like%20mituan%20Manuscript%20Tracker%20to%20support%20this%20journal.%0A%0AJournal%3A%0APublisher%3A%0ASubmission%20site%20URL%20%28the%20sign-in%20or%20home%20page%3B%20not%20a%20manuscript%20page%29%3A%0A%0AMy%20manuscripts%20on%20this%20site%20%28how%20many%2C%20under%20which%20tab%2C%20current%20status%29%3A%0A%0AWhat%20the%20popup%20said%20when%20I%20clicked%20the%20mituan%20icon%20on%20the%20manuscript%20list%3A%0A%0AA%20screenshot%20of%20the%20manuscript%20list%20%28the%20most%20useful%20part%3B%20please%20cover%20titles%2C%20names%20and%20manuscript%20IDs%29%3A%0A).
 
 ## Install
 
@@ -145,24 +145,24 @@ No. A userscript runs only while you have the matching page open, so it can't ch
 <details>
 <summary><b>How do I report a problem?</b></summary>
 
-In the dashboard, open "Settings" and click "Email us": the extension copies the diagnostics and opens an email with a template; paste the diagnostics in and send. If you use webmail, write to mituan@eonmaze.com using this format:
+We recommend Settings → Report a problem → "Report on GitHub" in the dashboard: the extension copies the diagnostics and opens a [GitHub form](https://github.com/mituan-ai/manuscript-tracker/issues/new?template=bug.yml). To report privately, click "Email us" or write to mituan@eonmaze.com.
 
-```text
-Subject: Problem report: (one line)
+Either way, please include:
 
-What went wrong:
-Journal or submission site:
-Diagnostics: (click "Copy diagnostics" in Settings and paste here)
-```
+- The journal or submission site (e.g. Sensors / susy.mdpi.com)
+- What you saw and what you expected; copy any message word for word
+- Your steps, and whether it happens every time
+- A screenshot of the extension and one of the submission site (cover titles, names and manuscript IDs)
+- The diagnostics (copied by the button above; no accounts, passwords or titles)
 
-Diagnostics include only the version, platform status and activity log, never accounts, passwords or manuscript titles.
+A one-line "it doesn't work" is hard to track down; a couple more sentences save a round of questions. GitHub is public.
 
 </details>
 
 <details>
 <summary><b>The extension was turned off after an update?</b></summary>
 
-Version 0.7.0 added access to common submission systems in one go, and 0.8.1 adds the Wiley and AIP Publishing sites. When an extension asks for new permissions, the browser turns it off until you confirm: open the extensions page (`edge://extensions` or `chrome://extensions`) and click "Enable" or "Accept permissions" on the mituan Manuscript Tracker card. Your accounts and records are kept.
+Version 0.7 added access to common submission systems in one go, and 0.8 added the Wiley and AIP Publishing sites. When an extension asks for new permissions, the browser turns it off until you confirm: open the extensions page (`edge://extensions` or `chrome://extensions`) and click "Enable" or "Accept permissions" on the mituan Manuscript Tracker card. Your accounts and records are kept.
 
 </details>
 

@@ -2,7 +2,7 @@
 import {
   send, esc, ago, fmtDate, STAGES, stageOf, prepareItems, isActive, groupByJournal, FILTERS, FAMILIES, problems, lastCheckedAt,
   msRow, journalHead, cleanStatus, peopleText, reviewText, toMarkdown, ICON, BRAND, footerHtml, toast, diagnostics,
-  L, loc, currentLangPref, setLangPref, currentTheme, setTheme, THEME_TITLE, localizeAttrs, setHtml, onlyLogs, requestMail, reportMail, hasConnection,
+  L, loc, currentLangPref, setLangPref, currentTheme, setTheme, THEME_TITLE, localizeAttrs, setHtml, onlyLogs, requestMail, requestIssue, reportMail, reportIssue, hasConnection,
   FEEDBACK_EMAIL, familyOfItem, familyOfPage, familyOfS1, familyById, s1Clues, isEditorialManager, FAMILY_CHOICES,
 } from './common.js';
 import { INTERVALS } from '../lib/store.js';
@@ -25,11 +25,12 @@ let pendingFocus = null;
 
 function route() {
   const h = decodeURIComponent(location.hash.slice(1));
-  const tab = h.startsWith('accounts') ? 'accounts' : h === 'settings' ? 'settings' : 'manuscripts';
+  const tab = h.startsWith('accounts') ? 'accounts' : h === 'settings' || h === 'feedback' ? 'settings' : 'manuscripts';
   for (const t of ['manuscripts', 'accounts', 'settings']) $(`#view-${t}`).hidden = t !== tab;
   $$('#tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));
   if (h === 'all') filter = 'all';
   if (h.startsWith('ms=')) pendingFocus = { ms: h.slice(3) };
+  if (h === 'feedback') pendingFocus = { feedback: true }; // 页脚的「问题反馈」：设置里的反馈一栏
   // 旧版本的卡片 id（通知、书签里的 #accounts/snapp 等）换成现在的卡片
   if (h.startsWith('accounts/')) pendingFocus = { family: familyById(h.slice(9))?.id || 'ieee' };
   if (!pendingFocus) scrollTo({ top: 0 });
@@ -49,6 +50,10 @@ function applyFocus() {
     const row = $(`.ms[data-key="${CSS.escape(it.key)}"]`);
     row?.scrollIntoView({ block: 'center', behavior: 'smooth' });
     row?.classList.add('flash');
+  } else if (f.feedback) {
+    const box = $('#feedback');
+    box.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    box.classList.add('flash');
   } else if (f.family) {
     const card = $(`.fam[data-family="${CSS.escape(f.family)}"]`);
     if (!card) return;
@@ -328,8 +333,8 @@ function ieeeAdvanced() {
 /** 「没有你投稿的期刊？告诉我们」：链接打开写好模板的邮件；用网页邮箱、点了没反应的，可以照着地址自己写信。 */
 const askLine = () =>
   L(
-    `没有你投稿的期刊？<a href="${requestMail()}">告诉我们</a>，或写信到 <span class="addr">${FEEDBACK_EMAIL}</span>`,
-    `Don’t see your journal? <a href="${requestMail()}">Tell us</a>, or write to <span class="addr">${FEEDBACK_EMAIL}</span>`,
+    `没有你投稿的期刊？<a href="${requestIssue()}" target="_blank">在 GitHub 提需求</a>，或<a href="${requestMail()}">发邮件</a>到 <span class="addr">${FEEDBACK_EMAIL}</span>`,
+    `Don’t see your journal? <a href="${requestIssue()}" target="_blank">Request it on GitHub</a>, or <a href="${requestMail()}">email</a> <span class="addr">${FEEDBACK_EMAIL}</span>`,
   );
 
 /** 你在稿件列表页添加的网站：Editorial Manager 和其他网站各一份添加方法。还没有网站时展开，有了以后收起。 */
@@ -1056,6 +1061,12 @@ $$('[data-copy-diag]').forEach((b) =>
     toast(ok ? L('诊断信息已复制', 'Diagnostics copied') : L('没能复制，请再点一次', 'Could not copy; please try again'));
   }),
 );
+// 反馈：GitHub（推荐）或邮件，都先复制诊断信息
+$('#issueReport').addEventListener('click', async () => {
+  const copied = await navigator.clipboard.writeText(await diagnostics(state)).then(() => true, () => false);
+  window.open(reportIssue(), '_blank', 'noopener');
+  toast(copied ? L('诊断信息已复制，需要时粘贴到「诊断信息」一栏', 'Diagnostics copied; paste them into the Diagnostics field if you like') : L('诊断信息没能复制，可以点说明里的「复制诊断信息」再试', 'Diagnostics could not be copied; try Copy diagnostics in the description'));
+});
 $('#mailReport').addEventListener('click', async () => {
   const copied = await navigator.clipboard.writeText(await diagnostics(state)).then(() => true, () => false);
   location.href = reportMail({ copied });

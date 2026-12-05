@@ -1,0 +1,63 @@
+name: 问题反馈 / Report a problem
+description: 查不到稿件、状态不对、报错、提示看不懂…… / Missing manuscripts, wrong status, errors, confusing messages
+title: "[问题] "
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        谢谢反馈！写得越具体，越容易修好。**这里的内容所有人都能看到**：请不要贴账号、密码、稿件标题、姓名和稿件编号；截图请先遮住这些。不想公开的话，请改用邮件 mituan@eonmaze.com。
+
+        Thanks! The more specific, the faster we can fix it. **Everything here is public**: don't post accounts, passwords, manuscript titles, names or manuscript IDs, and cover them in screenshots. To report privately, email mituan@eonmaze.com.
+  - type: input
+    id: site
+    attributes:
+      label: 期刊或投稿网站 / Journal or submission site
+      description: 例如 Sensors（susy.mdpi.com）、TII（mc.manuscriptcentral.com/tii）、Editorial Manager 上的 Neurocomputing
+      placeholder: Sensors / susy.mdpi.com
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: 发生了什么 / What happened
+      description: 你看到了什么？本来应该是什么？如果有提示或报错，请照抄原文。/ What did you see, and what did you expect? Copy any message word for word.
+      placeholder: |
+        例如：投稿网站上「Co-Authored Manuscripts」里有 2 篇稿件，扩展里一篇都没有；账号页 MDPI 卡片显示「已连接」，没有报错。
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 怎么出现的 / How it happens
+      description: 你做了哪几步？每次都这样还是偶尔？从什么时候开始的？/ The steps you took. Every time or sometimes? Since when?
+      placeholder: |
+        1. 在账号页点「连接 MDPI」
+        2. 点「立即查询」
+        3. 每次都这样，从安装起就是
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: 截图 / Screenshots
+      description: 扩展里的样子和投稿网站上的样子各一张最有帮助（先遮住标题、姓名和稿件编号）。可以直接把图片拖进来。/ One of the extension and one of the submission site help most (cover titles, names and IDs). Drag images here.
+  - type: input
+    id: version
+    attributes:
+      label: 扩展版本 / Extension version
+      description: 追踪面板底部可以看到，例如 v0.8.1 / Shown at the bottom of the dashboard
+      placeholder: "0.8.1"
+    validations:
+      required: true
+  - type: input
+    id: browser
+    attributes:
+      label: 浏览器和系统 / Browser and OS
+      placeholder: Edge 142 / Windows 11
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: 诊断信息（可选）/ Diagnostics (optional)
+      description: |
+        追踪面板「设置 → 反馈问题」里点按钮时已经复制好，直接粘贴。里面有扩展版本、设置、各平台的状态、稿件数和最近的运行日志，不含账号、密码和稿件标题，但日志里会出现你连接的期刊名。介意公开的话请不填，或改用邮件。
+        Copied for you when you click the button under Settings → Report a problem. It has the version, settings, platform statuses, counts and recent logs, but no accounts, passwords or titles; the logs do name the journals you connected. Leave it out or email us if you'd rather not post it.
+      render: json

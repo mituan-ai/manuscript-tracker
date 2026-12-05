@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 发邮件反馈（不公开）/ Email us (private)
+    url: https://tracker.eonmaze.com/#feedback
+    about: 不想在 GitHub 上公开时用邮件，模板在扩展的「设置 → 反馈问题」里 / Use email to report privately; the extension's Settings → Report a problem opens a template
