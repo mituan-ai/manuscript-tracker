@@ -49,7 +49,7 @@ The extension works per submission system, so every journal on a supported syste
 | **Editorial Manager** | Journals from Springer, Elsevier, PLOS, Cell Press and others | Sign in, then click the extension icon on the Author Main Menu |
 | **Springer Nature** Snapp | All BMC journals, Nature journals, Scientific Reports and more | Uses your sign-in in the browser; no password needed |
 | **MDPI** | Sensors, Applied Sciences, Remote Sensing, IJMS and all other MDPI journals | Uses your MDPI sign-in in the browser; no password needed |
-| **Wiley** | Advanced Science, Advanced Functional Materials, Laser & Photonics Reviews and other journals on the Wiley submission system | Uses your Wiley sign-in in the browser; no password needed |
+| **Wiley** | Advanced Science, Advanced Functional Materials, Laser & Photonics Reviews and more | Uses your Wiley sign-in in the browser; no password needed |
 | **AIP Publishing** | Journal of Applied Physics, Applied Physics Letters and more | Uses your sign-in in the browser; no password needed |
 | IOP Publishing | Journal of Physics: Condensed Matter, Nanotechnology and all other IOP journals | Manuscript ID; no sign-in needed |
 | APS | PRL, PRX, PRA through PRE and the rest of the Physical Review family | Manuscript code and author surname; no sign-in needed |
@@ -102,7 +102,7 @@ For MDPI, Wiley, AIP, Springer Nature and sites added through generic recognitio
 - **Read-only**: The extension opens only the pages needed to read status. It never submits, edits or withdraws a manuscript.
 - **No server**: The extension connects only to the submission platforms you use. The site access requested at install covers only academic submission systems and publishers' status services, and platforms you haven't connected are never contacted.
 - **No repeated password attempts**: If a platform rejects a password once, the extension stops retrying automatically until you update it, so your account doesn't get locked or hit a CAPTCHA.
-- **Encrypted backup**: "Export" under "Back up accounts and settings" in "Settings" saves a file encrypted with a password you choose, to restore everything on another computer or after reinstalling. Nothing in the file is readable without the password, and a forgotten password cannot be recovered.
+- **Encrypted backup**: "Export" in "Settings" saves a file encrypted with a password you choose, to restore your accounts and records on another computer. The password cannot be recovered.
 - **Clear everything**: "Clear all" in "Settings" deletes all accounts, keys and records. Uninstalling the extension deletes them too.
 
 ## FAQ

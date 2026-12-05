@@ -4,7 +4,7 @@
     "description": "Extension name"
   },
   "extDescription": {
-    "message": "Tracks manuscripts on IEEE, Elsevier, MDPI, Editorial Manager, IOP and other submission systems, by journal, with change alerts.",
+    "message": "Tracks manuscripts on IEEE, Elsevier, Springer Nature, Wiley, MDPI and other submission systems, by journal, with change alerts.",
     "description": "Extension description in the store and on the extensions page"
   },
   "actionTitle": {

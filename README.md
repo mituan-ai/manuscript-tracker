@@ -49,7 +49,7 @@
 | **Editorial Manager** | Springer、Elsevier、PLOS、Cell Press 等出版社的期刊 | 登录后在作者主菜单点扩展图标 |
 | **Springer Nature** Snapp | BMC 全系、Nature 系列、Scientific Reports 等 | 借用浏览器里的登录，无需密码 |
 | **MDPI** | Sensors、Applied Sciences、Remote Sensing、IJMS 等全部期刊 | 借用浏览器里的 MDPI 登录，无需密码 |
-| **Wiley** | Advanced Science、Advanced Functional Materials、Laser & Photonics Reviews 等在 Wiley 投稿系统投稿的期刊 | 借用浏览器里的 Wiley 登录，无需密码 |
+| **Wiley** | Advanced Science、Advanced Functional Materials、Laser & Photonics Reviews 等 | 借用浏览器里的 Wiley 登录，无需密码 |
 | **AIP Publishing** | Journal of Applied Physics、Applied Physics Letters 等 | 借用浏览器里的登录，无需密码 |
 | IOP Publishing | Journal of Physics: Condensed Matter、Nanotechnology 等全部期刊 | 填稿件号，无需登录 |
 | APS | PRL、PRX、PRA 到 PRE 等 Physical Review 系列 | 填稿件号和作者姓，无需登录 |
@@ -102,7 +102,7 @@ MDPI、Wiley、AIP、Springer Nature 和通过通用识别添加的网站，扩�
 - **只读**：只打开查看状态需要的页面，不会提交、修改或撤回任何稿件。
 - **没有服务器**：除了你使用的投稿平台，扩展不联网。安装时申请的网站权限只限学术投稿系统和出版社的查询接口，你没连接的平台不会被访问。
 - **不反复试密码**：密码被平台拒绝一次后，扩展会停止自动重试，等你更新密码，以免账号被锁定或触发验证码。
-- **加密备份**：「设置」的「备份账号和设置」一栏点「导出备份」，会导出一个用你自己设的密码加密的文件，换电脑或重装后用它恢复。文件里看不到明文；密码忘了就无法恢复。
+- **加密备份**：「设置」里的「导出备份」生成一个用你设定的密码加密的文件，可在其他电脑上恢复账号和记录。密码无法找回。
 - **一键清除**：「设置」里的「全部清除」会删除所有账号、密钥和记录；卸载扩展也会一并删除。
 
 ## 常见问题
