@@ -50,7 +50,18 @@
 改了这份清单，下面几处要一起改：
 
 - 网站 `site/index.html` 的「支持范围」：支持表、暂不支持一行、反馈入口。
-- 扩展账号页：期刊卡片（`lib/view.js` 的 `FAMILIES`）和底部的「暂不支持」（`ui/options.html`）。
+- 扩展账号页：出版社卡片（`lib/view.js` 的 `FAMILIES`）和底部的「暂不支持」（`ui/options.html`）。
+
+### 扩展账号页的分卡
+
+账号页按出版社分卡：IEEE、Elsevier、Springer Nature、Wiley、MDPI，以及其他出版社、学会与会议、其他投稿网站。一种接入方式可能对应几家出版社，规则如下：
+
+- ScholarOne：账号和「高级」里的站点放在 IEEE 卡。每本期刊归哪张卡，先看用户的选择，再看能不能认出是 IEEE 的（Author Portal 现在或以前发现的站点、期刊名或站点名含 IEEE）。期刊名来自稿件，或登录页、作者中心顶部的期刊名，没有稿件也有。知道期刊名而不是 IEEE 的归「其他出版社」；不知道期刊名的，在 IEEE 卡「高级」里加的留在 IEEE 卡，其余归「其他出版社」。后台记住手动登录的账号时用同一套规则：IEEE 期刊的存成默认账号，其他期刊的单独存在该站点上（显示在那本期刊的那一行，可以删除），不会变成 IEEE 的默认账号。
+- Editorial Manager：添加时弹窗里选出版社，默认按页面上指向出版社网站的链接识别（只认 Elsevier、Springer Nature，认不准就归「其他出版社」）。后台只在没有归属时补一次，不改用户选过的。
+- 账号页上的每个网站和 ScholarOne 期刊旁边都有下拉框，可以改归属。
+- PaperCept 账号只放在 IEEE 卡；「学会与会议」卡里有一行说明指过去。
+
+防遗漏：稿件页不受分卡影响；每张卡有「没看到你的稿件？」提示，连上但没稿件时自动展开；诊断信息带各网站的归属和状态。`test/view.test.mjs` 检查每个查询平台都有卡、每个接入块都在某张卡上、旧链接 `#accounts/<旧 id>` 都能跳到现在的卡。
 - `README.md`、`README.en.md` 的支持表。
 - 商店介绍 `dist/chrome-store/listing.md`、`dist/edge-store/listing.md`（含权限说明，「暂不支持」清单要和网站一致）。
 - 隐私政策 `site/privacy.html` 里列的平台。

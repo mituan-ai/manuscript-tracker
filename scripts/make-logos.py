@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""把出版社 Logo 的原始 SVG 整理成官网用的 site/img/publishers/<名字>.svg。
+"""把出版社 Logo 的原始 SVG 整理成官网用的 site/img/publishers/<名字>.svg（五家主要出版社另存一份到 ui/publishers/，扩展用）。
 
 来源：Wikimedia Commons 和英文维基百科的文件页（各 Logo 的商标归各出版社所有，官网只用来说明支持哪些出版社的期刊）。
 整理内容：
@@ -17,6 +17,8 @@ from xml.dom import minidom
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 OUT = os.path.join(ROOT, 'site', 'img', 'publishers')
+EXT = os.path.join(ROOT, 'ui', 'publishers')  # 扩展账号页、欢迎页用的五家主要出版社
+MAIN = {'ieee', 'elsevier', 'springer-nature', 'wiley', 'mdpi'}
 
 # 输出名 → (原始文件名, 新 viewBox 或 None)
 LOGOS = {
@@ -90,8 +92,10 @@ def main(src):
     for name, (file, vb) in LOGOS.items():
         with open(os.path.join(src, file), encoding='utf-8') as f:
             out = clean(f.read(), vb)
-        with open(os.path.join(OUT, f'{name}.svg'), 'w', encoding='utf-8') as f:
-            f.write(out)
+        for d in [OUT] + ([EXT] if name in MAIN else []):
+            os.makedirs(d, exist_ok=True)
+            with open(os.path.join(d, f'{name}.svg'), 'w', encoding='utf-8') as f:
+                f.write(out)
         vb = re.search(r'viewBox="([^"]+)"', out).group(1)
         print(f'{name}.svg  {len(out) // 1024 + 1} KB  viewBox="{vb}"')
 

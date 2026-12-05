@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseHTML } from 'linkedom';
-import { s1SiteOf, parseS1Site, s1Url, s1Pattern, s1NeedsGrant, S1_SITE, PERMISSION } from '../lib/hosts.js';
+import { s1SiteOf, parseS1Site, s1Url, s1Pattern, s1NeedsGrant, S1_SITE, PERMISSION, UNSUPPORTED_SITES, publisherOfPage } from '../lib/hosts.js';
 import { credentialOriginOk } from '../lib/http.js';
 import { NATIVE_HOSTS } from '../lib/scan.js';
 import { stageOf, hideDuplicates } from '../lib/normalize.js';
@@ -286,4 +286,34 @@ test('AIP 期刊网站：只认 https 的 *.peerx-press.org', () => {
   assert.ok(SESSION_SITES.wiley.host.test('submission.wiley.com'));
   assert.ok(!SESSION_SITES.wiley.pages.test('https://authors.wiley.com/dashboard/error'));
   assert.ok(NATIVE_HOSTS.test('jap.peerx-press.org') && NATIVE_HOSTS.test('authors.wiley.com'));
+});
+
+test('ScholarOne 站点名：有长度上限，不接受对象的保留名', () => {
+  assert.equal(parseS1Site('__proto__'), null);
+  assert.equal(parseS1Site('constructor'), null);
+  assert.equal(parseS1Site('a'.repeat(65)), null);
+  assert.equal(parseS1Site(`mc${'1'.repeat(5)}/x`), null);
+  assert.equal(parseS1Site('mc04/abc'), 'mc04/abc');
+});
+
+test('暂不支持的网站和支持的不重叠', () => {
+  const samples = ['www.frontiersin.org', 'rp.tandfonline.com', 'acsparagonplus.acs.org', 'cts.sciencemag.org', 'openreview.net'];
+  for (const h of samples) {
+    assert.ok(UNSUPPORTED_SITES.some((s) => s.host.test(h)), h);
+    assert.ok(!NATIVE_HOSTS.test(h), h);
+    assert.ok(!Object.values(SESSION_SITES).some((s) => s.host.test(h)), h);
+  }
+});
+
+test('Editorial Manager 页面识别出版社：只认出版社自己的网站，认不准就不猜', () => {
+  assert.equal(publisherOfPage('<a href="https://www.elsevier.com/legal">Terms</a>'), 'elsevier');
+  assert.equal(publisherOfPage('<img src="https://media.springernature.com/logo.png">'), 'springer-nature');
+  assert.equal(publisherOfPage('<a href="https://www.biomedcentral.com/">BMC</a>'), 'springer-nature');
+  assert.equal(publisherOfPage('<a href="https://www.ariessys.com/">Aries</a> <p>Elsevier</p>'), null); // 只是文字、Aries 链接
+  assert.equal(publisherOfPage('<a href="https://www.elsevier.com/">x</a><a href="https://link.springer.com/">y</a>'), null);
+  assert.equal(publisherOfPage('<a href="https://notelsevier.com.evil.org/">x</a>'), null);
+  assert.equal(publisherOfPage('<a href="https://elsevier.com.evil.org/">x</a>'), null);
+  assert.equal(publisherOfPage('<a href="https://www.nature.com-proxy.edu/">x</a>'), null);
+  assert.equal(publisherOfPage('<a href="https://www.elsevier.com">x</a>'), 'elsevier');
+  assert.equal(publisherOfPage(''), null);
 });

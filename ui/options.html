@@ -70,7 +70,11 @@
     .onboard .installed .ok { flex: none; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--ok); color: var(--card); font-weight: 800; }
     .onboard .installed > div { display: grid; gap: 2px; font-size: 13px; line-height: 1.6; } .onboard .installed > div > b { font-size: 15px; }
     .onboard .installed span { color: var(--muted); } .onboard .installed span b { color: var(--text); }
-    .onboard .picks b { font: 600 15px/1.3 var(--serif); } .onboard .picks span { font-size: 12px; color: var(--muted); line-height: 1.5; }
+    .onboard .picks b { font: 600 15px/1.3 var(--serif); } .onboard .picks > button > span:not(.pick-logo) { font-size: 12px; color: var(--muted); line-height: 1.5; }
+    /* 按钮里的图标默认 16px（ui/style.css），Logo 要按自己的比例 */
+    .onboard .picks .pick-logo { display: flex; align-items: center; height: 26px; }
+    .onboard .picks button svg.pub-logo { width: auto; }
+    .onboard .picks-more { color: var(--muted); }
 
     /* 账号：连上的平台是卡片（你自己的东西），没连的平台是一张写在纸上的目录，点「连接」就地展开 */
     .intro { display: flex; align-items: center; gap: 9px; margin: 0; padding: 0 2px; font-size: 13px; color: var(--muted); }
@@ -104,6 +108,22 @@
     .catalog .fam .body { margin: 14px 0 2px calc(14em + 24px); max-width: 620px; }
     .catalog .fam:not(.open) .body { display: none; }
     .catalog .fam.open [data-expand] { border-color: transparent; background: none; box-shadow: none; color: var(--muted); }
+    /* 出版社 Logo：和官网同一套 SVG，品牌原色；暗色主题下接近黑色的部分换成文字色。文字只留给读屏和页面查找 */
+    .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    .fam > header h3.has-logo { display: flex; align-items: center; height: 26px; }
+    svg.pub-logo { display: block; width: auto; height: 20px; max-width: 100%; }
+    svg.pub-logo--ieee { height: 22px; } svg.pub-logo--springer-nature { height: 17px; } svg.pub-logo--mdpi { height: 30px; }
+    :root[data-theme="dark"] svg.pub-logo { --logo-ink: var(--text); }
+    @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) svg.pub-logo { --logo-ink: var(--text); } }
+    /* 接入块：一张卡里的几种接入方式。已连接的卡只显示在用的块，点「添加其他接入方式」再显示其余的 */
+    .blk { display: grid; gap: 10px; }
+    .blk-title { font-size: 12.5px; font-weight: 600; color: var(--muted); }
+    .families .fam:not(.all) .blk.unused { display: none; }
+    .more-ways { justify-self: start; font-size: 13px; }
+    .tips { font-size: 12.5px; color: var(--muted); }
+    .tips summary { cursor: pointer; color: var(--accent-text); width: fit-content; }
+    .tips ul { margin: 8px 0 0; padding-left: 18px; display: grid; gap: 6px; }
+    select.famsel { width: auto; min-width: 0; padding: 3px 26px 3px 8px; font-size: 12.5px; flex: none; }
     .slot { border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; background: var(--soft); display: grid; gap: 10px; }
     .slot-head { display: flex; align-items: center; gap: 10px; }
     .slot-head .label { font-weight: 600; font-size: 13.5px; min-width: 0; }
@@ -232,9 +252,10 @@
       </div>
       <img src="logo.svg" alt="">
       <h2 data-l="zh">连接投稿账号，开始自动追踪</h2><h2 data-l="en">Connect your submission accounts to start tracking</h2>
-      <p data-l="zh">选择你投稿的期刊类型，按提示连接一次。<span class="nb">扩展会定时查询稿件状态，</span><span class="nb">有变化时通知你。</span></p><p data-l="en">Choose where you submit and connect it once. Manuscripts are checked on a schedule and you’re notified of changes.</p>
+      <p data-l="zh">选择你投稿的出版社，按提示连接一次。<span class="nb">扩展会定时查询稿件状态，</span><span class="nb">有变化时通知你。</span></p><p data-l="en">Choose your publisher and connect it once. Manuscripts are checked on a schedule and you’re notified of changes.</p>
       <div class="picks" id="picks"></div>
-      <p class="small" data-l="zh">需要账号的平台，也可以直接在投稿网站登录一次，扩展会自动记下账号。<br>其他网站：在稿件列表页点工具栏上的 mituan 图标添加。</p><p class="small" data-l="en">For platforms that need an account, you can also sign in on the submission website once and the extension saves it.<br>Other sites: open your manuscript list and click the mituan icon in the toolbar.</p>
+      <p class="small picks-more"><span data-l="zh">另有：</span><span data-l="en">Also:</span> <span id="picksMore"></span></p>
+      <p class="small" data-l="zh">需要账号的平台，也可以直接在投稿网站登录一次，扩展会自动记下账号。</p><p class="small" data-l="en">For platforms that need an account, you can also sign in on the submission website once and the extension saves it.</p>
       <p class="small" id="onboardAsk"></p>
     </div>
     <div class="filters" id="dash" role="group" aria-label="筛选稿件" data-en-aria-label="Filter manuscripts">

@@ -5,6 +5,8 @@
 import { request, sleep } from '../lib/http.js';
 import { parseDate } from '../lib/normalize.js';
 import { originPattern } from '../lib/scan.js';
+import { publisherOfPage } from '../lib/hosts.js';
+import { isEditorialManager } from '../lib/view.js';
 import { B, prefixB } from '../lib/i18n.js';
 
 export { originPattern };
@@ -36,11 +38,12 @@ export function toItems(page, rows) {
  * 打开一个页面并识别。是文件夹菜单页时，再打开里面的稿件文件夹；稿件在同源框架里时（EM 的 default2.aspx），
  * 顺着框架打开一层。done：本轮已经打开过的网址。
  */
-async function scan(ctx, url, done, depth = 0) {
+async function scan(ctx, url, done, depth = 0, findPublisher = false) {
   done.add(url);
   const r = await request(url);
   const p = await ctx.extract('webPage', r.text, r.url);
   const rows = [...p.rows];
+  const publisher = findPublisher ? publisherOfPage(r.text) : null; // 只看最外层的页面：内层框架里没有页头页脚
   let tables = p.tables;
   let menu = p.menu;
   let login = p.login;
@@ -64,7 +67,7 @@ async function scan(ctx, url, done, depth = 0) {
       login ||= sub.login;
       missed ||= sub.missed;
     }
-  return { rows, tables, menu, login, missed };
+  return { rows, tables, menu, login, missed, publisher };
 }
 
 export default {
@@ -94,9 +97,13 @@ export default {
         let login = false;
         let missed = false;
         const done = new Set();
+        // Editorial Manager 期刊还没有归到哪家出版社：用首页识别一次
+        const findPublisher = !page.family && isEditorialManager(page.url);
+        let publisher = null;
         for (const url of [page.url, ...(page.more || [])].slice(0, 6)) {
           if (done.has(url)) continue;
-          const r = await scan(ctx, url, done);
+          const r = await scan(ctx, url, done, 0, findPublisher && url === page.url);
+          publisher ||= r.publisher;
           rows.push(...r.rows);
           tables += r.tables;
           menu ||= r.menu;
@@ -112,6 +119,8 @@ export default {
         }
         items.push(...toItems(page, rows));
         status[page.site] = { status: 'ok', lastOkAt: Date.now(), count: new Set(rows.map((r) => r.id || r.title)).size };
+        // 认不出的记为「其他出版社」，以后不再识别；写回时只补空的，你选过的不改
+        if (findPublisher) status[page.site].family = publisher || 'other-publishers';
         ctx.log(`${page.journal}：${status[page.site].count} 篇`);
       } catch (e) {
         status[page.site] = { status: 'error', message: e.message };
@@ -121,8 +130,10 @@ export default {
     }
     // 查询期间你可能添加或移除了网站：只更新还在的
     await ctx.updateState((st) => {
+      if (!ctx.alive()) return st;
       const next = { ...(st.pages || {}) };
-      for (const [site, s] of Object.entries(status)) if (next[site]) next[site] = { ...next[site], message: null, ...s };
+      for (const [site, { family, ...s }] of Object.entries(status))
+        if (next[site]) next[site] = { ...next[site], message: null, ...s, ...(family && !next[site].family && { family }) };
       return { ...st, pages: next };
     });
     return { items, warnings, note: pages.length ? B(`${pages.length} 个网站`, `${pages.length} site${pages.length > 1 ? 's' : ''}`) : B('还没有添加网站', 'No sites added yet') };

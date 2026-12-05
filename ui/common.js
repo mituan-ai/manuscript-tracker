@@ -1,6 +1,6 @@
 // 弹窗和追踪面板共用的工具。
 import { STAGES, stageOf, fmtDate } from '../lib/normalize.js';
-import { prepareItems, isActive, changedAt } from '../lib/view.js';
+import { prepareItems, isActive, changedAt, isEditorialManager } from '../lib/view.js';
 import { L, loc, getLang } from '../lib/i18n.js';
 
 export { STAGES, stageOf, fmtDate, L, loc, getLang };
@@ -323,7 +323,10 @@ export async function diagnostics(state) {
       accounts: Object.fromEntries(Object.entries(state.creds.creds).map(([k, v]) => [k, { source: v.source, savedAt: v.savedAt }])),
       elsevierLinks: state.creds.elsevierCount,
       trackedIds: state.creds.trackCounts || {},
-      discovered: { scholaroneSites: state.discovered.scholaroneSites, tcctConfids: state.discovered.tcctConfids },
+      discovered: { scholaroneSites: state.discovered.scholaroneSites, ieeeSites: state.discovered.ieeeSites, s1Families: state.discovered.s1Families, tcctConfids: state.discovered.tcctConfids },
+      // 借用浏览器登录的平台（AIP 带期刊数）、你添加的网站：只记状态和归属，不记网址和期刊名
+      sessions: Object.fromEntries(Object.entries(state.sessions || {}).map(([k, v]) => [k, v ? { journals: v.journals.length, expired: v.expired.length } : null])),
+      sites: state.web.map((w) => ({ status: w.status || null, granted: w.granted, family: w.family || null, em: isEditorialManager(w.url) })),
       platforms: state.platforms,
       items: Object.fromEntries(Object.keys(PLATFORM_LABEL).map((p) => [p, items.filter((i) => i.platform === p).length])),
       logs: logs.slice(-100).map((l) => `${new Date(l.at).toISOString()} ${l.level || 'info'} [${l.source}] ${l.msg}`),

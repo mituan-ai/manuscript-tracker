@@ -12,6 +12,7 @@ import { request, formWith, assertCredentialOrigin, sleep } from '../lib/http.js
 import { parseDate } from '../lib/normalize.js';
 import { PERMISSION } from '../lib/hosts.js';
 
+const MAX_EVENTS = 16; // 一次查询最多打开的期刊、会议入口
 // 登录后的期刊/会议入口是 http:// 链接（实测 Automatica），扩展只有 https 权限，http 请求会直接 Failed to fetch
 const https = (url) => url.replace(/^http:\/\//i, 'https://');
 
@@ -78,7 +79,8 @@ export function makePaperPlaza({ id, label, start: START, permission }) {
       if (!events.length) throw parseError(B('登录后没有找到期刊或会议入口', 'No journal or conference found after sign-in'));
 
       const items = [];
-      for (const ev of events.slice(0, 8)) {
+      // 每个入口要打开两个页面：最多查 MAX_EVENTS 个（历年投过很多届会议的作者会超过），超出时提示，不静默漏掉
+      for (const ev of events.slice(0, MAX_EVENTS)) {
         const home = await page(ctx, ev.href);
         if (!home.commands.includes('AccessAuthorspace')) continue;
         const ws = await page(ctx, home.action, command(home, 'AccessAuthorspace'));
@@ -103,7 +105,8 @@ export function makePaperPlaza({ id, label, start: START, permission }) {
         ctx.log(`${venue}：${ws.rows.length} 篇`);
         await sleep(800);
       }
-      return { items };
+      const warnings = events.length > MAX_EVENTS ? [B(`期刊和会议入口太多，只查了前 ${MAX_EVENTS} 个（共 ${events.length} 个）`, `Too many journals and conferences; only the first ${MAX_EVENTS} of ${events.length} were checked`)] : [];
+      return { items, warnings };
     },
   };
 }

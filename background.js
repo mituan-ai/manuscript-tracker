@@ -14,16 +14,16 @@ import aip from './adapters/aip.js';
 import snapp from './adapters/snapp.js';
 import web, { toItems, originPattern } from './adapters/web.js';
 import { siteOf, NATIVE_HOSTS } from './lib/scan.js';
-import { s1SiteOf, parseS1Site, s1Pattern, s1NeedsGrant, PERMISSION, SESSION_SITES, pxpSite } from './lib/hosts.js';
+import { s1SiteOf, parseS1Site, S1_SITE, s1Pattern, s1NeedsGrant, PERMISSION, SESSION_SITES, pxpSite } from './lib/hosts.js';
 import { extract } from './lib/dom.js';
 import { log } from './lib/log.js';
 import { credentialOriginOk, sleep, request, formWith } from './lib/http.js';
 import { getCredential, setCredential, removeCredential, credentialSummary, setElsevierIds, getElsevierIds, getTrackIds, setTrackIds, readVault, updateVault, clearVault } from './lib/vault.js';
-import { sealBackup, openBackup, mergeVault, newItems, cleanVault, cleanSettings, strArr } from './lib/backup.js';
+import { sealBackup, openBackup, mergeVault, newItems, cleanVault, cleanSettings, strArr, isObj } from './lib/backup.js';
 import { getSettings, saveSettings, getPlatformState, patchPlatformState, updatePlatformState, setPlatformStatus, applyResults, markAllSeen, deleteItem, deleteItems, addItems } from './lib/store.js';
 import { getWorker, isWorkerTab, onWorkerPage, onWorkerAttempt, closeAllWorkers } from './lib/worker.js';
 import { stageOf, STAGES, hideDuplicates } from './lib/normalize.js';
-import { familyOf, ACCOUNT_LABEL } from './lib/view.js';
+import { familyOf, familyOfS1, makeS1Clues, FAMILY_CHOICES, ACCOUNT_LABEL, PLATFORM_NAME } from './lib/view.js';
 import { L, B, loc, pair, mapB, setLang, resolveLang } from './lib/i18n.js';
 
 // 顺序有意义：ReX 先跑，ScholarOne 才知道要查哪些站点
@@ -91,6 +91,7 @@ async function makeCtx(adapter, { force = false, alive = () => true } = {}) {
     alive, // false：这次查询已作废（你断开了平台或全部清除），不要再发请求、改状态
     log: (msg, level) => log(adapter.label, msg, level),
     getCred: (id) => getCredential(id),
+    credIds: async () => Object.keys((await credentialSummary()).creds),
     getState: (id = adapter.id) => getPlatformState(id),
     setState: (patch) => patchPlatformState(adapter.id, patch),
     updateState: (fn) => updatePlatformState(adapter.id, fn),
@@ -215,7 +216,7 @@ async function notifyAttention(adapter, e) {
   chrome.notifications.create(id, {
     type: 'basic',
     iconUrl: 'icons/128.png',
-    title: e.code === 'auth-rejected' ? L(`${ACCOUNT_LABEL[adapter.id]}的密码被拒绝`, `${ACCOUNT_LABEL[adapter.id]}: password rejected`) : L(`${familyOf(adapter.id).name}登录需要处理`, `${familyOf(adapter.id).name}: sign-in needs attention`),
+    title: e.code === 'auth-rejected' ? L(`${ACCOUNT_LABEL[adapter.id]}的密码被拒绝`, `${ACCOUNT_LABEL[adapter.id]}: password rejected`) : L(`${PLATFORM_NAME[adapter.id]}登录需要处理`, `${PLATFORM_NAME[adapter.id]}: sign-in needs attention`),
     message: loc(e.message) + (e.windowId ? L('\n点击打开该窗口。', '\nClick to open the window.') : L('\n点击打开追踪面板处理。', '\nClick to open the dashboard.')),
     priority: 2,
     requireInteraction: !!e.windowId,
@@ -346,6 +347,7 @@ async function onContentMessage(msg, sender) {
       if (isWorkerTab(tabId) || !msg.site || !msg.roleId || msg.site !== s1SiteOf(sender.url)) return { ok: false };
       const st = await getPlatformState('scholarone');
       await patchPlatformState('scholarone', { tokens: { ...(st.tokens || {}), [msg.site]: { pairs: msg.pairs, roleId: msg.roleId, at: Date.now(), from: 'page' } } });
+      await rememberS1Name(msg.site, msg.journal);
       await retrySoonIfStuck('scholarone', 15);
       return { ok: true };
     }
@@ -362,7 +364,7 @@ async function captureCredential(msg, sender) {
   if (isWorkerTab(sender.tab?.id) || !(await getSettings()).captureLogins) return { ok: false };
   if (!originAllowed(msg.platform, sender.url) || !msg.username || !msg.password) return { ok: false };
   if (msg.platform === 'scholarone' && msg.site !== s1SiteOf(sender.url)) return { ok: false };
-  const staged = { platform: msg.platform, site: msg.site, username: msg.username, password: msg.password, host: new URL(sender.url).host, at: Date.now() };
+  const staged = { platform: msg.platform, site: msg.site, journal: cut(msg.journal, 120), username: msg.username, password: msg.password, host: new URL(sender.url).host, at: Date.now() };
   await chrome.storage.session.set({ [`capture:${sender.tab.id}`]: staged });
   return { ok: true, pending: true };
 }
@@ -439,12 +441,35 @@ function retrySoon(id, minutes) {
   chrome.alarms.create(`soon:${id}`, { delayInMinutes: minutes });
 }
 
+/** 记下 ScholarOne 页面顶部的期刊名（登录页、作者中心都有）：没有稿件时也能据此判断是不是 IEEE 期刊。 */
+async function rememberS1Name(site, journal) {
+  const name = cut(journal, 120);
+  if (!name || !S1_SITE.test(site || '')) return;
+  await updatePlatformState('scholarone', (st) => (st.names?.[site] === name ? st : { ...st, names: { ...st.names, [site]: name } }));
+}
+
+/** ScholarOne 站点是不是 IEEE 期刊：和账号页同一套规则（lib/view.js 的 familyOfS1）。 */
+async function isIeeeS1Site(site) {
+  const { items = {} } = await chrome.storage.local.get('items');
+  const s1 = await getPlatformState('scholarone');
+  const clues = makeS1Clues({ rex: await getPlatformState('rex'), chosen: s1.families || {}, manual: (await getSettings()).scholaroneSites, items, names: s1.names || {} });
+  return familyOfS1(site, clues).id === 'ieee';
+}
+
 async function saveCaptured(c) {
   const { creds = {} } = await readVault();
   let id = c.platform;
   if (c.platform === 'scholarone') {
+    // 默认的 ScholarOne 账号是 IEEE 期刊用的（在 IEEE 卡里）：别的出版社的期刊（Wiley、Taylor & Francis……）上的登录
+    // 存成这本期刊自己的账号，免得没投过 IEEE 的人在 IEEE 卡里看到自己的账号
+    await rememberS1Name(c.site, c.journal);
     const def = creds.scholarone;
-    if (def && (def.username !== c.username || def.password !== c.password) && c.site) id = `scholarone:${c.site}`;
+    const same = (x) => x && x.username === c.username && x.password === c.password;
+    const own = c.site && creds[`scholarone:${c.site}`];
+    if (same(def)) {
+      // 和默认账号一样：这本期刊单独记下的账号用不着了，免得以后改了默认账号，这里还用旧密码
+      if (own) await removeCredential(`scholarone:${c.site}`);
+    } else if (c.site && (def || own || !(await isIeeeS1Site(c.site)))) id = `scholarone:${c.site}`;
   }
   const cur = creds[id];
   const changed = !(cur && cur.username === c.username && cur.password === c.password);
@@ -509,8 +534,25 @@ chrome.permissions.onAdded.addListener(async (p) => {
 chrome.permissions.onRemoved.addListener(() => syncWebScripts());
 
 /** 弹窗或页面脚本识别出的稿件：记下网站，合并稿件。first 为 true 时只入库，不算"新稿件"。 */
-/** create：网站不在列表里时新建（只有你点「追踪这些稿件」时）；alive：返回 false 时不再写稿件（期间你移除了网站）。 */
-async function mergeWebRows(site, rows, { url, journal, first = false, create = true, alive = () => true } = {}) {
+/** 网站、ScholarOne 期刊改归哪张卡（你选的为准）。网站不存在时返回 false。 */
+async function setSiteFamily(kind, site, family) {
+  if (!FAMILY_CHOICES[kind]?.includes(family)) return false;
+  if (kind === 's1') {
+    if (parseS1Site(site) !== site) return false;
+    await updatePlatformState('scholarone', (cur) => ({ ...cur, families: { ...cur.families, [site]: family } }));
+    return true;
+  }
+  let ok = false;
+  await updatePlatformState('web', (cur) => {
+    if (!Object.hasOwn(cur.pages || {}, site)) return cur;
+    ok = true;
+    return { ...cur, pages: { ...cur.pages, [site]: { ...cur.pages[site], family } } };
+  });
+  return ok;
+}
+
+/** create：网站不在列表里时新建（只有你点「追踪这些稿件」时），family 是弹窗里选的出版社；alive：返回 false 时不再写稿件（期间你移除了网站）。 */
+async function mergeWebRows(site, rows, { url, journal, family, first = false, create = true, alive = () => true } = {}) {
   const clean = rows.slice(0, 300).map((r) => ({
     id: cut(r.id, 40), title: cut(r.title, 400), status: cut(r.status, 200),
     submitted: cut(r.submitted, 40) || null, updated: cut(r.updated, 40) || null, journal: cut(r.journal, 120) || null,
@@ -520,7 +562,7 @@ async function mergeWebRows(site, rows, { url, journal, first = false, create = 
     const pages = { ...(cur.pages || {}) };
     const prev = pages[site];
     if (!prev && !create) return cur;
-    const page = prev ? { ...prev } : { site, url, journal: journal || site, addedAt: Date.now(), more: [] };
+    const page = prev ? { ...prev } : { site, url, journal: journal || site, addedAt: Date.now(), more: [], ...(FAMILY_CHOICES.web.includes(family) && { family }) };
     if (journal) page.journal = journal;
     // 同一网站的其他列表页（例如另一个稿件文件夹）也记下，后台一起刷新
     if (prev && url && url !== page.url && !(page.more || []).includes(url)) page.more = [...(page.more || []), url].slice(-5);
@@ -572,8 +614,9 @@ async function collectBackup() {
     const st = await getPlatformState(k);
     if (st.connected) sessions[k] = { connected: true, sites: Object.fromEntries(Object.entries(st.sites || {}).map(([site, v]) => [site, { journal: v.journal }])) };
   }
-  const pages = Object.values((await getPlatformState('web')).pages || {}).map(({ site, url, journal, more }) => ({ site, url, journal, more }));
-  return { app: 'mituan', version: chrome.runtime.getManifest().version, exportedAt: Date.now(), vault: await readVault(), settings: await getSettings(), sessions, pages, items };
+  const pages = Object.values((await getPlatformState('web')).pages || {}).map(({ site, url, journal, more, family }) => ({ site, url, journal, more, family }));
+  const s1Families = (await getPlatformState('scholarone')).families || {};
+  return { app: 'mituan', version: chrome.runtime.getManifest().version, exportedAt: Date.now(), vault: await readVault(), settings: await getSettings(), sessions, pages, s1Families, items };
 }
 
 /** 把备份并进本机（不丢本机已有的东西），然后全部查询一次。返回实际新增或更新了多少，给界面提示用。 */
@@ -630,12 +673,16 @@ async function restoreBackup(b) {
       }
       const site = siteOf(u.href);
       if (!/^https?:$/.test(u.protocol) || Object.hasOwn(next, site)) continue;
-      next[site] = { site, url: u.href, journal: String(p.journal || site).slice(0, 120), more: strArr(p.more).filter((x) => sameOrigin(x, u.origin)).slice(0, 5), addedAt: Date.now() };
+      next[site] = { site, url: u.href, journal: String(p.journal || site).slice(0, 120), more: strArr(p.more).filter((x) => sameOrigin(x, u.origin)).slice(0, 5), addedAt: Date.now(), ...(FAMILY_CHOICES.web.includes(p.family) && { family: p.family }) };
       pages++;
     }
     return pages ? { ...st, pages: next } : st;
   });
   await syncWebScripts();
+  // ScholarOne 期刊归哪家出版社：本机没选过的，用备份里的
+  check();
+  const chosen = Object.entries(isObj(b.s1Families) ? b.s1Families : {}).filter(([site, f]) => parseS1Site(site) === site && FAMILY_CHOICES.s1.includes(f)).slice(0, 500);
+  if (chosen.length) await updatePlatformState('scholarone', (st) => ({ ...st, families: { ...Object.fromEntries(chosen), ...st.families } }));
   check();
   const known = new Set(ADAPTERS.map((a) => a.id));
   const items = await addItems((local) => newItems(local, b.items, known));
@@ -671,23 +718,36 @@ async function s1Ungranted(...lists) {
   return out;
 }
 
+/** 密码被拒的 ScholarOne 期刊：只算现在仍在用被拒那个账号的（改了密码、删了账号的不算）。记号和 adapters/scholarone.js 的 credStamp 一致。 */
+function s1StillRejected(rejected = {}, creds) {
+  return Object.entries(rejected).filter(([site, stamp]) => {
+    const id = creds[`scholarone:${site}`] ? `scholarone:${site}` : 'scholarone';
+    return creds[id] && stamp === `${id}@${creds[id].savedAt}`;
+  }).map(([site]) => site);
+}
+
 async function uiState() {
   const all = await chrome.storage.local.get(['items', 'platforms', 'logs']);
   const settings = await getSettings();
   const s1 = await getPlatformState('scholarone');
   const rexState = await getPlatformState('rex');
   const tcctState = await getPlatformState('tcct');
+  const creds = await credentialSummary();
+  const ownSites = Object.keys(creds.creds).filter((k) => k.startsWith('scholarone:')).map((k) => k.slice(11));
   return {
     items: all.items || {},
     platforms: all.platforms || {},
     settings,
-    creds: await credentialSummary(),
+    creds,
     elsevierIds: (await getElsevierIds()).map((x) => x.slice(0, 8) + '…'),
     discovered: {
-      scholaroneSites: [...new Set([...(rexState.sites || []), ...Object.keys(s1.tokens || {})])],
+      scholaroneSites: [...new Set([...(rexState.sites || []), ...Object.keys(s1.tokens || {}), ...ownSites])],
       siteNames: rexState.siteNames || {},
+      ieeeSites: rexState.sites || [],
+      s1Families: s1.families || {},
+      s1Names: s1.names || {},
       tcctConfids: tcctState.confids || [],
-      s1Ungranted: await s1Ungranted(settings.scholaroneSites, rexState.sites, Object.keys(s1.tokens || {})),
+      s1Ungranted: await s1Ungranted(settings.scholaroneSites, rexState.sites, Object.keys(s1.tokens || {}), ownSites),
     },
     // 已连接的平台；AIP 另外带上加进来的期刊和其中登录过期的期刊
     sessions: Object.fromEntries(await Promise.all(Object.keys(SESSION_SITES).map(async (k) => {
@@ -697,7 +757,7 @@ async function uiState() {
       return [k, st.connected ? { journals: Object.values(sites).filter((x) => x.okAt).map((x) => x.journal), expired: (st.expired || []).map((x) => sites[x]?.journal || x) } : null];
     }))),
     granted: Object.fromEntries(await Promise.all(Object.entries(PERMISSION).map(async ([k, o]) => [k, await chrome.permissions.contains({ origins: [o] })]))),
-    s1Rejected: Object.keys(s1.rejected || {}),
+    s1Rejected: s1StillRejected(s1.rejected, creds.creds),
     web: await webPages(),
     adapters: await Promise.all(ADAPTERS.map(async (a) => ({ id: a.id, label: a.label, openUrl: a.openUrlFor ? a.openUrlFor(await getPlatformState(a.id)) : a.openUrl }))),
     stages: STAGES,
@@ -837,7 +897,7 @@ async function onUiMessage(msg) {
       if (!/^https?:$/.test(u.protocol) || NATIVE_HOSTS.test(u.hostname)) return { ok: false, error: L('这个网站不需要这样添加', 'This site does not need to be added this way') };
       const site = siteOf(u.href);
       const first = !(await getPlatformState('web')).pages?.[site];
-      const page = await mergeWebRows(site, Array.isArray(msg.rows) ? msg.rows : [], { url: u.href.split('#')[0], journal: cut(msg.journal, 120), first });
+      const page = await mergeWebRows(site, Array.isArray(msg.rows) ? msg.rows : [], { url: u.href.split('#')[0], journal: cut(msg.journal, 120), family: msg.family, first });
       if (Array.isArray(msg.folders))
         await updatePlatformState('web', (cur) => {
           const p = cur.pages[site];
@@ -847,6 +907,10 @@ async function onUiMessage(msg) {
       if (first) await log('其他投稿网站', `已添加 ${page.journal}（${u.hostname}）`);
       await syncWebScripts();
       return { ok: true, first, journal: page.journal };
+    }
+    case 'ui:setFamily': {
+      // 网站、ScholarOne 期刊归哪家出版社：你选的为准，之后查询不再自动改它
+      return { ok: await setSiteFamily(msg.kind === 's1' ? 's1' : 'web', String(msg.site), msg.family) };
     }
     case 'ui:webRemove': {
       const site = String(msg.site);

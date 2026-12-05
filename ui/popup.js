@@ -1,7 +1,7 @@
 // 弹窗：一眼看到各期刊里进行中、以及 30 天内刚有结果的稿件。账号、全部稿件和设置在追踪面板里。
-import { send, esc, ago, prepareItems, isActive, isRecentResult, groupByJournal, problems, lastCheckedAt, msRow, journalHead, ICON, openPanel, BRAND, footerHtml, L, localizeAttrs, setHtml, onlyLogs, hasConnection, requestMail } from './common.js';
+import { send, esc, ago, prepareItems, isActive, isRecentResult, groupByJournal, problems, lastCheckedAt, msRow, journalHead, ICON, openPanel, BRAND, footerHtml, L, localizeAttrs, setHtml, onlyLogs, hasConnection, requestMail, isEditorialManager, familyById } from './common.js';
 import { scanPage, siteOf, originPattern, NATIVE_HOSTS } from '../lib/scan.js';
-import { S1_HOST, s1SiteOf, s1NeedsGrant, s1Pattern, PERMISSION, SESSION_SITES, UNSUPPORTED_SITES } from '../lib/hosts.js';
+import { S1_HOST, s1SiteOf, s1NeedsGrant, s1Pattern, PERMISSION, SESSION_SITES, UNSUPPORTED_SITES, publisherOfPage } from '../lib/hosts.js';
 
 const $ = (s) => document.querySelector(s);
 
@@ -151,7 +151,18 @@ async function detectHere(s) {
     });
     return;
   }
-  if (NATIVE_HOSTS.test(host)) return; // 已有专门支持，打开就会自动更新
+  if (NATIVE_HOSTS.test(host)) {
+    // 已有专门支持，连上就会自动更新；要填账号、还没填的，指到账号页
+    const need = ACCOUNT_HOSTS.find(([re]) => re.test(host));
+    if (need && !s.creds.creds[need[1]]) {
+      const fam = familyById(need[2]);
+      here(`<div class="card here">
+        <div class="here-head"><span class="ico">${ICON.search}</span><div class="grow"><b>${L(`追踪这个网站上的稿件`, `Track your manuscripts on this site`)}</b><div class="small">${L(`在追踪面板「${esc(fam.name)}」卡里填写${esc(need[3][0])}，之后自动查询。`, `Add your ${esc(need[3][1])} on the ${esc(fam.name)} card in the dashboard; it is checked automatically from then on.`)}</div></div></div>
+        <button class="primary" type="button" data-panel="#accounts/${fam.id}">${L('去填写', 'Add it')}</button>
+      </div>`);
+    }
+    return;
+  }
 
   const parse = (html, url = tab.url) => scanPage(new DOMParser().parseFromString(html || '', 'text/html'), url);
   let frames;
@@ -173,7 +184,11 @@ async function detectHere(s) {
     const pages = await readTab(tab.id, (urls) => Promise.all(urls.map((u) => fetch(u, { credentials: 'include' }).then((r) => r.text(), () => ''))), [folderList.map((f) => f.url)]).catch(() => []);
     rows = uniqueRows((pages || []).flatMap((h, i) => parse(h, folderList[i].url).rows));
   }
+  const tracked = s.web.find((w) => w.site === siteOf(tab.url));
   if (!rows.length) {
+    // Editorial Manager：多半是还没进作者主菜单，或者还没有已提交的稿件
+    if (isEditorialManager(tab.url) && !tracked)
+      return slim(L('本页没有认出稿件列表', 'No manuscript list found on this page'), L('在 Editorial Manager 登录后打开作者主菜单（Author Main Menu），有已提交的稿件时再点扩展图标。', 'Sign in to Editorial Manager and open the Author Main Menu, then click the extension icon once you have a submitted manuscript.'), 'i');
     // 已知暂不支持的投稿系统（又不是你已经在追踪的网站）：说清楚，免得以为是没识别对。
     // 邮件里只带网站首页；期刊名请用户自己填（页面上猜出来的可能是稿件标题）
     const known = !s.web.some((w) => w.site === siteOf(tab.url)) && UNSUPPORTED_SITES.find((x) => x.host.test(host));
@@ -184,9 +199,7 @@ async function detectHere(s) {
     return;
   }
 
-  const site = siteOf(tab.url);
   const folders = folderList.map((f) => f.url);
-  const tracked = s.web.find((w) => w.site === site);
   if (tracked) {
     // 已在追踪：顺手用当前页面更新
     await send('ui:webAdd', { url: tab.url, rows, folders });
@@ -194,15 +207,19 @@ async function detectHere(s) {
     const grant = tracked.granted ? '' : ` · <a href="#" id="hereGrant">${L('允许后台更新', 'Allow background updates')}</a>`;
     return slim(L(`正在追踪「${esc(tracked.journal)}」`, `Tracking ${esc(tracked.journal)}`), L(`已根据本页更新 ${rows.length} 篇稿件`, `Updated ${rows.length} manuscript${rows.length === 1 ? '' : 's'} from this page`) + grant);
   }
+  // Editorial Manager 上的期刊：选它属于哪家出版社（从页面上指向出版社网站的链接认出来的为默认，认不出就是「其他出版社」）
+  const em = isEditorialManager(tab.url);
+  const emFamily = em ? publisherOfPage((frames.find((f) => f.url === tab.url) || frames[0]).html) || 'other-publishers' : null;
   here(`<div class="card here">
     <div class="here-head"><span class="ico">${ICON.search}</span><div class="grow"><b>${L(`本页识别到 ${rows.length} 篇稿件`, `${rows.length} manuscript${rows.length === 1 ? '' : 's'} found on this page`)}</b><div class="small">${L('追踪后，状态有变化会出现在这里并通知你', 'Once tracked, status changes appear here and you are notified')}</div></div></div>
     <label>${L('期刊名称', 'Journal name')}<input id="hereJournal" maxlength="120" value="${esc(scan.journal)}"></label>
+    ${em ? `<label>${L('出版社', 'Publisher')}<select id="hereFamily">${EM_FAMILIES.map((id) => `<option value="${id}"${id === emFamily ? ' selected' : ''}>${esc(familyById(id).name)}</option>`).join('')}</select></label>` : ''}
     <button class="primary" id="hereAdd" type="button">${L('追踪这些稿件', 'Track these manuscripts')}</button>
     <div class="small faint">${L('无需密码，借用你在这个网站的登录。状态以投稿网站为准。', 'No password needed; it uses your sign-in on this site. The site itself is authoritative.')}</div>
   </div>`);
   $('#hereAdd').addEventListener('click', () => {
     const journal = $('#hereJournal').value.trim();
-    send('ui:webAdd', { url: tab.url, journal, rows, folders });
+    send('ui:webAdd', { url: tab.url, journal, rows, folders, family: em ? $('#hereFamily').value : undefined });
     // 后台更新要能访问这个网站：权限请求必须在点击的同一时刻发起
     const name = esc(journal || scan.journal);
     const started = L(`已开始追踪「${name}」`, `Now tracking ${name}`);
@@ -215,6 +232,15 @@ async function detectHere(s) {
 }
 
 let grantPattern = null; // 「允许后台更新」要请求的网站
+
+// Editorial Manager 期刊能归到的出版社
+const EM_FAMILIES = ['elsevier', 'springer-nature', 'other-publishers'];
+// 要填账号的平台：网站 → [账号 id, 所在的卡, 账号的叫法（中、英）]
+const ACCOUNT_HOSTS = [
+  [/^(ifac-sms\.org|ifac\.papercept\.net)$/i, 'paperplaza', 'societies', ['PaperPlaza 账号', 'PaperPlaza account']],
+  [/^css\.paperplaza\.net$/i, 'css', 'ieee', ['IEEE CSS 的 PaperCept 账号', 'IEEE CSS PaperCept account']],
+  [/^ras\.papercept\.net$/i, 'ras', 'ieee', ['IEEE RAS 的 PaperCept 账号', 'IEEE RAS PaperCept account']],
+];
 
 function elsevierHere(s, url) {
   const id = UUID.exec(url)?.[0]?.toLowerCase();

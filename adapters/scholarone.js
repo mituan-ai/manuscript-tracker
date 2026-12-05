@@ -22,11 +22,12 @@ const ORIGIN = 'https://mc.manuscriptcentral.com';
 const ALLOWED_NEXT = new Set(['LOGIN', 'HOME', 'AUTHOR_VIEW_MANUSCRIPTS']);
 const DASH = { XIK_TAGACT: '', NEXT_PAGE: 'AUTHOR_VIEW_MANUSCRIPTS', DATATABLE_CURRENT_PAGE_AUTHOR_CENTER: 0, DATATABLE_PAGE_LENGTH_AUTHOR_CENTER: 100 };
 
-/** 要查询的站点：设置里手动填的 + IEEE Author Portal 自动发现的 + 你自己打开过作者中心的（记下了令牌）。 */
+/** 要查询的站点：设置里手动填的 + IEEE Author Portal 自动发现的 + 你自己打开过作者中心的（记下了令牌）+ 单独记了账号的（从备份恢复后也能查）。 */
 export async function scholaroneSites(ctx) {
   const rex = await ctx.getState('rex');
   const own = await ctx.getState('scholarone');
-  return [...new Set([...(ctx.settings.scholaroneSites || []), ...(rex.sites || []), ...Object.keys(own.tokens || {})])].filter((s) => S1_SITE.test(s || ''));
+  const credSites = ((await ctx.credIds?.()) || []).filter((k) => k.startsWith('scholarone:')).map((k) => k.slice(11));
+  return [...new Set([...(ctx.settings.scholaroneSites || []), ...(rex.sites || []), ...Object.keys(own.tokens || {}), ...credSites])].filter((s) => S1_SITE.test(s || ''));
 }
 
 /** mc 以外的服务器要你允许扩展访问后才能查询（例如在该期刊的网页上点扩展图标）。 */
@@ -125,6 +126,9 @@ async function collect(ctx, s, site, venue, start) {
   if (dash.kind !== 'dashboard') throw parseError(B(`没有打开作者看板（${dash.kind}：${dash.title}）`, `The author dashboard did not open (${dash.kind}: ${dash.title})`));
   // 期刊名：优先用 IEEE Author Portal 给的，没有时用页面顶部的
   if (venue === site) venue = dash.journal || start.journal || site;
+  // 页面顶部的期刊名记下来：这本期刊没有稿件时，账号页也能据此判断它归哪家出版社
+  const name = dash.journal || start.journal;
+  if (name) await ctx.updateState((st) => (st.names?.[site] === name ? st : { ...st, names: { ...st.names, [site]: name } }));
   const rows = dash.rows.map((r) => ({ ...r, queue: null }));
   let last = dash;
   for (const q of dash.queues.filter((x) => !x.skip)) {
