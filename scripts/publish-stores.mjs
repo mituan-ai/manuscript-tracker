@@ -40,7 +40,7 @@ function need(conf, keys, store) {
 const version = JSON.parse(readFileSync(path.join(ROOT, 'manifest.json'), 'utf8')).version;
 const NOTES = `Version ${version}.
 
-This extension tracks the user's own manuscripts on academic submission systems. Each supported system needs a real author account (ScholarOne / IEEE Author Portal, PaperCept / PaperPlaza, TCCT, MDPI, Editorial Manager), a private tracking link from an Elsevier submission email, or the ID of a real manuscript (IOP, APS). These systems do not offer test accounts, so we cannot provide credentials.
+This extension tracks the user's own manuscripts on academic submission systems. Each supported system needs a real author account (ScholarOne / IEEE Author Portal, PaperCept / PaperPlaza, TCCT, MDPI, Wiley, AIP Publishing, Editorial Manager), a private tracking link from an Elsevier submission email, or the ID of a real manuscript (IOP, APS). These systems do not offer test accounts, so we cannot provide credentials.
 
 Without an account you can still review the interface: after installation a welcome page opens. Click the toolbar icon to open the popup, then "Dashboard" to see the Manuscripts, Accounts and Settings tabs. Settings > "Clear all" removes all stored data.
 

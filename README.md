@@ -16,7 +16,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-0.7.0-2b50c0" alt="版本 0.7.0">
+  <img src="https://img.shields.io/badge/version-0.8.0-2b50c0" alt="版本 0.8.0">
   <img src="https://img.shields.io/badge/Edge%20%7C%20Chrome-Manifest%20V3-9c7633" alt="Edge 和 Chrome，Manifest V3">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-PolyForm%20Noncommercial%201.0.0-596070" alt="许可证 PolyForm Noncommercial 1.0.0"></a>
 </p>
@@ -159,7 +159,7 @@ MDPI、Wiley、AIP 和通过通用识别添加的网站，扩展不保存密码�
 <details>
 <summary><b>更新到新版本后扩展被停用了？</b></summary>
 
-0.7.0 一次性加入了常见投稿系统的访问权限，以后新增期刊就不用你再逐个授权。浏览器遇到新权限时会先停用扩展，等你确认：打开扩展页（`edge://extensions` 或 `chrome://extensions`），在 mituan 投稿追踪的卡片上点「重新启用」或「接受权限」即可。账号和稿件记录都还在。
+0.7.0 一次性加入了常见投稿系统的访问权限，0.8.0 又加入了 Wiley 和 AIP Publishing 的网站。浏览器遇到新权限时会先停用扩展，等你确认：打开扩展页（`edge://extensions` 或 `chrome://extensions`），在 mituan 投稿追踪的卡片上点「重新启用」或「接受权限」即可。账号和稿件记录都还在。
 
 </details>
 
