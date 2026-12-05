@@ -9,10 +9,14 @@
     "package": "bash scripts/package.sh",
     "build:site": "bash scripts/build-site.sh",
     "deploy:site": "bash scripts/deploy-site.sh",
-    "publish:stores": "node scripts/publish-stores.mjs"
+    "publish:stores": "node scripts/publish-stores.mjs",
+    "e2e:browser": "bash scripts/e2e/browser.sh",
+    "e2e:reload": "node scripts/e2e/run.mjs --reload",
+    "e2e": "node scripts/e2e/run.mjs"
   },
   "devDependencies": {
-    "linkedom": "^0.18.0"
+    "linkedom": "^0.18.0",
+    "playwright-core": "^1.65.2"
   },
   "license": "PolyForm-Noncommercial-1.0.0",
   "repository": {
