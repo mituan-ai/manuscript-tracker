@@ -11,6 +11,7 @@ import aps, { parseApsEntries } from './adapters/aps.js';
 import mdpi from './adapters/mdpi.js';
 import wiley from './adapters/wiley.js';
 import aip from './adapters/aip.js';
+import snapp from './adapters/snapp.js';
 import web, { toItems, originPattern } from './adapters/web.js';
 import { siteOf, NATIVE_HOSTS } from './lib/scan.js';
 import { s1SiteOf, parseS1Site, s1Pattern, s1NeedsGrant, PERMISSION, SESSION_SITES, pxpSite } from './lib/hosts.js';
@@ -26,7 +27,7 @@ import { familyOf, ACCOUNT_LABEL } from './lib/view.js';
 import { L, B, loc, pair, mapB, setLang, resolveLang } from './lib/i18n.js';
 
 // 顺序有意义：ReX 先跑，ScholarOne 才知道要查哪些站点
-const ADAPTERS = [rex, scholarone, paperplaza, css, ras, tcct, elsevier, iop, aps, mdpi, wiley, aip, web];
+const ADAPTERS = [rex, scholarone, paperplaza, css, ras, tcct, elsevier, iop, aps, mdpi, wiley, aip, snapp, web];
 const byId = Object.fromEntries(ADAPTERS.map((a) => [a.id, a]));
 const TICK_MINUTES = 10;
 

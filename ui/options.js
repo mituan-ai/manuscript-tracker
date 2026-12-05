@@ -370,8 +370,8 @@ function buildFamilies() {
     </div>`;
   }).join('');
   $('#nosup').innerHTML = `<p><b>${L('暂不支持', 'Not yet supported')}</b>${L(
-    'Nature 系列与 BMC、Frontiers、Taylor & Francis 的新投稿门户、ACS、Science、OpenReview，以及知网、玛格泰克等中文期刊系统。',
-    'Nature journals and BMC, Frontiers, the new Taylor & Francis portal, ACS, Science, OpenReview, and Chinese systems such as CNKI and Magtech.',
+    'Frontiers、Taylor & Francis 的新投稿门户、ACS、Science、OpenReview，以及知网、玛格泰克等中文期刊系统。',
+    'Frontiers, the new Taylor & Francis portal, ACS, Science, OpenReview, and Chinese systems such as CNKI and Magtech.',
   )}</p><p>${askLine()}</p>`;
   const root = $('#view-accounts');
   root.addEventListener('submit', onSubmit);

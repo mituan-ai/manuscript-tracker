@@ -108,7 +108,7 @@ test('界面语言：L 立即取当前语言，B 存两种、loc 显示时再取
   assert.equal(FAMILIES[0].name, 'IEEE journals');
   assert.equal(FILTERS.active.label, 'In progress');
   assert.equal(ACCOUNT_LABEL.scholarone, 'ScholarOne account');
-  assert.deepEqual(Object.keys(ACCOUNT_LABEL), ['scholarone', 'rex', 'paperplaza', 'css', 'ras', 'tcct', 'elsevier', 'iop', 'aps', 'mdpi', 'wiley', 'aip', 'web']);
+  assert.deepEqual(Object.keys(ACCOUNT_LABEL), ['scholarone', 'rex', 'paperplaza', 'css', 'ras', 'tcct', 'elsevier', 'iop', 'aps', 'mdpi', 'wiley', 'aip', 'snapp', 'web']);
 });
 
 test('需要登录：平台已经说明了原因时，标题只写期刊类型，不重复「登录」', () => {
@@ -121,7 +121,7 @@ test('需要登录：平台已经说明了原因时，标题只写期刊类型�
 });
 
 test('账号分组：默认顺序，Editorial Manager 上的网站归 Springer', () => {
-  assert.deepEqual(FAMILIES.map((f) => f.id), ['ieee', 'elsevier', 'springer', 'mdpi', 'wiley', 'aip', 'iop', 'aps', 'papercept', 'ifac', 'tcct', 'other']);
+  assert.deepEqual(FAMILIES.map((f) => f.id), ['ieee', 'elsevier', 'springer', 'snapp', 'mdpi', 'wiley', 'aip', 'iop', 'aps', 'papercept', 'ifac', 'tcct', 'other']);
   assert.equal(familyOf('web').id, 'other');
   assert.equal(familyOf('css').id, 'papercept');
   assert.equal(familyOfItem({ platform: 'web', url: 'https://www.editorialmanager.com/jdsj/default2.aspx' }).id, 'springer');

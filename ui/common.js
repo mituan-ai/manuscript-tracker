@@ -37,6 +37,7 @@ export const PLATFORM_LABEL = {
   mdpi: 'MDPI',
   wiley: 'Wiley',
   aip: 'AIP Publishing',
+  snapp: 'Springer Nature Snapp',
   get web() {
     return L('其他投稿网站', 'Other sites');
   },
@@ -229,7 +230,7 @@ export const reportMail = ({ copied = false } = {}) =>
     ),
   );
 
-/** 连接过任何一个平台：填过账号、追踪链接或稿件号，连了 MDPI、Wiley 或 AIP，或添加过网站。弹窗和稿件页据此决定显示首次引导还是「还没有查到稿件」。 */
+/** 连接过任何一个平台：填过账号、追踪链接或稿件号，连了 MDPI、Wiley、AIP 或 Springer Nature，或添加过网站。弹窗和稿件页据此决定显示首次引导还是「还没有查到稿件」。 */
 export const hasConnection = (s) =>
   !!(Object.keys(s.creds.creds).length || s.creds.elsevierCount || Object.values(s.creds.trackCounts || {}).some(Boolean) || Object.values(s.sessions || {}).some(Boolean) || s.web.length);
 
