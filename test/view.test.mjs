@@ -207,3 +207,9 @@ test('AIP 个别期刊登录过期：单独提示怎么恢复；全部过期时�
   assert.equal(all.length, 1);
   assert.equal(all[0].level, 'action');
 });
+
+test('ScholarOne 稿件没有 site 字段时，从键里取站点', () => {
+  const items = { a: { key: 'scholarone:tpami-cs:TPAMI-1', platform: 'scholarone', venue: 'IEEE Transactions on Pattern Analysis and Machine Intelligence' }, b: { key: 'scholarone:mc03/ieee-jas:JAS-1', platform: 'scholarone', venue: 'IEEE/CAA Journal of Automatica Sinica' } };
+  assert.equal(familyOfItem(items.a, { items }).id, 'ieee');
+  assert.equal(familyOfItem(items.b, { items }).id, 'ieee');
+});
