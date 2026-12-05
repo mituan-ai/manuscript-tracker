@@ -333,8 +333,8 @@ function ieeeAdvanced() {
 /** 「没有你投稿的期刊？告诉我们」：链接打开写好模板的邮件；用网页邮箱、点了没反应的，可以照着地址自己写信。 */
 const askLine = () =>
   L(
-    `没有你投稿的期刊？<a href="${requestIssue()}" target="_blank">在 GitHub 提需求</a>，或<a href="${requestMail()}">发邮件</a>到 <span class="addr">${FEEDBACK_EMAIL}</span>`,
-    `Don’t see your journal? <a href="${requestIssue()}" target="_blank">Request it on GitHub</a>, or <a href="${requestMail()}">email</a> <span class="addr">${FEEDBACK_EMAIL}</span>`,
+    `没有你投稿的期刊？通过 <a href="${requestIssue()}" target="_blank">GitHub</a> 或<a href="${requestMail()}">邮件</a>告诉我们：<span class="addr">${FEEDBACK_EMAIL}</span>`,
+    `Don’t see your journal? Tell us on <a href="${requestIssue()}" target="_blank">GitHub</a> or by <a href="${requestMail()}">email</a>: <span class="addr">${FEEDBACK_EMAIL}</span>`,
   );
 
 /** 你在稿件列表页添加的网站：Editorial Manager 和其他网站各一份添加方法。还没有网站时展开，有了以后收起。 */

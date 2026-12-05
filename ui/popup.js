@@ -195,7 +195,7 @@ async function detectHere(s) {
     if (known) {
       const site = new URL(tab.url).origin;
       const [gh, mail] = [esc(requestIssue({ site })), esc(requestMail({ site }))];
-      slim(L(`暂不支持 ${esc(known.name)} 的投稿系统`, `${esc(known.name)} submissions are not supported yet`), L(`需要追踪这里的稿件？<a href="${gh}" target="_blank">在 GitHub 提需求</a>或<a href="${mail}">发邮件</a>告诉我们`, `Need to track manuscripts here? <a href="${gh}" target="_blank">Request it on GitHub</a> or <a href="${mail}">email us</a>`), 'i');
+      slim(L(`暂不支持 ${esc(known.name)} 的投稿系统`, `${esc(known.name)} submissions are not supported yet`), L(`需要追踪这里的稿件？通过 <a href="${gh}" target="_blank">GitHub</a> 或<a href="${mail}">邮件</a>告诉我们`, `Need to track manuscripts here? Tell us on <a href="${gh}" target="_blank">GitHub</a> or by <a href="${mail}">email</a>`), 'i');
     }
     return;
   }
