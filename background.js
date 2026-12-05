@@ -17,8 +17,9 @@ import { s1SiteOf, parseS1Site, s1Pattern, s1NeedsGrant, PERMISSION, SESSION_SIT
 import { extract } from './lib/dom.js';
 import { log } from './lib/log.js';
 import { credentialOriginOk, sleep, request, formWith } from './lib/http.js';
-import { getCredential, setCredential, removeCredential, credentialSummary, setElsevierIds, getElsevierIds, getTrackIds, setTrackIds, readVault, clearVault } from './lib/vault.js';
-import { getSettings, saveSettings, getPlatformState, patchPlatformState, updatePlatformState, setPlatformStatus, applyResults, markAllSeen, deleteItem, deleteItems } from './lib/store.js';
+import { getCredential, setCredential, removeCredential, credentialSummary, setElsevierIds, getElsevierIds, getTrackIds, setTrackIds, readVault, updateVault, clearVault } from './lib/vault.js';
+import { sealBackup, openBackup, mergeVault, newItems, cleanVault, cleanSettings, strArr } from './lib/backup.js';
+import { getSettings, saveSettings, getPlatformState, patchPlatformState, updatePlatformState, setPlatformStatus, applyResults, markAllSeen, deleteItem, deleteItems, addItems } from './lib/store.js';
 import { getWorker, isWorkerTab, onWorkerPage, onWorkerAttempt, closeAllWorkers } from './lib/worker.js';
 import { stageOf, STAGES, hideDuplicates } from './lib/normalize.js';
 import { familyOf, ACCOUNT_LABEL } from './lib/view.js';
@@ -560,6 +561,88 @@ async function removeWebSite(site) {
   await syncWebScripts();
 }
 
+// ───────────────────────── 备份与恢复（加密见 lib/backup.js） ─────────────────────────
+
+/** 备份内容：账号、设置、已连接的平台、添加的网站和稿件记录。不含日志和各网站的登录会话（换台电脑本来就要重新登录）。 */
+async function collectBackup() {
+  const { items = {} } = await chrome.storage.local.get('items');
+  const sessions = {};
+  for (const k of Object.keys(SESSION_SITES)) {
+    const st = await getPlatformState(k);
+    if (st.connected) sessions[k] = { connected: true, sites: Object.fromEntries(Object.entries(st.sites || {}).map(([site, v]) => [site, { journal: v.journal }])) };
+  }
+  const pages = Object.values((await getPlatformState('web')).pages || {}).map(({ site, url, journal, more }) => ({ site, url, journal, more }));
+  return { app: 'mituan', version: chrome.runtime.getManifest().version, exportedAt: Date.now(), vault: await readVault(), settings: await getSettings(), sessions, pages, items };
+}
+
+/** 把备份并进本机（不丢本机已有的东西），然后全部查询一次。返回实际新增或更新了多少，给界面提示用。 */
+async function restoreBackup(b) {
+  const myEpoch = epoch;
+  const check = () => {
+    if (epoch !== myEpoch) throw new Error(B('恢复期间数据被全部清除了，请重新恢复', 'All data was cleared during the restore; please restore again'));
+  };
+  // 正在进行的查询用的还是旧账号：作废，恢复完全部重查
+  for (const a of ADAPTERS) invalidate(a.id);
+  const vault = cleanVault(b.vault);
+  let accounts = 0;
+  let links = 0;
+  await updateVault((v) => {
+    const before = (v.elsevier || []).length + Object.values(v.track || {}).flat().length;
+    const m = mergeVault(v, vault);
+    accounts = m.taken;
+    links = m.vault.elsevier.length + Object.values(m.vault.track).flat().length - before;
+    return m.vault;
+  });
+  check();
+  const settings = cleanSettings(b.settings);
+  const cur = await getSettings();
+  for (const k of ['scholaroneSites', 'tcctConfids']) if (settings[k]) settings[k] = [...new Set([...cur[k], ...settings[k]])];
+  await saveSettings(settings);
+  check();
+  // 借用浏览器登录的平台：恢复成已连接（AIP 带上期刊）；换台电脑要在浏览器里重新登录这些网站
+  const platforms = [];
+  for (const k of Object.keys(SESSION_SITES)) {
+    const src = b.sessions?.[k];
+    if (src?.connected !== true || !(await chrome.permissions.contains({ origins: [PERMISSION[k]] }))) continue;
+    await updatePlatformState(k, (st) => {
+      const sites = { ...(st.sites || {}) };
+      if (k === 'aip')
+        for (const [raw, v] of Object.entries(src.sites && typeof src.sites === 'object' ? src.sites : {})) {
+          const site = pxpSite(`https://${raw}/`);
+          if (site && site === raw && !sites[site]) sites[site] = { journal: String(v?.journal || site).slice(0, 120), addedAt: Date.now() };
+        }
+      if (!st.connected) platforms.push(SESSION_SITES[k].name);
+      return { ...st, connected: true, ...(k === 'aip' && { sites }) };
+    });
+  }
+  check();
+  // 其他投稿网站：本机没有的加上（后台更新要在账号页逐个允许访问）
+  let pages = 0;
+  await updatePlatformState('web', (st) => {
+    const next = { ...(st.pages || {}) };
+    for (const p of Array.isArray(b.pages) ? b.pages : []) {
+      let u;
+      try {
+        u = new URL(p?.url);
+      } catch {
+        continue;
+      }
+      const site = siteOf(u.href);
+      if (!/^https?:$/.test(u.protocol) || Object.hasOwn(next, site)) continue;
+      next[site] = { site, url: u.href, journal: String(p.journal || site).slice(0, 120), more: strArr(p.more).filter((x) => sameOrigin(x, u.origin)).slice(0, 5), addedAt: Date.now() };
+      pages++;
+    }
+    return pages ? { ...st, pages: next } : st;
+  });
+  await syncWebScripts();
+  check();
+  const known = new Set(ADAPTERS.map((a) => a.id));
+  const items = await addItems((local) => newItems(local, b.items, known));
+  runAll('从备份恢复', true);
+  await updateBadge();
+  return { accounts, links, platforms, pages, items, lang: settings.lang || null };
+}
+
 const sameOrigin = (url, origin) => {
   try {
     return new URL(url).origin === origin;
@@ -785,6 +868,12 @@ async function onUiMessage(msg) {
     case 'ui:focusWindow':
       await chrome.windows.update(msg.windowId, { state: 'normal', focused: true }).catch(() => openPanel());
       return { ok: true };
+    case 'ui:exportBackup':
+      return { ok: true, text: await sealBackup(await collectBackup(), String(msg.password || '')) };
+    case 'ui:importBackup': {
+      const data = await openBackup(String(msg.text || ''), String(msg.password || ''));
+      return { ok: true, ...(await restoreBackup(data)) };
+    }
     case 'ui:clearAll':
       epoch++; // 正在运行的查询结果不再写回
       await closeAllWorkers();
@@ -809,7 +898,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   const fromExtensionPage = sender.id === chrome.runtime.id && sender.url?.startsWith(chrome.runtime.getURL('ui/'));
   const handler = msg.type.startsWith('ui:') ? (fromExtensionPage ? onUiMessage : null) : msg.type.startsWith('tracker:') && sender.tab ? onContentMessage : null;
   if (!handler) return false;
-  handler(msg, sender).then(sendResponse, (e) => sendResponse({ ok: false, error: String(e?.message || e) }));
+  handler(msg, sender).then(sendResponse, (e) => sendResponse({ ok: false, error: String(e?.message || e), code: e?.code }));
   return true;
 });
 

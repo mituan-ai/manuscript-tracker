@@ -6,6 +6,7 @@ import {
   FEEDBACK_EMAIL, familyOfItem, familyOfWeb,
 } from './common.js';
 import { INTERVALS } from '../lib/store.js';
+import { MIN_PASSWORD } from '../lib/backup.js';
 import { originPattern } from '../lib/scan.js';
 import { parseS1Site, s1NeedsGrant, s1Pattern, PERMISSION, SESSION_SITES } from '../lib/hosts.js';
 
@@ -520,7 +521,7 @@ function renderCredSlots(card, fam) {
     slot.dataset.rejected = rejected ? '1' : '';
     const usesSession = !c && (s.adapter === 'rex' || s.adapter === 'tcct') && p.status === 'ok';
     $('[data-who]', slot).innerHTML = c
-      ? `<b>${esc(c.username)}</b> · ${c.source === 'captured' ? L('来自你的登录', 'from your sign-in') : L('手动填写', 'entered manually')}${rejected ? ` · <span class="bad">${L('密码被拒绝，请更新', 'Password rejected; please update it')}</span>` : ''}`
+      ? `<b>${esc(c.username)}</b> · ${c.source === 'captured' ? L('来自你的登录', 'from your sign-in') : c.source === 'backup' ? L('来自备份', 'from a backup') : L('手动填写', 'entered manually')}${rejected ? ` · <span class="bad">${L('密码被拒绝，请更新', 'Password rejected; please update it')}</span>` : ''}`
       : usesSession ? (s.adapter === 'rex' ? L('正在使用浏览器里的 IEEE 登录', "Using the browser's IEEE sign-in") : L('正在使用浏览器里的登录', "Using the browser's sign-in"))
       : s.optional ? L('可不填：浏览器登录了 IEEE 就会自动使用', 'Optional: your IEEE sign-in in this browser is used automatically')
       : L('未填写，填写后即可自动查询', 'Not added; add it to enable automatic checks');
@@ -843,6 +844,86 @@ function download() {
   setTimeout(() => URL.revokeObjectURL(url), 5000);
 }
 $('#downloadMd').addEventListener('click', download);
+
+// ───────── 备份与恢复：导出要设两次密码；恢复先选文件，再输入密码 ─────────
+const backupForm = $('#backupForm');
+let backupText = null; // 选好的备份文件内容（恢复时）
+function openBackupForm(mode) {
+  const f = backupForm;
+  f.dataset.mode = mode;
+  f.reset();
+  const exp = mode === 'export';
+  $('#backupHint').textContent = exp
+    ? L(`设一个备份密码（至少 ${MIN_PASSWORD} 位）。恢复时要用到，忘了就无法恢复。`, `Choose a backup password (at least ${MIN_PASSWORD} characters). You will need it to restore; it can't be recovered.`)
+    : L('输入导出这个备份时设的密码。恢复不会删掉本机已有的账号和记录。', 'Enter the password you set when exporting this backup. Restoring keeps the accounts and records already on this device.');
+  f.elements.password.placeholder = L('备份密码', 'Backup password');
+  f.elements.confirm.hidden = !exp;
+  f.elements.confirm.required = exp;
+  f.elements.confirm.placeholder = L('再输入一次', 'Repeat the password');
+  $('#backupGo').textContent = exp ? L('导出', 'Export') : L('恢复', 'Restore');
+  f.hidden = false;
+  f.elements.password.focus();
+}
+function closeBackupForm() {
+  backupForm.hidden = true;
+  backupForm.reset();
+  backupText = null;
+}
+$('#backupExport').addEventListener('click', () => openBackupForm('export'));
+$('#backupImport').addEventListener('click', () => $('#backupFile').click());
+$('#backupFile').addEventListener('change', async (e) => {
+  const file = e.target.files?.[0];
+  e.target.value = '';
+  if (!file) return;
+  backupText = await file.text();
+  openBackupForm('import');
+});
+$('#backupCancel').addEventListener('click', closeBackupForm);
+backupForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const go = $('#backupGo');
+  if (go.disabled) return; // 派生密钥要一两秒，别重复提交
+  go.disabled = true;
+  try {
+    await submitBackup();
+  } finally {
+    go.disabled = false;
+  }
+});
+async function submitBackup() {
+  const { password, confirm } = backupForm.elements;
+  if (backupForm.dataset.mode === 'export') {
+    if (password.value.length < MIN_PASSWORD) return toast(L(`备份密码至少 ${MIN_PASSWORD} 位`, `The backup password needs at least ${MIN_PASSWORD} characters`));
+    if (password.value !== confirm.value) return toast(L('两次输入的密码不一样', 'The passwords do not match'));
+    const r = await send('ui:exportBackup', { password: password.value });
+    if (!r?.ok) return toast(L('没能导出备份', 'Could not export the backup'));
+    const url = URL.createObjectURL(new Blob([r.text], { type: 'application/json' }));
+    Object.assign(document.createElement('a'), { href: url, download: `mituan-${L('备份', 'backup')}-${new Date().toISOString().slice(0, 10)}.json` }).click();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+    closeBackupForm();
+    return toast(L('备份已下载。请连同密码一起妥善保管。', 'Backup downloaded. Keep it, and its password, somewhere safe.'));
+  }
+  const r = await send('ui:importBackup', { text: backupText, password: password.value });
+  if (!r?.ok)
+    return toast(
+      r?.code === 'bad-password' ? L('备份密码不对，或者文件已损坏', 'Wrong backup password, or the file is damaged')
+      : r?.code === 'bad-file' ? L('这不是 mituan 的备份文件，或者文件已损坏', 'This is not a mituan backup file, or it is damaged')
+      : L('没能恢复备份', 'Could not restore the backup'),
+    );
+  closeBackupForm();
+  const parts = [
+    r.accounts && L(`${r.accounts} 个账号`, `${r.accounts} account${r.accounts === 1 ? '' : 's'}`),
+    r.links && L(`${r.links} 个追踪链接或稿件号`, `${r.links} tracking link${r.links === 1 ? '' : 's'} or IDs`),
+    r.platforms.length && L(`连接 ${r.platforms.join('、')}`, `connected ${r.platforms.join(', ')}`),
+    r.pages && L(`${r.pages} 个网站`, `${r.pages} site${r.pages === 1 ? '' : 's'}`),
+    r.items && L(`${r.items} 条稿件记录`, `${r.items} manuscript record${r.items === 1 ? '' : 's'}`),
+  ].filter(Boolean);
+  toast(L(`已恢复：${parts.join('、') || '没有新内容'}。正在查询…`, `Restored: ${parts.join(', ') || 'nothing new'}. Checking now…`));
+  settingsRendered = false; // 恢复了设置：重画设置页
+  render();
+  // 恢复的界面语言：切换要刷新页面，等提示看完
+  if (r.lang && r.lang !== currentLangPref()) setTimeout(() => setLangPref(r.lang), 1500);
+}
 $('#copyMd').addEventListener('click', async () => {
   await navigator.clipboard.writeText(toMarkdown(state.items));
   toast(L('投稿记录已复制', 'Manuscripts copied'));

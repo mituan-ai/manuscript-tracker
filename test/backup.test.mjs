@@ -1,0 +1,78 @@
+// 备份文件：加密往返、密码错误、文件不对或被改过，以及恢复时的清洗和合并规则。
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { sealBackup, openBackup, cleanVault, cleanSettings, mergeVault, newItems } from '../lib/backup.js';
+
+const data = { vault: { creds: { ieee: { username: 'a@x.org', password: 'p', savedAt: 1 } } }, items: { 'mdpi:x-1': { platform: 'mdpi' } } };
+
+test('备份：用密码加密，换个密码解不开，不是备份文件也认得出来', async () => {
+  const text = await sealBackup(data, 'correct horse');
+  assert.ok(!text.includes('a@x.org') && !text.includes('"p"')); // 文件里看不到账号和密码
+  assert.deepEqual(await openBackup(text, 'correct horse'), data);
+  await assert.rejects(openBackup(text, 'wrong password'), (e) => e.code === 'bad-password');
+  await assert.rejects(openBackup('{"hello":1}', 'correct horse'), (e) => e.code === 'bad-file');
+  await assert.rejects(openBackup('not json', 'correct horse'), (e) => e.code === 'bad-file');
+  await assert.rejects(sealBackup(data, 'short'), (e) => e.code === 'weak-password');
+});
+
+test('备份：被改过的文件头（迭代次数、哈希、编码、长度）都当成坏文件，不去解', async () => {
+  const f = JSON.parse(await sealBackup(data, 'correct horse'));
+  const tamper = (patch) => openBackup(JSON.stringify({ ...f, ...patch, kdf: { ...f.kdf, ...patch.kdf } }), 'correct horse');
+  for (const patch of [{ kdf: { iterations: 999999999 } }, { kdf: { iterations: '600000' } }, { kdf: { iterations: 1000 } }, { kdf: { hash: 'SHA-1' } }, { iv: '###' }, { iv: btoa('short') }, { kdf: { salt: 5 } }, { ct: '' }])
+    await assert.rejects(tamper(patch), (e) => e.code === 'bad-file', JSON.stringify(patch));
+});
+
+test('备份：稿件很多（几百 KB）也能导出', async () => {
+  const items = Object.fromEntries(Array.from({ length: 400 }, (_, i) => [`mdpi:x-${i}`, { platform: 'mdpi', status: 'Under review', title: 'T'.repeat(300), history: Array.from({ length: 20 }, (_, j) => ({ at: j, status: 'S' })) }]));
+  const text = await sealBackup({ items }, 'correct horse');
+  assert.ok(text.length > 300000); // 远超一次展开参数会栈溢出的大小（约 12 万）
+  assert.equal(Object.keys((await openBackup(text, 'correct horse')).items).length, 400);
+});
+
+test('恢复：凭证库只认已知账号和合法格式，原型属性之类的键进不来', () => {
+  const v = cleanVault(JSON.parse('{"creds":{"ieee":{"username":" a@x.org ","password":"p","savedAt":2},"__proto__":{"username":"x","password":"y"},"evil":{"username":"x","password":"y"},"tcct":{"username":"","password":"y"},"ras":{"username":"u","password":"p","savedAt":"bad"}},"elsevier":["https://track.authorhub.elsevier.com/?uuid=1c9e6a4e-2c7a-4a52-9d36-3f3a0e9f1b2d","not a link"],"track":{"iop":["JPCM-123456","bad id"],"aps":["no-bar"],"toString":["x"]}}'));
+  assert.deepEqual(Object.keys(v.creds).sort(), ['ieee', 'ras']);
+  assert.equal(v.creds.ieee.username, 'a@x.org');
+  assert.equal(v.creds.ras.savedAt, 0);
+  assert.equal(Object.getPrototypeOf(v.creds), Object.prototype);
+  assert.deepEqual(v.elsevier, ['1c9e6a4e-2c7a-4a52-9d36-3f3a0e9f1b2d']);
+  assert.deepEqual(v.track, { iop: ['JPCM-123456'] });
+  assert.deepEqual(cleanVault(null), { creds: {}, elsevier: [], track: {} });
+});
+
+test('恢复：账号保留保存时间更晚的（一样新时保留本机的），链接和稿件号取并集', () => {
+  const local = { creds: { ieee: { username: 'new@x.org', password: 'n', savedAt: 5, source: 'captured' }, tcct: { username: 't', password: 't', savedAt: 1 }, css: { username: 'c', password: 'c', savedAt: 3, source: 'captured' } }, elsevier: ['a'], track: { iop: ['IOP-1'] } };
+  const backup = cleanVault({ creds: { ieee: { username: 'old@x.org', password: 'o', savedAt: 2 }, tcct: { username: 't2', password: 't2', savedAt: 3 }, css: { username: 'c2', password: 'c2', savedAt: 3 } }, track: { iop: ['JPCM-123456'] } });
+  const { vault, taken } = mergeVault(local, backup);
+  assert.equal(vault.creds.ieee.username, 'new@x.org'); // 本机的更新
+  assert.equal(vault.creds.tcct.username, 't2'); // 备份的更新
+  assert.equal(vault.creds.css.source, 'captured'); // 一样新：保留本机的
+  assert.equal(taken, 1);
+  assert.deepEqual(vault.track.iop, ['IOP-1', 'JPCM-123456']);
+});
+
+test('恢复：稿件记录按白名单重建，坏字段进不来，本机已有的不被覆盖', () => {
+  const known = new Set(['mdpi', 'iop']);
+  const add = newItems({ 'mdpi:x-1': { platform: 'mdpi', status: 'Accepted' } }, {
+    'mdpi:x-1': { platform: 'mdpi', status: 'Under review' },
+    'iop:Y-2': { platform: 'iop', status: 'Under review', title: 7, manuscriptId: 123, url: 'javascript:alert(1)', history: 'bad', people: [null, { role: 'ED', name: 'A' }], extra: { reviewSummary: 'x' }, submittedAt: 5 },
+    'iop:no-status': { platform: 'iop' },
+    'evil:z': { platform: 'evil', status: 'x' },
+    'mdpi:wrong-prefix': { platform: 'iop', status: 'x' },
+    junk: 'x',
+  }, known);
+  assert.deepEqual(Object.keys(add), ['iop:Y-2']);
+  const it = add['iop:Y-2'];
+  assert.equal(it.key, 'iop:Y-2');
+  assert.equal(it.title, undefined);
+  assert.equal(it.manuscriptId, undefined);
+  assert.equal(it.url, undefined);
+  assert.equal(it.extra, undefined);
+  assert.deepEqual(it.people, [{ role: 'ED', name: 'A' }]);
+  assert.equal(it.history.length, 1);
+  assert.equal(it.submittedAt, 5);
+});
+
+test('恢复：设置逐项检查', () => {
+  assert.deepEqual(cleanSettings({ notify: false, lang: 'fr', interval: 60, tcctConfids: [171, '171&x=1', -1], scholaroneSites: ['tii', 'bad site!'], pauseWhenActiveMinutes: 99999 }), { notify: false, interval: 60, tcctConfids: [171], scholaroneSites: ['tii'] });
+});

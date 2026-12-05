@@ -148,6 +148,9 @@
     .set .txt span { color: var(--muted); font-size: 12.5px; }
     .set .acts { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
     .set select { width: auto; min-width: 150px; }
+    .set.backup-form { display: grid; gap: 8px; border-top: 0; padding-top: 0; }
+    .backup-form .two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .backup-form .hint { font-size: 12.5px; color: var(--muted); }
     details.logs { padding: 14px 22px; }
     details.logs summary { font-size: 13.5px; }
     details.logs summary .faint { margin-left: 12px; }
@@ -292,6 +295,15 @@
         <div class="txt"><b data-l="zh">导出投稿记录</b><b data-l="en">Export manuscripts</b><span data-l="zh">全部稿件及状态历史，Markdown 格式</span><span data-l="en">All manuscripts with their status history, in Markdown</span></div>
         <div class="acts"><button class="sm" id="copyMd"><span data-l="zh">复制</span><span data-l="en">Copy</span></button><button class="sm" id="downloadMd"><span data-l="zh">下载</span><span data-l="en">Download</span></button></div>
       </div>
+      <div class="set">
+        <div class="txt"><b data-l="zh">备份账号和设置</b><b data-l="en">Back up accounts and settings</b><span data-l="zh">导出一个用你设的密码加密的文件，换电脑或重装后可以恢复账号、已连接的平台和稿件记录。密码忘了就无法恢复。</span><span data-l="en">Exports a file encrypted with a password you choose, to restore your accounts, connected platforms and manuscript records on another computer or after reinstalling. The file can't be restored without the password.</span></div>
+        <div class="acts"><button class="sm" id="backupExport"><span data-l="zh">导出备份</span><span data-l="en">Export</span></button><button class="sm" id="backupImport"><span data-l="zh">从备份恢复</span><span data-l="en">Restore</span></button><input type="file" id="backupFile" accept=".json,application/json" hidden></div>
+      </div>
+      <form class="set backup-form" id="backupForm" autocomplete="off" hidden>
+        <div class="hint" id="backupHint"></div>
+        <div class="two"><input type="password" name="password" autocomplete="new-password" required><input type="password" name="confirm" autocomplete="new-password"></div>
+        <div class="row"><button class="primary sm" type="submit" id="backupGo"></button><button class="sm ghost" type="button" id="backupCancel"><span data-l="zh">取消</span><span data-l="en">Cancel</span></button></div>
+      </form>
       <div class="set">
         <div class="txt"><b data-l="zh">反馈问题</b><b data-l="en">Report a problem</b><span data-l="zh">打开写好模板的邮件，并复制诊断信息供粘贴（不含账号、密码和稿件标题）。用网页邮箱的话，<button type="button" class="link" data-copy-diag>复制诊断信息</button>后写信到 <span class="addr">mituan@eonmaze.com</span>。</span><span data-l="en">Opens an email with a template and copies the diagnostics for you to paste in (no accounts, passwords or manuscript titles). Using webmail? <button type="button" class="link" data-copy-diag>Copy diagnostics</button> and write to <span class="addr">mituan@eonmaze.com</span>.</span></div>
         <div class="acts"><button class="sm" id="mailReport"><span data-l="zh">发邮件反馈</span><span data-l="en">Email us</span></button></div>
