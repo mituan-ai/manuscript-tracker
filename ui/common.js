@@ -209,13 +209,13 @@ export const BRAND = {
 export const FEEDBACK_EMAIL = 'mituan@eonmaze.com';
 const mailto = (subject, body) => `mailto:${FEEDBACK_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
 
-/** 「没有你投稿的期刊？告诉我们」 */
-export const requestMail = () =>
+/** 「没有你投稿的期刊？告诉我们」。在投稿网站上点开时带上网站首页（不带稿件页的网址）。 */
+export const requestMail = ({ site = '' } = {}) =>
   mailto(
     L('希望支持：（期刊名称）', 'Support request: (journal name)'),
     L(
-      '你好，我希望 mituan 投稿追踪支持下面的期刊：\n\n期刊名称：\n投稿网站网址（登录页或首页即可）：\n\n（可选）稿件列表页的截图，请先遮住稿件题目和姓名。\n',
-      'Hi, I would like mituan Manuscript Tracker to support this journal:\n\nJournal name:\nSubmission site URL (the sign-in page or home page is enough):\n\n(Optional) A screenshot of the manuscript list, with titles and names covered.\n',
+      `你好，我希望 mituan 投稿追踪支持下面的期刊：\n\n期刊名称：\n投稿网站网址（登录页或首页即可）：${site}\n\n（可选）稿件列表页的截图，请先遮住稿件题目和姓名。\n`,
+      `Hi, I would like mituan Manuscript Tracker to support this journal:\n\nJournal name:\nSubmission site URL (the sign-in page or home page is enough): ${site}\n\n(Optional) A screenshot of the manuscript list, with titles and names covered.\n`,
     ),
   );
 

@@ -1,7 +1,7 @@
 // 弹窗：一眼看到各期刊里进行中、以及 30 天内刚有结果的稿件。账号、全部稿件和设置在追踪面板里。
-import { send, esc, ago, prepareItems, isActive, isRecentResult, groupByJournal, problems, lastCheckedAt, msRow, journalHead, ICON, openPanel, BRAND, footerHtml, L, localizeAttrs, setHtml, onlyLogs, hasConnection } from './common.js';
+import { send, esc, ago, prepareItems, isActive, isRecentResult, groupByJournal, problems, lastCheckedAt, msRow, journalHead, ICON, openPanel, BRAND, footerHtml, L, localizeAttrs, setHtml, onlyLogs, hasConnection, requestMail } from './common.js';
 import { scanPage, siteOf, originPattern, NATIVE_HOSTS } from '../lib/scan.js';
-import { S1_HOST, s1SiteOf, s1NeedsGrant, s1Pattern, PERMISSION, SESSION_SITES } from '../lib/hosts.js';
+import { S1_HOST, s1SiteOf, s1NeedsGrant, s1Pattern, PERMISSION, SESSION_SITES, UNSUPPORTED_SITES } from '../lib/hosts.js';
 
 const $ = (s) => document.querySelector(s);
 
@@ -173,7 +173,16 @@ async function detectHere(s) {
     const pages = await readTab(tab.id, (urls) => Promise.all(urls.map((u) => fetch(u, { credentials: 'include' }).then((r) => r.text(), () => ''))), [folderList.map((f) => f.url)]).catch(() => []);
     rows = uniqueRows((pages || []).flatMap((h, i) => parse(h, folderList[i].url).rows));
   }
-  if (!rows.length) return;
+  if (!rows.length) {
+    // 已知暂不支持的投稿系统（又不是你已经在追踪的网站）：说清楚，免得以为是没识别对。
+    // 邮件里只带网站首页；期刊名请用户自己填（页面上猜出来的可能是稿件标题）
+    const known = !s.web.some((w) => w.site === siteOf(tab.url)) && UNSUPPORTED_SITES.find((x) => x.host.test(host));
+    if (known) {
+      const mail = requestMail({ site: new URL(tab.url).origin });
+      slim(L(`暂不支持 ${esc(known.name)} 的投稿系统`, `${esc(known.name)} submissions are not supported yet`), L(`<a href="${esc(mail)}">告诉我们</a>你在用它投稿，我们会优先支持。`, `<a href="${esc(mail)}">Tell us</a> you submit here and we will prioritise it.`), 'i');
+    }
+    return;
+  }
 
   const site = siteOf(tab.url);
   const folders = folderList.map((f) => f.url);
