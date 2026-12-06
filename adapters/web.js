@@ -1,0 +1,141 @@
+// 其他期刊和会议：你在稿件列表页点扩展图标添加的网站（Editorial Manager、eJournalPress 等），通用识别，未逐一实测。
+// 后台带着浏览器里的登录状态重新打开这些页面并识别稿件；不保存这些网站的密码，登录过期时等你再打开一次。
+// 需要你允许扩展访问该网站，否则只在你打开页面、点扩展图标时更新。
+
+import { request, sleep } from '../lib/http.js';
+import { parseDate } from '../lib/normalize.js';
+import { originPattern } from '../lib/scan.js';
+import { publisherOfPage } from '../lib/hosts.js';
+import { isEditorialManager } from '../lib/view.js';
+import { B, prefixB } from '../lib/i18n.js';
+
+export { originPattern };
+
+
+const hash = (s) => {
+  let h = 5381;
+  for (const c of s.toLowerCase().replace(/\W+/g, '')) h = ((h << 5) + h + c.charCodeAt(0)) | 0;
+  return (h >>> 0).toString(36);
+};
+
+/** 页面上识别出的行 → 稿件。同一网站多个页面里的同一篇稿件，键相同。 */
+export function toItems(page, rows) {
+  return rows.map((r) => ({
+    key: `web:${page.site}:${r.id || `t${hash(r.title)}`}`,
+    platform: 'web',
+    site: page.site,
+    venue: r.journal || page.journal,
+    manuscriptId: r.id || '',
+    title: r.title,
+    status: r.status,
+    submittedAt: parseDate(r.submitted),
+    updatedAt: parseDate(r.updated),
+    url: page.url,
+  }));
+}
+
+/**
+ * 打开一个页面并识别。是文件夹菜单页时，再打开里面的稿件文件夹；稿件在同源框架里时（EM 的 default2.aspx），
+ * 顺着框架打开一层。done：本轮已经打开过的网址。
+ */
+async function scan(ctx, url, done, depth = 0, findPublisher = false) {
+  done.add(url);
+  const r = await request(url);
+  const p = await ctx.extract('webPage', r.text, r.url);
+  const rows = [...p.rows];
+  const publisher = findPublisher ? publisherOfPage(r.text) : null; // 只看最外层的页面：内层框架里没有页头页脚
+  let tables = p.tables;
+  let menu = p.menu;
+  let login = p.login;
+  let missed = false; // 菜单上写着有稿件的文件夹，打开后没认出列表（多半是登录过期）：这一轮不算数，免得当成 0 篇
+  for (const f of p.folders.filter((x) => !done.has(x.url))) {
+    done.add(f.url);
+    await sleep(500);
+    const sub = await ctx.extract('webPage', (await request(f.url)).text, f.url);
+    rows.push(...sub.rows);
+    tables += sub.tables;
+    if (!sub.tables && !sub.rows.length) missed = true;
+    login ||= sub.login;
+  }
+  if (!rows.length && !tables && depth === 0)
+    for (const fr of p.frames.filter((x) => !done.has(x))) {
+      await sleep(500);
+      const sub = await scan(ctx, fr, done, 1);
+      rows.push(...sub.rows);
+      tables += sub.tables;
+      menu ||= sub.menu;
+      login ||= sub.login;
+      missed ||= sub.missed;
+    }
+  return { rows, tables, menu, login, missed, publisher };
+}
+
+export default {
+  id: 'web',
+  label: B('其他投稿网站', 'Other sites'),
+  credIds: [],
+  openUrl: null,
+
+  async enabled(ctx) {
+    return Object.keys((await ctx.getState()).pages || {}).length > 0;
+  },
+
+  async run(ctx) {
+    const pages = Object.values((await ctx.getState()).pages || {});
+    const items = [];
+    const warnings = [];
+    const status = {};
+    for (const page of pages) {
+      if (!(await chrome.permissions.contains({ origins: [originPattern(page.url)] }))) {
+        status[page.site] = { status: 'no-permission' };
+        continue;
+      }
+      try {
+        const rows = [];
+        let tables = 0;
+        let menu = false;
+        let login = false;
+        let missed = false;
+        const done = new Set();
+        // Editorial Manager 期刊还没有归到哪家出版社：用首页识别一次
+        const findPublisher = !page.family && isEditorialManager(page.url);
+        let publisher = null;
+        for (const url of [page.url, ...(page.more || [])].slice(0, 6)) {
+          if (done.has(url)) continue;
+          const r = await scan(ctx, url, done, 0, findPublisher && url === page.url);
+          publisher ||= r.publisher;
+          rows.push(...r.rows);
+          tables += r.tables;
+          menu ||= r.menu;
+          login ||= r.login;
+          missed ||= r.missed;
+          await sleep(600);
+        }
+        if ((!tables && !menu) || missed) {
+          // 打开的是登录页或别的页面：多半是登录过期了
+          status[page.site] = { status: 'expired' };
+          ctx.log(`${page.journal}：${login ? '登录已过期' : '没有识别到稿件列表'}，等你再打开一次`);
+          continue;
+        }
+        items.push(...toItems(page, rows));
+        status[page.site] = { status: 'ok', lastOkAt: Date.now(), count: new Set(rows.map((r) => r.id || r.title)).size };
+        // 认不出的记为「其他出版社」，以后不再识别；写回时只补空的，你选过的不改
+        if (findPublisher) status[page.site].family = publisher || 'other-publishers';
+        ctx.log(`${page.journal}：${status[page.site].count} 篇`);
+      } catch (e) {
+        status[page.site] = { status: 'error', message: e.message };
+        warnings.push(prefixB(page.journal, e.message));
+        ctx.log(prefixB(page.journal, e.message), 'error');
+      }
+    }
+    // 查询期间你可能添加或移除了网站：只更新还在的
+    await ctx.updateState((st) => {
+      if (!ctx.alive()) return st;
+      const next = { ...(st.pages || {}) };
+      for (const [site, { family, ...s }] of Object.entries(status))
+        if (next[site]) next[site] = { ...next[site], message: null, ...s, ...(family && !next[site].family && { family }) };
+      return { ...st, pages: next };
+    });
+    return { items, warnings, note: pages.length ? B(`${pages.length} 个网站`, `${pages.length} site${pages.length > 1 ? 's' : ''}`) : B('还没有添加网站', 'No sites added yet') };
+  },
+};

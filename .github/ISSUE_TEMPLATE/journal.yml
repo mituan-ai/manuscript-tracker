@@ -1,0 +1,50 @@
+name: 希望支持的期刊 / Request a journal
+description: 你投稿的期刊或投稿系统还不支持 / Your journal or submission system is not supported yet
+title: "[希望支持] "
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        先试试：登录投稿网站，打开列出你稿件的页面，点工具栏上的 mituan 图标，选「追踪这些稿件」。
+        **这里的内容所有人可见**，截图里请遮住稿件标题、姓名和稿件编号。不想公开请发邮件到 mituan@eonmaze.com。
+
+        First try: sign in, open the page that lists your manuscripts, click the mituan icon in the toolbar and choose Track these manuscripts.
+        **Everything here is public**; cover titles, names and IDs in screenshots, or email mituan@eonmaze.com.
+  - type: input
+    id: journal
+    attributes:
+      label: 期刊名称 / Journal
+      placeholder: Journal of Clinical Medicine
+    validations:
+      required: true
+  - type: input
+    id: site
+    attributes:
+      label: 投稿网站网址 / Submission site URL
+      description: 登录页或首页即可，不要贴稿件页的网址 / The sign-in or home page; not the address of a manuscript page
+      placeholder: https://susy.mdpi.com/
+    validations:
+      required: true
+  - type: input
+    id: publisher
+    attributes:
+      label: 出版社 / Publisher
+      placeholder: MDPI
+  - type: textarea
+    id: status
+    attributes:
+      label: 你的稿件在这个网站上的情况 / Your manuscripts on this site
+      description: 有几篇、在哪个栏目、现在是什么状态 / How many, under which tab, and in what status
+      placeholder: 1 篇在审（Under review），在「Submissions Being Processed」里
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: 稿件列表页截图 / Screenshot of the manuscript list
+      description: 可以直接拖进来 / Drag images here
+  - type: textarea
+    id: tried
+    attributes:
+      label: 试过点扩展图标吗？/ Did clicking the extension icon work?
+      description: 在稿件列表页点工具栏上的 mituan 图标后，弹窗里写了什么？/ What did the popup say on the manuscript list?
+      placeholder: 弹窗显示「这个页面上没有认出稿件列表」

@@ -1,0 +1,1111 @@
+// 追踪面板：稿件（按期刊）、账号（按期刊类型）、设置。
+import {
+  send, esc, ago, fmtDate, STAGES, stageOf, prepareItems, isActive, groupByJournal, FILTERS, FAMILIES, problems, lastCheckedAt,
+  msRow, journalHead, cleanStatus, peopleText, reviewText, toMarkdown, ICON, BRAND, footerHtml, toast, diagnostics,
+  L, loc, currentLangPref, setLangPref, currentTheme, setTheme, THEME_TITLE, localizeAttrs, setHtml, onlyLogs, requestMail, requestIssue, reportMail, reportIssue, hasConnection,
+  FEEDBACK_EMAIL, familyOfItem, familyOfPage, familyOfS1, familyById, s1Clues, isEditorialManager, FAMILY_CHOICES,
+} from './common.js';
+import { INTERVALS } from '../lib/store.js';
+import { MIN_PASSWORD } from '../lib/backup.js';
+import { originPattern } from '../lib/scan.js';
+import { parseS1Site, s1NeedsGrant, s1Pattern, PERMISSION, SESSION_SITES } from '../lib/hosts.js';
+
+// 界面文字用 L(中文, English)。切换语言会重新加载页面，所以模块顶层的 L() 也总是当前语言。
+const $ = (s, root = document) => root.querySelector(s);
+const $$ = (s, root = document) => [...root.querySelectorAll(s)];
+
+let state = null;
+let filter = 'active';
+const expanded = new Set();
+const seenThisVisit = new Set(); // 打开面板时还没看过的稿件，这次浏览期间一直标"新"
+
+// ───────── 页签与跳转：#accounts、#accounts/ieee、#settings、#all、#ms=<key> ─────────
+
+let pendingFocus = null;
+
+function route() {
+  const h = decodeURIComponent(location.hash.slice(1));
+  const tab = h.startsWith('accounts') ? 'accounts' : h === 'settings' || h === 'feedback' ? 'settings' : 'manuscripts';
+  for (const t of ['manuscripts', 'accounts', 'settings']) $(`#view-${t}`).hidden = t !== tab;
+  $$('#tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));
+  if (h === 'all') filter = 'all';
+  if (h.startsWith('ms=')) pendingFocus = { ms: h.slice(3) };
+  if (h === 'feedback') pendingFocus = { feedback: true }; // 页脚的「问题反馈」：设置里的反馈一栏
+  // 旧版本的卡片 id（通知、书签里的 #accounts/snapp 等）换成现在的卡片
+  if (h.startsWith('accounts/')) pendingFocus = { family: familyById(h.slice(9))?.id || 'ieee' };
+  if (!pendingFocus) scrollTo({ top: 0 });
+  if (state) render(false);
+}
+
+function applyFocus() {
+  if (!pendingFocus || !state) return;
+  const f = pendingFocus;
+  pendingFocus = null;
+  if (f.ms) {
+    const it = prepareItems(state.items).find((i) => i.key === f.ms);
+    if (!it) return;
+    if (!FILTERS[filter].test(it)) filter = isActive(it) ? 'active' : 'all';
+    expanded.add(it.key);
+    renderManuscripts();
+    const row = $(`.ms[data-key="${CSS.escape(it.key)}"]`);
+    row?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    row?.classList.add('flash');
+  } else if (f.feedback) {
+    const box = $('#feedback');
+    box.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    box.classList.add('flash');
+  } else if (f.family) {
+    const card = $(`.fam[data-family="${CSS.escape(f.family)}"]`);
+    if (!card) return;
+    if (card.closest('#more')) expand(card, true);
+    card.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    card.classList.add('focus');
+    setTimeout(() => card.classList.remove('focus'), 2400);
+    // 从别处跳到「我的平台」里的卡（弹窗的「去填写」、问题提示、旧链接）：要找的接入块可能收着，全部显示
+    if (card.closest('#mine')) {
+      card.classList.add('all');
+      $('[data-more-ways]', card).hidden = true;
+    }
+    for (const slot of $$('.slot[data-rejected="1"]', card)) openForm(slot);
+  }
+}
+
+// ───────── 顶栏 ─────────
+
+function renderBar() {
+  const running = state.running.length > 0;
+  const checked = lastCheckedAt(state);
+  $('#checked').textContent = running ? L('正在查询…', 'Checking…') : checked ? L(`${ago(checked)}查询过`, `Checked ${ago(checked)}`) : '';
+  const btn = $('#refreshAll');
+  btn.classList.toggle('spin', running);
+  btn.disabled = running;
+  $('#acctDot').hidden = !problems(state).some((p) => p.level === 'action');
+}
+
+// ───────── 稿件 ─────────
+
+function alertHtml(p) {
+  const btn = p.windowId
+    ? `<button class="sm" data-window="${Number(p.windowId)}">${L('打开窗口', 'Open window')}</button>`
+    : p.fix === 'open'
+      ? `<a class="button sm" href="${esc(adapterUrl(p.id))}" target="_blank">${L('去登录', 'Sign in')}</a>`
+      : `<button class="sm" data-goto="#accounts/${esc(p.family)}">${L('更新密码', 'Update password')}</button>`;
+  return `<div class="banner"><span class="ico">!</span><div class="grow"><b>${esc(p.title)}</b>${p.detail ? `<div class="small">${esc(p.detail)}</div>` : ''}</div>${btn}</div>`;
+}
+
+function renderAlerts() {
+  const list = problems(state);
+  const action = list.filter((p) => p.level === 'action');
+  const warn = list.filter((p) => p.level === 'warn' && !p.own);
+  let html = action.map(alertHtml).join('');
+  // 其他投稿网站、AIP 期刊的登录过期：不会自己恢复，单独说明怎么办
+  html += list
+    .filter((p) => p.own)
+    .map((p) => `<div class="banner warn"><span class="ico">i</span><div class="grow"><b>${esc(p.title)}</b><div class="small">${esc(p.detail)}</div></div><button class="sm ghost" data-goto="#accounts/${esc(p.family)}">${L('查看', 'View')}</button></div>`)
+    .join('');
+  if (warn.length)
+    html += `<div class="banner warn"><span class="ico">i</span><div class="grow"><b>${esc(warn.map((w) => w.title).join(L('；', '; ')))}</b><div class="small">${L('稍后将自动重试，通常无需处理。', 'It will be retried automatically; usually no action is needed.')}</div></div><button class="sm ghost" data-goto="#accounts/${esc(warn[0].family)}">${L('查看', 'View')}</button></div>`;
+  setHtml($('#alerts'), html);
+}
+
+/** 稿件少时用不着搜索；有这么多篇以上才显示搜索框。 */
+const SEARCH_FROM = 8;
+
+function renderFilters(items) {
+  const searching = !!$('#search').value.trim();
+  setHtml($('#filterBtns'), Object.entries(FILTERS)
+    .map(([k, f]) => {
+      const n = items.filter(f.test).length;
+      const on = k === filter && !searching;
+      return `<button type="button" class="${on ? 'on' : ''}${n ? ' has' : ''}" data-filter="${k}" aria-pressed="${on}">${f.label}<b>${n}</b></button>`;
+    })
+    .join(''));
+  $('#searchBox').hidden = items.length < SEARCH_FROM && !searching;
+}
+
+function timelineHtml(it) {
+  const ev = [];
+  if (it.submittedAt) ev.push({ at: it.submittedAt, text: esc(L('投稿', 'Submitted')), stage: 'submitted' });
+  for (const h of it.history || []) {
+    // 第一次看到时还是「已投稿」：和上面的「投稿」是一回事，不重复；第一次看到时已经在审稿等阶段，标明从这里开始记录
+    if (h.initial && it.submittedAt && stageOf(h.status) === 'submitted') continue;
+    const text = h.initial
+      ? `${esc(cleanStatus(h.status))}<span class="from">${L('（开始追踪）', ' (tracking started)')}</span>`
+      : h.from ? `${esc(cleanStatus(h.from))} → ${esc(cleanStatus(h.status))}` : esc(cleanStatus(h.status));
+    ev.push({ at: h.at, text, stage: stageOf(h.status) });
+  }
+  if (it.decidedAt && !ev.some((e) => fmtDate(e.at) === fmtDate(it.decidedAt))) ev.push({ at: it.decidedAt, text: esc(L(`作出决定：${cleanStatus(it.status)}`, `Decision: ${cleanStatus(it.status)}`)), stage: it.stage });
+  ev.sort((a, b) => b.at - a.at);
+  return `<ol class="timeline">${ev
+    .map((e) => `<li style="--c:${STAGES[e.stage]?.color || 'var(--line-strong)'}"><time>${fmtDate(e.at)}</time>${e.text}</li>`)
+    .join('')}</ol>`;
+}
+
+/** 展开的详情：行里没有的信息（编辑、审稿进度）和状态时间线。稿件号、状态、投稿日期行里已经有了。 */
+function detailHtml(it) {
+  const facts = [
+    [L('编辑', 'Editors'), peopleText(it)],
+    [L('审稿进度', 'Reviews'), reviewText(it)],
+  ].filter(([, v]) => v);
+  return `<div class="detail">
+    ${facts.length ? `<div class="facts">${facts.map(([k, v]) => `<div><span>${k}</span>${esc(v)}</div>`).join('')}</div>` : ''}
+    ${timelineHtml(it)}
+    <div class="row">${it.url ? `<a class="button sm" href="${esc(it.url)}" target="_blank">${ICON.external}${L('去投稿网站查看', 'View on website')}</a>` : ''}${it.manuscriptId ? `<button class="sm ghost" data-copy="${esc(it.manuscriptId)}">${L('复制稿件号', 'Copy ID')}</button>` : ''}</div>
+  </div>`;
+}
+
+function renderManuscripts() {
+  const all = prepareItems(state.items).map((it) => ({ ...it, unseen: it.unseen || seenThisVisit.has(it.key) }));
+  const fresh = !all.length && !hasConnection(state) && !state.running.length;
+  $('#onboard').hidden = !fresh;
+  $('#installed').hidden = location.hash !== '#welcome';
+  $('#dash').hidden = fresh;
+  renderAlerts();
+  if (fresh) {
+    setHtml($('#journals'), '');
+    return;
+  }
+  renderFilters(all);
+
+  const q = $('#search').value.trim().toLowerCase();
+  const items = q
+    ? all.filter((i) => [i.venue, i.manuscriptId, i.title, i.status].some((x) => String(x || '').toLowerCase().includes(q)))
+    : all.filter(FILTERS[filter].test);
+
+  if (!items.length) {
+    const why = q
+      ? L('没有匹配的稿件', 'No matching manuscripts')
+      : !all.length
+        ? state.running.length ? L('正在查询稿件，首次查询通常需要几十秒…', 'Checking manuscripts. The first check can take up to a minute…') : L('尚未查到稿件，可点击右上角「立即查询」', 'No manuscripts found yet. Click Check now at the top right.')
+        : { active: L('没有进行中的稿件', 'No manuscripts in progress'), revision: L('没有需要修改的稿件', 'No manuscripts awaiting revision'), ended: L('还没有结束的稿件', 'No ended manuscripts yet'), all: '' }[filter];
+    setHtml($('#journals'), `<div class="card empty">${esc(why)}</div>`);
+    return;
+  }
+  setHtml($('#journals'), groupByJournal(items)
+    .map(
+      (g) =>
+        `<section class="journal">${journalHead(g)}${g.items
+          .map((it) => {
+            const open = expanded.has(it.key);
+            return msRow(it, { interactive: true }).replace('aria-expanded="false"', `aria-expanded="${open}"`) + (open ? detailHtml(it) : '');
+          })
+          .join('')}</section>`,
+    )
+    .join(''));
+}
+
+function toggleRow(row) {
+  const key = row.dataset.key;
+  if (expanded.has(key)) expanded.delete(key);
+  else expanded.add(key);
+  renderManuscripts();
+}
+
+// ───────── 账号 ─────────
+// 连上的平台（有账号、链接、稿件号或稿件）放在「我的平台」，是卡片；其余在「添加平台」目录里，点「连接」就地展开。
+
+const SLOTS = {
+  ieee: [
+    {
+      cred: 'scholarone', adapter: 'scholarone', label: L('ScholarOne 账号', 'ScholarOne account'), user: L('User ID（通常是邮箱）', 'User ID (usually your email)'),
+      hint: L('TII、TPAMI 等期刊投稿网站（mc.manuscriptcentral.com）的账号，各期刊通常通用。', 'Your account for the journal submission sites such as TII and TPAMI (mc.manuscriptcentral.com), usually the same for all journals.'),
+    },
+    {
+      cred: 'ieee', adapter: 'rex', label: L('IEEE 账号', 'IEEE account'), optional: true, user: L('IEEE 账号邮箱', 'IEEE account email'),
+      hint: L('ieee.org 账号，用于 IEEE Author Portal，并自动找到你投稿的期刊。', 'Your ieee.org account, used for IEEE Author Portal and to find the journals you submitted to.'),
+    },
+  ],
+  papercept: [
+    {
+      cred: 'css', adapter: 'css', perm: PERMISSION.css, optional: true, label: L('IEEE CSS（TAC、CDC、ACC）', 'IEEE CSS (TAC, CDC, ACC)'), user: L('PIN / 邮箱', 'PIN / email'),
+      hint: L('css.paperplaza.net 的 PIN 和密码，用于 TAC、TCST、L-CSS、OJCSYS、CDC、ACC。', 'PIN and password for css.paperplaza.net, used for TAC, TCST, L-CSS, OJCSYS, CDC and ACC.'),
+    },
+    {
+      cred: 'ras', adapter: 'ras', perm: PERMISSION.ras, optional: true, label: L('IEEE RAS（RA-L、ICRA、IROS）', 'IEEE RAS (RA-L, ICRA, IROS)'), user: L('PIN / 邮箱', 'PIN / email'),
+      hint: L('ras.papercept.net 的 PIN 和密码，用于 RA-L、T-RL、ICRA、IROS、CASE，和上面的 PIN 不通用。', 'PIN and password for ras.papercept.net, used for RA-L, T-RL, ICRA, IROS and CASE; separate from the PIN above.'),
+    },
+  ],
+  ifac: [{ cred: 'paperplaza', adapter: 'paperplaza', label: L('PaperPlaza 账号', 'PaperPlaza account'), user: L('PIN / 邮箱 / ORCID', 'PIN / email / ORCID'), hint: L('IFAC 投稿系统 PaperPlaza 的账号，可使用 PIN、邮箱或 ORCID。', 'Your account for PaperPlaza, the IFAC submission system. PIN, email or ORCID all work.') }],
+  tcct: [{ cred: 'tcct', adapter: 'tcct', label: L('TCCT 账号', 'TCCT account'), user: 'PIN', hint: L('TCCT 会议投稿系统的 PIN 和密码。浏览器已登录时可不填，但登录过期后无法自动重新登录。', 'PIN and password for the TCCT conference submission system. Optional while the browser is signed in, but without it an expired session can’t be renewed automatically.') }],
+};
+
+/** 按账号 id 找账号格（卡片里按接入块排，不再按卡片分组）。 */
+const SLOT = Object.fromEntries(Object.values(SLOTS).flat().map((x) => [x.cred, x]));
+
+/** 凭编号查询、不用登录的平台：Elsevier 追踪链接、IOP 稿件号、APS 稿件号加作者姓。「添加」追加；「管理」把已保存的放进文本框，改完整体保存。 */
+const ID_SLOTS = {
+  elsevier: {
+    label: L('投稿追踪链接', 'Tracking links'),
+    add: L('粘贴投稿确认邮件里「Track your submission」的链接，一次可以粘贴多条。', 'Paste the "Track your submission" link from each confirmation email; several can be pasted at once.'),
+    none: L('没有认出追踪链接，什么都没改。请粘贴邮件里以 https://track.authorhub.elsevier.com 开头的链接', 'No tracking links recognised, so nothing was changed. Paste the links starting with https://track.authorhub.elsevier.com'),
+    placeholder: 'https://track.authorhub.elsevier.com/?uuid=…',
+    count: (n) => L(`已添加 <b>${n}</b> 条链接`, `<b>${n}</b> link${n === 1 ? '' : 's'} added`),
+    unit: (n) => L(`${n} 条链接`, `${n} link${n === 1 ? '' : 's'}`),
+  },
+  iop: {
+    perm: PERMISSION.iop,
+    label: L('稿件号', 'Manuscript IDs'),
+    add: L('填写投稿确认邮件里的稿件号，例如 JPCM-123456，一次可以填多个。', 'Enter the manuscript IDs from your confirmation emails, e.g. JPCM-123456; several can be entered at once.'),
+    none: L('没有认出稿件号，什么都没改。格式例如 JPCM-123456', 'No manuscript IDs recognised, so nothing was changed. The format is like JPCM-123456'),
+    placeholder: 'JPCM-123456',
+    count: (n) => L(`已添加 <b>${n}</b> 篇稿件`, `<b>${n}</b> manuscript${n === 1 ? '' : 's'} added`),
+    unit: (n) => L(`${n} 篇稿件`, `${n} manuscript${n === 1 ? '' : 's'}`),
+  },
+  aps: {
+    perm: PERMISSION.aps,
+    label: L('稿件号和作者姓', 'Codes and surnames'),
+    add: L('每行一篇：稿件号加前三位作者之一的姓，例如 LL12345 Smith。', 'One per line: the manuscript code and the surname of one of the first three authors, e.g. LL12345 Smith.'),
+    none: L('没有认出来，什么都没改。每行写稿件号和作者姓，例如 LL12345 Smith', 'Nothing recognised, so nothing was changed. Write the code and a surname on each line, e.g. LL12345 Smith'),
+    placeholder: 'LL12345 Smith',
+    count: (n) => L(`已添加 <b>${n}</b> 篇稿件`, `<b>${n}</b> manuscript${n === 1 ? '' : 's'} added`),
+    unit: (n) => L(`${n} 篇稿件`, `${n} manuscript${n === 1 ? '' : 's'}`),
+  },
+};
+const EDIT_HINT = () => L('每行一条。删掉的那一行，对应的稿件不再追踪，记录也会删除。', 'One per line. Removing a line stops tracking that manuscript and deletes its record.');
+const idCount = (fam) => (fam === 'elsevier' ? state.creds.elsevierCount : state.creds.trackCounts?.[fam]) || 0;
+
+function idSlotHtml(fam) {
+  return `<div class="slot" data-ids-slot>
+    <div class="slot-head"><span class="label">${esc(ID_SLOTS[fam].label)}</span><span class="grow"></span><span class="row" data-acts></span></div>
+    <div class="who" data-who></div>
+    <form data-ids="${fam}">
+      <div class="hint" data-hint></div>
+      <textarea name="links" rows="2" spellcheck="false"></textarea>
+      <div class="row"><button class="primary sm" type="submit" data-submit></button><button class="sm ghost" type="button" data-cancel-ids>${L('取消', 'Cancel')}</button></div>
+    </form>
+  </div>`;
+}
+
+/** 编号表单的两种用法：add 追加，edit 改整张列表。cancellable：已经有内容时才能取消（没有内容时表单就是连接的入口）。 */
+function idMode(form, mode, cancellable) {
+  const c = ID_SLOTS[form.dataset.ids];
+  form.dataset.mode = mode;
+  $('[data-hint]', form).textContent = mode === 'edit' ? EDIT_HINT() : c.add;
+  form.elements.links.placeholder = mode === 'edit' ? '' : c.placeholder;
+  $('[data-submit]', form).textContent = mode === 'edit' ? L('保存', 'Save') : L('添加', 'Add');
+  $('[data-cancel-ids]', form).hidden = !cancellable;
+}
+
+function closeIds(form) {
+  form.reset();
+  form.dataset.open = '';
+  delete form.dataset.before;
+  form.elements.links.rows = 2;
+}
+
+const adapterUrl = (id) => state?.adapters.find((a) => a.id === id)?.openUrl || '#';
+
+function slotHtml(s) {
+  return `<div class="slot" data-cred="${s.cred}" data-adapter="${s.adapter}"${s.optional ? ' data-optional="1"' : ''}>
+    <div class="slot-head"><span class="label">${esc(s.label)}</span>${s.optional ? `<span class="opt">${L('可选', 'Optional')}</span>` : ''}<span class="grow"></span><span class="row" data-acts></span></div>
+    <div class="who" data-who></div>
+    <form data-id="${s.cred}" autocomplete="off" hidden>
+      <div class="hint">${esc(s.hint)}</div>
+      <div class="two"><input name="username" placeholder="${esc(s.user)}" autocomplete="off" required><input name="password" type="password" placeholder="${L('密码', 'Password')}" autocomplete="new-password" required></div>
+      <div class="row"><button class="primary sm" type="submit">${L('保存并验证', 'Save and verify')}</button><button class="sm ghost" type="button" data-cancel>${L('取消', 'Cancel')}</button></div>
+    </form>
+  </div>`;
+}
+
+function sessionHtml(id) {
+  return `<div class="slot" data-session="${id}">
+    <div class="slot-head"><span class="label">${L(`${SESSION_SITES[id].name} 账号`, `${SESSION_SITES[id].name} account`)}</span><span class="grow"></span><span class="row" data-acts></span></div>
+    <div class="who" data-who></div>
+  </div>`;
+}
+
+function ieeeAdvanced() {
+  return `<details class="adv"><summary>${L('高级：手动添加期刊站点、为单个期刊使用不同账号', 'Advanced: add journal sites manually or use a different account for one journal')}</summary><div>
+    <div class="small muted">${L('正在查询的期刊站点（大多从 IEEE 账号自动发现）：', 'Journal sites being checked (mostly found through your IEEE account):')}</div>
+    <div class="sites" data-sites></div>
+    <label class="small muted">${L('另外要查询的站点：投稿网址 mc.manuscriptcentral.com/ 后面的部分，逗号分隔，例如 <code>tii, t-ase</code>；在 mc03、mc04 等其他服务器上的期刊填整段网址，例如 IEEE/CAA JAS 填 <code>mc03.manuscriptcentral.com/ieee-jas</code>。其他出版社在 ScholarOne 上的期刊也可以', 'Additional sites: the part after mc.manuscriptcentral.com/ in the submission URL, separated by commas, e.g. <code>tii, t-ase</code>. For journals on other servers such as mc03 or mc04, enter the whole address, e.g. <code>mc03.manuscriptcentral.com/ieee-jas</code> for IEEE/CAA JAS. Journals of other publishers on ScholarOne also work')}
+      <div class="row" style="margin-top:6px;flex-wrap:nowrap"><input data-manual-sites><button class="sm" type="button" data-save-sites>${L('保存', 'Save')}</button></div></label>
+    <div class="small muted" data-overrides></div>
+    <form data-site-form autocomplete="off" class="slot">
+      <div class="hint">${L('某个期刊的账号与上面的 ScholarOne 账号不同时，在此单独填写：', 'If a journal uses a different account from the ScholarOne account above, add it here:')}</div>
+      <input name="site" placeholder="${L('站点，例如 tmm-ieee 或 mc03.manuscriptcentral.com/ieee-jas', 'Site, e.g. tmm-ieee or mc03.manuscriptcentral.com/ieee-jas')}" required>
+      <div class="two"><input name="username" placeholder="User ID" required><input name="password" type="password" placeholder="${L('密码', 'Password')}" autocomplete="new-password" required></div>
+      <div class="row"><button class="sm" type="submit">${L('保存该期刊的账号', 'Save account for this journal')}</button></div>
+    </form>
+  </div></details>`;
+}
+
+/** 「没有你投稿的期刊？告诉我们」：链接打开写好模板的邮件；用网页邮箱、点了没反应的，可以照着地址自己写信。 */
+const askLine = () =>
+  L(
+    `没有你投稿的期刊？通过 <a href="${requestIssue()}" target="_blank">GitHub</a> 或<a href="${requestMail()}">邮件</a>告诉我们：<span class="addr">${FEEDBACK_EMAIL}</span>`,
+    `Don’t see your journal? Tell us on <a href="${requestIssue()}" target="_blank">GitHub</a> or by <a href="${requestMail()}">email</a>: <span class="addr">${FEEDBACK_EMAIL}</span>`,
+  );
+
+/** 你在稿件列表页添加的网站：Editorial Manager 和其他网站各一份添加方法。还没有网站时展开，有了以后收起。 */
+const HOWTO = {
+  em: () => L(
+    `<details class="howto"><summary>添加方法</summary><ol>
+    <li>在 Editorial Manager 登录你投稿的期刊，打开作者主菜单（Author Main Menu）；</li>
+    <li>点浏览器工具栏上的 mituan 图标，选「追踪这些稿件」。</li></ol>
+    <div class="small">每本期刊添加一次。不用填密码，借用你在那个网站的登录。</div></details>`,
+    `<details class="howto"><summary>How to add</summary><ol>
+    <li>Sign in to the journal on Editorial Manager and open the Author Main Menu.</li>
+    <li>Click the mituan icon in the browser toolbar and choose Track these manuscripts.</li></ol>
+    <div class="small">Add each journal once. No password needed; it uses your sign-in on that site.</div></details>`,
+  ),
+  other: () => L(
+    `<details class="howto"><summary>添加方法</summary><ol>
+    <li>登录投稿网站，打开列出你稿件的页面；</li>
+    <li>点浏览器工具栏上的 mituan 图标，选「追踪这些稿件」。</li></ol>
+    <div class="small">不用填密码，借用你在那个网站的登录。状态以投稿网站为准。</div></details>`,
+    `<details class="howto"><summary>How to add</summary><ol>
+    <li>Sign in to the submission website and open the page that lists your manuscripts.</li>
+    <li>Click the mituan icon in the browser toolbar and choose Track these manuscripts.</li></ol>
+    <div class="small">No password needed; it uses your sign-in on that site. The submission website is authoritative.</div></details>`,
+  ),
+};
+
+/** 出版社的 Logo（和官网同一套，暗色主题下接近黑色的部分换成文字色）；文字留给读屏和页面查找。 */
+const LOGO_VIEWBOX = { ieee: '-0.3 -0.3 61.91 17', elsevier: '0 0 600 91.37', 'springer-nature': '0 0 175 17', wiley: '0 0 680 144', mdpi: '0 0 598.7 394.9' };
+const logoHtml = (f) => `<svg class="pub-logo pub-logo--${f.logo}" viewBox="${LOGO_VIEWBOX[f.logo]}" aria-hidden="true"><use href="publishers/${f.logo}.svg#logo"/></svg><span class="vh">${esc(f.name)}</span>`;
+
+// 卡片标题：主要出版社用 Logo，其余用文字
+const famTitle = (f) => (f.logo ? `<h3 class="has-logo">${logoHtml(f)}</h3>` : `<h3>${esc(f.name)}</h3>`);
+
+/** 接入块的小标题：一张卡里有几种接入方式时，说清楚这一块是什么。 */
+const BLOCK_TITLE = {
+  papercept: () => L('PaperCept 账号（TAC、TCST、L-CSS、RA-L 等期刊）', 'PaperCept accounts (TAC, TCST, L-CSS, RA-L and more)'),
+  s1: () => L('ScholarOne 上的期刊', 'Journals on ScholarOne'),
+  web: (f) => (f.id === 'other-sites' ? '' : L('Editorial Manager 上的期刊', 'Journals on Editorial Manager')),
+};
+
+function blockHtml(b, f) {
+  const [kind, key] = b.split(':');
+  const title = BLOCK_TITLE[kind]?.(f);
+  const head = title ? `<div class="blk-title">${esc(title)}</div>` : '';
+  const body =
+    kind === 'cred' ? slotHtml(SLOT[key])
+    : kind === 'papercept' ? slotHtml(SLOT.css) + slotHtml(SLOT.ras)
+    : kind === 'ids' ? idSlotHtml(key)
+    : kind === 'session' ? sessionHtml(key)
+    : kind === 's1' ? (f.id === 'ieee' ? ieeeAdvanced() : `<div class="webs" data-s1></div><div class="small muted">${L('在浏览器里打开一次该期刊的作者中心（Author Center），就会自动加入。', 'Open the Author Center of the journal once in this browser and it is added automatically.')}</div>`)
+    : kind === 'web' ? `<div class="webs" data-webs></div>${HOWTO[f.id === 'other-sites' ? 'other' : 'em']()}`
+    : kind === 'note' ? `<p class="small muted">${L('CDC、ACC、ICRA、IROS、CASE 等 IEEE 会议用 IEEE 卡里的 PaperCept 账号查询，不用另填。', 'CDC, ACC, ICRA, IROS, CASE and other IEEE conferences use the PaperCept accounts on the IEEE card; nothing else to add.')} <button class="link" type="button" data-goto="#accounts/ieee">${L('去填写', 'Go there')}</button></p>`
+    : '';
+  // s1 在 IEEE 卡里就是「高级」，自带标题
+  return `<div class="blk" data-blk="${b}">${kind === 's1' && f.id === 'ieee' ? '' : head}${body}</div>`;
+}
+
+function buildFamilies() {
+  $('#more').innerHTML = FAMILIES.map((f) => {
+    const tips = f.tips.length ? `<details class="tips"><summary>${L('没看到你的稿件？', 'Manuscripts missing?')}</summary><ul>${f.tips.map((t) => `<li>${esc(t)}</li>`).join('')}</ul></details>` : '';
+    return `<div class="fam" data-family="${f.id}">
+      <header><div class="grow">${famTitle(f)}<div class="cov">${esc(f.covers)}</div></div><span class="pill idle" data-pill>…</span><button class="sm" type="button" data-expand>${L('连接', 'Connect')}</button></header>
+      <div class="body">
+        <div class="found"><span data-found></span><span class="acts"><button class="link" type="button" data-run>${L('立即查询', 'Check now')}</button>${f.open ? `<a data-open target="_blank">${L('打开投稿网站', 'Open website')}${ICON.external}</a>` : ''}</span></div>
+        <div class="msg" data-msg></div>
+        ${f.blocks.map((b) => blockHtml(b, f)).join('')}
+        <button class="link more-ways" type="button" data-more-ways hidden>${L('添加其他接入方式', 'Add another way to connect')}</button>
+        ${tips}
+      </div>
+    </div>`;
+  }).join('');
+  $('#nosup').innerHTML = `<p><b>${L('暂不支持', 'Not yet supported')}</b>${L(
+    'Frontiers、Taylor & Francis 的新投稿门户、ACS、Science、OpenReview，以及知网、玛格泰克等中文期刊系统。',
+    'Frontiers, the new Taylor & Francis portal, ACS, Science, OpenReview, and Chinese systems such as CNKI and Magtech.',
+  )}</p><p>${askLine()}</p>`;
+  const root = $('#view-accounts');
+  root.addEventListener('submit', onSubmit);
+  root.addEventListener('click', onAccountClick);
+  root.addEventListener('change', onFamilyChange);
+}
+
+/** 目录里的一项：展开或收起。展开时只有一个必填账号的，直接打开它的表单。 */
+function expand(card, open) {
+  card.classList.toggle('open', open);
+  $('[data-expand]', card).textContent = open ? L('收起', 'Close') : L('连接', 'Connect');
+  if (!open) return;
+  const required = $$('.slot[data-cred]:not([data-optional])', card);
+  if (required.length === 1 && !required[0].dataset.saved) openForm(required[0]);
+}
+
+function openForm(slot) {
+  const f = $('form[data-id]', slot);
+  if (!f) return;
+  f.hidden = false;
+  f.dataset.open = '1';
+  $('input', f).focus({ preventScroll: true });
+}
+
+function closeForm(form) {
+  form.reset();
+  form.dataset.open = '';
+  form.hidden = true;
+}
+
+function famStatus(fam, hasCred, adapters = fam.adapters) {
+  // 网站是几张卡共用的平台：看这张卡自己的网站，不看整体状态（别的卡的网站出错不影响这张）
+  if (adapters.some((id) => state.running.includes(id))) return ['run', L('查询中', 'Checking')];
+  const probs = problems(state).filter((p) => p.family === fam.id);
+  if (probs.some((p) => p.level === 'action')) return ['bad', L('需要处理', 'Needs attention')];
+  if (probs.some((p) => p.own)) return ['warn', L('登录过期', 'Sign-in expired')];
+  if (probs.length) return ['warn', L('部分没查到', 'Partly checked')];
+  const st = adapters.filter((id) => id !== 'web').map((id) => state.platforms[id]?.status);
+  if (adapters.includes('web')) st.push(...pagesOf(fam).map((w) => w.status));
+  // 部分没查到（partial）而这张卡没有问题：是别的卡的期刊出了问题（ScholarOne 几张卡共用），这张照样算已连接
+  if (st.some((s) => s === 'ok' || s === 'skipped' || s === 'partial')) return ['ok', L('已连接', 'Connected')];
+  return hasCred ? ['idle', L('等待查询', 'Waiting')] : ['idle', L('未连接', 'Not connected')];
+}
+
+/** 把卡片按顺序放进容器；已经在对的位置上的不动（移动会打断正在填的表单）。 */
+function place(box, cards) {
+  cards.forEach((c, i) => {
+    if (box.children[i] !== c) box.insertBefore(c, box.children[i] || null);
+  });
+}
+
+const TONE_ORDER = { bad: 0, warn: 1 };
+
+/** 归这张卡的 ScholarOne 期刊和网站。 */
+function s1SitesOf(f) {
+  const clues = s1Clues(state);
+  return [...new Set([...state.discovered.scholaroneSites, ...state.settings.scholaroneSites])].filter((x) => familyOfS1(x, clues) === f);
+}
+const pagesOf = (f) => state.web.filter((w) => familyOfPage(w) === f);
+
+/** 接入块有没有在用：已连接的卡只显示在用的块，其余收在「添加其他接入方式」后面。 */
+function blockActive(b, f) {
+  const { creds } = state.creds;
+  const [kind, key] = b.split(':');
+  // IEEE 卡里有 ScholarOne 期刊时，ScholarOne 账号一直显示：那些期刊要用它
+  if (kind === 'cred') return !!creds[key] || ((key === 'ieee' || key === 'tcct') && state.platforms[SLOT[key].adapter]?.status === 'ok') || (key === 'scholarone' && s1SitesOf(f).length > 0);
+  if (kind === 'papercept') return !!(creds.css || creds.ras);
+  if (kind === 'ids') return idCount(key) > 0;
+  if (kind === 'session') return !!state.sessions?.[key];
+  if (kind === 's1') return s1SitesOf(f).length > 0;
+  if (kind === 'web') return pagesOf(f).length > 0;
+  return false;
+}
+
+function renderAccounts() {
+  const items = prepareItems(state.items);
+  const probs = problems(state);
+  const mine = [];
+  const more = [];
+  for (const card of $$('#view-accounts .fam')) {
+    const fam = FAMILIES.find((f) => f.id === card.dataset.family);
+    const famItems = items.filter((i) => familyOfItem(i, state) === fam);
+    const active = Object.fromEntries(fam.blocks.map((b) => [b, blockActive(b, fam)]));
+    const hasCred = Object.values(active).some(Boolean);
+    // 这张卡在用的平台：自己的，加上归这张卡的 ScholarOne 期刊、网站
+    const adapters = [...fam.adapters, ...(active.s1 && !fam.adapters.includes('scholarone') ? ['scholarone'] : []), ...(active.web && !fam.adapters.includes('web') ? ['web'] : [])];
+    card.dataset.adapters = adapters.join(' ');
+    const [tone, text] = famStatus(fam, hasCred, adapters);
+    const pill = $('[data-pill]', card);
+    pill.className = `pill ${tone}`;
+    pill.textContent = text;
+    const last = Math.max(0, ...adapters.map((id) => state.platforms[id]?.lastRunAt || 0));
+    const checked = last ? L(` · ${ago(last)}查询过`, ` · checked ${ago(last)}`) : '';
+    const nj = groupByJournal(famItems).length;
+    $('[data-found]', card).textContent = famItems.length
+      ? L(`已找到 ${nj} 本期刊、${famItems.length} 篇稿件`, `${famItems.length} manuscript${famItems.length === 1 ? '' : 's'} in ${nj} journal${nj === 1 ? '' : 's'}`) + checked
+      : last && hasCred ? L('还没有找到稿件', 'No manuscripts found yet') + checked : '';
+    // 卡片里写明为什么「需要处理」或「部分没查到」；密码被拒的在账号那一格里已经标红，这里不重复
+    const famProbs = probs.filter((p) => p.family === fam.id && p.fix !== 'account');
+    const msg = $('[data-msg]', card);
+    // 按网站各自登录的（你添加的网站、AIP）：标题里写着是哪个网站过期了
+    msg.textContent = famProbs.map((p) => (p.own || p.named ? `${p.title}${p.detail ? L('：', ': ') + p.detail : ''}` : p.detail || (p.level === 'action' ? p.title : ''))).filter(Boolean).join(' ');
+    msg.classList.toggle('bad', famProbs.some((p) => p.level === 'action'));
+    const open = $('[data-open]', card);
+    if (open) open.href = adapterUrl(fam.open);
+    const connected = hasCred || famItems.length > 0 || probs.some((p) => p.family === fam.id && p.level === 'action');
+    (connected ? mine : more).push({ card, tone, connected });
+    // 已连接的卡：没用到的接入块收起来（「添加其他接入方式」展开）；目录里的卡全部显示
+    // 一个都没在用（例如只是有稿件、浏览器登录失效了）时全部显示，免得卡里空着
+    for (const blk of $$('.blk', card)) blk.classList.toggle('unused', connected && hasCred && !active[blk.dataset.blk] && !blk.dataset.blk.startsWith('note'));
+    $('[data-more-ways]', card).hidden = !connected || !$$('.blk.unused', card).length || card.classList.contains('all');
+    // 「没看到你的稿件？」：已经查过、却一篇都没有时自动展开一次（之后你自己展开、收起，不再改它）
+    const tips = $('.tips', card);
+    const empty = connected && hasCred && last > 0 && !famItems.length && !adapters.some((id) => state.running.includes(id)) ? '1' : '';
+    if (tips && tips.dataset.empty !== empty) {
+      tips.open = !!empty;
+      tips.dataset.empty = empty;
+    }
+
+    for (const blk of $$('.blk', card)) {
+      const [kind, key] = blk.dataset.blk.split(':');
+      if (kind === 'ids') renderIdSlot(blk, key);
+      else if (kind === 'session') renderSession(blk, key);
+      else if (kind === 's1' && fam.id !== 'ieee') setHtml($('[data-s1]', blk), s1SitesOf(fam).map(s1Html).join(''));
+      else if (kind === 'web') {
+        const pages = pagesOf(fam);
+        setHtml($('[data-webs]', blk), pages.map(webHtml).join(''));
+        // 还没有网站时展开添加方法；有了以后收起（之后你自己展开、收起，不再改它）
+        const how = $('.howto', blk);
+        if (how.dataset.n !== String(pages.length)) {
+          how.open = !pages.length;
+          how.dataset.n = pages.length;
+        }
+      }
+    }
+    renderCredSlots(card, fam);
+  }
+  // 我的平台：要你处理的在前，其余按默认顺序
+  mine.sort((a, b) => (TONE_ORDER[a.tone] ?? 2) - (TONE_ORDER[b.tone] ?? 2));
+  for (const { card } of mine) {
+    card.classList.add('card');
+    if (card.classList.contains('open')) expand(card, false);
+  }
+  for (const { card } of more) card.classList.remove('card', 'all');
+  place($('#mine'), mine.map((x) => x.card));
+  place($('#more'), more.map((x) => x.card));
+  $('#mineBox').hidden = !mine.length;
+  $('#moreBox').hidden = !more.length;
+  $('#moreTitle').textContent = mine.length ? L('添加平台', 'Add a platform') : L('选择你投稿的出版社', 'Choose your publisher');
+}
+
+function renderIdSlot(blk, kind) {
+  const c = ID_SLOTS[kind];
+  const n = idCount(kind);
+  const form = $('form[data-ids]', blk);
+  $('[data-who]', blk).innerHTML = n ? c.count(n) : '';
+  setHtml($('[data-acts]', blk), n ? `<button class="sm ghost" type="button" data-ids-add>${L('添加', 'Add')}</button><button class="sm ghost" type="button" data-ids-edit>${L('管理', 'Manage')}</button>` : '');
+  if (form.dataset.open) return;
+  // 还没有内容：表单就是连接的入口，一直显示；有了以后收起，点「添加」「管理」再打开
+  form.hidden = n > 0;
+  if (!n) idMode(form, 'add', false);
+}
+
+function renderSession(blk, id) {
+  const { name } = SESSION_SITES[id];
+  const site = L(...SESSION_SITES[id].site);
+  const sessionOn = !!state.sessions?.[id];
+  // AIP 按期刊加：列出已加进来的期刊
+  const journals = id === 'aip' && sessionOn ? state.sessions.aip.journals : null;
+  const granted = !!state.granted?.[id];
+  $('[data-who]', blk).textContent = !sessionOn
+    ? L(`先在浏览器里登录 ${site}，再点「连接 ${name}」。`, `Sign in at ${site} in this browser first, then click Connect ${name}.`)
+    : !granted
+    ? L(`已连接，但浏览器已收回访问 ${site} 的权限。点「允许访问」恢复查询。`, `Connected, but the browser has withdrawn access to ${site}. Click Allow access to resume checks.`)
+    : journals
+    ? journals.length
+      ? L(`已连接：${journals.join('、')}。登录其他 AIP 期刊网站后会自动加入。`, `Connected: ${journals.join(', ')}. Other AIP journal sites are added when you sign in to them in this browser.`)
+      : L('已连接。在浏览器里登录你投稿的 AIP 期刊网站后会自动加入。', 'Connected. Sign in to the AIP journal site you submitted to in this browser and it is added automatically.')
+    : L(`已连接，借用浏览器里的 ${name} 登录`, `Connected; using the browser's ${name} sign-in`);
+  setHtml($('[data-acts]', blk), sessionOn
+    ? `${granted ? '' : `<button class="sm primary" type="button" data-session-on="${id}">${L('允许访问', 'Allow access')}</button>`}<button class="sm ghost danger" type="button" data-session-off="${id}">${L('断开', 'Disconnect')}</button>`
+    : `<button class="sm primary" type="button" data-session-on="${id}">${L(`连接 ${name}`, `Connect ${name}`)}</button>`);
+}
+
+function renderCredSlots(card, fam) {
+  const { creds } = state.creds;
+  for (const slot of $$('.slot[data-cred]', card)) {
+    const s = SLOT[slot.dataset.cred];
+    const c = creds[s.cred];
+    const p = state.platforms[s.adapter] || {};
+    // ScholarOne 默认账号：只有用它的 IEEE 期刊被拒才标红（别的出版社的期刊被拒，在那张卡的期刊行里说明）
+    const s1Default = s.cred === 'scholarone' && state.s1Rejected?.length && !state.s1Rejected.some((x) => !state.creds.creds[`scholarone:${x}`] && familyOfS1(x, s1Clues(state)) === fam);
+    const rejected = p.status === 'auth-rejected' && !state.running.includes(s.adapter) && !s1Default;
+    slot.dataset.saved = c ? '1' : '';
+    slot.dataset.rejected = rejected ? '1' : '';
+    const usesSession = !c && (s.adapter === 'rex' || s.adapter === 'tcct') && p.status === 'ok';
+    $('[data-who]', slot).innerHTML = c
+      ? `<b>${esc(c.username)}</b> · ${c.source === 'captured' ? L('来自你的登录', 'from your sign-in') : c.source === 'backup' ? L('来自备份', 'from a backup') : L('手动填写', 'entered manually')}${rejected ? ` · <span class="bad">${L('密码被拒绝，请更新', 'Password rejected; please update it')}</span>` : ''}`
+      : usesSession ? (s.adapter === 'rex' ? L('正在使用浏览器里的 IEEE 登录', "Using the browser's IEEE sign-in") : L('正在使用浏览器里的登录', "Using the browser's sign-in"))
+      : s.cred === 'ieee' ? L('可不填：浏览器登录了 IEEE 就会自动使用', 'Optional: your IEEE sign-in in this browser is used automatically')
+      : s.optional ? L('用到时再填', 'Add it if you use it')
+      : L('未填写，填写后即可自动查询', 'Not added; add it to enable automatic checks');
+    setHtml($('[data-acts]', slot), c
+      ? `<button class="sm ghost" type="button" data-edit>${L('更换', 'Change')}</button><button class="sm ghost danger" type="button" data-delete="${s.cred}">${L('删除', 'Delete')}</button>`
+      : `<button class="sm${s.optional ? ' ghost' : ''}" type="button" data-edit>${L('填写', 'Add')}</button>`);
+    // 密码被拒时直接展开表单，其余情况等你点「填写」「更换」
+    const form = $('form', slot);
+    if (!form.dataset.open && !form.matches(':focus-within')) form.hidden = !rejected;
+  }
+  if (fam.id !== 'ieee') return;
+  // 「高级」里只列 IEEE 的 ScholarOne 期刊；其他出版社的在各自的卡里
+  const names = state.discovered.siteNames || {};
+  const manual = state.settings.scholaroneSites;
+  const all = s1SitesOf(fam);
+  const ungranted = new Set(state.discovered.s1Ungranted || []);
+  setHtml($('[data-sites]', card), all.length
+    ? all.map((x) => `<span>${names[x] ? `${esc(names[x])} ` : ''}<code>${esc(x)}</code>${ungranted.has(x) ? ` <button class="sm" type="button" data-grant-s1="${esc(x)}">${L('允许访问', 'Allow access')}</button>` : ''} ${familySelect('s1', x, fam)}</span>`).join('')
+    : `<span class="muted">${L('暂无，填写 IEEE 账号后自动发现', 'None yet; found automatically after you add the IEEE account')}</span>`);
+  const overrides = Object.keys(creds).filter((k) => k.startsWith('scholarone:') && familyOfS1(k.slice(11), s1Clues(state)) === fam);
+  setHtml($('[data-overrides]', card), overrides.length
+    ? `${L('单独账号：', 'Separate accounts: ')}${overrides.map((k) => `<code>${esc(k.slice(11))}</code> <button class="sm ghost danger" type="button" data-delete="${esc(k)}">${L('删除', 'Delete')}</button>`).join(' ')}`
+    : '');
+  const input = $('[data-manual-sites]', card);
+  if (document.activeElement !== input) input.value = manual.join(', ');
+}
+
+/** 出版社下拉框：网站、ScholarOne 期刊可以改到别的卡（你选的为准，之后查询不再自动改）。 */
+const familySelect = (kind, site, current) =>
+  `<select class="famsel" data-set-family="${kind}" data-site="${esc(site)}" aria-label="${L('出版社', 'Publisher')}" title="${L('出版社', 'Publisher')}">${FAMILY_CHOICES[kind].map((id) => `<option value="${id}"${id === current.id ? ' selected' : ''}>${esc(familyById(id).name)}</option>`).join('')}</select>`;
+
+/** 其他出版社的 ScholarOne 期刊：一行一本，可以允许访问、改出版社；这本期刊单独记下的账号也列在这里，可以删除。 */
+function s1Html(site) {
+  const clues = s1Clues(state);
+  const name = clues.venues[site] || state.discovered.siteNames?.[site] || site;
+  const ungranted = (state.discovered.s1Ungranted || []).includes(site);
+  const own = state.creds.creds[`scholarone:${site}`];
+  const rejected = state.s1Rejected?.includes(site);
+  const acct = (own ? ` · ${L('账号', 'account')} <b>${esc(own.username)}</b>` : '') + (rejected ? ` · <span class="bad">${L('密码被拒绝，在该期刊网站登录一次即可记下新的账号', 'Password rejected; sign in on the journal site once to save the new account')}</span>` : '');
+  return `<div class="web" data-s1site="${esc(site)}">
+    <div class="grow"><b>${esc(name)}</b><div class="small muted">ScholarOne · <code>${esc(site)}</code>${acct}</div></div>
+    ${ungranted ? `<button class="sm" type="button" data-grant-s1="${esc(site)}">${L('允许访问', 'Allow access')}</button>` : ''}
+    ${familySelect('s1', site, familyOfS1(site, clues))}
+    ${own ? `<button class="sm ghost danger" type="button" data-delete="${esc(`scholarone:${site}`)}">${L('删除账号', 'Delete account')}</button>` : ''}
+  </div>`;
+}
+
+function webHtml(w) {
+  const when =
+    !w.granted ? L('仅在你打开该页面并点击扩展图标时更新', 'Updated only when you open the page and click the extension icon')
+    : w.status === 'expired' ? `<span class="bad">${L('登录已过期，打开一次该页面即可恢复', 'Sign-in expired; open the page once to resume')}</span>`
+    : w.status === 'error' ? `<span class="bad">${esc(loc(w.message) || L('查询失败', 'Check failed'))}</span>`
+    : w.lastOkAt ? L(`${ago(w.lastOkAt)}更新`, `updated ${ago(w.lastOkAt)}`) : '';
+  const n = w.count ?? 0;
+  return `<div class="web" data-site="${esc(w.site)}" data-pattern="${esc(originPattern(w.url))}">
+    <div class="grow"><b>${esc(w.journal)}</b><div class="small muted">${esc(w.host)} · ${L(`${n} 篇`, `${n} manuscript${n === 1 ? '' : 's'}`)}${when ? ` · ${when}` : ''}</div></div>
+    ${w.granted ? '' : `<button class="sm" type="button" data-grant>${L('允许后台更新', 'Allow background updates')}</button>`}
+    ${familySelect('web', w.site, familyOfPage(w))}
+    <a class="button sm ghost" href="${esc(w.url)}" target="_blank" rel="noopener">${L('打开', 'Open')}</a>
+    <button class="sm ghost danger" type="button" data-remove-web>${L('移除', 'Remove')}</button>
+  </div>`;
+}
+
+/** 申请访问权限：必须在点击或提交的同一时刻发起（之前不能有 await）。已允许时浏览器不会再问。 */
+// 清单里的网站安装时已经允许；只有你在浏览器里限制了网站访问时才需要再申请。先查一下，避免确认框停留太久后申请失败（申请必须紧跟点击）
+const askAccess = async (origins) => !origins.length || (await chrome.permissions.contains({ origins })) || chrome.permissions.request({ origins }).catch(() => false);
+
+/** 网站、ScholarOne 期刊改出版社：这一行会移到那张卡里。 */
+async function onFamilyChange(e) {
+  const sel = e.target.closest('select[data-set-family]');
+  if (!sel) return;
+  const res = await send('ui:setFamily', { kind: sel.dataset.setFamily, site: sel.dataset.site, family: sel.value }).catch(() => null);
+  if (res?.ok) toast(L(`已移到「${familyById(sel.value).name}」`, `Moved to ${familyById(sel.value).name}`));
+  else {
+    sel.value = [...sel.options].find((o) => o.defaultSelected)?.value ?? sel.value; // 没改成：回到原来的选项
+    toast(L('没能修改', 'Could not change it'));
+  }
+  await render();
+}
+
+async function onSubmit(e) {
+  e.preventDefault();
+  const form = e.target;
+  if (form.matches('[data-ids]')) return saveIds(form);
+  const fd = new FormData(form);
+  let id = form.dataset.id;
+  let origins = [];
+  if (form.matches('[data-site-form]')) {
+    const site = parseS1Site(fd.get('site'));
+    if (!site) return toast(L('站点没有认出来，请填写投稿网址或 mc.manuscriptcentral.com/ 后面的部分', 'Site not recognised; enter the submission URL or the part after mc.manuscriptcentral.com/'));
+    id = `scholarone:${site}`;
+    if (s1NeedsGrant(site)) origins = [s1Pattern(site)];
+  } else {
+    if (SLOT[id]?.perm) origins = [SLOT[id].perm];
+  }
+  if (!(await askAccess(origins))) return toast(L('需要允许访问该网站，扩展才能在后台查询；账号没有保存', 'Access to the site is needed for background checks; the account was not saved'));
+  const res = await send('ui:saveCred', { id, username: String(fd.get('username')), password: String(fd.get('password')) });
+  if (!res?.ok) return toast(res?.error || L('保存失败', 'Save failed'));
+  if (form.matches('[data-site-form]')) form.reset();
+  else closeForm(form);
+  toast(L('已保存，正在验证登录…', 'Saved. Verifying sign-in…'));
+  pillRunning(form.closest('.fam'));
+}
+
+async function saveIds(form) {
+  const fam = form.dataset.ids;
+  const cfg = ID_SLOTS[fam];
+  const append = form.dataset.mode !== 'edit';
+  const text = String(form.elements.links.value || '');
+  if (!append) {
+    // 改列表：删掉了几行，先问一句（删掉的稿件记录也会删除）
+    const now = new Set(text.split('\n').map((l) => l.trim()).filter(Boolean));
+    const gone = JSON.parse(form.dataset.before || '[]').filter((l) => !now.has(l)).length;
+    if (gone && !confirm(now.size
+      ? L(`有 ${gone} 条删掉了：这些稿件不再追踪，记录也会删除。继续？`, `${gone} removed: those manuscripts will no longer be tracked and their records will be deleted. Continue?`)
+      : L('清空后，这里的稿件都不再追踪，记录也会删除。继续？', 'Clearing stops tracking all of these manuscripts and deletes their records. Continue?'))) return;
+  }
+  const allowed = await askAccess(cfg.perm ? [cfg.perm] : []);
+  if (!allowed) return toast(L('需要允许访问查询服务，扩展才能查询；没有保存', 'Access to the tracking service is needed; nothing was saved'));
+  const res = fam === 'elsevier' ? await send('ui:setElsevier', { text, append }) : await send('ui:setIds', { kind: fam, text, append });
+  // 有认不出的行、或一条都没认出来时什么都不改
+  if (!res?.ok)
+    return toast(res?.bad?.length
+      ? L(`这几行没有认出来，什么都没改：${res.bad.slice(0, 3).join('、')}`, `These lines weren't recognised, so nothing was changed: ${res.bad.slice(0, 3).join(', ')}`)
+      : cfg.none);
+  closeIds(form);
+  const n = res.count;
+  toast(append ? L(`已添加 ${cfg.unit(n)}，正在查询…`, `Added ${cfg.unit(n)}. Checking…`) : n ? L('已保存，正在查询…', 'Saved. Checking…') : L('已清空，不再追踪', 'Cleared; nothing is tracked here now'));
+  if (n) pillRunning(form.closest('.fam'));
+  render();
+}
+
+function pillRunning(card) {
+  const pill = $('[data-pill]', card);
+  pill.className = 'pill run';
+  pill.textContent = L('查询中', 'Checking');
+}
+
+async function onAccountClick(e) {
+  if (e.target.closest('summary')) return;
+  const t = e.target.closest('button');
+  const card = e.target.closest('.fam');
+  if (!t || !card) return;
+  if (t.matches('[data-expand]')) return expand(card, !card.classList.contains('open'));
+  if (t.matches('[data-grant]')) {
+    // 必须在点击的同一时刻请求权限；授权后后台会自动注册页面脚本并查询一次
+    const granted = await chrome.permissions.request({ origins: [t.closest('.web').dataset.pattern] }).catch(() => false);
+    toast(granted ? L('已允许，之后会在后台自动更新', 'Allowed. It will be updated in the background.') : L('未授权，仍仅在你打开页面时更新', 'Not allowed. It is updated only when you open the page.'));
+    return render();
+  }
+  if (t.matches('[data-remove-web]')) {
+    const w = t.closest('.web');
+    const name = $('b', w).textContent;
+    if (confirm(L(`停止追踪「${name}」？该网站的稿件记录将一并删除。`, `Stop tracking "${name}"? Its manuscript records will also be deleted.`))) await send('ui:webRemove', { site: w.dataset.site });
+    return;
+  }
+  if (t.matches('[data-more-ways]')) {
+    card.classList.add('all');
+    t.hidden = true;
+    return;
+  }
+  if (t.matches('[data-run]')) {
+    for (const id of (card.dataset.adapters || '').split(' ').filter(Boolean)) await send('ui:refresh', { id });
+    pillRunning(card);
+    toast(L('已开始查询', 'Check started'));
+  } else if (t.matches('[data-edit]')) openForm(t.closest('.slot'));
+  else if (t.matches('[data-cancel]')) closeForm(t.closest('form'));
+  else if (t.matches('[data-delete]')) {
+    if (confirm(L('删除此账号？之后将不再使用它自动查询。', 'Delete this account? It will no longer be used for automatic checks.'))) await send('ui:deleteCred', { id: t.dataset.delete });
+  } else if (t.matches('[data-ids-add], [data-ids-edit]')) {
+    const form = $('form[data-ids]', t.closest('.blk'));
+    const edit = t.matches('[data-ids-edit]');
+    closeIds(form);
+    if (edit) {
+      const res = await send('ui:getIds', { kind: form.dataset.ids });
+      const lines = res?.lines || [];
+      form.elements.links.value = lines.join('\n');
+      form.elements.links.rows = Math.min(10, Math.max(3, lines.length + 1));
+      form.dataset.before = JSON.stringify(lines);
+    }
+    idMode(form, edit ? 'edit' : 'add', true);
+    form.dataset.open = '1';
+    form.hidden = false;
+    form.elements.links.focus({ preventScroll: true });
+  } else if (t.matches('[data-cancel-ids]')) {
+    closeIds(t.closest('form'));
+    render(false);
+  } else if (t.matches('[data-session-on]')) {
+    const id = t.dataset.sessionOn;
+    if (!(await askAccess([PERMISSION[id]]))) return toast(L(`需要允许访问 ${L(...SESSION_SITES[id].site)}，扩展才能读取稿件列表`, `Access to ${L(...SESSION_SITES[id].site)} is needed to read your manuscript list`));
+    const r = await send('ui:session', { id, connect: true });
+    if (!r?.checking) {
+      render(); // 可能只是重新允许了访问，存储没变，不会自己重绘
+      return toast(L(`已连接。登录 ${L(...SESSION_SITES[id].site)} 后会自动开始查询。`, `Connected. Checking starts once you sign in at ${L(...SESSION_SITES[id].site)}.`));
+    }
+    pillRunning(card);
+    toast(L('已连接，正在查询…', 'Connected. Checking…'));
+  } else if (t.matches('[data-session-off]')) {
+    const id = t.dataset.sessionOff;
+    const { name } = SESSION_SITES[id];
+    if (confirm(L(`断开 ${name}？${name} 稿件的记录将一并删除。`, `Disconnect ${name}? Its manuscript records will also be deleted.`))) await send('ui:session', { id, connect: false });
+  } else if (t.matches('[data-grant-s1]')) {
+    const ok = await askAccess([s1Pattern(t.dataset.grantS1)]);
+    toast(ok ? L('已允许，正在查询', 'Allowed. Checking now.') : L('未授权，这个期刊暂时无法查询', 'Not allowed; this journal cannot be checked yet'));
+    render();
+  } else if (t.matches('[data-save-sites]')) {
+    const raw = $('[data-manual-sites]', card).value.split(/[,，\s]+/).map((s) => s.trim()).filter(Boolean);
+    const list = [...new Set(raw.map(parseS1Site).filter(Boolean))];
+    const bad = raw.filter((x) => !parseS1Site(x));
+    // mc03 等其他服务器上的期刊：在这次点击里一起申请访问
+    const allowed = await askAccess(list.filter(s1NeedsGrant).map(s1Pattern));
+    await send('ui:saveSettings', { patch: { scholaroneSites: list } });
+    toast(
+      bad.length ? L(`已保存；没有认出：${bad.join('、')}`, `Saved; not recognised: ${bad.join(', ')}`)
+      : allowed ? L('已保存，下次查询时生效', 'Saved. Takes effect at the next check.')
+      : L('已保存，但没有允许访问其他服务器，这些期刊暂时无法查询', 'Saved, but access to the other servers was not allowed, so those journals cannot be checked yet'),
+    );
+    render();
+  }
+}
+
+// ───────── 设置 ─────────
+
+const freqLabel = (m) => (m === 240 ? L('每 4 小时（推荐）', 'Every 4 hours (recommended)') : m === 60 ? L('每 1 小时', 'Every hour') : L(`每 ${m / 60} 小时`, `Every ${m / 60} hours`));
+const IS_EDGE = /Edg\//.test(navigator.userAgent);
+
+function renderSettings() {
+  const s = state.settings;
+  $('#notify').checked = s.notify;
+  $('#capture').checked = s.captureLogins;
+  $('#freq').innerHTML = INTERVALS.map((m) => `<option value="${m}">${freqLabel(m)}</option>`).join('');
+  $('#freq').value = String(s.interval);
+  $('#theme').innerHTML = ['system', 'light', 'dark'].map((v) => `<option value="${v}">${THEME_TITLE[v]}</option>`).join('');
+  $('#theme').value = currentTheme();
+  $('#lang').innerHTML = [['auto', L('跟随系统', 'System')], ['zh', '中文'], ['en', 'English']].map(([v, t]) => `<option value="${v}">${t}</option>`).join('');
+  $('#lang').value = currentLangPref();
+  $('#bgHint').textContent = IS_EDGE
+    ? L('Edge 默认开启。如果关掉了，在「系统和性能」里开启「在 Microsoft Edge 关闭后继续运行后台扩展和应用」。', "On by default in Edge. If it's off, turn on 'Continue running background extensions and apps when Microsoft Edge is closed' under System and performance.")
+    : L('在 Chrome 设置的「系统」里开启「关闭 Google Chrome 后继续运行后台应用」。', "In Chrome settings, turn on 'Continue running background apps when Google Chrome is closed' under System.");
+}
+
+async function saveSetting(patch, msg = L('已保存', 'Saved')) {
+  await send('ui:saveSettings', { patch });
+  toast(msg);
+}
+
+async function renderLogs() {
+  const { logs = [] } = await chrome.storage.local.get('logs');
+  $('#logs').innerHTML =
+    logs
+      .slice(-200)
+      .reverse()
+      .map((l) => `<div class="${l.level === 'error' ? 'err' : ''}">${esc(new Date(l.at).toLocaleString())}  [${esc(loc(l.source))}] ${esc(loc(l.msg))}</div>`)
+      .join('') || L('暂无', 'No entries');
+}
+
+// ───────── 渲染 ─────────
+
+let settingsRendered = false;
+async function render(fetch = true) {
+  if (fetch) state = await send('ui:state');
+  if (!state) return;
+  renderBar();
+  if (!$('#view-manuscripts').hidden) renderManuscripts();
+  renderAccounts();
+  if (!settingsRendered) {
+    renderSettings();
+    settingsRendered = true;
+  }
+  if (!$('#view-settings').hidden && $('#logsBox').open) renderLogs();
+  applyFocus();
+}
+
+// ───────── 事件 ─────────
+
+$('#home').href = BRAND.homepage;
+$('#onboardAsk').innerHTML = askLine();
+document.title = L('追踪面板 · mituan 投稿追踪', 'Dashboard · mituan Manuscript Tracker');
+localizeAttrs();
+$('#refreshAll').innerHTML = `${ICON.refresh}${L('立即查询', 'Check now')}`;
+$('#searchIcon').outerHTML = ICON.search;
+$('#lockIcon').innerHTML = ICON.lock;
+// 安装成功提示里的按钮：扩展菜单里，Edge 用眼睛「在工具栏中显示」，Chrome 和其他 Chromium 浏览器用图钉「固定」
+const KI = {
+  puzzle: [ICON.puzzle, L('扩展', 'Extensions')],
+  toolbar: /Edg\//.test(navigator.userAgent) ? [ICON.eye, L('在工具栏中显示', 'Show in toolbar')] : [ICON.pin, L('固定', 'Pin')],
+};
+$$('.ki').forEach((el) => {
+  [el.innerHTML, el.title] = KI[el.dataset.ki];
+  el.setAttribute('role', 'img');
+  el.setAttribute('aria-label', el.title);
+});
+$('#footer').innerHTML = footerHtml();
+// 首次引导：选你投稿的出版社。五家主要出版社用 Logo，加「其他出版社」凑满两行；学会与会议、其他投稿网站写在下面一行
+$('#picks').innerHTML = FAMILIES.filter((f) => f.main || f.id === 'other-publishers')
+  .map((f) => `<button type="button" data-goto="#accounts/${f.id}">${f.logo ? `<span class="pick-logo">${logoHtml(f)}</span>` : `<b>${esc(f.name)}</b>`}<span>${esc(f.covers)}</span></button>`)
+  .join('');
+$('#picksMore').innerHTML = FAMILIES.filter((f) => !f.main && f.id !== 'other-publishers').map((f) => `<button class="link" type="button" data-goto="#accounts/${f.id}">${esc(f.name)}</button>`).join(L('、', ' · '));
+buildFamilies();
+
+$('#tabs').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-tab]');
+  if (b) location.hash = b.dataset.tab === 'manuscripts' ? '' : b.dataset.tab;
+});
+$('#filterBtns').addEventListener('click', (e) => {
+  const t = e.target.closest('[data-filter]');
+  if (!t) return;
+  filter = t.dataset.filter;
+  $('#search').value = '';
+  renderManuscripts();
+});
+$('#search').addEventListener('input', renderManuscripts);
+$('#journals').addEventListener('click', (e) => {
+  if (e.target.closest('a, button')) return;
+  const row = e.target.closest('.ms[data-key]');
+  if (row) toggleRow(row);
+});
+$('#journals').addEventListener('keydown', (e) => {
+  const row = e.target.closest?.('.ms[data-key]');
+  if (row && (e.key === 'Enter' || e.key === ' ')) {
+    e.preventDefault();
+    toggleRow(row);
+    $(`.ms[data-key="${CSS.escape(row.dataset.key)}"]`)?.focus();
+  }
+});
+document.body.addEventListener('click', async (e) => {
+  const g = e.target.closest('[data-goto]');
+  if (g) location.hash = g.dataset.goto;
+  const w = e.target.closest('[data-window]');
+  if (w) send('ui:focusWindow', { windowId: Number(w.dataset.window) });
+  const c = e.target.closest('[data-copy]');
+  if (c) {
+    await navigator.clipboard.writeText(c.dataset.copy);
+    toast(L('稿件号已复制', 'Manuscript ID copied'));
+  }
+});
+$('#refreshAll').addEventListener('click', async () => {
+  $('#refreshAll').classList.add('spin');
+  $('#refreshAll').disabled = true;
+  await send('ui:refresh');
+  toast(L('已开始查询，结果将自动显示', 'Check started. Results will appear automatically.'));
+});
+
+$('#notify').addEventListener('change', (e) => saveSetting({ notify: e.target.checked }, e.target.checked ? L('已开启通知', 'Notifications on') : L('已关闭通知', 'Notifications off')));
+$('#capture').addEventListener('change', (e) => saveSetting({ captureLogins: e.target.checked }));
+$('#freq').addEventListener('change', async (e) => {
+  const m = Number(e.target.value);
+  await saveSetting({ interval: m }, L(`查询频率：${freqLabel(m)}`, `Check frequency: ${freqLabel(m)}`));
+  state = await send('ui:state');
+});
+$('#theme').addEventListener('change', (e) => setTheme(e.target.value));
+$('#lang').addEventListener('change', (e) => setLangPref(e.target.value));
+$('#openBgSetting').addEventListener('click', () =>
+  chrome.tabs.create({ url: IS_EDGE ? 'edge://settings/system' : 'chrome://settings/system' }).catch(() => toast(L('没能打开，请从浏览器菜单进入「设置 → 系统」', 'Could not open it; go to Settings → System from the browser menu'))),
+);
+$('#logsBox').addEventListener('toggle', () => $('#logsBox').open && renderLogs());
+
+function download() {
+  const url = URL.createObjectURL(new Blob([toMarkdown(state.items)], { type: 'text/markdown' }));
+  Object.assign(document.createElement('a'), { href: url, download: `${L('投稿记录', 'manuscripts')}-${new Date().toISOString().slice(0, 10)}.md` }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+}
+$('#downloadMd').addEventListener('click', download);
+
+// ───────── 备份与恢复：导出要设两次密码；恢复先选文件，再输入密码 ─────────
+const backupForm = $('#backupForm');
+let backupText = null; // 选好的备份文件内容（恢复时）
+function openBackupForm(mode) {
+  const f = backupForm;
+  f.dataset.mode = mode;
+  f.reset();
+  const exp = mode === 'export';
+  $('#backupHint').textContent = exp
+    ? L(`设置备份密码，至少 ${MIN_PASSWORD} 位。恢复时需要它，忘记后无法找回。`, `Set a backup password of at least ${MIN_PASSWORD} characters. You will need it to restore, and it cannot be recovered.`)
+    : L('输入导出时设置的备份密码。恢复不会删除本机已有的账号和记录。', 'Enter the password set when the backup was exported. Restoring keeps the accounts and records already on this device.');
+  f.elements.password.placeholder = L('备份密码', 'Backup password');
+  f.elements.confirm.hidden = !exp;
+  f.elements.confirm.required = exp;
+  f.elements.confirm.placeholder = L('再输入一次', 'Repeat the password');
+  $('#backupGo').textContent = exp ? L('导出', 'Export') : L('恢复', 'Restore');
+  f.hidden = false;
+  f.elements.password.focus();
+}
+function closeBackupForm() {
+  backupForm.hidden = true;
+  backupForm.reset();
+  backupText = null;
+}
+$('#backupExport').addEventListener('click', () => openBackupForm('export'));
+$('#backupImport').addEventListener('click', () => $('#backupFile').click());
+$('#backupFile').addEventListener('change', async (e) => {
+  const file = e.target.files?.[0];
+  e.target.value = '';
+  if (!file) return;
+  backupText = await file.text();
+  openBackupForm('import');
+});
+$('#backupCancel').addEventListener('click', closeBackupForm);
+backupForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const go = $('#backupGo');
+  if (go.disabled) return; // 派生密钥要一两秒，别重复提交
+  go.disabled = true;
+  try {
+    await submitBackup();
+  } finally {
+    go.disabled = false;
+  }
+});
+async function submitBackup() {
+  const { password, confirm } = backupForm.elements;
+  if (backupForm.dataset.mode === 'export') {
+    if (password.value.length < MIN_PASSWORD) return toast(L(`备份密码至少 ${MIN_PASSWORD} 位`, `The backup password needs at least ${MIN_PASSWORD} characters`));
+    if (password.value !== confirm.value) return toast(L('两次输入的密码不一样', 'The passwords do not match'));
+    const r = await send('ui:exportBackup', { password: password.value });
+    if (!r?.ok) return toast(L('没能导出备份', 'Could not export the backup'));
+    const url = URL.createObjectURL(new Blob([r.text], { type: 'application/json' }));
+    Object.assign(document.createElement('a'), { href: url, download: `mituan-${L('备份', 'backup')}-${new Date().toISOString().slice(0, 10)}.json` }).click();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+    closeBackupForm();
+    return toast(L('备份已下载，请妥善保管文件和密码', 'Backup downloaded. Keep the file and its password safe.'));
+  }
+  const r = await send('ui:importBackup', { text: backupText, password: password.value });
+  if (!r?.ok)
+    return toast(
+      r?.code === 'bad-password' ? L('备份密码不对，或者文件已损坏', 'Wrong backup password, or the file is damaged')
+      : r?.code === 'bad-file' ? L('这不是 mituan 的备份文件，或者文件已损坏', 'This is not a mituan backup file, or it is damaged')
+      : L('没能恢复备份', 'Could not restore the backup'),
+    );
+  closeBackupForm();
+  const parts = [
+    r.accounts && L(`${r.accounts} 个账号`, `${r.accounts} account${r.accounts === 1 ? '' : 's'}`),
+    r.links && L(`${r.links} 个追踪链接或稿件号`, `${r.links} tracking link${r.links === 1 ? '' : 's'} or IDs`),
+    r.platforms.length && L(`${r.platforms.join('、')} 的连接`, `the ${r.platforms.join(', ')} connection${r.platforms.length === 1 ? '' : 's'}`),
+    r.pages && L(`${r.pages} 个网站`, `${r.pages} site${r.pages === 1 ? '' : 's'}`),
+    r.items && L(`${r.items} 条稿件记录`, `${r.items} manuscript record${r.items === 1 ? '' : 's'}`),
+  ].filter(Boolean);
+  toast(L(`已恢复：${parts.join('、') || '没有新内容'}。正在查询…`, `Restored: ${parts.join(', ') || 'nothing new'}. Checking now…`));
+  settingsRendered = false; // 恢复了设置：重画设置页
+  render();
+  // 恢复的界面语言：切换要刷新页面，等提示看完
+  if (r.lang && r.lang !== currentLangPref()) setTimeout(() => setLangPref(r.lang), 1500);
+}
+$('#copyMd').addEventListener('click', async () => {
+  await navigator.clipboard.writeText(toMarkdown(state.items));
+  toast(L('投稿记录已复制', 'Manuscripts copied'));
+});
+$$('[data-copy-diag]').forEach((b) =>
+  b.addEventListener('click', async () => {
+    const ok = await navigator.clipboard.writeText(await diagnostics(state)).then(() => true, () => false);
+    toast(ok ? L('诊断信息已复制', 'Diagnostics copied') : L('没能复制，请再点一次', 'Could not copy; please try again'));
+  }),
+);
+// 反馈：GitHub（推荐）或邮件，都先复制诊断信息
+$('#issueReport').addEventListener('click', async () => {
+  const copied = await navigator.clipboard.writeText(await diagnostics(state)).then(() => true, () => false);
+  window.open(reportIssue(), '_blank', 'noopener');
+  toast(copied ? L('诊断信息已复制，需要时粘贴到「诊断信息」一栏', 'Diagnostics copied; paste them into the Diagnostics field if you like') : L('诊断信息没能复制，可以点说明里的「复制诊断信息」再试', 'Diagnostics could not be copied; try Copy diagnostics in the description'));
+});
+$('#mailReport').addEventListener('click', async () => {
+  const copied = await navigator.clipboard.writeText(await diagnostics(state)).then(() => true, () => false);
+  location.href = reportMail({ copied });
+  toast(copied ? L('诊断信息已复制，粘贴进邮件正文即可', 'Diagnostics copied; paste them into the email') : L('诊断信息没能复制，可以点说明里的「复制诊断信息」再试', 'Diagnostics could not be copied; try Copy diagnostics in the description'));
+});
+$('#clearAll').addEventListener('click', async () => {
+  if (!confirm(L('确定删除本机保存的全部账号、稿件记录和日志？此操作不能撤销。', 'Delete all accounts, manuscript records and logs stored on this device? This cannot be undone.'))) return;
+  await send('ui:clearAll');
+  await syncLangSetting();
+  settingsRendered = false;
+  toast(L('已全部清除', 'All data cleared'));
+  render();
+});
+
+/** 语言偏好以本页的 localStorage 为准（theme.js 绘制前读它），同步给后台用于通知。 */
+const syncLangSetting = () => send('ui:saveSettings', { patch: { lang: currentLangPref() } });
+
+let timer, logTimer;
+chrome.storage.onChanged.addListener((changes) => {
+  // 查询的每一步都会写一条运行日志：这种变化只刷新展开着的日志，不重绘整个面板（否则查询期间每秒重建一两次期刊卡片，会闪）
+  if (onlyLogs(changes)) {
+    if (!$('#view-settings').hidden && $('#logsBox').open) {
+      clearTimeout(logTimer);
+      logTimer = setTimeout(renderLogs, 400);
+    }
+    return;
+  }
+  clearTimeout(timer);
+  timer = setTimeout(render, 400);
+});
+addEventListener('hashchange', route);
+
+(async () => {
+  state = await send('ui:state');
+  if (state && (state.settings.lang || 'auto') !== currentLangPref()) syncLangSetting();
+  for (const it of Object.values(state?.items || {})) if (it.unseen) seenThisVisit.add(it.key);
+  route();
+  // 入场动画只在打开面板时播放一次；之后内容更新、切换页签时卡片不再重新浮现
+  setTimeout(() => document.documentElement.classList.add('settled'), 1000);
+  // 看过面板就清掉工具栏图标上的数字；这次浏览期间"新"的标记保留
+  if (seenThisVisit.size) setTimeout(() => send('ui:markSeen'), 3000);
+})();

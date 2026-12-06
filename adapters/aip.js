@@ -1,0 +1,141 @@
+// AIP Publishing（Journal of Applied Physics、Applied Physics Letters 等）：Peer X-Press，每本期刊一个子域名
+// （jap.peerx-press.org…），账号也按期刊分。借用浏览器里的登录，不保存密码。2026-12 用真实账号核实：
+//   作者主页 /cgi-bin/main.plex?form_type=home（只靠 Cookie；没登录时同一网址返回登录页）列出稿件链接 form_type=view_ms&ms_id=…，
+//   投出的稿件收在「Live Manuscripts」等文件夹里（APL 作者说明，未见实物）；稿件详情页有 Manuscript #、Current Stage、Submission Date。
+//   草稿也在主页上，详情页多一个「Continue Partial Submission」，不追踪。
+// 要查的期刊记在状态 sites 里（background.js 的 addAipSite 加入）：okAt 是最近一次读成功的时间；expired 是登录过期的期刊。
+// 只读：只打开同一网站上的主页、稿件文件夹和稿件详情页（lib/extract.js 的 pxpPage 负责筛链接）。
+
+import { request, sleep } from '../lib/http.js';
+import { PERMISSION } from '../lib/hosts.js';
+import { TrackerError, needCredential, needHuman, parseError } from '../lib/errors.js';
+import { parseDate } from '../lib/normalize.js';
+import { B, prefixB } from '../lib/i18n.js';
+
+const MAX_FOLDERS = 6;
+const MAX_MANUSCRIPTS = 60; // 每本期刊
+
+export const pxpHome = (site) => `https://${site}/cgi-bin/main.plex?form_type=home`;
+
+/** 稿件详情页解析结果 → 稿件；草稿返回 null。 */
+export function aipItem(d, site, journal) {
+  if (d.draft) return null;
+  if (!d.id) throw parseError(B('稿件详情页里没有稿件号，可能改版了', 'No manuscript number on the manuscript page; the site may have changed'));
+  return {
+    key: `aip:${d.id}`,
+    platform: 'aip',
+    venue: d.journal || journal || site,
+    manuscriptId: d.id,
+    title: d.title || '',
+    status: d.status,
+    submittedAt: parseDate(d.submitted),
+    extra: { site, revision: d.revision },
+    url: pxpHome(site), // 详情页链接带一次性的会话参数，打开主页最稳
+  };
+}
+
+class Cancelled extends Error {}
+
+/** 读一本期刊的全部稿件；没登录时返回 null。 */
+async function readSite(ctx, site) {
+  const open = async (url) => {
+    if (!ctx.alive()) throw new Cancelled();
+    const r = await request(url);
+    if (new URL(r.url).origin !== `https://${site}`) throw new Error(B(`被转到了 ${new URL(r.url).origin}`, `redirected to ${new URL(r.url).origin}`));
+    if (r.status >= 500 || r.status === 429) throw new Error(B(`暂时不可用（HTTP ${r.status}），稍后自动重试`, `temporarily unavailable (HTTP ${r.status}); it will be retried automatically`));
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const p = await ctx.extract('pxpPage', r.text, r.url);
+    if (!p.login && !p.signedIn) throw parseError(B('页面没有认出来，可能改版了', 'The page was not recognised; the site may have changed'));
+    return p;
+  };
+  const home = await open(pxpHome(site));
+  if (home.login) return null;
+  const links = new Map(home.manuscripts.map((m) => [m.msId, m.url]));
+  for (const f of home.folders.slice(0, MAX_FOLDERS)) {
+    await sleep(400);
+    const p = await open(f);
+    if (p.login) return null;
+    for (const m of p.manuscripts) if (!links.has(m.msId)) links.set(m.msId, m.url);
+  }
+  const items = [];
+  for (const url of [...links.values()].slice(0, MAX_MANUSCRIPTS)) {
+    await sleep(400);
+    const p = await open(url);
+    if (p.login) return null;
+    if (!p.detail) throw parseError(B('稿件详情页里没有找到 Current Stage，可能改版了', 'No Current Stage on the manuscript page; the site may have changed'));
+    const it = aipItem(p.detail, site, home.journal);
+    if (it) items.push(it);
+  }
+  const capped = [
+    home.folders.length > MAX_FOLDERS && B(`稿件文件夹太多，只查了前 ${MAX_FOLDERS} 个`, `too many manuscript folders; only the first ${MAX_FOLDERS} were checked`),
+    links.size > MAX_MANUSCRIPTS && B(`稿件太多，只查了前 ${MAX_MANUSCRIPTS} 篇`, `too many manuscripts; only the first ${MAX_MANUSCRIPTS} were checked`),
+  ].filter(Boolean);
+  return { journal: home.journal, items, capped };
+}
+
+export default {
+  id: 'aip',
+  label: 'AIP Publishing',
+  credIds: [],
+  /** 「去登录」打开登录过期的那本期刊；没有过期的时打开第一本。 */
+  openUrlFor: (st) => pxpHome(st.expired?.[0] || Object.keys(st.sites || {})[0] || 'jap.peerx-press.org'),
+
+  // 连接了、并且至少打开过一本 AIP 期刊才查询
+  async enabled(ctx) {
+    const st = await ctx.getState();
+    return !!st.connected && Object.keys(st.sites || {}).length > 0;
+  },
+
+  async run(ctx) {
+    if (!(await chrome.permissions.contains({ origins: [PERMISSION.aip] })))
+      throw needCredential(B('还没有允许扩展访问 AIP 期刊网站，请在账号页点「连接 AIP」', 'Access to AIP journal sites has not been allowed; click Connect AIP on the Accounts tab'));
+    const sites = Object.entries((await ctx.getState()).sites || {});
+
+    const items = [];
+    const warnings = [];
+    const ok = {}; // 读成功的期刊 → 期刊名
+    const expired = []; // 登录成功过、这次是登录页
+    let firstError = null;
+    for (const [site, s] of sites) {
+      const name = s.journal || site;
+      try {
+        const r = await readSite(ctx, site);
+        if (!ctx.alive()) return { items: [] }; // 最后一个请求途中作废：结果不会被采用
+        if (r) {
+          items.push(...r.items);
+          ok[site] = r.journal || name;
+          warnings.push(...r.capped.map((c) => prefixB(name, c)));
+          ctx.log(`${name}：${r.items.length} 篇`);
+        } else if (s.okAt) {
+          // 登录过期不算故障：账号页和稿件页单独提示，打开一次那个网站就会恢复（同「其他网站」）
+          expired.push(site);
+          ctx.log(`${name}：登录已过期`);
+        } else ctx.log(`${name}：还没有登录过`); // 只打开过登录页：不提示，等你登录
+      } catch (e) {
+        if (e instanceof Cancelled) return { items: [] }; // 结果不会被采用
+        const msg = prefixB(name, e.message);
+        firstError ||= new TrackerError(e.code || 'error', msg); // 保留错误类型（被拦截、改版……），界面据此提示
+        warnings.push(msg);
+        ctx.log(msg, 'error');
+      }
+    }
+    // 读成功才清除过期标记（这次出错的期刊保留上次的标记）；只改还在的期刊
+    await ctx.updateState((cur) => {
+      if (!ctx.alive()) return cur;
+      const sitesNow = Object.fromEntries(Object.entries(cur.sites || {}).map(([k, v]) => [k, ok[k] ? { ...v, journal: ok[k], okAt: Date.now() } : v]));
+      const stale = new Set([...(cur.expired || []).filter((k) => !ok[k]), ...expired]);
+      return { ...cur, sites: sitesNow, expired: [...stale].filter((k) => sitesNow[k]) };
+    });
+
+    // 一本都没读成功：不算查询成功（不消耗「首次查询不发通知」）
+    if (!Object.keys(ok).length) {
+      if (firstError) throw firstError;
+      throw needHuman(
+        expired.length
+          ? B('AIP 期刊的登录已过期：在浏览器里打开那个期刊网站登录一次即可恢复', 'Your AIP journal sign-in has expired; sign in to the journal site in the browser once to resume')
+          : B('还没有登录 AIP 期刊网站：在浏览器里登录你投稿的期刊即可', 'Not signed in to an AIP journal site yet; sign in to the journal you submitted to in the browser'),
+      );
+    }
+    return { items, warnings };
+  },
+};

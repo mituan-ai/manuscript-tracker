@@ -1,0 +1,67 @@
+// Springer Nature Snapp：解析器和适配器。空列表页、登录跳转是 2026-12 真实核实的行为；详情页照用户截图的结构虚构。
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { parseHTML } from 'linkedom';
+import { snappPage } from '../lib/extract.js';
+import { stageOf } from '../lib/normalize.js';
+
+globalThis.chrome = { permissions: { contains: async () => true } };
+const { default: snapp } = await import('../adapters/snapp.js');
+
+const ORIGIN = 'https://submission.springernature.com';
+const ID = '9551d682-bd1d-4d6a-b3fe-dec63a5c90f1';
+const page = (body) => `<html><head><title>Snapp</title></head><body>${body}</body></html>`;
+const EMPTY = page('<div class="u-container u-container-card c-submissions-list"><h2>No records found.</h2><p>If you have submitted any articles to us via any other submissions system…</p></div>');
+const LIST = page(`<div class="c-submissions-list"><article><h3><a href="/submission-details/${ID}">A synthetic paper</a></h3><a href="https://example.com/submission-details/${ID.replace('9', '8')}">elsewhere</a></article></div>`);
+const DETAIL = page(`
+  <section><div><span>Current status</span><span>Last update: 01 December 2026</span></div>
+    <h2>Your revised submission is in peer review</h2>
+    <div><h3>News about your peer review process</h3><ul><li>The editor has invited 2 reviewer(s)</li></ul></div></section>
+  <aside><div><h3>Progress so far</h3><a href="#">Show history</a></div>
+    <ol><li>Submission received</li><li>Technical check</li><li>Editorial assignment</li><li>With editor</li><li aria-current="step">Peer review</li></ol>
+    <h3>Your submission</h3><dl><dt>Title</dt><dd>A Synthetic Paper on <b>Days</b> of Health</dd><dt>Type</dt><dd>Research</dd><dt>Journal</dt><dd>BMC Public Health</dd></dl></aside>`);
+
+const doc = (html) => parseHTML(html).document;
+
+test('Snapp：空列表、有稿件的列表、详情页', () => {
+  const empty = snappPage(doc(EMPTY), `${ORIGIN}/your-submissions`);
+  assert.deepEqual({ list: empty.list, empty: empty.empty, details: empty.details, login: empty.login }, { list: true, empty: true, details: [], login: false });
+  const list = snappPage(doc(LIST), `${ORIGIN}/your-submissions`);
+  assert.deepEqual(list.details, [{ id: ID, url: `${ORIGIN}/submission-details/${ID}` }]); // 别的网站的链接不算
+  assert.equal(list.empty, false);
+  const d = snappPage(doc(DETAIL), `${ORIGIN}/submission-details/${ID}`).detail;
+  assert.deepEqual(d, { id: ID, status: 'Your revised submission is in peer review', step: 'Peer review', updated: '01 December 2026', title: 'A Synthetic Paper on Days of Health', type: 'Research', journal: 'BMC Public Health', manuscriptId: null });
+  assert.equal(stageOf(d.status), 'reviewing');
+  assert.equal(snappPage(doc(page('<form><input type="email"></form>')), 'https://idp-personal-authenticator.springernature.com/gateway?x=1').login, true);
+});
+
+/** routes：网址路径 → [最终网址, 状态码, 页面]。 */
+function mock(routes) {
+  globalThis.fetch = async (url) => {
+    const [final, status, body] = routes[new URL(url).pathname];
+    return { url: final, status, ok: status < 400, headers: { get: () => 'text/html' }, arrayBuffer: async () => new TextEncoder().encode(body).buffer };
+  };
+}
+const ctx = { log: () => {}, alive: () => true, extract: async (_n, html, url) => snappPage(doc(html), url) };
+
+test('Snapp：没登录（跳到 idp 登录页）→ 需要登录', async () => {
+  mock({ '/your-submissions': ['https://idp-personal-authenticator.springernature.com/gateway?response_type=code', 200, page('<input type="email">')] });
+  await assert.rejects(snapp.run(ctx), (e) => e.code === 'need-human');
+});
+
+test('Snapp：没有稿件 → 0 篇；有稿件 → 读详情页', async () => {
+  mock({ '/your-submissions': [`${ORIGIN}/your-submissions`, 200, EMPTY] });
+  assert.deepEqual((await snapp.run(ctx)).items, []);
+  mock({ '/your-submissions': [`${ORIGIN}/your-submissions`, 200, LIST], [`/submission-details/${ID}`]: [`${ORIGIN}/submission-details/${ID}`, 200, DETAIL] });
+  const [it] = (await snapp.run(ctx)).items;
+  assert.equal(it.key, `snapp:${ID}`);
+  assert.equal(it.venue, 'BMC Public Health');
+  assert.equal(it.url, `${ORIGIN}/submission-details/${ID}`);
+});
+
+test('Snapp：列表页认不出来（既不是空列表也没有稿件链接）→ 报改版，不当成 0 篇', async () => {
+  mock({ '/your-submissions': [`${ORIGIN}/your-submissions`, 200, page('<div class="c-submissions-list"><div class="card">something new</div></div>')] });
+  await assert.rejects(snapp.run(ctx), (e) => e.code === 'parse-error');
+  mock({ '/your-submissions': [`${ORIGIN}/your-submissions`, 200, LIST], [`/submission-details/${ID}`]: [`${ORIGIN}/submission-details/${ID}`, 200, page('<h1>Something else</h1>')] });
+  await assert.rejects(snapp.run(ctx), (e) => e.code === 'parse-error');
+});

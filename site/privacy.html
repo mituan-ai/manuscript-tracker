@@ -1,0 +1,137 @@
+<!doctype html>
+<!-- 隐私政策（扩展商店上架要求提供）。双语写法同 index.html：成对的 data-l="zh" / data-l="en"，由 theme.js 选一种显示。
+     内容要与扩展的真实行为一致：改了权限、联网地址或存储内容时，同步改这里和「更新日期」。 -->
+<html lang="en" data-lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Privacy Policy · mituan Manuscript Tracker</title>
+  <meta name="description" content="Privacy policy of the mituan Manuscript Tracker browser extension: what it stores, where it is sent, and how to delete it.">
+  <link rel="icon" href="logo.svg">
+  <script src="theme.js"></script>
+  <link rel="stylesheet" href="base.css">
+  <link rel="stylesheet" href="site.css">
+</head>
+<body>
+<header class="nav">
+  <div class="wrap navin">
+    <a class="brand" href="./" aria-label="mituan Manuscript Tracker"><img src="logo.svg" alt=""><span class="wordmark">mituan</span><span class="product"><span data-l="zh">投稿追踪</span><span data-l="en">Manuscript Tracker</span></span></a>
+    <div class="tools" style="margin-left:auto">
+      <a class="btn primary sm" href="./#install"><span data-l="zh">安装</span><span data-l="en">Install</span></a>
+      <span id="themeSlot"></span>
+      <span id="langSlot"></span>
+    </div>
+  </div>
+</header>
+
+<main class="wrap legal">
+  <h1><span data-l="zh">隐私政策</span><span data-l="en">Privacy Policy</span></h1>
+  <p class="updated"><span data-l="zh">适用于 mituan 投稿追踪浏览器扩展和本网站。更新于 2026 年 12 月 5 日</span><span data-l="en">Covers the mituan Manuscript Tracker extension and this website. Updated December 5, 2026</span></p>
+
+  <div class="card summary">
+    <p data-l="zh">你的账号、密码和稿件记录只存在你自己的浏览器里。扩展只连接你在用的投稿网站。我们没有服务器，看不到这些数据。</p>
+    <p data-l="en">Your accounts, passwords and manuscript records stay in your own browser. The extension only connects to the submission sites you use. We have no server and can’t see any of it.</p>
+  </div>
+
+  <h2><span data-l="zh">扩展会处理哪些数据</span><span data-l="en">What the extension handles</span></h2>
+  <div class="ptab-wrap">
+    <table class="ptab">
+      <thead><tr>
+        <th><span data-l="zh">数据</span><span data-l="en">Data</span></th>
+        <th><span data-l="zh">用途</span><span data-l="en">Purpose</span></th>
+        <th><span data-l="zh">发往哪里</span><span data-l="en">Sent to</span></th>
+      </tr></thead>
+      <tbody>
+        <tr>
+          <td><b><span data-l="zh">投稿系统账号和密码</span><span data-l="en">Submission-system usernames and passwords</span></b><span data-l="zh">IEEE（ScholarOne、IEEE Author Portal、PaperCept）、IFAC PaperPlaza、TCCT 的账号。你在扩展中填写的，或登录这些网站时扩展自动保存的（可在设置中关闭）。</span><span data-l="en">IEEE (ScholarOne, IEEE Author Portal, PaperCept), IFAC PaperPlaza and TCCT. Entered in the extension, or saved when you sign in on those sites (can be turned off in Settings).</span></td>
+          <td><span data-l="zh">在后台替你登录，查询稿件状态</span><span data-l="en">Signing in for you in the background to check manuscript status</span></td>
+          <td><span data-l="zh">只发给这个账号所属平台的登录页，允许的网址写在代码里</span><span data-l="en">Only the login address of the platform the account belongs to, enforced by a domain allowlist in the code</span></td>
+        </tr>
+        <tr>
+          <td><b><span data-l="zh">追踪链接和稿件号</span><span data-l="en">Tracking links and manuscript IDs</span></b><span data-l="zh">Elsevier 投稿确认邮件里「Track your submission」链接中的编号；你填写的 IOP 稿件号、APS 稿件号和作者姓。</span><span data-l="en">The ID in the “Track your submission” link from your Elsevier confirmation email; the IOP manuscript IDs, APS manuscript codes and author surnames you enter.</span></td>
+          <td><span data-l="zh">查询这篇稿件的审稿状态</span><span data-l="en">Checking the review status of that manuscript</span></td>
+          <td><span data-l="zh">对应出版社公开的查询接口（Elsevier、IOP、APS）</span><span data-l="en">The publisher’s own public status service (Elsevier, IOP, APS)</span></td>
+        </tr>
+        <tr>
+          <td><b><span data-l="zh">稿件信息</span><span data-l="en">Manuscript information</span></b><span data-l="zh">稿件号、题目、期刊、状态、日期、投稿系统显示的编辑姓名和状态历史。</span><span data-l="en">Manuscript ID, title, journal, status, dates, editor names shown by the submission system, and status history.</span></td>
+          <td><span data-l="zh">显示在面板里，状态变化时发桌面通知</span><span data-l="en">Showing your manuscripts and sending a desktop notification when a status changes</span></td>
+          <td><span data-l="zh">不发往任何地方</span><span data-l="en">Not sent anywhere</span></td>
+        </tr>
+        <tr>
+          <td><b><span data-l="zh">MDPI、Wiley、AIP、Springer Nature 和你添加的其他投稿网站</span><span data-l="en">MDPI, Wiley, AIP, Springer Nature and other submission sites you add</span></b><span data-l="zh">网站地址。扩展不保存这些网站的密码，用的是浏览器里已有的登录。</span><span data-l="en">The site address. The extension stores no password for these sites; it uses the sign-in you already have in the browser.</span></td>
+          <td><span data-l="zh">在后台刷新这些网站上的稿件列表</span><span data-l="en">Refreshing the manuscript list on those sites in the background</span></td>
+          <td><span data-l="zh">只发往那个网站本身</span><span data-l="en">Only that site itself</span></td>
+        </tr>
+        <tr>
+          <td><b><span data-l="zh">设置和运行日志</span><span data-l="en">Settings and activity log</span></b><span data-l="zh">查询频率等选项，以及最近的查询记录。日志不含密码。</span><span data-l="en">Options such as check frequency, and recent check records. The log contains no passwords.</span></td>
+          <td><span data-l="zh">运行扩展、排查问题</span><span data-l="en">Running the extension and troubleshooting</span></td>
+          <td><span data-l="zh">不发往任何地方</span><span data-l="en">Not sent anywhere</span></td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h2><span data-l="zh">如何保存</span><span data-l="en">How it is stored</span></h2>
+  <ul>
+    <li data-l="zh">所有数据都存在浏览器给这个扩展的专用存储里，不走浏览器同步，也不上传到任何服务器。</li>
+    <li data-l="en">All data is kept in the browser storage that belongs to this extension. It is not synced through your browser account and not uploaded to any server.</li>
+    <li data-l="zh">密码用 AES-GCM 加密后保存。密钥由浏览器在安装时生成，无法导出，只存在你的电脑上。</li>
+    <li data-l="en">Passwords are encrypted with AES-GCM. The key is generated by the browser at install time, is marked non-exportable and exists only on your computer.</li>
+    <li data-l="zh">只有你在「设置」里点「导出备份」时，扩展才会生成备份文件。文件用你设定的密码加密（AES-GCM），保存在你选择的位置；扩展不保存这个密码，也不上传文件。</li>
+    <li data-l="en">A backup file is created only when you click “Export” in Settings. It is encrypted with a password you choose (AES-GCM) and saved where you choose. The extension does not keep the password or upload the file.</li>
+  </ul>
+
+  <h2><span data-l="zh">扩展如何联网</span><span data-l="en">How the extension uses the network</span></h2>
+  <ul>
+    <li data-l="zh">扩展安装时申请的网站权限，限于学术投稿系统和出版社的查询接口（ScholarOne、PaperCept、Editorial Manager、MDPI、Wiley、AIP、Springer Nature、IOP、APS 等，以及暂不支持、但可以在稿件列表页手动添加的 Frontiers、OpenReview、知网等）。它只在你连接了某个平台、或添加了某个网站之后，才去访问那里查询稿件状态；你没用的平台不会被访问。</li>
+    <li data-l="en">The site access requested at install is limited to academic submission systems and publishers’ status services (ScholarOne, PaperCept, Editorial Manager, MDPI, Wiley, AIP, Springer Nature, IOP, APS and others, plus systems without dedicated support yet, such as Frontiers, OpenReview and CNKI, which you can add from their manuscript page). The extension only contacts a platform after you connect it or add a site; platforms you don’t use are never contacted.</li>
+    <li data-l="zh">IEEE 等系统只能在网页中登录，扩展会在最小化窗口中登录，完成后关闭。</li>
+    <li data-l="en">For systems such as IEEE that require a real page to sign in, the extension opens a minimized browser window and closes it when the check is done.</li>
+    <li data-l="zh">只读：不会提交、修改或撤回任何稿件。密码被平台拒绝一次后就不再自动重试，以免账号被锁。</li>
+    <li data-l="en">Read-only: it never submits, edits or withdraws a manuscript. After a platform rejects a password once, it stops retrying so your account is not locked.</li>
+    <li data-l="zh">扩展不连接本网站，也不连接开发者的任何服务器。扩展里没有统计、广告或追踪代码，也不加载远程代码。</li>
+    <li data-l="en">The extension does not contact this website or any developer server. It contains no analytics, ads or tracking code, and loads no remote code.</li>
+  </ul>
+
+  <h2><span data-l="zh">我们不做的事</span><span data-l="en">What we don’t do</span></h2>
+  <ul>
+    <li data-l="zh">不收集、不出售、不转让你的数据，也不与任何第三方共享。</li>
+    <li data-l="en">We do not collect, sell or transfer your data, and we do not share it with any third party.</li>
+    <li data-l="zh">不读取你的浏览历史，不在与投稿无关的网页上运行。</li>
+    <li data-l="en">We do not read your browsing history or run on pages unrelated to your submissions.</li>
+    <li data-l="zh">不把数据用于广告、信用评估或与本扩展功能无关的任何用途。</li>
+    <li data-l="en">We do not use any data for advertising, creditworthiness or any purpose unrelated to the extension’s single function.</li>
+  </ul>
+
+  <h2><span data-l="zh">诊断信息</span><span data-l="en">Diagnostics</span></h2>
+  <p data-l="zh">只有你在设置里点「复制诊断信息」「GitHub 反馈」或「邮件反馈」时，扩展才会把版本号、浏览器版本、设置、各平台的稿件数量和最近的日志复制到剪贴板，不含账号、密码和稿件题目。是否把它粘贴进反馈由你决定。在 GitHub 上提交的反馈所有人可见，由 GitHub 按其隐私政策处理；不想公开请改用邮件。</p>
+  <p data-l="en">Only when you click “Copy diagnostics”, “GitHub issue” or “Email” in Settings does the extension copy its version, browser version, settings, manuscript counts per platform and recent log lines to your clipboard. It contains no usernames, passwords or manuscript titles. You decide whether to paste it into your feedback. Reports filed on GitHub are public and handled by GitHub under its privacy policy; email us to report privately.</p>
+
+  <h2><span data-l="zh">删除数据</span><span data-l="en">Deleting your data</span></h2>
+  <p data-l="zh">在「设置」里点「全部清除」，会删除所有账号、密钥、稿件记录和日志。卸载扩展时，浏览器也会一并删除这些数据。</p>
+  <p data-l="en">Click “Clear all” in Settings to delete every account, key, manuscript record and log entry. Uninstalling the extension also deletes all of this data.</p>
+
+  <h2><span data-l="zh">本网站</span><span data-l="en">This website</span></h2>
+  <p data-l="zh">tracker.eonmaze.com 是静态网页，不设置 Cookie。我们用 Cloudflare Web Analytics 统计访问量，它不使用 Cookie、不识别个人，只汇总浏览次数、来源网站、地区和浏览器类型。服务器和 Cloudflare 会产生常规访问日志（含 IP 地址、时间和访问的网址），仅用于网站运行和安全防护。</p>
+  <p data-l="en">tracker.eonmaze.com is a static website and sets no cookies. We count visits with Cloudflare Web Analytics, which uses no cookies, doesn’t identify individuals, and only aggregates page views, referring sites, region and browser type. The server and Cloudflare keep standard access logs (IP address, time and URL), used only to run and protect the site.</p>
+
+  <h2><span data-l="zh">儿童</span><span data-l="en">Children</span></h2>
+  <p data-l="zh">本扩展面向投稿的科研人员，不面向儿童。</p>
+  <p data-l="en">The extension is intended for researchers who submit manuscripts and is not directed at children.</p>
+
+  <h2><span data-l="zh">政策变更与联系方式</span><span data-l="en">Changes and contact</span></h2>
+  <p data-l="zh">本政策更新时会修改本页的更新日期，历史版本可在 <a href="https://github.com/mituan-ai/manuscript-tracker/commits/main/site/privacy.html" target="_blank" rel="noopener">GitHub</a> 查看。有任何问题，请写信到 <a href="mailto:mituan@eonmaze.com">mituan@eonmaze.com</a>。</p>
+  <p data-l="en">When this policy changes, the date above is updated; earlier versions are on <a href="https://github.com/mituan-ai/manuscript-tracker/commits/main/site/privacy.html" target="_blank" rel="noopener">GitHub</a>. For any question, email <a href="mailto:mituan@eonmaze.com">mituan@eonmaze.com</a>.</p>
+</main>
+
+<footer>
+  <div class="wrap foot">
+    <span class="foot-meta"><span>© 2026 <a href="https://mituan-ai.github.io/" target="_blank" rel="noopener"><b>mituan</b></a></span><span><span data-l="zh">投稿追踪</span><span data-l="en">Manuscript Tracker</span></span></span>
+    <span class="foot-links"><a href="./"><span data-l="zh">官网首页</span><span data-l="en">Home</span></a><a href="https://github.com/mituan-ai/manuscript-tracker" target="_blank" rel="noopener">GitHub</a><a href="mailto:mituan@eonmaze.com?subject=%E9%97%AE%E9%A2%98%E5%8F%8D%E9%A6%88%EF%BC%9A%EF%BC%88%E4%B8%80%E5%8F%A5%E8%AF%9D%E6%8F%8F%E8%BF%B0%EF%BC%89&amp;body=%E9%81%87%E5%88%B0%E7%9A%84%E9%97%AE%E9%A2%98%EF%BC%9A%0A%0A%E6%9C%9F%E5%88%8A%E6%88%96%E6%8A%95%E7%A8%BF%E7%BD%91%E7%AB%99%EF%BC%9A%0A%0A%E8%AF%8A%E6%96%AD%E4%BF%A1%E6%81%AF%EF%BC%88%E4%B8%8D%E5%90%AB%E8%B4%A6%E5%8F%B7%E3%80%81%E5%AF%86%E7%A0%81%E5%92%8C%E7%A8%BF%E4%BB%B6%E6%A0%87%E9%A2%98%EF%BC%89%EF%BC%9A%E5%9C%A8%E8%BF%BD%E8%B8%AA%E9%9D%A2%E6%9D%BF%E7%9A%84%E3%80%8C%E8%AE%BE%E7%BD%AE%20%E2%86%92%20%E5%8F%8D%E9%A6%88%E9%97%AE%E9%A2%98%E3%80%8D%E9%87%8C%E7%82%B9%E3%80%8C%E5%A4%8D%E5%88%B6%E8%AF%8A%E6%96%AD%E4%BF%A1%E6%81%AF%E3%80%8D%EF%BC%8C%E5%86%8D%E7%B2%98%E8%B4%B4%E5%88%B0%E4%B8%8B%E9%9D%A2%0A%0A" data-l="zh">问题反馈</a><a href="mailto:mituan@eonmaze.com?subject=Problem%20report%3A%20%28one%20line%29&amp;body=What%20went%20wrong%3A%0A%0AJournal%20or%20submission%20site%3A%0A%0ADiagnostics%20%28no%20accounts%2C%20passwords%20or%20manuscript%20titles%29%3A%20click%20Copy%20diagnostics%20under%20Settings%20%E2%86%92%20Report%20a%20problem%20in%20the%20dashboard%2C%20then%20paste%20them%20below%0A%0A" data-l="en">Feedback</a></span>
+  </div>
+</footer>
+<script src="dropdown.js"></script>
+<script src="controls.js"></script>
+<script src="privacy.js"></script>
+</body>
+</html>

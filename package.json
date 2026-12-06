@@ -1,0 +1,27 @@
+{
+  "name": "manuscript-tracker",
+  "private": true,
+  "type": "module",
+  "description": "mituan 投稿追踪（Manuscript Tracker）：自动查询 IEEE、Elsevier、MDPI 等期刊稿件状态的浏览器扩展，无需构建，可直接加载",
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "deploy": "bash scripts/deploy.sh",
+    "package": "bash scripts/package.sh",
+    "build:site": "bash scripts/build-site.sh",
+    "deploy:site": "bash scripts/deploy-site.sh",
+    "publish:stores": "node scripts/publish-stores.mjs",
+    "e2e:browser": "bash scripts/e2e/browser.sh",
+    "e2e:reload": "node scripts/e2e/run.mjs --reload",
+    "e2e": "node scripts/e2e/run.mjs"
+  },
+  "devDependencies": {
+    "linkedom": "^0.18.0",
+    "playwright-core": "^1.65.2"
+  },
+  "license": "SEE LICENSE IN LICENSE",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/mituan-ai/manuscript-tracker.git"
+  },
+  "homepage": "https://tracker.eonmaze.com/"
+}
