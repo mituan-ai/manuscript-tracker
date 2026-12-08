@@ -10,14 +10,13 @@ import { B } from '../lib/i18n.js';
 
 const FORM = 'https://authors.aps.org/Submissions/status/';
 
-/** 每行一篇：稿件号加作者姓，例如 "LL12345 Smith"。返回 ["LL12345|Smith", …]。 */
+/** 每行一篇：稿件号加作者姓，例如 "LL12345 Smith"。返回 ["LL12345|Smith", …]；已经是这种格式的也原样认（备份、恢复时会再解析一遍）。 */
 export function parseApsEntries(text) {
   const out = [];
   for (const line of String(text || '').split(/[\n;；]+/)) {
-    const m = /\b([A-Z]{1,3}\d{4,6})\b[\s,，:：]*([^\s,，].*)?$/i.exec(line.trim());
-    if (!m || !m[2]) continue;
-    const author = m[2].trim().replace(/\s+/g, ' ').slice(0, 60);
-    out.push(`${m[1].toUpperCase()}|${author}`);
+    const m = /\b([A-Z]{1,3}\d{4,6})\b[\s,，:：|]*([^\s,，|].*)?$/i.exec(line.trim());
+    const author = m?.[2]?.replace(/\|/g, ' ').trim().replace(/\s+/g, ' ').slice(0, 60);
+    if (author) out.push(`${m[1].toUpperCase()}|${author}`);
   }
   return [...new Set(out)];
 }
@@ -36,7 +35,7 @@ export default {
 
   async run(ctx) {
     if (!(await chrome.permissions.contains({ origins: [PERMISSION.aps] })))
-      throw needCredential(B('还没有允许扩展访问 authors.aps.org，请在账号页重新添加一次稿件号并点「允许」', 'Access to authors.aps.org has not been allowed; add the manuscripts again on the Accounts tab and click Allow'));
+      throw needCredential(B('请允许访问 authors.aps.org：在账号页重新添加一次稿件号', 'Allow access to authors.aps.org: add the manuscripts again on the Accounts tab'));
     const items = [];
     const warnings = [];
     let unreadable = 0;
@@ -45,7 +44,6 @@ export default {
       const [code, author] = entry.split('|');
       const url = statusUrl(code, author);
       const r = await request(url);
-      if (r.status >= 500 || r.status === 429) throw new Error(B(`APS 暂时不可用（HTTP ${r.status}），稍后自动重试`, `APS is temporarily unavailable (HTTP ${r.status}); it will be retried automatically`));
       const p = await ctx.extract('apsStatus', r.text, r.url);
       if (!p.found) {
         // "No match found" 是确定的查不到；其他情况是结果页格式没认出来
@@ -71,7 +69,7 @@ export default {
       });
     }
     for (const w of warnings) ctx.log(w, 'error');
-    if (!items.length && unreadable) throw parseError(B('APS 返回的结果页格式没有认出来，请在设置页点「发邮件反馈」告诉我们', 'The APS result page format was not recognised; please tell us with Email us under Settings'));
+    if (!items.length && unreadable) throw parseError(B('APS 返回的结果页格式没有认出来，请在设置页「反馈问题」告诉我们', 'The APS result page format was not recognised; please report it under Settings > Report a problem'));
     return { items, warnings };
   },
 };

@@ -16,7 +16,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-0.8.1-2b50c0" alt="Version 0.8.1">
+  <img src="https://img.shields.io/badge/version-0.9.0-2b50c0" alt="Version 0.9.0">
   <img src="https://img.shields.io/badge/Edge%20%7C%20Chrome-Manifest%20V3-9c7633" alt="Edge and Chrome, Manifest V3">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-PolyForm%20Strict%201.0.0-596070" alt="License: PolyForm Strict 1.0.0"></a>
 </p>
@@ -47,10 +47,10 @@ The extension works per submission system, so every journal on a supported syste
 | IEEE PaperCept | TAC, TCST, L-CSS, CDC, ACC; RA-L, T-RL, ICRA, IROS, CASE | Enter your account once; signs in automatically |
 | **Elsevier** Track your submission | Pattern Recognition, Medical Image Analysis, Applied Energy, Neural Networks and more | Tracking link from the submission confirmation email; no sign-in needed |
 | **Editorial Manager** | Journals from Springer, Elsevier, PLOS, Cell Press and others | Sign in, then click the extension icon on the Author Main Menu |
-| **Springer Nature** Snapp | All BMC journals, Nature journals, Scientific Reports and more | Uses your sign-in in the browser; no password needed |
-| **MDPI** | Sensors, Applied Sciences, Remote Sensing, IJMS and all other MDPI journals | Uses your MDPI sign-in in the browser; no password needed |
-| **Wiley** | Advanced Science, Advanced Functional Materials, Laser & Photonics Reviews and more | Uses your Wiley sign-in in the browser; no password needed |
-| **AIP Publishing** | Journal of Applied Physics, Applied Physics Letters and more | Uses your sign-in in the browser; no password needed |
+| **Springer Nature** Snapp | All BMC journals, Nature journals, Scientific Reports and more | Sign in once; connects automatically |
+| **MDPI** | Sensors, Applied Sciences, Remote Sensing, IJMS and all other MDPI journals | Sign in once; connects automatically |
+| **Wiley** | Advanced Science, Advanced Functional Materials, Laser & Photonics Reviews and more | Sign in once; connects automatically |
+| **AIP Publishing** | Journal of Applied Physics, Applied Physics Letters and more | Sign in to the journal site once; added automatically |
 | IOP Publishing | Journal of Physics: Condensed Matter, Nanotechnology and all other IOP journals | Manuscript ID; no sign-in needed |
 | APS | PRL, PRX, PRA through PRE and the rest of the Physical Review family | Manuscript code and author surname; no sign-in needed |
 | ScholarOne journals of other publishers | Wiley, Taylor & Francis, SAGE, The BMJ and more | Added after you open the journal's Author Center once |
@@ -73,7 +73,7 @@ Install from your browser's extension store. Updates are automatic.
 
 When the extension is installed, the browser opens a page that says it was installed successfully. Choose your journal types and connect your accounts there.
 
-If you installed the zip manually before: on the extensions page (`edge://extensions` or `chrome://extensions`), click "Remove" on the old card, install from the store, and connect your accounts again. The manually installed version no longer gets updates.
+If you installed the zip manually before: removing it deletes your accounts and manuscript records on this computer, so first click "Export" in the old version's Settings (skip this if it has no such button). Then click "Remove" on the old card on the extensions page (`edge://extensions` or `chrome://extensions`), install from the store, and click "Restore" in Settings. The manually installed version no longer gets updates.
 
 ## Usage
 
@@ -85,20 +85,18 @@ Click the mituan icon on the toolbar, then "Dashboard". Connect each platform yo
 | IEEE/CAA JAS and other journals on mc03 or mc04 | Sign in and open the journal's Author Center once; it is checked automatically from then on. You can also add the account on the "Accounts" tab. |
 | Elsevier | Open the "Track your submission" link from the submission confirmation email, click the extension icon on that page, then "Track this manuscript". You can also paste the link on the "Accounts" tab. |
 | IOP, APS | Enter the manuscript IDs on the "Accounts" tab (for APS, add the surname of one of the first three authors). |
-| MDPI | Click "Connect MDPI" on the "Accounts" tab, or click the extension icon on susy.mdpi.com and then "Connect MDPI". Just stay signed in to MDPI in the browser. |
-| Wiley | Click "Connect Wiley" on the "Accounts" tab, or click the extension icon on authors.wiley.com and then "Connect Wiley". Just stay signed in to Wiley in the browser. |
-| Springer Nature | Click "Connect Springer Nature" on the "Accounts" tab, or click the extension icon on submission.springernature.com and then "Connect Springer Nature". Just stay signed in to Springer Nature in the browser. |
-| AIP Publishing | Click "Connect AIP" on the "Accounts" tab, or click the extension icon on a journal site such as jap.peerx-press.org and then "Connect AIP". AIP journals you sign in to in the browser are then added automatically. |
+| MDPI, Wiley, Springer Nature | Sign in on the submission site once and open your manuscript list; it connects automatically. You can also click "Connect" on the "Accounts" tab. If MDPI connected automatically, click "Allow" once on the "Accounts" tab so it can remember your account. |
+| AIP Publishing | Sign in to the journal site you submitted to (e.g. jap.peerx-press.org) once and that journal is added automatically. |
 | Other submission sites | Sign in and open the page that lists your manuscripts, such as the Author Main Menu in Editorial Manager. Click the extension icon and choose "Track these manuscripts" if manuscripts are found; it then updates in the background. For sites outside the list of common submission systems, the browser asks once whether to allow access. |
 
 Everything after that is automatic. All platforms are checked every 4 hours by default; you can change this to every hour or every 12 hours in "Settings". Click the toolbar icon to see active manuscripts grouped by journal. The dashboard lists all manuscripts; open one to see its status timeline.
 
-For MDPI, Wiley, AIP, Springer Nature and sites added through generic recognition, the extension does not store a password. It refreshes using your browser's existing sign-in. When that sign-in expires, the panel tells you, and opening the page once more brings it back. Sites you haven't allowed access to are updated only when you open that page.
+When you sign in on a submission site, the extension saves the account (you can turn this off in Settings). When a sign-in expires, it signs in again in a minimized window; if a CAPTCHA is needed, you are notified. Sites added through generic recognition store no password; when their sign-in expires, the panel tells you, and opening the page once more brings it back. Sites you haven't allowed access to update when you open the page and click the extension icon.
 
 ## Accounts and privacy
 
 - **Encrypted storage**: Passwords are encrypted with AES-GCM and kept in the browser's extension storage. The key is generated by the browser, cannot be exported, and stays on your computer.
-- **Sent only to their own platform**: The code has a domain allowlist (`CREDENTIAL_ORIGINS` in `lib/http.js`), so each account goes only to the sign-in address of its platform. Scripts on web pages can't read your passwords.
+- **Sent only to their own platform**: The code has a domain allowlist (`CREDENTIAL_ORIGINS` in `lib/http.js`), so each account goes only to the sign-in address of its platform. For automatic sign-in, a password is filled in only on its own site's sign-in form.
 - **Read-only**: The extension opens only the pages needed to read status. It never submits, edits or withdraws a manuscript.
 - **No server**: The extension connects only to the submission platforms you use. The site access requested at install covers only academic submission systems and publishers' status services, and platforms you haven't connected are never contacted.
 - **No repeated password attempts**: If a platform rejects a password once, the extension stops retrying automatically until you update it, so your account doesn't get locked or hit a CAPTCHA.
@@ -124,7 +122,7 @@ All IEEE journal sites share one session, so opening any site's home page from a
 <details>
 <summary><b>Why did a small window pop up?</b></summary>
 
-Some sign-ins only work in a real page, for example behind the firewall on the IEEE account page, or when ScholarOne occasionally shows a Cloudflare check. In those cases the extension fills in the form in a minimized window and closes it when done, usually within seconds. If a CAPTCHA or human verification appears, the window stays open and you get a notification asking you to handle it.
+When a sign-in expires, or a sign-in only works in a real page (for example behind the IEEE account page's firewall, or when ScholarOne shows a Cloudflare check), the extension signs in within a minimized window and closes it when done, usually within seconds. If a CAPTCHA or human verification appears, the window stays open and you get a notification asking you to handle it.
 
 </details>
 

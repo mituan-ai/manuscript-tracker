@@ -10,7 +10,7 @@ import { rsaEncrypt } from '../lib/rsa.js';
 const BASE = 'https://cms.amss.ac.cn/';
 const DEFAULT_CONFID = 171; // CCDC 2027；其余会议会自动发现
 const DISCOVER_EVERY = 7 * 24 * 3600 * 1000;
-const CAPTCHA = () => B('TCCT 要求输入验证码，请在网页上手动登录一次', 'TCCT requires a CAPTCHA; sign in manually on the website once');
+const CAPTCHA = () => B('TCCT 要验证码：请在网页上登录一次', 'TCCT wants a CAPTCHA: sign in on the website once');
 
 async function authorPage(ctx, confid) {
   const r = await request(`${BASE}author.php?confid=${confid}`);
@@ -59,9 +59,11 @@ export default {
   credIds: ['tcct'],
   openUrl: `${BASE}index.php?confid=${DEFAULT_CONFID}`,
 
+  borrowsSession: true,
+  // 没填账号时，借用浏览器里现成的登录：要你打开过作者工作区（或在这里登录过）之后才去查（noSession 由 background.js 设）
   async enabled(ctx) {
     if (await ctx.getCred('tcct')) return true;
-    return !(await ctx.getState()).noSession; // 没填账号时，先试试浏览器里现成的会话
+    return (await ctx.getState()).noSession === false;
   },
 
   async run(ctx) {
@@ -72,17 +74,13 @@ export default {
     const pages = new Map();
     let first = await authorPage(ctx, confids[0]);
     if (!first.loggedIn) {
-      if (!cred) {
-        await ctx.setState({ noSession: true });
-        throw needCredential(B('TCCT 未登录，且还没有填写 TCCT 账号', 'Not signed in to TCCT, and no TCCT account has been added'));
-      }
+      if (!cred) throw needCredential(B('请登录一次 TCCT', 'Sign in to TCCT once'));
       ctx.log('会话已失效，自动登录');
       await login(ctx, cred, confids[0]);
       first = await authorPage(ctx, confids[0]);
       if (!first.loggedIn) throw parseError(B('登录后仍然打不开作者工作区', 'The author workspace still does not open after sign-in'));
     }
     pages.set(confids[0], first);
-    if (state.noSession) await ctx.setState({ noSession: false });
 
     // 每周自动发现一次：哪些 TCCT 会议里有你的投稿
     if (!state.discoveredAt || Date.now() - state.discoveredAt > DISCOVER_EVERY) {

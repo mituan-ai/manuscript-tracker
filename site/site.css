@@ -119,7 +119,7 @@ html[data-lang="en"] .mock-top .brand .product { font-size: 14px; }
 .shot.changed .flip.unseen::before { transition: transform .5s .15s var(--ease); }
 .shot.changed .notice { transition: opacity .6s .7s, transform .8s .7s var(--ease); }
 /* 扩展里期刊卡片打开时会依次浮现，这里不要：首屏只留状态变化这一处动效 */
-.shot .mock .journal { animation: none; } /* 扩展的规则带 html:not(.settled)，要多一层类名才压得过 */
+.shot .mock .journal { animation: none; } 
 .shot.playing .flip .stage.was { display: inline-flex; }
 .shot.playing:not(.changed) .flip .stage.now { opacity: 0; transform: translateY(5px); }
 .shot.playing.changed .flip .stage.was { opacity: 0; transform: translateY(-5px); }

@@ -11,17 +11,31 @@ import { B, prefixB } from '../lib/i18n.js';
 
 export { originPattern };
 
+/** 升级时把旧算法算出的键换成新键（只影响没有稿件号、标题里有非 ASCII 字符的稿件）。直接改 all。 */
+export function rekeyLegacy(all) {
+  for (const [k, it] of Object.entries(all)) {
+    if (it.platform !== 'web' || it.manuscriptId || !it.title || k !== titleKey(it.site, it.title, legacyHash)) continue;
+    const key = titleKey(it.site, it.title);
+    if (key !== k && !all[key]) all[key] = { ...it, key };
+    if (key !== k) delete all[k];
+  }
+}
 
-const hash = (s) => {
+
+const hashBy = (drop) => (s) => {
   let h = 5381;
-  for (const c of s.toLowerCase().replace(/\W+/g, '')) h = ((h << 5) + h + c.charCodeAt(0)) | 0;
+  for (const c of s.toLowerCase().replace(drop, '')) h = ((h << 5) + h + c.charCodeAt(0)) | 0;
   return (h >>> 0).toString(36);
 };
+// 只按字母、数字算（含中文）。0.8.1 及以前用 \W，把中文全删掉了：没有稿件号的中文标题稿件都算成同一个键，互相覆盖
+const hash = hashBy(/[^\p{L}\p{N}_]+/gu);
+const legacyHash = hashBy(/\W+/g);
+const titleKey = (site, title, h = hash) => `web:${site}:t${h(title)}`;
 
 /** 页面上识别出的行 → 稿件。同一网站多个页面里的同一篇稿件，键相同。 */
 export function toItems(page, rows) {
   return rows.map((r) => ({
-    key: `web:${page.site}:${r.id || `t${hash(r.title)}`}`,
+    key: r.id ? `web:${page.site}:${r.id}` : titleKey(page.site, r.title),
     platform: 'web',
     site: page.site,
     venue: r.journal || page.journal,
@@ -130,7 +144,6 @@ export default {
     }
     // 查询期间你可能添加或移除了网站：只更新还在的
     await ctx.updateState((st) => {
-      if (!ctx.alive()) return st;
       const next = { ...(st.pages || {}) };
       for (const [site, { family, ...s }] of Object.entries(status))
         if (next[site]) next[site] = { ...next[site], message: null, ...s, ...(family && !next[site].family && { family }) };

@@ -19,7 +19,7 @@
     const grids = [...document.querySelectorAll('table, [role=table], [role=grid]')];
     if (!grids.some((g) => HINT.test(g.textContent))) return;
     // 内容没变就不重复发送（单页应用会反复改动页面）
-    const sig = grids.map((g) => g.textContent.length).join(',');
+    const sig = grids.map((g) => g.textContent).join('\n');
     if (sig === last) return;
     last = sig;
     sent++;
@@ -32,6 +32,6 @@
     timer = setTimeout(check, 1500);
   });
   check();
-  mo.observe(document.documentElement, { childList: true, subtree: true });
+  mo.observe(document.documentElement, { childList: true, characterData: true, subtree: true });
   setTimeout(() => mo.disconnect(), 60000);
 })();

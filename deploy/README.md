@@ -20,6 +20,14 @@
 
 服务器和目录可以用环境变量 `SITE_HOST`、`SITE_DIR` 覆盖。
 
+## 诊断报告（report.eonmaze.com）
+
+扩展里用户点「发送诊断报告」时，把诊断信息和去掉隐私的页面结构 POST 到这里（`lib/report.js`）。服务端是 `deploy/report.py`（Python 标准库，只听本机 8795），存到 `/var/lib/mt-report/<编号>.json`，90 天后自动删除；nginx 不记访问日志，按 IP 限流（只在内存里）。
+
+部署（已完成）：Cloudflare 上 `report` 的 A / AAAA 记录开代理，并加进 tracker 那条 Origin Rule（`http.host in {...} and ssl` 回源 8443）；`report.py` 放到 `/srv/mt-report/`，`report.service` 装成 `/etc/systemd/system/mt-report.service`，`report.nginx.conf` 装成 `sites-available/mt-report.conf` 并软链，证书同上用 certbot webroot。改了 `report.py` 后重新复制并 `systemctl restart mt-report`。
+
+看报告：`ssh dmit ls /var/lib/mt-report/`，按用户给的编号打开对应文件。
+
 ## 发布扩展新版本
 
 扩展只从 Edge 加载项和 Chrome 应用商店分发，两个商店会自动给用户更新。

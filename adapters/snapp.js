@@ -1,12 +1,14 @@
-// Springer Nature Snapp（BMC、Nature 系列、Scientific Reports 和迁过去的 Springer 期刊）：借用浏览器里的登录，不保存密码。
+// Springer Nature Snapp（BMC、Nature 系列、Scientific Reports 和迁过去的 Springer 期刊）。
 // 2026-12 用真实账号核实：「Your submissions」列表页 /your-submissions 由服务器渲染（只靠 Cookie），没登录时跳到
-// idp*.springernature.com 的登录页；没有稿件时列表里是「No records found」；草稿不在列表里，也没有详情页。
+// idp-personal-authenticator.springernature.com 的登录页（先填邮箱，下一页填密码）；没有稿件时列表里是「No records found」；
+// 草稿不在列表里，也没有详情页。登录状态在会话 Cookie（idp_session）里：后台的请求续不上，真实页面里统一登录还记得你时
+// 会自动续上，所以过期时用 signInWindow 在最小化窗口里打开列表页，停在登录页时用保存的账号填表。
 // 稿件详情页 /submission-details/<uuid> 的结构来自用户截图和第三方扩展，列表页有稿件时的样子还没见过：
 // 所以列表页既不是「No records found」、又找不到详情页链接时报「可能改版了」，不当成 0 篇。
 // 只读：只打开列表页和稿件详情页。
 
-import { request, sleep } from '../lib/http.js';
-import { PERMISSION } from '../lib/hosts.js';
+import { request, sleep, signedOutOrThrow } from '../lib/http.js';
+import { PERMISSION, SESSION_SITES } from '../lib/hosts.js';
 import { TrackerError, needCredential, needHuman, parseError } from '../lib/errors.js';
 import { parseDate } from '../lib/normalize.js';
 import { B, mapB } from '../lib/i18n.js';
@@ -16,7 +18,7 @@ const LIST = `${ORIGIN}/your-submissions`;
 const MAX_MANUSCRIPTS = 60;
 
 /** 稿件详情页解析结果 → 稿件。 */
-export function snappItem(d) {
+function snappItem(d) {
   return {
     key: `snapp:${d.id}`,
     platform: 'snapp',
@@ -30,12 +32,12 @@ export function snappItem(d) {
   };
 }
 
-const expired = () => needHuman(B('Springer Nature 的登录已过期：在浏览器里打开 submission.springernature.com 登录一次即可恢复', 'Your Springer Nature sign-in has expired; sign in at submission.springernature.com in the browser once to resume'));
+const expired = () => needHuman(B('请登录一次 Springer Nature', 'Sign in to Springer Nature once'));
 
 export default {
   id: 'snapp',
   label: 'Springer Nature Snapp',
-  credIds: [],
+  credIds: ['snapp'],
   openUrl: LIST,
 
   async enabled(ctx) {
@@ -44,16 +46,22 @@ export default {
 
   async run(ctx) {
     if (!(await chrome.permissions.contains({ origins: [PERMISSION.snapp] })))
-      throw needCredential(B('还没有允许扩展访问 submission.springernature.com，请在账号页点「连接 Springer Nature」', 'Access to submission.springernature.com has not been allowed; click Connect Springer Nature on the Accounts tab'));
+      throw needCredential(B('请允许访问 springernature.com', 'Allow access to springernature.com'));
+    // 没登录时返回 null：跳到了登录页，或跳转在后台请求里走不通
     const open = async (url) => {
-      const r = await request(url);
-      if (r.status >= 500 || r.status === 429) throw new Error(B(`Springer Nature 暂时不可用（HTTP ${r.status}），稍后自动重试`, `Springer Nature is temporarily unavailable (HTTP ${r.status}); it will be retried automatically`));
+      const r = await request(url).catch((e) => signedOutOrThrow(e, url));
+      if (!r) throw expired();
       const p = await ctx.extract('snappPage', r.text, r.url);
       if (p.login || r.status === 401 || r.status === 403 || /[?&]error=cookies_not_supported/.test(r.url)) throw expired();
       if (!r.ok || new URL(r.url).origin !== ORIGIN) throw parseError(B(`Springer Nature 返回了意外的页面（HTTP ${r.status}）`, `Springer Nature returned an unexpected page (HTTP ${r.status})`));
       return p;
     };
-    const list = await open(LIST);
+    // 没登录时返回 null（交给最小化窗口续登）
+    const listPage = () => open(LIST).catch((e) => (e.code === 'need-human' ? null : Promise.reject(e)));
+    const list =
+      (await listPage()) ||
+      (await ctx.signIn({ credId: 'snapp', url: LIST, label: 'Springer Nature', ready: (_w, tab) => SESSION_SITES.snapp.pages.test(tab.url || ''), check: listPage }));
+    if (!list) throw expired();
     if (!list.list) throw parseError(B('Springer Nature 的稿件列表页没有认出来，可能改版了', 'The Springer Nature submissions page was not recognised; the site may have changed'));
     if (!list.details.length && !list.empty) throw parseError(B('Springer Nature 的稿件列表里没有找到稿件链接，可能改版了', 'No manuscript links on the Springer Nature submissions page; the site may have changed'));
 

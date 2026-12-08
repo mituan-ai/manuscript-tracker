@@ -1,10 +1,10 @@
 // IEEE Author Portal（ReX）。一次返回全部 IEEE 稿件的粗粒度状态，并用来自动发现 ScholarOne 站点。
 // 会话靠 Cookie（"记住我" 30 天）；失效时在最小化窗口里走 ieee.org 统一登录（有 AWS WAF，只能用真实页面）。
 
-import { needCredential, authRejected } from '../lib/errors.js';
+import { needCredential, parseError } from '../lib/errors.js';
 import { B } from '../lib/i18n.js';
-import { request } from '../lib/http.js';
-import { openWorker, waitWorker, closeWorker, fetchViaTab, isWorkerTab } from '../lib/worker.js';
+import { request, throwIfDown } from '../lib/http.js';
+import { fetchViaTab } from '../lib/worker.js';
 import { parseDate } from '../lib/normalize.js';
 
 const ORIGIN = 'https://ieee.submission.researchexchange.com';
@@ -31,43 +31,31 @@ async function search(fetcher) {
   const r = await fetcher(SEARCH, { headers: { Accept: 'application/json' } });
   if (r.status === 401 || r.status === 403) return null;
   // 服务器出错或维护时不是"没登录"，不要因此打开登录窗口
-  if (r.status >= 500 || r.status === 429) throw new Error(B(`IEEE Author Portal 暂时不可用（HTTP ${r.status}），稍后自动重试`, `IEEE Author Portal is temporarily unavailable (HTTP ${r.status}); it will be retried automatically`));
+  throwIfDown(r, 'IEEE Author Portal');
   if (!/json/i.test(r.contentType || '')) return null; // 被重定向到登录页
+  // 返回了 JSON 却不是稿件列表：接口变了，不是没登录（不要因此开登录窗口、记成未配置）
+  let j = null;
   try {
-    const j = JSON.parse(r.text);
-    return Array.isArray(j.hits) ? j : null;
-  } catch {
-    return null;
-  }
+    j = JSON.parse(r.text);
+  } catch {}
+  if (!Array.isArray(j?.hits)) throw parseError(B('IEEE Author Portal 返回的稿件列表格式不对', 'Unexpected manuscript list from IEEE Author Portal'));
+  return j;
 }
 
-async function loginWindow(ctx) {
-  const cred = await ctx.getCred('ieee');
-  if (!cred) {
-    await ctx.setState({ noSession: true });
-    throw needCredential(B('IEEE Author Portal 未登录，且还没有填写 IEEE 账号', 'Not signed in to IEEE Author Portal, and no IEEE account has been added'));
-  }
-  const st = await ctx.getState();
-  if (!ctx.force && st.rejected === cred.savedAt) throw authRejected(B('IEEE 账号上次被拒绝，请在追踪面板的账号页更新密码', 'The IEEE account was rejected last time; update the password on the Accounts tab'));
-  ctx.log('会话已失效，在最小化窗口里自动登录 IEEE 账号');
-  const w = await openWorker({ platform: 'rex', credId: 'ieee', url: `${ORIGIN}/submission/dashboard`, label: 'IEEE Author Portal' });
-  try {
-    return await waitWorker(
-      w,
-      async (_w, tab) => {
-        // 登录完成后不一定回到看板：ReX 的 Keycloak 会跳回"最后一次未登录时请求的地址"，
-        // 实测常常是我们探测会话用的 /api/...?_search（一页 JSON）。所以回到 ReX 域名下就检查会话。
-        if (!tab.url?.startsWith(`${ORIGIN}/`)) return null;
-        return (await search(request).catch(() => null)) || (await search((u, o) => fetchViaTab(w.tabId, u, o)).catch(() => null));
-      },
-      150000,
-    );
-  } catch (e) {
-    if (e.code === 'auth-rejected') await ctx.setState({ rejected: cred.savedAt });
-    throw e;
-  } finally {
-    if (isWorkerTab(w.tabId)) await closeWorker(w);
-  }
+/** 会话失效：没有账号时提示填写；有账号时在最小化窗口里走 ieee.org 统一登录（lib/worker.js 的 signInWindow）。 */
+async function signIn(ctx) {
+  if (!(await ctx.getCred('ieee')))
+    throw needCredential(B('请登录一次 IEEE', 'Sign in to IEEE once'));
+  return ctx.signIn({
+    credId: 'ieee',
+    url: `${ORIGIN}/submission/dashboard`,
+    label: 'IEEE Author Portal',
+    // 登录完成后不一定回到看板：ReX 的 Keycloak 会跳回"最后一次未登录时请求的地址"，
+    // 实测常常是我们探测会话用的 /api/...?_search（一页 JSON）。所以回到 ReX 域名下就检查会话
+    ready: (_w, tab) => !!tab.url?.startsWith(`${ORIGIN}/`),
+    check: async (w) => (await search(request).catch(() => null)) || (await search((u, o) => fetchViaTab(w.tabId, u, o)).catch(() => null)),
+    timeoutMs: 150000,
+  });
 }
 
 export default {
@@ -76,15 +64,16 @@ export default {
   credIds: ['ieee'],
   openUrl: `${ORIGIN}/submission/dashboard`,
 
+  borrowsSession: true,
+  // 没填账号时，借用浏览器里现成的登录：要你打开过 Author Portal（或在 ieee.org 登录过）之后才去查（noSession 由 background.js 设）
   async enabled(ctx) {
     if (await ctx.getCred('ieee')) return true;
-    return !(await ctx.getState()).noSession; // 没填账号时，也先试试浏览器里现成的会话
+    return (await ctx.getState()).noSession === false;
   },
 
   async run(ctx) {
     let data = await search(request);
-    if (!data) data = await loginWindow(ctx);
-    await ctx.setState({ noSession: false });
+    if (!data) data = await signIn(ctx);
 
     const items = [];
     for (const h of data.hits) {

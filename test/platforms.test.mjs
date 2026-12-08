@@ -38,6 +38,16 @@ test('账号页填的站点：路径、整段网址、服务器/路径都能认'
 test('凭证只发往所属平台：ScholarOne 的各服务器、PaperCept 各子站', () => {
   assert.ok(credentialOriginOk('scholarone', 'https://mc.manuscriptcentral.com/tii'));
   assert.ok(credentialOriginOk('scholarone:mc03/ieee-jas', 'https://mc03.manuscriptcentral.com/ieee-jas'));
+  // 单个期刊的账号只发往那本期刊所在的服务器、网站
+  assert.ok(!credentialOriginOk('scholarone:mc03/ieee-jas', 'https://mc.manuscriptcentral.com/tii'));
+  assert.ok(!credentialOriginOk('scholarone:tii', 'https://mc04.manuscriptcentral.com/x'));
+  assert.ok(credentialOriginOk('scholarone:tii', 'https://mc.manuscriptcentral.com/tii?NEXT_PAGE=HOME'));
+  assert.ok(!credentialOriginOk('scholarone:tii', 'https://mc.manuscriptcentral.com/tmm-ieee')); // 同一台服务器上的别的期刊
+  assert.ok(credentialOriginOk('aip:jap.peerx-press.org', 'https://jap.peerx-press.org/cgi-bin/main.plex'));
+  assert.ok(!credentialOriginOk('aip:jap.peerx-press.org', 'https://apl.peerx-press.org/cgi-bin/main.plex'));
+  assert.ok(credentialOriginOk('aip', 'https://apl.peerx-press.org/cgi-bin/main.plex'));
+  assert.ok(credentialOriginOk('snapp', 'https://idp-personal-authenticator.springernature.com/gateway'));
+  assert.ok(!credentialOriginOk('snapp', 'https://submission.springernature.com/your-submissions'));
   assert.ok(!credentialOriginOk('scholarone', 'http://mc03.manuscriptcentral.com/ieee-jas'));
   assert.ok(!credentialOriginOk('scholarone', 'https://mc03.manuscriptcentral.com.evil.com/'));
   assert.ok(credentialOriginOk('css', 'https://css.paperplaza.net/conferences/scripts/login.pl'));
@@ -75,6 +85,8 @@ test('IOP：稿件号识别、阶段表都能归到统一阶段', () => {
 
 test('APS：稿件号加作者姓', () => {
   assert.deepEqual(parseApsEntries('LL12345 Smith\nbx10001, van der Waals；XQ20002'), ['LL12345|Smith', 'BX10001|van der Waals']);
+  // 备份、恢复时把存好的格式再解析一遍：不能每次多一个「|」；旧版本弄坏的也修好
+  assert.deepEqual(parseApsEntries(['LL12345|Smith', 'BX10001|||van der Waals'].join('\n')), ['LL12345|Smith', 'BX10001|van der Waals']);
 });
 
 const doc = (body) => parseHTML(`<!doctype html><html><body>${body}</body></html>`).document;
@@ -316,4 +328,12 @@ test('Editorial Manager 页面识别出版社：只认出版社自己的网站�
   assert.equal(publisherOfPage('<a href="https://www.nature.com-proxy.edu/">x</a>'), null);
   assert.equal(publisherOfPage('<a href="https://www.elsevier.com">x</a>'), 'elsevier');
   assert.equal(publisherOfPage(''), null);
+});
+
+test('服务器出错（5xx、限流）是暂时不可用，不是没登录', async () => {
+  const { isDown, throwIfDown } = await import('../lib/http.js');
+  assert.ok(isDown({ status: 503 }) && isDown({ status: 429 }) && !isDown({ status: 404 }));
+  assert.throws(() => throwIfDown({ status: 502 }, 'Wiley'), /Wiley 暂时不可用（HTTP 502）/);
+  assert.throws(() => throwIfDown({ status: 502 }), /^Error: 暂时不可用/);
+  assert.deepEqual(throwIfDown({ status: 200 }), { status: 200 });
 });

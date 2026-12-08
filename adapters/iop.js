@@ -3,7 +3,7 @@
 //   GET …/prod?articleId=<稿件号> → {"stage": 2, "sub_stage": 1, "doi": null}；查不到时 stage 为 0。
 // 状态文字基本沿用 IOP 的阶段名，个别改写成能归到统一阶段的说法（例如 Revision → Revision requested）。
 
-import { request } from '../lib/http.js';
+import { request, isDown } from '../lib/http.js';
 import { getTrackIds } from '../lib/vault.js';
 import { PERMISSION } from '../lib/hosts.js';
 import { needCredential } from '../lib/errors.js';
@@ -60,12 +60,12 @@ export default {
 
   async run(ctx) {
     if (!(await chrome.permissions.contains({ origins: [PERMISSION.iop] })))
-      throw needCredential(B('还没有允许扩展访问 IOP 的查询接口，请在账号页重新添加一次稿件号并点「允许」', "Access to IOP's tracking service has not been allowed; add the manuscript IDs again on the Accounts tab and click Allow"));
+      throw needCredential(B('请允许访问 IOP 的查询服务：在账号页重新添加一次稿件号', "Allow access to IOP's tracking service: add the manuscript IDs again on the Accounts tab"));
     const items = [];
     const warnings = [];
     let down = 0;
     for (const id of await getTrackIds('iop')) {
-      const r = await request(API + encodeURIComponent(id), { headers: { Accept: 'application/json' } });
+      const r = await request(API + encodeURIComponent(id), { headers: { Accept: 'application/json' }, allowDown: true });
       let d = null;
       try {
         d = JSON.parse(r.text);
@@ -73,7 +73,7 @@ export default {
       const status = iopStatus(d);
       if (!status) {
         // 无效稿件号返回 400，正文是 JSON、stage 为 0；不是 JSON 或 5xx、限流，是查询服务的问题，不是你填错了
-        if (d && r.status < 500 && r.status !== 429) warnings.push(B(`${id}：查不到，请核对稿件号`, `${id}: not found; check the manuscript ID`));
+        if (d && !isDown(r)) warnings.push(B(`${id}：查不到，请核对稿件号`, `${id}: not found; check the manuscript ID`));
         else {
           down++;
           warnings.push(B(`${id}：IOP 查询服务暂时没有响应（HTTP ${r.status}）`, `${id}: the IOP tracking service did not respond (HTTP ${r.status})`));

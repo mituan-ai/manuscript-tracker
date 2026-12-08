@@ -13,7 +13,7 @@
 
 import { needCredential, authRejected, needHuman, parseError } from '../lib/errors.js';
 import { B, prefixB } from '../lib/i18n.js';
-import { request, formWith, assertCredentialOrigin, sleep } from '../lib/http.js';
+import { request, formWith, assertCredentialOrigin, sleep, throwIfDown } from '../lib/http.js';
 import { openWorker, navigateWorker, waitWorker, closeWorker, fetchViaTab, isWorkerTab } from '../lib/worker.js';
 import { parseDate } from '../lib/normalize.js';
 import { S1_SITE, s1Url, s1Pattern, s1NeedsGrant } from '../lib/hosts.js';
@@ -45,7 +45,8 @@ class Session {
       const next = new URLSearchParams(form).get('NEXT_PAGE');
       if (next && !ALLOWED_NEXT.has(next)) throw new Error(`拒绝访问非查看类页面 ${next}`);
     }
-    const r = this.tabMode ? await fetchViaTab(this.worker.tabId, url, { form }) : await request(url, { form });
+    // 窗口里代发的请求不经过 request()：服务器出错要自己判断
+    const r = this.tabMode ? throwIfDown(await fetchViaTab(this.worker.tabId, url, { form })) : await request(url, { form });
     return this.ctx.extract('s1Page', r.text, r.url);
   }
 
@@ -59,10 +60,10 @@ const credStamp = (cred) => `${cred.id}@${cred.savedAt}`;
 
 async function credFor(ctx, site) {
   const cred = await ctx.getCred(`scholarone:${site}`);
-  if (!cred) throw needCredential(B('还没有填写 ScholarOne 账号', 'No ScholarOne account has been added'));
+  if (!cred) throw needCredential(B('请打开一次该期刊的作者中心', "Open the journal's Author Center once"));
   const st = await ctx.getState();
   if (!ctx.force && st.rejected?.[site] === credStamp(cred))
-    throw authRejected(B('该账号上次登录被拒绝，请在追踪面板的账号页更新密码，或为该期刊单独填写账号', 'This account was rejected last time; update the password on the Accounts tab, or add a separate account for this journal'));
+    throw authRejected(B('密码被拒绝：请在账号页更新', 'Password rejected: update it on the Accounts tab'));
   return cred;
 }
 
@@ -73,7 +74,7 @@ async function openLoginPage(s, site) {
   if (p.kind !== 'login') p = await s.page(p.action || url, formWith(p.pairs, { JAVASCRIPT_ENABLED: 'Y', NEXT_PAGE: 'LOGIN' }));
   if (p.kind !== 'login') throw parseError(B(`没有打开登录页（${p.kind}：${p.title}）`, `The sign-in page did not open (${p.kind}: ${p.title})`));
   if (!p.loginAction) throw parseError(B('登录页缺少 loginAction', 'The sign-in page has no loginAction'));
-  assertCredentialOrigin('scholarone', p.action);
+  assertCredentialOrigin(`scholarone:${site}`, p.action);
   return p;
 }
 
@@ -90,7 +91,7 @@ async function submitLogin(s, site, p, cred) {
     }),
   );
   if (r.kind === 'login') throw authRejected(r.loginError || B('ScholarOne 拒绝了账号或密码', 'ScholarOne rejected the account or password'));
-  if (!r.roleId && r.kind !== 'dashboard') throw needHuman(B(`登录后出现了需要处理的页面（${r.title || r.kind}），请手动打开 ${site} 查看`, `A page that needs your attention appeared after sign-in (${r.title || r.kind}); open ${site} to check`));
+  if (!r.roleId && r.kind !== 'dashboard') throw needHuman(B(`登录后要你处理一下：请打开 ${s1Url(site)}`, `Something needs your attention after sign-in: open ${s1Url(site)}`));
   return r;
 }
 
@@ -98,7 +99,10 @@ async function loginWindow(ctx, s, site, cred) {
   const url = s1Url(site);
   const label = `ScholarOne ${site}`;
   if (s.worker && isWorkerTab(s.worker.tabId)) await navigateWorker(s.worker, url, { site, credId: cred.id, label });
-  else s.worker = await openWorker({ platform: 'scholarone', credId: cred.id, site, url, label });
+  else {
+    s.worker = await openWorker({ platform: 'scholarone', credId: cred.id, site, url, label });
+    s.worker.alive = ctx.alive; // 断开平台、删除账号、全部清除后不再等
+  }
   s.tabMode = true;
   const page = await waitWorker(s.worker, async (w) => (w.page && /^(menu|dashboard)$/.test(w.page.kind) ? w.page : null));
   return ctx.extract('s1Page', page.html, page.url);
@@ -106,8 +110,7 @@ async function loginWindow(ctx, s, site, cred) {
 
 async function saveTokens(ctx, site, page) {
   if (!page?.pairs?.length || !page.roleId) return;
-  const st = await ctx.getState();
-  await ctx.setState({ tokens: { ...(st.tokens || {}), [site]: { pairs: page.pairs, roleId: page.roleId, at: Date.now() } } });
+  await ctx.updateState((st) => ({ ...st, tokens: { ...st.tokens, [site]: { pairs: page.pairs, roleId: page.roleId, at: Date.now() } } }));
 }
 
 /** 用保存的令牌打开作者看板；会话已失效时返回 null。 */
@@ -178,6 +181,7 @@ export default {
   id: 'scholarone',
   label: 'ScholarOne',
   credIds: ['scholarone'],
+  rejectsPerSite: true, // 被拒的密码按期刊记在 rejected 里，见 credFor
   openUrl: ORIGIN,
 
   async enabled(ctx) {
@@ -197,11 +201,11 @@ export default {
       if (await granted(site)) sites.push(site);
       else {
         const host = new URL(s1Url(site)).host;
-        warnings.push(prefixB(site, B(`还没有允许扩展访问 ${host}，请在账号页的期刊站点里点「允许访问」`, `Access to ${host} has not been allowed yet; click Allow access next to the site on the Accounts tab`)));
+        warnings.push(prefixB(site, B(`请允许访问 ${host}：在账号页的期刊站点旁点「允许」`, `Allow access to ${host}: click Allow next to the site on the Accounts tab`)));
       }
     }
     if (!sites.length && warnings.length) return { items: [], warnings };
-    if (!sites.length) return { items: [], note: B('还没有要查询的期刊站点：填写 IEEE 账号可自动发现，或在账号页手动添加', 'No journal sites to check yet: add an IEEE account to discover them, or add them on the Accounts tab') };
+    if (!sites.length) return { items: [], note: B('还没有要查的期刊：打开一次期刊的作者中心即可', 'No journals yet: open a journal\'s Author Center once') };
     if (await userActive(ctx)) return { skipped: true, note: B('你最近使用过 ScholarOne，本轮跳过', 'Skipped this round because you used ScholarOne recently') };
     const names = (await ctx.getState('rex')).siteNames || {};
     const venue = (site) => names[site] || site;
@@ -307,7 +311,8 @@ export default {
     } finally {
       await s.close();
     }
-    if (!items.length && firstError) throw attention || firstError;
+    // 一本都没查成功才算失败（查成功、但没有稿件的期刊也算成功）
+    if (!done.size && firstError) throw attention || firstError;
     return { items, warnings, attention };
   },
 };

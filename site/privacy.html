@@ -43,7 +43,7 @@
       </tr></thead>
       <tbody>
         <tr>
-          <td><b><span data-l="zh">投稿系统账号和密码</span><span data-l="en">Submission-system usernames and passwords</span></b><span data-l="zh">IEEE（ScholarOne、IEEE Author Portal、PaperCept）、IFAC PaperPlaza、TCCT 的账号。你在扩展中填写的，或登录这些网站时扩展自动保存的（可在设置中关闭）。</span><span data-l="en">IEEE (ScholarOne, IEEE Author Portal, PaperCept), IFAC PaperPlaza and TCCT. Entered in the extension, or saved when you sign in on those sites (can be turned off in Settings).</span></td>
+          <td><b><span data-l="zh">投稿系统账号和密码</span><span data-l="en">Submission-system usernames and passwords</span></b><span data-l="zh">IEEE（ScholarOne、IEEE Author Portal、PaperCept）、IFAC PaperPlaza、TCCT、MDPI、Wiley、AIP、Springer Nature 的账号。你在扩展中填写的，或登录这些网站时扩展自动保存的（可在设置中关闭）。</span><span data-l="en">IEEE (ScholarOne, IEEE Author Portal, PaperCept), IFAC PaperPlaza, TCCT, MDPI, Wiley, AIP and Springer Nature. Entered in the extension, or saved when you sign in on those sites (can be turned off in Settings).</span></td>
           <td><span data-l="zh">在后台替你登录，查询稿件状态</span><span data-l="en">Signing in for you in the background to check manuscript status</span></td>
           <td><span data-l="zh">只发给这个账号所属平台的登录页，允许的网址写在代码里</span><span data-l="en">Only the login address of the platform the account belongs to, enforced by a domain allowlist in the code</span></td>
         </tr>
@@ -58,7 +58,7 @@
           <td><span data-l="zh">不发往任何地方</span><span data-l="en">Not sent anywhere</span></td>
         </tr>
         <tr>
-          <td><b><span data-l="zh">MDPI、Wiley、AIP、Springer Nature 和你添加的其他投稿网站</span><span data-l="en">MDPI, Wiley, AIP, Springer Nature and other submission sites you add</span></b><span data-l="zh">网站地址。扩展不保存这些网站的密码，用的是浏览器里已有的登录。</span><span data-l="en">The site address. The extension stores no password for these sites; it uses the sign-in you already have in the browser.</span></td>
+          <td><b><span data-l="zh">你添加的其他投稿网站</span><span data-l="en">Other submission sites you add</span></b><span data-l="zh">网站地址。扩展不保存这些网站的密码，用的是浏览器里已有的登录。</span><span data-l="en">The site address. The extension stores no password for these sites; it uses the sign-in you already have in the browser.</span></td>
           <td><span data-l="zh">在后台刷新这些网站上的稿件列表</span><span data-l="en">Refreshing the manuscript list on those sites in the background</span></td>
           <td><span data-l="zh">只发往那个网站本身</span><span data-l="en">Only that site itself</span></td>
         </tr>
@@ -83,10 +83,10 @@
 
   <h2><span data-l="zh">扩展如何联网</span><span data-l="en">How the extension uses the network</span></h2>
   <ul>
-    <li data-l="zh">扩展安装时申请的网站权限，限于学术投稿系统和出版社的查询接口（ScholarOne、PaperCept、Editorial Manager、MDPI、Wiley、AIP、Springer Nature、IOP、APS 等，以及暂不支持、但可以在稿件列表页手动添加的 Frontiers、OpenReview、知网等）。它只在你连接了某个平台、或添加了某个网站之后，才去访问那里查询稿件状态；你没用的平台不会被访问。</li>
-    <li data-l="en">The site access requested at install is limited to academic submission systems and publishers’ status services (ScholarOne, PaperCept, Editorial Manager, MDPI, Wiley, AIP, Springer Nature, IOP, APS and others, plus systems without dedicated support yet, such as Frontiers, OpenReview and CNKI, which you can add from their manuscript page). The extension only contacts a platform after you connect it or add a site; platforms you don’t use are never contacted.</li>
-    <li data-l="zh">IEEE 等系统只能在网页中登录，扩展会在最小化窗口中登录，完成后关闭。</li>
-    <li data-l="en">For systems such as IEEE that require a real page to sign in, the extension opens a minimized browser window and closes it when the check is done.</li>
+    <li data-l="zh">扩展安装时申请的网站权限，限于学术投稿系统和出版社的查询接口（ScholarOne、PaperCept、Editorial Manager、MDPI、Wiley、AIP、Springer Nature、IOP、APS 等，以及暂不支持、但可以在稿件列表页手动添加的 Frontiers、OpenReview、知网等）。它只在你连接了某个平台、在那里登录过或打开过自己的稿件页、或添加了某个网站之后，才去访问那里查询稿件状态；你没用的平台不会被访问。你断开的平台不会再自动连上。</li>
+    <li data-l="en">The site access requested at install is limited to academic submission systems and publishers’ status services (ScholarOne, PaperCept, Editorial Manager, MDPI, Wiley, AIP, Springer Nature, IOP, APS and others, plus systems without dedicated support yet, such as Frontiers, OpenReview and CNKI, which you can add from their manuscript page). The extension only contacts a platform after you connect it, sign in there or open your own manuscript pages there, or add a site; platforms you don’t use are never contacted, and a platform you disconnect is not reconnected automatically.</li>
+    <li data-l="zh">登录过期时，扩展在最小化窗口中重新登录，完成后关闭。</li>
+    <li data-l="en">When a sign-in expires, the extension signs in again in a minimized window and closes it when done.</li>
     <li data-l="zh">只读：不会提交、修改或撤回任何稿件。密码被平台拒绝一次后就不再自动重试，以免账号被锁。</li>
     <li data-l="en">Read-only: it never submits, edits or withdraws a manuscript. After a platform rejects a password once, it stops retrying so your account is not locked.</li>
     <li data-l="zh">扩展不连接本网站，也不连接开发者的任何服务器。扩展里没有统计、广告或追踪代码，也不加载远程代码。</li>

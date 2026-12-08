@@ -1,0 +1,34 @@
+# 诊断报告接收（deploy/report.py）。只监听本机，由 nginx 的 report.eonmaze.com 反代。
+# 放到 /etc/systemd/system/mt-report.service；脚本放到 /srv/mt-report/report.py。
+[Unit]
+Description=mituan Manuscript Tracker diagnostic reports
+After=network.target
+
+[Service]
+Type=simple
+DynamicUser=yes
+StateDirectory=mt-report
+Environment=REPORT_DIR=/var/lib/mt-report
+Environment=PORT=8795
+ExecStart=/usr/bin/python3 /srv/mt-report/report.py
+Restart=always
+RestartSec=2
+MemoryMax=128M
+CPUQuota=20%
+TasksMax=32
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6
+RestrictNamespaces=yes
+LockPersonality=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+
+[Install]
+WantedBy=multi-user.target

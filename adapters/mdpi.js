@@ -1,4 +1,6 @@
-// MDPI SuSy：借用浏览器里的 MDPI 登录，不保存密码。2026-12 用真实账号核实的流程：
+// MDPI SuSy：借用浏览器里的 MDPI 登录；会话（SUSYPHPSESSID，会话 Cookie）几个小时就失效，这时在最小化窗口里
+// 打开稿件页，统一登录 auth.mdpi.com 还记得你就直接回来，停在登录页时用保存的账号填表（content/login.js）。
+// 2026-12 用真实账号核实的流程：
 //   1. GET /user/my_manuscripts/status：页面脚本里有 susy_csrf_token；没登录时经 /user/login 跳到 auth.mdpi.com（扩展没有权限，请求失败）
 //   2. GET /user/ajax/get_api_jwt → {"token": "…"}
 //   3. GET /restapi/my_manuscript/list?status_type=<分类>&current_page=1&page_size=50，
@@ -9,8 +11,8 @@
 // 服务器渲染、没有接口（status_type 只认上面几类），从页面上读（lib/extract.js 的 mdpiCoAuthored）。
 // 只读：只调用列表接口、打开列表页，不打开、不提交任何稿件操作。
 
-import { request, sleep } from '../lib/http.js';
-import { PERMISSION } from '../lib/hosts.js';
+import { request, sleep, signedOutOrThrow } from '../lib/http.js';
+import { PERMISSION, LOGIN_PERMISSION, SESSION_SITES } from '../lib/hosts.js';
 import { needCredential, needHuman, parseError, blocked } from '../lib/errors.js';
 import { parseDate } from '../lib/normalize.js';
 import { B, mapB, pair } from '../lib/i18n.js';
@@ -65,7 +67,7 @@ async function coAuthored(ctx) {
   if (u.origin !== ORIGIN || /\/user\/login/.test(u.pathname) || /name=["']?password/i.test(r.text)) throw new Error(B('登录状态不对，打开一次 susy.mdpi.com 即可', 'not signed in; open susy.mdpi.com once'));
   if (!r.ok) throw new Error(`HTTP ${r.status}`);
   const p = await ctx.extract('mdpiCoAuthored', r.text, r.url);
-  const tell = B('请发邮件告诉我们（附上该页截图，遮住标题即可）', 'please email us (a screenshot of that page with titles hidden helps)');
+  const tell = B('请在「设置 → 反馈问题」告诉我们（附上该页截图，遮住标题即可）', 'please report it under Settings > Report a problem (a screenshot with titles hidden helps)');
   const warn =
     p.unknown || (!p.empty && !p.rows.length) ? mapB(tell, (t, l) => (l === 'zh' ? `共同作者的稿件页和预想的不一样，没有认出稿件，${t}` : `The co-authored manuscripts page looks different than expected and none were recognised; ${t}`))
     : p.ids > p.rows.length ? mapB(tell, (t, l) => (l === 'zh' ? `共同作者的稿件只认出 ${p.rows.length} 篇（页面上有 ${p.ids} 个稿件号），${t}` : `Only ${p.rows.length} of ${p.ids} co-authored manuscripts were recognised; ${t}`))
@@ -76,32 +78,27 @@ async function coAuthored(ctx) {
 
 /** MDPI 前面的 CDN 认为是机器人时返回 403「Access Denied」（无头浏览器里能复现），任何一步都可能；打开一次网站通常就好。 */
 const isBlocked = (r) => r.status === 403 && /access denied/i.test(r.text);
-const blockedErr = () => blocked(B('MDPI 拦截了后台请求：打开 susy.mdpi.com 后点一下扩展图标，会马上重试', 'MDPI blocked the background request; open susy.mdpi.com and click the extension icon to retry right away'));
-/** 5xx、限流：MDPI 那边的问题，稍后自动重试，不算改版。 */
+const blockedErr = () => blocked(B('MDPI 拦截了查询：打开 susy.mdpi.com，点一下扩展图标即可', 'MDPI blocked the check: open susy.mdpi.com and click the extension icon'));
 const checkUp = (r) => {
   if (isBlocked(r)) throw blockedErr();
-  if (r.status >= 500 || r.status === 429) throw new Error(B(`MDPI 暂时不可用（HTTP ${r.status}），稍后自动重试`, `MDPI is temporarily unavailable (HTTP ${r.status}); it will be retried automatically`));
 };
 
-/**
- * 没登录时稿件页经 /user/login 跳到 auth.mdpi.com 登录，扩展没有那个网站的权限，fetch 直接失败（TypeError）。
- * 只在这种失败时，对稿件页再发一次不跟随跳转的请求：是跳转就是没登录，否则原样报错（超时、被拦截都不在此列）。
- */
-async function signedOutOrRethrow(e) {
-  if (!(e instanceof TypeError)) throw e;
-  const redirected = await fetch(LIST_PAGE, { credentials: 'include', cache: 'no-store', redirect: 'manual', signal: AbortSignal.timeout(8000) }).then(
-    (r) => r.type === 'opaqueredirect',
-    () => false,
-  );
-  throw redirected ? expired() : e;
+/** 稿件页：没登录时返回 null（允许访问 auth.mdpi.com 后，跳转会停在它的登录页上）。 */
+async function listPage() {
+  const page = await request(LIST_PAGE).catch((e) => signedOutOrThrow(e, LIST_PAGE));
+  if (!page) return null;
+  checkUp(page);
+  const u = new URL(page.url);
+  if (u.origin !== ORIGIN || /\/user\/login/.test(u.pathname) || /name=["']?password/i.test(page.text)) return null;
+  return page;
 }
 
-const expired = () => needHuman(B('MDPI 的登录已过期：在浏览器里打开 susy.mdpi.com 登录一次即可恢复', 'Your MDPI sign-in has expired; sign in at susy.mdpi.com in the browser once to resume'));
+const expired = () => needHuman(B('请登录一次 MDPI', 'Sign in to MDPI once'));
 
 export default {
   id: 'mdpi',
   label: 'MDPI',
-  credIds: [],
+  credIds: ['mdpi'],
   openUrl: LIST_PAGE,
 
   async enabled(ctx) {
@@ -110,11 +107,24 @@ export default {
 
   async run(ctx) {
     if (!(await chrome.permissions.contains({ origins: [PERMISSION.mdpi] })))
-      throw needCredential(B('还没有允许扩展访问 susy.mdpi.com，请在账号页点「连接 MDPI」', 'Access to susy.mdpi.com has not been allowed; click Connect MDPI on the Accounts tab'));
+      throw needCredential(B('请允许访问 susy.mdpi.com', 'Allow access to susy.mdpi.com'));
 
-    const page = await request(LIST_PAGE).catch(signedOutOrRethrow);
-    checkUp(page);
-    if (/\/user\/login/.test(new URL(page.url).pathname) || /name=["']?password/i.test(page.text)) throw expired();
+    let page = await listPage();
+    if (!page) {
+      // 登录页在 auth.mdpi.com：有账号却没允许访问它时，没法自动填表
+      if ((await ctx.getCred('mdpi')) && !(await chrome.permissions.contains({ origins: [LOGIN_PERMISSION.mdpi] })))
+        throw needCredential(B('请允许访问 auth.mdpi.com', 'Allow access to auth.mdpi.com'));
+      page = await ctx.signIn({
+        credId: 'mdpi',
+        url: LIST_PAGE,
+        label: 'MDPI',
+        ready: (_w, tab) => SESSION_SITES.mdpi.pages.test(tab.url || ''),
+        // 没允许访问 auth.mdpi.com 时读不到那里的网址：加载完了还读不到，就是停在了它的登录页（统一登录还记得你时只是跳转经过）
+        atLogin: (tab) => tab.status === 'complete' && !tab.url,
+        check: listPage,
+      });
+      if (!page) throw expired();
+    }
     const csrf = /susy_csrf_token:\s*'([^']+)'/.exec(page.text)?.[1];
     if (!csrf) throw parseError(B('MDPI 页面里没有找到 CSRF 令牌，可能改版了', 'No CSRF token found on the MDPI page; the site may have changed'));
 

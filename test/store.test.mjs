@@ -22,14 +22,14 @@ const DAY = 86400000;
 const item = (id, status, extra = {}) => ({ key: `scholarone:tii:${id}`, platform: 'scholarone', manuscriptId: id, status, ...extra });
 
 test('首次查询只入库，不提醒', async () => {
-  const ch = await applyResults('scholarone', [item('A', 'Under Review'), item('B', 'Reject', { decidedAt: Date.now() - 100 * DAY })], { firstRun: true });
+  const ch = await applyResults([item('A', 'Under Review'), item('B', 'Reject', { decidedAt: Date.now() - 100 * DAY })], { firstRun: true });
   assert.equal(ch.length, 0);
   assert.equal(mem.items['scholarone:tii:A'].unseen, undefined);
   assert.ok(mem.items['scholarone:tii:B'].lastChangedAt < Date.now() - 99 * DAY, '首次记录用平台给的日期');
 });
 
 test('状态变化会提醒并记入历史', async () => {
-  const ch = await applyResults('scholarone', [item('A', 'Awaiting AE Recommendation'), item('B', 'Reject', { decidedAt: Date.now() - 100 * DAY })], { firstRun: false });
+  const ch = await applyResults([item('A', 'Awaiting AE Recommendation'), item('B', 'Reject', { decidedAt: Date.now() - 100 * DAY })], { firstRun: false });
   assert.equal(ch.length, 1);
   assert.equal(ch[0].type, 'status');
   assert.equal(ch[0].from, 'Under Review');
@@ -39,9 +39,7 @@ test('状态变化会提醒并记入历史', async () => {
 });
 
 test('新出现的稿件：最近投的提醒，很久以前的只补录', async () => {
-  const ch = await applyResults(
-    'scholarone',
-    [item('C', 'Submitted', { submittedAt: Date.now() - 2 * DAY }), item('D', 'Reject', { submittedAt: Date.now() - 400 * DAY, decidedAt: Date.now() - 300 * DAY })],
+  const ch = await applyResults([item('C', 'Submitted', { submittedAt: Date.now() - 2 * DAY }), item('D', 'Reject', { submittedAt: Date.now() - 400 * DAY, decidedAt: Date.now() - 300 * DAY })],
     { firstRun: false },
   );
   assert.deepEqual(ch.map((c) => c.item.manuscriptId), ['C']);
@@ -50,9 +48,32 @@ test('新出现的稿件：最近投的提醒，很久以前的只补录', async
 
 test('Elsevier 审稿人数变化也算变化', async () => {
   const e = (n) => ({ key: 'elsevier:1', platform: 'elsevier', status: 'Under Review', extra: { reviewSummary: { ReviewsCompleted: n } } });
-  await applyResults('elsevier', [e(0)], { firstRun: true });
-  const ch = await applyResults('elsevier', [e(1)], { firstRun: false });
+  await applyResults([e(0)], { firstRun: true });
+  const ch = await applyResults([e(1)], { firstRun: false });
   assert.equal(ch.length, 1);
+  const last = mem.items['elsevier:1'].history.at(-1);
+  assert.equal(last.reviewFrom, '?/?/0');
+  assert.equal(last.review, '?/?/1');
+});
+
+test('Elsevier 只有字段顺序或其他字段变了：不算变化', async () => {
+  const e = (summary) => ({ key: 'elsevier:2', platform: 'elsevier', status: 'Under Review', extra: { reviewSummary: summary } });
+  await applyResults([e({ ReviewInvitationsSent: '2+', ReviewInvitationsAccepted: 1, ReviewsCompleted: 0, Other: 1 })], { firstRun: true });
+  const ch = await applyResults([e({ ReviewsCompleted: 0, ReviewInvitationsAccepted: 1, ReviewInvitationsSent: '2+', Other: 2 })], { firstRun: false });
+  assert.equal(ch.length, 0);
+  assert.equal(mem.items['elsevier:2'].history.length, 1);
+});
+
+test('Elsevier 一边没有审稿进度（从备份恢复）：不算变化；旧版本记下的「A → A」合并时清掉', async () => {
+  const day = 86400000;
+  mem.items['elsevier:3'] = {
+    key: 'elsevier:3', platform: 'elsevier', status: 'Under Review', firstSeenAt: 1000, lastChangedAt: 9 * day,
+    history: [{ at: 1000, status: 'Under Review', initial: true }, { at: 8 * day, status: 'Under Review', from: 'Under Review' }, { at: 9 * day, status: 'Under Review', from: 'Under Review' }],
+  };
+  const ch = await applyResults([{ key: 'elsevier:3', platform: 'elsevier', status: 'Under Review', updatedAt: 5 * day, extra: { reviewSummary: { ReviewsCompleted: 0 } } }], { firstRun: false });
+  assert.equal(ch.length, 0);
+  assert.deepEqual(mem.items['elsevier:3'].history.map((h) => !!h.initial), [true]);
+  assert.equal(mem.items['elsevier:3'].lastChangedAt, 5 * day);
 });
 
 test('查询频率：旧的分平台间隔换成统一的一档', () => {

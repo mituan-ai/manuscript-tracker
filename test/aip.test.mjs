@@ -3,8 +3,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseHTML } from 'linkedom';
 import { pxpPage } from '../lib/extract.js';
+import { response } from './fake.mjs';
 
-globalThis.chrome = { permissions: { contains: async () => true } };
 const { default: aip } = await import('../adapters/aip.js');
 
 const page = (body) => `<html><head><title>Journal</title><base href="/"></head><body>${body}</body></html>`;
@@ -19,12 +19,13 @@ function setup(pages, sites, { alive = () => true } = {}) {
     const u = new URL(url);
     const p = pages[u.hostname];
     const body = u.searchParams.get('form_type') === 'view_ms' ? p.detail : p.home;
-    return { url, status: p.status || 200, ok: !p.status || p.status < 400, headers: { get: () => 'text/html; charset=utf-8' }, arrayBuffer: async () => new TextEncoder().encode(body).buffer };
+    return response(url, p.status || 200, body);
   };
   let state = { connected: true, sites, expired: [] };
   const ctx = {
     alive,
     log: () => {},
+    getCred: async () => null,
     getState: async () => state,
     updateState: async (fn) => (state = fn(state)),
     extract: async (_name, html, url) => pxpPage(parseHTML(html).document, url),
@@ -37,7 +38,7 @@ const B_ = 'apl.peerx-press.org';
 
 test('AIP：只打开过登录页的期刊不提示过期，也不算查询成功', async () => {
   const { ctx, state } = setup({ [A]: { home: LOGIN } }, { [A]: { journal: 'JAP' } });
-  await assert.rejects(aip.run(ctx), (e) => e.code === 'need-human' && /还没有登录/.test(e.message));
+  await assert.rejects(aip.run(ctx), (e) => e.code === 'need-human' && /请登录一次你投稿的/.test(e.message));
   assert.deepEqual(state().expired, []);
   assert.equal(state().sites[A].okAt, undefined);
 });
@@ -74,4 +75,46 @@ test('AIP：查询中途作废（断开）→ 不再请求，也不改状态', a
 test('AIP：已连接但还没有期刊时不查询', async () => {
   assert.equal(await aip.enabled({ getState: async () => ({ connected: true, sites: {} }) }), false);
   assert.equal(await aip.enabled({ getState: async () => ({ connected: true, sites: { [A]: {} } }) }), true);
+});
+
+test('AIP：登录过期、有账号 → 在窗口里登录后重读这本期刊', async () => {
+  const pages = { [A]: { home: LOGIN, detail: DETAIL } };
+  const { ctx, state } = setup(pages, { [A]: { journal: 'JAP', okAt: 1 } });
+  let opts = null;
+  ctx.getCred = async () => ({ username: 'u' });
+  ctx.signIn = async (o) => {
+    opts = o;
+    pages[A].home = HOME; // 窗口里登录成功
+    return o.check();
+  };
+  const r = await aip.run(ctx);
+  assert.equal(opts.credId, `aip:${A}`); // 这本期刊的账号，没有时 vault 回退到默认的 aip
+  assert.ok(opts.ready({ page: { kind: 'other' } }, { url: `https://${A}/cgi-bin/main.plex` }));
+  assert.ok(!opts.ready({ page: { kind: 'login' } }, { url: `https://${A}/cgi-bin/main.plex` }));
+  assert.deepEqual(r.items.map((i) => i.key), ['aip:JAP26-AR-00001']);
+  assert.deepEqual(state().expired, []);
+});
+
+test('AIP：一本期刊密码被拒 → 照查其他期刊，下一轮不再拿这个密码试它；刚加入、有账号的期刊也自动登录', async () => {
+  const pages = { [A]: { home: LOGIN }, [B_]: { home: LOGIN, detail: DETAIL } };
+  const { ctx, state } = setup(pages, { [A]: { journal: 'JAP', okAt: 1 }, [B_]: { journal: 'APL', okAt: 1 } });
+  const tried = [];
+  ctx.getCred = async (id) => ({ id, username: 'u', savedAt: 1 });
+  ctx.signIn = async (o) => {
+    tried.push(o.label);
+    if (o.url.includes(A)) throw Object.assign(new Error('rejected'), { code: 'auth-rejected' });
+    pages[B_].home = HOME; // APL 用它自己的账号登上了
+    return true;
+  };
+  const r = await aip.run(ctx);
+  assert.equal(r.items.length, 1);
+  assert.equal(r.warnings.length, 1);
+  assert.ok(state().rejected[A]);
+  await aip.run(ctx);
+  assert.equal(tried.filter((x) => x === 'JAP').length, 1); // 换密码之前不再试
+  const fresh = setup({ [A]: { home: LOGIN } }, { [A]: { journal: 'JAP' } });
+  fresh.ctx.getCred = ctx.getCred;
+  fresh.ctx.signIn = ctx.signIn;
+  await assert.rejects(aip.run(fresh.ctx), (e) => e.code === 'auth-rejected');
+  assert.equal(tried.length, 3);
 });

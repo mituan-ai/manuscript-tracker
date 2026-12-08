@@ -4,8 +4,8 @@ import assert from 'node:assert/strict';
 import { parseHTML } from 'linkedom';
 import { snappPage } from '../lib/extract.js';
 import { stageOf } from '../lib/normalize.js';
+import { response } from './fake.mjs';
 
-globalThis.chrome = { permissions: { contains: async () => true } };
 const { default: snapp } = await import('../adapters/snapp.js');
 
 const ORIGIN = 'https://submission.springernature.com';
@@ -39,14 +39,21 @@ test('Snapp：空列表、有稿件的列表、详情页', () => {
 function mock(routes) {
   globalThis.fetch = async (url) => {
     const [final, status, body] = routes[new URL(url).pathname];
-    return { url: final, status, ok: status < 400, headers: { get: () => 'text/html' }, arrayBuffer: async () => new TextEncoder().encode(body).buffer };
+    return response(final, status, body);
   };
 }
-const ctx = { log: () => {}, alive: () => true, extract: async (_n, html, url) => snappPage(doc(html), url) };
+const ctx = { log: () => {}, alive: () => true, extract: async (_n, html, url) => snappPage(doc(html), url), signIn: async () => null };
 
-test('Snapp：没登录（跳到 idp 登录页）→ 需要登录', async () => {
+test('Snapp：没登录（跳到 idp 登录页）→ 在最小化窗口里续登；续不上 → 请你登录一次', async () => {
   mock({ '/your-submissions': ['https://idp-personal-authenticator.springernature.com/gateway?response_type=code', 200, page('<input type="email">')] });
-  await assert.rejects(snapp.run(ctx), (e) => e.code === 'need-human');
+  let opts = null;
+  await assert.rejects(snapp.run({ ...ctx, signIn: async (o) => ((opts = o), null) }), (e) => e.code === 'need-human');
+  assert.equal(opts.credId, 'snapp');
+  assert.ok(opts.ready(null, { url: `${ORIGIN}/your-submissions` }));
+  assert.ok(!opts.ready(null, { url: 'https://idp-personal-authenticator.springernature.com/gateway' }));
+  // 窗口回到列表页后再读一次
+  const items = (await snapp.run({ ...ctx, signIn: async () => { mock({ '/your-submissions': [`${ORIGIN}/your-submissions`, 200, EMPTY] }); return { list: true, empty: true, details: [] }; } })).items;
+  assert.deepEqual(items, []);
 });
 
 test('Snapp：没有稿件 → 0 篇；有稿件 → 读详情页', async () => {

@@ -1,7 +1,7 @@
 // Elsevier Track your submission：公开 JSON 接口，不需要登录，凭投稿确认邮件里的 UUID 查询。
 // 只覆盖审稿阶段；状态码映射取自 track.authorhub.elsevier.com 的前端代码。
 
-import { request } from '../lib/http.js';
+import { request, isDown, throwIfDown } from '../lib/http.js';
 import { getElsevierIds } from '../lib/vault.js';
 import { B } from '../lib/i18n.js';
 
@@ -29,8 +29,14 @@ export default {
   async run(ctx) {
     const items = [];
     const errors = [];
+    let down = null;
     for (const id of await getElsevierIds()) {
-      const r = await request(API + id, { headers: { Accept: 'application/json' } });
+      const r = await request(API + id, { headers: { Accept: 'application/json' }, allowDown: true });
+      // 服务器出错：不是稿件查不到
+      if (isDown(r)) {
+        down = r;
+        continue;
+      }
       let d = null;
       try {
         d = JSON.parse(r.text);
@@ -52,6 +58,9 @@ export default {
         url: `${TRACK_LINK}${id}`,
       });
     }
+    // 全都没查到：不算查询成功；查到了一部分：其余的提示一下
+    if (down && !items.length) throwIfDown(down, 'Elsevier');
+    if (down) errors.push(B(`Elsevier 暂时不可用（HTTP ${down.status}），有的稿件这次没查到`, `Elsevier is temporarily unavailable (HTTP ${down.status}); some manuscripts were not checked`));
     for (const e of errors) ctx.log(e, 'error');
     return { items, warnings: errors };
   },

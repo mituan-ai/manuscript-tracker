@@ -1,9 +1,10 @@
 // 弹窗和追踪面板共用的工具。
 import { STAGES, stageOf, fmtDate } from '../lib/normalize.js';
 import { prepareItems, isActive, changedAt, isEditorialManager } from '../lib/view.js';
-import { L, loc, getLang } from '../lib/i18n.js';
+import { L, loc, getLang, bilingual } from '../lib/i18n.js';
+import { maskText, sendReport } from '../lib/report.js';
 
-export { STAGES, stageOf, fmtDate, L, loc, getLang };
+export { STAGES, stageOf, fmtDate, L, loc };
 export * from '../lib/view.js';
 
 export const send = (type, data = {}) => chrome.runtime.sendMessage({ type, ...data });
@@ -24,7 +25,7 @@ export const esc = (s) =>
   String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
 /** 投稿系统的名称：只用于诊断信息和运行日志，界面上按期刊展示。 */
-export const PLATFORM_LABEL = {
+const PLATFORM_LABEL = {
   scholarone: 'ScholarOne',
   rex: 'IEEE Author Portal',
   paperplaza: 'PaperPlaza',
@@ -43,35 +44,6 @@ export const PLATFORM_LABEL = {
   },
 };
 
-/** 每个键都是 getter，读取时按当前语言取。 */
-const bilingual = (table) => {
-  const o = {};
-  for (const [k, t] of Object.entries(table)) Object.defineProperty(o, k, { get: () => L(...t), enumerable: true });
-  return o;
-};
-
-export const STATUS_TEXT = bilingual({
-  ok: ['正常', 'OK'],
-  partial: ['部分成功', 'Partly OK'],
-  running: ['查询中', 'Checking'],
-  disabled: ['未配置', 'Not set up'],
-  skipped: ['已跳过', 'Skipped'],
-  'need-credential': ['缺少账号', 'No account'],
-  'auth-rejected': ['密码被拒', 'Password rejected'],
-  'need-human': ['需要处理', 'Needs attention'],
-  blocked: ['被拦截', 'Blocked'],
-  'parse-error': ['页面改版', 'Page changed'],
-  error: ['出错', 'Error'],
-});
-
-export function statusTone(p) {
-  if (!p) return 'idle';
-  if (p.running) return 'run';
-  if (p.status === 'ok') return 'ok';
-  if (p.status === 'partial' || p.status === 'skipped' || p.status === 'need-credential') return 'warn';
-  if (p.status === 'disabled' || !p.status) return 'idle';
-  return 'bad';
-}
 
 export function ago(ms) {
   if (!ms) return L('从未', 'never');
@@ -84,7 +56,7 @@ export function ago(ms) {
   return L(`${d} 天前`, `${d} d ago`);
 }
 
-export const untitled = () => L('（无标题）', '(Untitled)');
+const untitled = () => L('（无标题）', '(Untitled)');
 
 export const days = (ms) => (ms ? Math.max(0, Math.floor((Date.now() - ms) / 86400000)) : null);
 
@@ -134,7 +106,6 @@ export const ICON = {
   panel: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18M9 21V9"/></svg>',
   external: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg>',
   search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>',
-  download: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>',
   lock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>',
   // 浏览器工具栏上的按钮：扩展（拼图，照 Edge / Chrome 的样子画）、在工具栏中显示（Edge 的眼睛）、固定（Chrome 的图钉）
   puzzle: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 7h3V5.25a2.25 2.25 0 0 1 4.5 0V7h3a2 2 0 0 1 2 2v2.75h1.75a2.25 2.25 0 0 1 0 4.5H17.5V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2Z"/></svg>',
@@ -164,6 +135,15 @@ export function reviewText(it) {
   return L(`审稿邀请 ${sent} · 接受 ${accepted} · 完成 ${done}`, `Reviewers invited ${sent} · accepted ${accepted} · completed ${done}`);
 }
 
+/** 时间线上审稿进度的变化（lib/store.js 的 reviewCounts：「邀请/接受/完成」），只列变了的几项。 */
+export function reviewChange(from, to) {
+  const a = String(from || '').split('/');
+  const b = String(to || '').split('/');
+  const names = [L('审稿邀请', 'invited'), L('接受', 'accepted'), L('完成', 'completed')];
+  const diff = names.map((n, i) => (a[i] !== b[i] ? `${n} ${a[i] ?? '?'} → ${b[i] ?? '?'}` : null)).filter(Boolean);
+  return `${L('审稿进度：', 'Review progress: ')}${diff.join(L('，', ', ')) || to}`;
+}
+
 /** 导出成 投稿记录.md 的风格：按论文分组，每次投稿一个代码块。 */
 export function toMarkdown(itemsObj) {
   const items = prepareItems(itemsObj);
@@ -183,7 +163,7 @@ export function toMarkdown(itemsObj) {
       out.push(L(`#### ${i + 1}. ${venue}（${it.manuscriptId || '—'}）`, `#### ${i + 1}. ${venue} (${it.manuscriptId || '—'})`), '```');
       if (it.people?.length) out.push(peopleText(it));
       if (it.submittedAt) out.push(`${fmtDate(it.submittedAt)}: Submitted`);
-      for (const h of it.history || []) out.push(`${fmtDate(h.at)}: ${h.status}${h.initial ? L('（首次记录）', ' (first recorded)') : ''}`);
+      for (const h of it.history || []) out.push(`${fmtDate(h.at)}: ${h.review && h.from === h.status ? reviewChange(h.reviewFrom, h.review) : h.status}${h.initial ? L('（首次记录）', ' (first recorded)') : ''}`);
       if (it.decidedAt && !(it.history || []).some((h) => fmtDate(h.at) === fmtDate(it.decidedAt))) out.push(`${fmtDate(it.decidedAt)}: ${L('决定日期', 'Decision date')}`);
       const rv = reviewText(it);
       if (rv) out.push(rv);
@@ -248,8 +228,9 @@ export const reportMail = ({ copied = false } = {}) =>
   );
 
 /** 连接过任何一个平台：填过账号、追踪链接或稿件号，连了 MDPI、Wiley、AIP 或 Springer Nature，或添加过网站。弹窗和稿件页据此决定显示首次引导还是「还没有查到稿件」。 */
+// 查成功过的平台也算（只靠浏览器登录的 IEEE、TCCT，只有会话令牌的 ScholarOne 期刊）
 export const hasConnection = (s) =>
-  !!(Object.keys(s.creds.creds).length || s.creds.elsevierCount || Object.values(s.creds.trackCounts || {}).some(Boolean) || Object.values(s.sessions || {}).some(Boolean) || s.web.length);
+  !!(Object.values(s.platforms || {}).some((p) => p.lastOkAt) || Object.keys(s.creds.creds).length || s.creds.elsevierCount || Object.values(s.creds.trackCounts || {}).some(Boolean) || Object.values(s.sessions || {}).some(Boolean) || s.web.length);
 
 /** 「加载解压缩的扩展」装的开发版：商店安装时会往清单里加 update_url，开发版没有。开发版不会自动更新。 */
 const isDev = () => !chrome.runtime.getManifest().update_url;
@@ -261,7 +242,7 @@ export const footerHtml = () =>
   `<span>© <a href="${BRAND.author}" target="_blank"><b>mituan</b></a></span><a href="${BRAND.homepage}" target="_blank">${L('官网', 'Website')}</a><a href="${BRAND.github}" target="_blank">GitHub</a><a href="#feedback" data-panel="#feedback">${L('问题反馈', 'Feedback')}</a>${versionHtml()}`;
 
 /** 阶段徽章：只传阶段色，文字、底色和边框的深浅由 style.css 按亮暗主题混出来。 */
-export function stageBadge(stage) {
+function stageBadge(stage) {
   const st = STAGES[stage] || STAGES.unknown;
   return `<span class="stage" style="--sc:${st.color}">${st.label}</span>`;
 }
@@ -330,8 +311,7 @@ export function toast(msg) {
 export async function diagnostics(state) {
   const { logs = [] } = await chrome.storage.local.get('logs');
   const items = Object.values(state.items);
-  return JSON.stringify(
-    {
+  return {
       product: `${BRAND.name} ${BRAND.product}`,
       version: chrome.runtime.getManifest().version,
       userAgent: navigator.userAgent,
@@ -347,8 +327,42 @@ export async function diagnostics(state) {
       platforms: state.platforms,
       items: Object.fromEntries(Object.keys(PLATFORM_LABEL).map((p) => [p, items.filter((i) => i.platform === p).length])),
       logs: logs.slice(-100).map((l) => `${new Date(l.at).toISOString()} ${l.level || 'info'} [${l.source}] ${l.msg}`),
-    },
-    null,
-    2,
-  );
+  };
+}
+
+/** 诊断报告：诊断信息加上各稿件的期刊和状态原文、去掉隐私的页面结构（pages，弹窗里读当前页）。
+ *  先把全文给用户看，点「发送」才发；发完显示报告编号并复制，反馈时附上就能对上。 */
+export async function openReport(state, pages = []) {
+  const report = {
+    ...(await diagnostics(state)),
+    journals: Object.values(state.items).map((i) => ({ platform: i.platform, journal: i.venue, status: maskText(i.status), stage: stageOf(i.status) })),
+    pages,
+  };
+  const dlg = document.createElement('dialog');
+  dlg.className = 'report card';
+  dlg.innerHTML = `<b>${L('发送诊断报告', 'Send a diagnostic report')}</b>
+    <div class="small">${L('下面是要发送的全部内容，稿件标题、姓名、邮箱和编号已替换掉。', 'This is everything that will be sent. Titles, names, emails and IDs are replaced.')}</div>
+    <textarea rows="2" maxlength="1000" placeholder="${L('出了什么问题？（选填）', 'What went wrong? (optional)')}"></textarea>
+    <pre></pre>
+    <div class="row"><button class="primary sm" type="button" data-send>${L('发送', 'Send')}</button><button class="sm ghost" type="button" data-close>${L('取消', 'Cancel')}</button></div>`;
+  dlg.querySelector('pre').textContent = JSON.stringify(report, null, 2);
+  dlg.addEventListener('click', async (e) => {
+    if (e.target.closest('[data-close]')) return dlg.close();
+    const btn = e.target.closest('[data-send]');
+    if (!btn) return;
+    btn.disabled = true;
+    try {
+      const id = await sendReport({ ...report, note: dlg.querySelector('textarea').value.trim() });
+      const copied = await navigator.clipboard.writeText(id).then(() => true, () => false);
+      dlg.innerHTML = `<b>${L('已发送', 'Sent')}</b>
+        <div class="small">${L(`报告编号 <code>${esc(id)}</code>${copied ? '（已复制）' : ''}。在 GitHub 或邮件里反馈时附上它。`, `Report ID <code>${esc(id)}</code>${copied ? ' (copied)' : ''}. Include it when you report the problem on GitHub or by email.`)}</div>
+        <div class="row"><button class="sm" type="button" data-close>${L('好', 'OK')}</button></div>`;
+    } catch {
+      btn.disabled = false;
+      dlg.querySelector('.small').textContent = L('没发出去，请稍后再试。', "Couldn't send; try again later.");
+    }
+  });
+  dlg.addEventListener('close', () => dlg.remove());
+  document.body.append(dlg);
+  dlg.showModal();
 }

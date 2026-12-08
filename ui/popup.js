@@ -1,7 +1,8 @@
 // 弹窗：一眼看到各期刊里进行中、以及 30 天内刚有结果的稿件。账号、全部稿件和设置在追踪面板里。
-import { send, esc, ago, prepareItems, isActive, isRecentResult, groupByJournal, problems, lastCheckedAt, msRow, journalHead, ICON, openPanel, BRAND, footerHtml, L, localizeAttrs, setHtml, onlyLogs, hasConnection, requestMail, requestIssue, isEditorialManager, familyById } from './common.js';
+import { send, esc, ago, prepareItems, isActive, isRecentResult, groupByJournal, problems, lastCheckedAt, msRow, journalHead, ICON, openPanel, BRAND, footerHtml, L, localizeAttrs, setHtml, onlyLogs, hasConnection, requestMail, requestIssue, isEditorialManager, familyById, ACCOUNT_LABEL, openReport } from './common.js';
+import { redactPage } from '../lib/report.js';
 import { scanPage, siteOf, originPattern, NATIVE_HOSTS } from '../lib/scan.js';
-import { S1_HOST, s1SiteOf, s1NeedsGrant, s1Pattern, PERMISSION, SESSION_SITES, UNSUPPORTED_SITES, publisherOfPage } from '../lib/hosts.js';
+import { S1_HOST, s1SiteOf, s1NeedsGrant, s1Pattern, PERMISSION, SESSION_SITES, UNSUPPORTED_SITES, publisherOfPage, platformOrigins } from '../lib/hosts.js';
 
 const $ = (s) => document.querySelector(s);
 
@@ -12,8 +13,9 @@ function alertHtml(p, s) {
     ? `<button class="sm" data-window="${Number(p.windowId)}">${L('打开窗口', 'Open window')}</button>`
     : p.fix === 'open' && url
       ? `<a class="button sm" href="${esc(url)}" target="_blank">${L('去登录', 'Sign in')}</a>`
-      : `<button class="sm" data-panel="#accounts/${esc(p.family)}">${L('更新密码', 'Update password')}</button>`;
-  return `<div class="banner${p.level === 'warn' ? ' warn' : ''}"><span class="ico">!</span><div class="grow"><b>${esc(p.title)}</b>${p.level === 'action' && p.detail ? `<div class="small">${esc(p.detail)}</div>` : ''}</div>${p.level === 'action' ? btn : ''}</div>`;
+      : `<button class="sm" data-panel="#accounts/${esc(p.family)}">${p.fix === 'password' ? L('更新密码', 'Update password') : L('去处理', 'Fix')}</button>`;
+  // 弹窗只显示要你动手的问题（level 都是 action）
+  return `<div class="banner"><span class="ico">!</span><div class="grow"><b>${esc(p.title)}</b>${p.detail ? `<div class="small">${esc(p.detail)}</div>` : ''}</div>${btn}</div>`;
 }
 
 async function render() {
@@ -46,9 +48,9 @@ async function render() {
       hasConnection(s)
       ? `<div class="card welcome"><b>${running ? L('正在查询你的稿件…', 'Checking your manuscripts…') : L('还没有查到稿件', 'No manuscripts found yet')}</b><p>${running ? L('首次查询通常需要几十秒。', 'The first check can take up to a minute.') : L('点右上角的刷新按钮立即查询。', 'Click the refresh button at the top right to check now.')}</p></div>`
       : `<div class="card welcome"><img src="logo.svg" alt=""><b>${L('连接投稿账号，开始自动追踪', 'Connect your accounts to start tracking')}</b>
-          <p>${L('选择你投稿的平台，按提示连接一次。扩展会定时查询审稿状态，有变化时通知你。', 'Choose where you submit and connect it once. Review status is checked on a schedule and you’re notified of changes.')}</p>
+          <p>${L('选你投稿的出版社，连接一次就自动追踪；状态有变化时通知你。', 'Pick your publisher and connect once; it is tracked automatically and you are notified of changes.')}</p>
           <button class="primary" data-panel="#accounts">${L('连接投稿账号', 'Connect accounts')}</button>
-          <p class="small">${L('也可以直接在投稿网站登录一次，或在稿件列表页点击此图标添加。', 'Or sign in on the submission website once, or click this icon on a manuscript list page.')}</p></div>`,
+          <p class="small">${L('其他网站：在稿件列表页点此图标添加。', 'Other sites: click this icon on the manuscript list.')}</p></div>`,
     );
     return;
   }
@@ -70,6 +72,24 @@ const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
 const here = (html) => ($('#here').innerHTML = html);
 const slim = (title, sub, ico = '✓') => here(`<div class="card here slim"><span class="ico">${ico}</span><div class="grow"><b>${title}</b>${sub ? `<div class="small">${sub}</div>` : ''}</div></div>`);
 
+/** 当前页和同源框架（Editorial Manager 的稿件菜单在 iframe 里）的 HTML。浏览器自带页面、扩展商店等不允许读取时抛错。 */
+async function readFrames(tab) {
+  const res = await chrome.scripting.executeScript({ target: { tabId: tab.id, allFrames: true }, func: () => ({ html: document.documentElement.outerHTML, url: location.href }) });
+  const origin = new URL(tab.url).origin;
+  return res.map((r) => r.result).filter((r) => r?.url && /^https?:/.test(r.url) && new URL(r.url).origin === origin);
+}
+
+// 没认出稿件、或这里的平台读不出稿件列表时：可以把去掉隐私的页面结构发给我们（先看内容再发）
+const reportLink = () => `<a href="#" data-report>${L('发送诊断报告', 'Send a diagnostic report')}</a>`;
+function bindReport(s, tab) {
+  $('#here').addEventListener('click', async (e) => {
+    if (!e.target.closest('[data-report]')) return;
+    e.preventDefault();
+    const frames = await readFrames(tab).catch(() => []);
+    openReport(s, frames.map((f) => redactPage(new DOMParser().parseFromString(f.html, 'text/html'), f.url)));
+  });
+}
+
 async function readTab(tabId, func, args = []) {
   const [r] = await chrome.scripting.executeScript({ target: { tabId }, func, args });
   return r?.result;
@@ -87,6 +107,10 @@ async function detectHere(s) {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true }).catch(() => []);
   if (!tab?.url || !/^https?:/.test(tab.url)) return; // 没有 activeTab 时看不到网址
   const host = new URL(tab.url).hostname;
+  bindReport(s, tab);
+  const supported = S1_HOST.test(host) || NATIVE_HOSTS.test(host) || Object.values(SESSION_SITES).some((x) => x.host.test(host));
+  if (supported && Object.values(s.platforms).some((p) => p.status === 'parse-error'))
+    return slim(L('没能读出稿件列表', "Couldn't read the manuscript list"), L(`打开稿件列表后，${reportLink()}`, `Open the manuscript list, then ${reportLink()}`), '!');
   if (host === 'track.authorhub.elsevier.com') return elsevierHere(s, tab.url);
   if (S1_HOST.test(host)) {
     // ScholarOne（IEEE 以外的出版社也一样）：登录后进入作者中心，就会记下会话、开始自动查询
@@ -96,10 +120,10 @@ async function detectHere(s) {
     const allowed = !s1NeedsGrant(site) || (await chrome.permissions.contains({ origins: [pattern] }));
     const known = s.discovered.scholaroneSites.includes(site) || s.settings.scholaroneSites.includes(site);
     if (known && allowed) return slim(L('该期刊已在追踪', 'This journal is being tracked'));
-    if (allowed) return slim(L('进入该期刊的作者中心后开始追踪', 'Tracking starts when you open the Author Center'), L('登录后打开 Author Center 即可，之后会自动查询。', 'Sign in and open the Author Center; it is checked automatically from then on.'), 'i');
+    if (allowed) return slim(L('进入该期刊的作者中心后开始追踪', 'Tracking starts when you open the Author Center'), L('登录后打开 Author Center 即可。', 'Sign in and open the Author Center.'), 'i');
     // mc03、mc04 等服务器：要你允许一次访问（例如 IEEE/CAA JAS 在 mc03 上）
     here(`<div class="card here">
-      <div class="here-head"><span class="ico">${ICON.search}</span><div class="grow"><b>${L('追踪这个 ScholarOne 期刊', 'Track this ScholarOne journal')}</b><div class="small">${L(`它在 ${esc(host)} 上，需要你允许扩展访问这个网站`, `It is on ${esc(host)}; allow the extension to access this site`)}</div></div></div>
+      <div class="here-head"><span class="ico">${ICON.search}</span><div class="grow"><b>${L('追踪这个 ScholarOne 期刊', 'Track this ScholarOne journal')}</b><div class="small">${L(`需要允许访问 ${esc(host)}`, `Allow access to ${esc(host)}`)}</div></div></div>
       <button class="primary" id="hereS1" type="button">${L('允许并追踪', 'Allow and track')}</button>
     </div>`);
     $('#hereS1').addEventListener('click', () => {
@@ -109,7 +133,7 @@ async function detectHere(s) {
           await send('ui:s1Add', { site });
           // 给当前页面补上页面脚本：你已在作者中心时，马上就能记下会话
           await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['content/login.js'] }).catch(() => {});
-          slim(L('已开始追踪这个期刊', 'Now tracking this journal'), L('登录后打开 Author Center，之后会自动查询；也可以在追踪面板的账号页填写账号。', 'Sign in and open the Author Center and it is checked automatically from then on; you can also add the account on the Accounts tab.'));
+          slim(L('已开始追踪这个期刊', 'Now tracking this journal'), L('登录后打开 Author Center 即可。', 'Sign in and open the Author Center.'));
         },
         () => {},
       );
@@ -124,27 +148,28 @@ async function detectHere(s) {
       // AIP 按期刊加：这本期刊还没加进来（连接之前就打开的）就加上；在等你登录的，马上再查
       if (sid === 'aip') {
         const r = await send('ui:aipSite', { url: tab.url, journal: tab.title });
-        if (r?.added) return slim(L('已加入这本 AIP 期刊', 'This AIP journal was added'), L('正在查询，结果会出现在稿件列表里。', 'Checking now; results will appear in the manuscript list.'));
-        if (r?.checking) return slim(L('正在重新查询这本 AIP 期刊', 'Checking this AIP journal again'), L('确认你已在这个网站登录。', 'Make sure you are signed in on this site.'), 'i');
+        if (r?.added) return slim(L('已加入这本 AIP 期刊，正在查询', 'This AIP journal was added; checking now'));
+        if (r?.checking) return slim(L('正在重新查询这本期刊', 'Checking this journal again'), L('请先在这个网站登录', 'Sign in on this site first'), 'i');
       }
       // 上次没查成（登录过期或被拦截）：你现在打开了这个网站，马上再查一次
       const st = s.platforms[sid]?.status;
       if (['need-human', 'blocked'].includes(st) && !s.running.includes(sid)) {
         await send('ui:refresh', { id: sid });
-        return slim(L(`正在重新查询 ${name}`, `Checking ${name} again`), L(`上次没有查到；确认你已登录 ${site}。`, `The last check failed; make sure you are signed in to ${site}.`), 'i');
+        return slim(L(`正在重新查询 ${name}`, `Checking ${name} again`), st === 'blocked' ? '' : L('还没登录的话，先在这里登录', "Sign in here first if you haven't"), 'i');
       }
       return slim(L(`${name} 已在追踪`, `${name} is being tracked`));
     }
     here(`<div class="card here">
-      <div class="here-head"><span class="ico">${ICON.search}</span><div class="grow"><b>${L(`追踪你的 ${name} 稿件`, `Track your ${name} manuscripts`)}</b><div class="small">${L(`借用这个浏览器里的 ${name} 登录，不用填密码`, `Uses your ${name} sign-in in this browser; no password needed`)}</div></div></div>
+      <div class="here-head"><span class="ico">${ICON.search}</span><div class="grow"><b>${L(`追踪你的 ${name} 稿件`, `Track your ${name} manuscripts`)}</b></div></div>
       <button class="primary" id="hereSession" type="button">${L(`连接 ${name}`, `Connect ${name}`)}</button>
     </div>`);
     $('#hereSession').addEventListener('click', () => {
-      chrome.permissions.request({ origins: [PERMISSION[sid]] }).then(
+      chrome.permissions.request({ origins: platformOrigins(sid) }).then(
         async (ok) => {
-          if (!ok) return slim(L(`未授权，暂时无法追踪 ${name}`, `Not allowed; ${name} cannot be tracked yet`), '', '!');
+          // 登录页（auth.mdpi.com）不允许也照样连接，只是记不下账号
+          if (!ok && !(await chrome.permissions.contains({ origins: [PERMISSION[sid]] }))) return slim(L(`没有允许访问，连接不上 ${name}`, `Access not allowed; ${name} is not connected`), '', '!');
           const r = await send('ui:session', { id: sid, connect: true, url: tab.url, journal: tab.title });
-          slim(L(`已连接 ${name}`, `${name} connected`), r?.checking ? L('正在查询，结果会出现在稿件列表里。', 'Checking now; results will appear in the manuscript list.') : L(`登录 ${site} 后会自动开始查询。`, `Checking starts once you sign in at ${site}.`));
+          slim(L(`已连接 ${name}`, `${name} connected`), r?.checking ? L('正在查询', 'Checking now') : L(`登录 ${site} 后开始查询`, `Checking starts once you sign in at ${site}`));
         },
         () => {},
       );
@@ -157,7 +182,7 @@ async function detectHere(s) {
     if (need && !s.creds.creds[need[1]]) {
       const fam = familyById(need[2]);
       here(`<div class="card here">
-        <div class="here-head"><span class="ico">${ICON.search}</span><div class="grow"><b>${L(`追踪这个网站上的稿件`, `Track your manuscripts on this site`)}</b><div class="small">${L(`在追踪面板「${esc(fam.name)}」卡里填写${esc(need[3][0])}，之后自动查询。`, `Add your ${esc(need[3][1])} on the ${esc(fam.name)} card in the dashboard; it is checked automatically from then on.`)}</div></div></div>
+        <div class="here-head"><span class="ico">${ICON.search}</span><div class="grow"><b>${L(`追踪这个网站上的稿件`, `Track your manuscripts on this site`)}</b><div class="small">${L(`在这里登录一次，或在追踪面板「${esc(fam.name)}」卡里填写${esc(ACCOUNT_LABEL[need[1]])}。`, `Sign in here once, or add your ${esc(ACCOUNT_LABEL[need[1]])} on the ${esc(fam.name)} card in the dashboard.`)}</div></div></div>
         <button class="primary" type="button" data-panel="#accounts/${fam.id}">${L('去填写', 'Add it')}</button>
       </div>`);
     }
@@ -165,15 +190,7 @@ async function detectHere(s) {
   }
 
   const parse = (html, url = tab.url) => scanPage(new DOMParser().parseFromString(html || '', 'text/html'), url);
-  let frames;
-  try {
-    // 所有同源框架都读：Editorial Manager 的稿件菜单在 iframe 里
-    const res = await chrome.scripting.executeScript({ target: { tabId: tab.id, allFrames: true }, func: () => ({ html: document.documentElement.outerHTML, url: location.href }) });
-    const origin = new URL(tab.url).origin;
-    frames = res.map((r) => r.result).filter((r) => r?.url && /^https?:/.test(r.url) && new URL(r.url).origin === origin);
-  } catch {
-    return; // 浏览器自带页面、扩展商店等不允许读取
-  }
+  const frames = await readFrames(tab).catch(() => []);
   if (!frames.length) return;
   const scans = frames.map((f) => ({ ...parse(f.html, f.url), url: f.url }));
   const scan = scans[0]; // 最外层页面：期刊名取它的
@@ -188,15 +205,18 @@ async function detectHere(s) {
   if (!rows.length) {
     // Editorial Manager：多半是还没进作者主菜单，或者还没有已提交的稿件
     if (isEditorialManager(tab.url) && !tracked)
-      return slim(L('本页没有认出稿件列表', 'No manuscript list found on this page'), L('在 Editorial Manager 登录后打开作者主菜单（Author Main Menu），有已提交的稿件时再点扩展图标。', 'Sign in to Editorial Manager and open the Author Main Menu, then click the extension icon once you have a submitted manuscript.'), 'i');
+      return slim(L('本页没有认出稿件列表', 'No manuscript list found on this page'), L(`请在作者主菜单（Author Main Menu）上点扩展图标。已经在了？${reportLink()}`, `Click the extension icon on the Author Main Menu. Already there? ${reportLink()}`), 'i');
     // 已知暂不支持的投稿系统（又不是你已经在追踪的网站）：说清楚，免得以为是没识别对。
     // 邮件里只带网站首页；期刊名请用户自己填（页面上猜出来的可能是稿件标题）
     const known = !s.web.some((w) => w.site === siteOf(tab.url)) && UNSUPPORTED_SITES.find((x) => x.host.test(host));
     if (known) {
       const site = new URL(tab.url).origin;
       const [gh, mail] = [esc(requestIssue({ site })), esc(requestMail({ site }))];
-      slim(L(`暂不支持 ${esc(known.name)} 的投稿系统`, `${esc(known.name)} submissions are not supported yet`), L(`需要追踪这里的稿件？通过 <a href="${gh}" target="_blank">GitHub</a> 或<a href="${mail}">邮件</a>告诉我们`, `Need to track manuscripts here? Tell us on <a href="${gh}" target="_blank">GitHub</a> or by <a href="${mail}">email</a>`), 'i');
+      return slim(L(`暂不支持 ${esc(known.name)} 的投稿系统`, `${esc(known.name)} submissions are not supported yet`), L(`需要追踪这里的稿件？通过 <a href="${gh}" target="_blank">GitHub</a> 或<a href="${mail}">邮件</a>告诉我们`, `Need to track manuscripts here? Tell us on <a href="${gh}" target="_blank">GitHub</a> or by <a href="${mail}">email</a>`), 'i');
     }
+    // 在追踪的网站、或看起来是投稿网站的稿件页：没认出来就可以发报告
+    if (tracked || /manuscript|submission|稿件|投稿/i.test(`${tab.title} ${tab.url}`))
+      slim(L('本页没有认出稿件列表', 'No manuscript list found on this page'), reportLink(), 'i');
     return;
   }
 
@@ -216,7 +236,7 @@ async function detectHere(s) {
     <label>${L('期刊名称', 'Journal name')}<input id="hereJournal" maxlength="120" value="${esc(scan.journal)}"></label>
     ${em ? `<label>${L('出版社', 'Publisher')}<select id="hereFamily">${EM_FAMILIES.map((id) => `<option value="${id}"${id === emFamily ? ' selected' : ''}>${esc(familyById(id).name)}</option>`).join('')}</select></label>` : ''}
     <button class="primary" id="hereAdd" type="button">${L('追踪这些稿件', 'Track these manuscripts')}</button>
-    <div class="small faint">${L('无需密码，借用你在这个网站的登录。状态以投稿网站为准。', 'No password needed; it uses your sign-in on this site. The site itself is authoritative.')}</div>
+    <div class="small faint">${L('状态以投稿网站为准。', 'The site itself is authoritative.')}</div>
   </div>`);
   $('#hereAdd').addEventListener('click', () => {
     const journal = $('#hereJournal').value.trim();
@@ -225,8 +245,8 @@ async function detectHere(s) {
     const name = esc(journal || scan.journal);
     const started = L(`已开始追踪「${name}」`, `Now tracking ${name}`);
     chrome.permissions.request({ origins: [originPattern(tab.url)] }).then(
-      (ok) => slim(started, ok ? L('之后会在后台自动更新。', 'It will be updated in the background.') : L('未授权访问该网站：仅在你打开此页面并点击扩展图标时更新。', 'Site access not allowed: it is updated only when you open this page and click the extension icon.')),
-      () => slim(started, L('仅在你打开此页面并点击扩展图标时更新。', 'It is updated only when you open this page and click the extension icon.')),
+      (ok) => slim(started, ok ? L('之后自动更新。', 'It will be updated automatically.') : L('没有允许访问：只在你打开此页、点扩展图标时更新。', 'Access not allowed: updates only when you open this page and click the extension icon.')),
+      () => slim(started, L('只在你打开此页、点扩展图标时更新。', 'Updates only when you open this page and click the extension icon.')),
     );
   });
   $('#hereJournal').addEventListener('keydown', (e) => e.key === 'Enter' && $('#hereAdd').click());
@@ -236,11 +256,11 @@ let grantPattern = null; // 「允许后台更新」要请求的网站
 
 // Editorial Manager 期刊能归到的出版社
 const EM_FAMILIES = ['elsevier', 'springer-nature', 'other-publishers'];
-// 要填账号的平台：网站 → [账号 id, 所在的卡, 账号的叫法（中、英）]
+// 要填账号的平台：网站 → [账号 id, 所在的卡]（账号的叫法用 ACCOUNT_LABEL，和账号页一致）
 const ACCOUNT_HOSTS = [
-  [/^(ifac-sms\.org|ifac\.papercept\.net)$/i, 'paperplaza', 'societies', ['PaperPlaza 账号', 'PaperPlaza account']],
-  [/^css\.paperplaza\.net$/i, 'css', 'ieee', ['IEEE CSS 的 PaperCept 账号', 'IEEE CSS PaperCept account']],
-  [/^ras\.papercept\.net$/i, 'ras', 'ieee', ['IEEE RAS 的 PaperCept 账号', 'IEEE RAS PaperCept account']],
+  [/^(ifac-sms\.org|ifac\.papercept\.net)$/i, 'paperplaza', 'societies'],
+  [/^css\.paperplaza\.net$/i, 'css', 'ieee'],
+  [/^ras\.papercept\.net$/i, 'ras', 'ieee'],
 ];
 
 function elsevierHere(s, url) {
@@ -295,9 +315,5 @@ chrome.storage.onChanged.addListener((changes) => {
   timer = setTimeout(render, 300);
 });
 
-render().then(() => {
-  // 入场动画只在打开时播放一次；之后内容更新时卡片不再重新浮现
-  setTimeout(() => document.documentElement.classList.add('settled'), 700);
-  setTimeout(() => send('ui:markSeen'), 2500);
-});
+render().then(() => setTimeout(() => send('ui:markSeen'), 2500));
 send('ui:state').then((s) => s && detectHere(s)).catch(() => {});

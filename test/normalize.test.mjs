@@ -39,6 +39,22 @@ test('状态归类：各平台真实出现过的状态', () => {
     'With Editor': 'editor',
     'Under Review (3 reviews completed)': 'reviewing',
     'Decision in Process': 'deciding',
+    // 审稿人接受、拒绝审稿邀请：还在审稿
+    'Referee accepted': 'reviewing',
+    'Reviewer accepted invitation': 'reviewing',
+    'Reviewer declined to review': 'reviewing',
+    审稿人已接受审稿邀请: 'reviewing',
+    'Awaiting Reviewer Acceptance': 'reviewing',
+    未接受: 'rejected',
+    'Invitation accepted by 1 reviewer': 'reviewing',
+    'Accepted for peer review': 'reviewing',
+    专家接受审稿: 'reviewing',
+    'Under Review (1 review complete)': 'reviewing',
+    // Editorial Manager：交了修改稿后这一行就是在审的新版本
+    'Revision Submitted to Journal': 'submitted',
+    'Pending revision': 'revision',
+    'Manuscript accepted': 'accepted',
+    'Paper declined': 'rejected',
     '': 'unknown',
   };
   for (const [s, want] of Object.entries(cases)) assert.equal(stageOf(s), want, s);
@@ -109,6 +125,9 @@ test('同一篇稿件 ScholarOne 和 IEEE Author Portal 都有时只算一次（
     { platform: 'rex', manuscriptId: 'TASE-26-9' },
   ];
   assert.deepEqual(hideDuplicates(items).map((i) => i.manuscriptId), ['TII-26-1234.R1', 'TASE-26-9']);
+  // 只有数字的稿件号：期刊不同就不是同一篇
+  const nums = [{ platform: 'tcct', manuscriptId: '123', venue: 'CCC' }, { platform: 'web', manuscriptId: '123', venue: 'Some Journal' }, { platform: 'web', manuscriptId: '123', venue: 'ccc' }];
+  assert.deepEqual(hideDuplicates(nums).map((i) => i.venue), ['CCC', 'Some Journal']);
 });
 
 test('变化时间：只有"第一次看到"时不算变化', async () => {

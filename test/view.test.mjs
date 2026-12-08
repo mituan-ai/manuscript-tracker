@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { abbrOf, journalKey, groupByJournal, prepareItems, problems, FILTERS, FAMILIES, ACCOUNT_LABEL, isRecentResult, familyOf, familyOfItem, familyById, familyOfPage, familyOfS1, PLATFORM_NAME, FAMILY_CHOICES, makeS1Clues } from '../lib/view.js';
+import { abbrOf, journalKey, groupByJournal, prepareItems, problems, FILTERS, FAMILIES, ACCOUNT_LABEL, isRecentResult, familyOf, familyOfItem, familyById, familyOfPage, familyOfS1, PLATFORM_NAME, FAMILY_CHOICES, makeS1Clues, needsYou } from '../lib/view.js';
 import { STAGES } from '../lib/normalize.js';
 import { setLang, L, B, loc, pair, mapB, prefixB } from '../lib/i18n.js';
 
@@ -120,6 +120,18 @@ test('需要登录：平台已经说明了原因时，标题只写期刊类型�
   assert.equal(tcct.title, 'CCDC、CCC 等会议：需要你登录一次');
 });
 
+test('缺账号、要登录：有在审稿件时要你处理（指到账号页）；没有在审的只在卡片里说，不打扰', () => {
+  setLang('zh');
+  const items = { 'rex:1': { platform: 'rex', status: 'Under Review' }, 'mdpi:1': { platform: 'mdpi', status: 'Accepted' } };
+  const state = { adapters: [{ id: 'rex' }, { id: 'mdpi' }], running: [], items, platforms: { rex: { status: 'need-credential', message: B('请登录一次 IEEE', 'x') }, mdpi: { status: 'need-credential' } } };
+  const [rex, mdpi] = problems(state);
+  assert.deepEqual([rex.level, rex.fix, rex.title, rex.detail], ['action', 'account', 'IEEE 期刊', '请登录一次 IEEE']);
+  assert.equal(mdpi.level, 'quiet');
+  assert.ok(needsYou('rex', state.platforms.rex, items));
+  assert.ok(!needsYou('mdpi', state.platforms.mdpi, items));
+  assert.ok(needsYou('mdpi', { status: 'auth-rejected' }, {})); // 密码被拒总要你处理
+});
+
 test('账号分组：按出版社，网站和 ScholarOne 期刊按归属分卡', () => {
   assert.deepEqual(FAMILIES.map((f) => f.id), ['ieee', 'elsevier', 'springer-nature', 'wiley', 'mdpi', 'other-publishers', 'societies', 'other-sites']);
   assert.equal(familyOf('web').id, 'other-sites');
@@ -199,11 +211,13 @@ test('防遗漏：每个查询平台都有主卡，每个接入块都能找到�
 test('AIP 个别期刊登录过期：单独提示怎么恢复；全部过期时只提示一次', () => {
   setLang('zh');
   const base = { adapters: [{ id: 'aip' }], running: [], sessions: { aip: { journals: ['Journal of Applied Physics', 'Applied Physics Letters'], expired: ['Applied Physics Letters'] } } };
-  const [one] = problems({ ...base, platforms: { aip: { status: 'ok' } } });
+  const [one] = problems({ ...base, platforms: { aip: { status: 'ok' } }, items: { 'aip:2': { platform: 'aip', venue: 'Applied Physics Letters', status: 'Under Review' } } });
   assert.equal(one.title, 'Applied Physics Letters的登录已过期');
   assert.equal(one.own, true);
+  assert.equal(one.level, 'warn'); // 有在审稿件：上横幅
   assert.equal(one.family, 'other-publishers');
-  const all = problems({ ...base, platforms: { aip: { status: 'need-human', message: 'AIP 期刊的登录已过期' } } });
+  assert.equal(problems({ ...base, platforms: { aip: { status: 'ok' } } })[0].level, 'quiet'); // 没有在审的：只在卡片里说
+  const all = problems({ ...base, platforms: { aip: { status: 'need-human', message: 'AIP 期刊的登录已过期' } }, items: { 'aip:1': { platform: 'aip', status: 'Under Review' } } });
   assert.equal(all.length, 1);
   assert.equal(all[0].level, 'action');
 });

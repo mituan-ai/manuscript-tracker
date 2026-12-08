@@ -2,11 +2,11 @@
 // 只有这种失败、而且稿件页确实返回跳转时才算没登录；超时、人机验证、网络抖动都原样报错。
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { response } from './fake.mjs';
 
-globalThis.chrome = { permissions: { contains: async () => true } };
 const { default: mdpi } = await import('../adapters/mdpi.js');
-const ctx = { log: () => {} };
-const page = (url, status, body = '<html></html>') => ({ url, status, ok: status < 400, type: 'basic', headers: { get: () => 'text/html' }, arrayBuffer: async () => new TextEncoder().encode(body).buffer });
+const ctx = { log: () => {}, getCred: async () => null, signIn: async () => null };
+const page = (url, status, body = '<html></html>') => response(url, status, body);
 
 /** follow：正常请求（跟随跳转）的结果；manual：不跟随跳转的探测结果。 */
 function mock({ follow, manual }) {
@@ -143,7 +143,7 @@ test('MDPI 查询：共同作者页被拦截 → 自己的稿件照常，中英�
   const r = await mdpi.run(runCtx);
   assert.deepEqual(r.items.map((x) => x.key), ['mdpi:jcm-1000001']);
   const [zh, en] = pair(r.warnings[0]);
-  assert.match(zh, /^共同作者的稿件暂时没查到：MDPI 拦截了后台请求/);
+  assert.match(zh, /^共同作者的稿件暂时没查到：MDPI 拦截了查询/);
   assert.match(en, /^Co-authored manuscripts could not be checked: MDPI blocked/);
 });
 
@@ -152,4 +152,29 @@ test('MDPI 查询：共同作者的稿件并进来，和自己的重复时以自
   const r = await mdpi.run(runCtx);
   assert.deepEqual(r.items.map((x) => [x.key, x.status, !!x.extra.coAuthor]), [['mdpi:jcm-1000001', 'Under review', false], ['mdpi:sensors-2000002', 'Under review', true]]);
   assert.deepEqual(r.warnings, []);
+});
+
+test('MDPI：没登录、有账号但没允许访问 auth.mdpi.com → 提示允许访问，不开窗口', async () => {
+  mock({ follow: fail, manual: (url) => ({ url, status: 0, type: 'opaqueredirect' }) });
+  const saved = globalThis.chrome;
+  globalThis.chrome = { permissions: { contains: async ({ origins }) => !origins.includes('https://auth.mdpi.com/*') } };
+  let opened = false;
+  try {
+    await assert.rejects(mdpi.run({ ...ctx, getCred: async () => ({ username: 'a' }), signIn: async () => (opened = true) }), (e) => e.code === 'need-credential' && /auth\.mdpi\.com/.test(e.message));
+  } finally {
+    globalThis.chrome = saved;
+  }
+  assert.equal(opened, false);
+});
+
+test('MDPI：允许访问 auth.mdpi.com 后，没登录的稿件页停在登录页 → 自动登录', async () => {
+  mock({ follow: (url) => page(url.includes('susy') ? 'https://auth.mdpi.com/login' : url, 200), manual: fail });
+  let opts = null;
+  await assert.rejects(mdpi.run({ ...ctx, signIn: async (o) => ((opts = o), null) }), (e) => e.code === 'need-human');
+  assert.equal(opts.credId, 'mdpi');
+  assert.ok(opts.atLogin({ status: 'complete' })); // 没有 auth.mdpi.com 的权限时读不到那里的网址
+  assert.ok(!opts.atLogin({ status: 'loading' }));
+  assert.ok(!opts.atLogin({ status: 'complete', url: 'https://susy.mdpi.com/user/my_manuscripts/status' }));
+  assert.ok(!opts.ready(null, { url: 'https://susy.mdpi.com/user/login_callback?code=x' }));
+  assert.ok(opts.ready(null, { url: 'https://susy.mdpi.com/user/my_manuscripts/status' }));
 });

@@ -40,7 +40,7 @@ function uniqueEvents(links) {
  * @param {{id: string, label: string, start: string, permission?: string}} cfg
  *   id 同时是账号 id 和稿件键的前缀；permission：查询前确认能访问的网址（见 lib/hosts.js 的 PERMISSION）。
  */
-export function makePaperPlaza({ id, label, start: START, permission }) {
+function makePaperPlaza({ id, label, start: START, permission }) {
   return {
     id,
     label,
@@ -55,7 +55,7 @@ export function makePaperPlaza({ id, label, start: START, permission }) {
       const cred = await ctx.getCred(id);
       if (!cred) throw needCredential();
       if (permission && !(await chrome.permissions.contains({ origins: [permission] })))
-        throw needCredential(B(`还没有允许扩展访问 ${new URL(START).host}，请在账号页重新保存一次账号并点「允许」`, `Access to ${new URL(START).host} has not been allowed; save the account again on the Accounts tab and click Allow`));
+        throw needCredential(B(`请允许访问 ${new URL(START).host}：在账号页重新保存一次账号`, `Allow access to ${new URL(START).host}: save the account again on the Accounts tab`));
 
       const start = await page(ctx, START);
       const form = start.hasPassword ? start : await page(ctx, start.action, command(start, 'Login'));

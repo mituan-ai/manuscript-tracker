@@ -16,7 +16,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-0.8.1-2b50c0" alt="版本 0.8.1">
+  <img src="https://img.shields.io/badge/version-0.9.0-2b50c0" alt="版本 0.9.0">
   <img src="https://img.shields.io/badge/Edge%20%7C%20Chrome-Manifest%20V3-9c7633" alt="Edge 和 Chrome，Manifest V3">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-PolyForm%20Strict%201.0.0-596070" alt="许可证 PolyForm Strict 1.0.0"></a>
 </p>
@@ -47,10 +47,10 @@
 | IEEE PaperCept | TAC、TCST、L-CSS、CDC、ACC，RA-L、T-RL、ICRA、IROS、CASE | 填一次账号，自动登录 |
 | **Elsevier** Track your submission | Pattern Recognition、Medical Image Analysis、Applied Energy、Neural Networks 等 | 投稿确认邮件里的追踪链接，无需登录 |
 | **Editorial Manager** | Springer、Elsevier、PLOS、Cell Press 等出版社的期刊 | 登录后在作者主菜单点扩展图标 |
-| **Springer Nature** Snapp | BMC 全系、Nature 系列、Scientific Reports 等 | 借用浏览器里的登录，无需密码 |
-| **MDPI** | Sensors、Applied Sciences、Remote Sensing、IJMS 等全部期刊 | 借用浏览器里的 MDPI 登录，无需密码 |
-| **Wiley** | Advanced Science、Advanced Functional Materials、Laser & Photonics Reviews 等 | 借用浏览器里的 Wiley 登录，无需密码 |
-| **AIP Publishing** | Journal of Applied Physics、Applied Physics Letters 等 | 借用浏览器里的登录，无需密码 |
+| **Springer Nature** Snapp | BMC 全系、Nature 系列、Scientific Reports 等 | 登录一次，自动连接 |
+| **MDPI** | Sensors、Applied Sciences、Remote Sensing、IJMS 等全部期刊 | 登录一次，自动连接 |
+| **Wiley** | Advanced Science、Advanced Functional Materials、Laser & Photonics Reviews 等 | 登录一次，自动连接 |
+| **AIP Publishing** | Journal of Applied Physics、Applied Physics Letters 等 | 登录一次期刊网站，自动加入 |
 | IOP Publishing | Journal of Physics: Condensed Matter、Nanotechnology 等全部期刊 | 填稿件号，无需登录 |
 | APS | PRL、PRX、PRA 到 PRE 等 Physical Review 系列 | 填稿件号和作者姓，无需登录 |
 | 其他出版社的 ScholarOne 期刊 | Wiley、Taylor & Francis、SAGE、The BMJ 等 | 打开一次该期刊的作者中心后自动加入 |
@@ -73,7 +73,7 @@
 
 装好后浏览器会自动打开写着「安装成功」的页面，在那里选择期刊类型、连接账号。
 
-以前用 zip 手动安装过的：先在扩展页（`edge://extensions` 或 `chrome://extensions`）点旧版卡片上的「移除」，再从商店安装，然后重新连接一次账号。手动安装的版本以后不再更新。
+以前用 zip 手动安装过的：移除会删掉本机的账号和稿件记录，所以先在旧版的「设置」里点「导出备份」（旧版没有这个按钮就跳过），再在扩展页（`edge://extensions` 或 `chrome://extensions`）点旧版卡片上的「移除」，从商店安装后在「设置」里点「从备份恢复」。手动安装的版本以后不再更新。
 
 ## 使用
 
@@ -85,20 +85,18 @@
 | IEEE/CAA JAS 等 mc03、mc04 上的期刊 | 登录并打开该期刊的 Author Center 一次，之后自动查询；也可以在「账号」页填写账号。 |
 | Elsevier | 打开投稿确认邮件里的「Track your submission」链接，在追踪页上点扩展图标，再点「追踪这篇稿件」；也可以把链接粘贴到「账号」页。 |
 | IOP、APS | 在「账号」页填写稿件号（APS 另加前三位作者之一的姓）。 |
-| MDPI | 在「账号」页点「连接 MDPI」，或在 susy.mdpi.com 上点扩展图标，再点「连接 MDPI」。保持浏览器里登录着 MDPI 即可。 |
-| Wiley | 在「账号」页点「连接 Wiley」，或在 authors.wiley.com 上点扩展图标，再点「连接 Wiley」。保持浏览器里登录着 Wiley 即可。 |
-| Springer Nature | 在「账号」页点「连接 Springer Nature」，或在 submission.springernature.com 上点扩展图标，再点「连接 Springer Nature」。保持浏览器里登录着 Springer Nature 即可。 |
-| AIP Publishing | 在「账号」页点「连接 AIP」，或在 jap.peerx-press.org 等期刊网站上点扩展图标，再点「连接 AIP」。之后在浏览器里登录过的 AIP 期刊会自动加入。 |
+| MDPI、Wiley、Springer Nature | 在投稿网站登录一次，打开你的稿件列表，就自动连接；也可以在「账号」页点「连接」。自动连上的 MDPI 要记住账号，在「账号」页点一次「允许」。 |
+| AIP Publishing | 登录一次你投稿的期刊网站（如 jap.peerx-press.org），这本期刊就自动加入。 |
 | 其他投稿网站 | 登录后打开列出你稿件的页面，例如 Editorial Manager 的作者主菜单（Author Main Menu）或「Submissions Being Processed」。点扩展图标，识别到稿件时点「追踪这些稿件」，之后会在后台更新（不在常见投稿系统名单里的网站，浏览器会再问你一次是否允许访问）。 |
 
 之后的事都是自动的：所有平台默认每 4 小时查一次，可以在「设置」里改成每 1 小时或每 12 小时。点工具栏图标能看到按期刊分组的进行中稿件。追踪面板里有全部稿件，点开一篇可以看它的状态时间线。
 
-MDPI、Wiley、AIP、Springer Nature 和通过通用识别添加的网站，扩展不保存密码，而是借用浏览器里的登录状态刷新。登录过期时，面板上会提示，你再打开一次那个页面就会恢复。没有允许访问的网站，只在你打开那个页面时更新。
+你在投稿网站登录时，扩展会记下账号（可在设置里关闭）。登录过期后，扩展在最小化窗口里自动重新登录；要验证码时会通知你。通过通用识别添加的网站不保存密码，登录过期时面板上会提示，再打开一次那个页面就好。没有允许访问的网站，打开那个页面、点扩展图标时更新。
 
 ## 账号与隐私
 
 - **加密存储**：账号密码用 AES-GCM 加密后存在浏览器的扩展存储里。密钥由浏览器生成，不可导出，只存在本机。
-- **只发往所属平台**：代码里有域名白名单（`lib/http.js` 的 `CREDENTIAL_ORIGINS`），每个账号只发往它所属平台的登录地址。网页上的脚本拿不到你的密码。
+- **只发往所属平台**：代码里有域名白名单（`lib/http.js` 的 `CREDENTIAL_ORIGINS`），每个账号只发往它所属平台的登录地址。自动登录时，密码只填进它所属网站的登录表单。
 - **只读**：只打开查看状态需要的页面，不会提交、修改或撤回任何稿件。
 - **没有服务器**：除了你使用的投稿平台，扩展不联网。安装时申请的网站权限只限学术投稿系统和出版社的查询接口，你没连接的平台不会被访问。
 - **不反复试密码**：密码被平台拒绝一次后，扩展会停止自动重试，等你更新密码，以免账号被锁定或触发验证码。
@@ -124,7 +122,7 @@ MDPI、Wiley、AIP、Springer Nature 和通过通用识别添加的网站，扩�
 <details>
 <summary><b>为什么弹出了一个小窗口？</b></summary>
 
-有些登录只能在真实页面里完成，例如 IEEE 账号页的防火墙，或者 ScholarOne 偶尔出现的 Cloudflare 检查。这时扩展会在最小化窗口里自动填表登录，完成后自动关闭，通常只需几秒。遇到验证码或人机验证时，窗口会保留，并发通知请你处理。
+登录过期、或者登录只能在真实页面里完成（例如 IEEE 账号页的防火墙、ScholarOne 偶尔出现的 Cloudflare 检查）时，扩展会在最小化窗口里自动登录，完成后自动关闭，通常只需几秒。遇到验证码或人机验证时，窗口会保留，并发通知请你处理。
 
 </details>
 

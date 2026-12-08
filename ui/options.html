@@ -252,10 +252,9 @@
       </div>
       <img src="logo.svg" alt="">
       <h2 data-l="zh">连接投稿账号，开始自动追踪</h2><h2 data-l="en">Connect your submission accounts to start tracking</h2>
-      <p data-l="zh">选择你投稿的出版社，按提示连接一次。<span class="nb">扩展会定时查询稿件状态，</span><span class="nb">有变化时通知你。</span></p><p data-l="en">Choose your publisher and connect it once. Manuscripts are checked on a schedule and you’re notified of changes.</p>
+      <p data-l="zh">选你投稿的出版社，连接一次<span class="nb">就自动追踪；</span><span class="nb">状态有变化时通知你。</span></p><p data-l="en">Pick your publisher and connect once; it is tracked automatically and you are notified of changes.</p>
       <div class="picks" id="picks"></div>
       <p class="small picks-more"><span data-l="zh">另有：</span><span data-l="en">Also:&nbsp;</span><span id="picksMore"></span></p>
-      <p class="small" data-l="zh">需要账号的平台，也可以直接在投稿网站登录一次，扩展会自动记下账号。</p><p class="small" data-l="en">For platforms that need an account, you can also sign in on the submission website once and the extension saves it.</p>
       <p class="small" id="onboardAsk"></p>
     </div>
     <div class="filters" id="dash" role="group" aria-label="筛选稿件" data-en-aria-label="Filter manuscripts">
@@ -326,8 +325,8 @@
         <div class="row"><button class="primary sm" type="submit" id="backupGo"></button><button class="sm ghost" type="button" id="backupCancel"><span data-l="zh">取消</span><span data-l="en">Cancel</span></button></div>
       </form>
       <div class="set" id="feedback">
-        <div class="txt"><b data-l="zh">反馈问题</b><b data-l="en">Report a problem</b><span data-l="zh">点按钮会打开反馈模板，并复制诊断信息（不含账号、密码和稿件标题）。GitHub 上的内容所有人可见。用网页邮箱可以<button type="button" class="link" data-copy-diag>复制诊断信息</button>后写信到 <span class="addr">mituan@eonmaze.com</span>。</span><span data-l="en">Both buttons open a template and copy the diagnostics (no accounts, passwords or manuscript titles). GitHub posts are public. Using webmail? <button type="button" class="link" data-copy-diag>Copy diagnostics</button> and write to <span class="addr">mituan@eonmaze.com</span>.</span></div>
-        <div class="acts"><button class="sm primary" id="issueReport"><span data-l="zh">GitHub 反馈</span><span data-l="en">GitHub issue</span></button><button class="sm" id="mailReport"><span data-l="zh">邮件反馈</span><span data-l="en">Email</span></button></div>
+        <div class="txt"><b data-l="zh">反馈问题</b><b data-l="en">Report a problem</b><span data-l="zh">发送报告前会先给你看内容。GitHub 和邮件反馈会复制诊断信息（不含账号、密码和稿件标题），GitHub 上所有人可见。用网页邮箱：<button type="button" class="link" data-copy-diag>复制诊断信息</button>，写信到 <span class="addr">mituan@eonmaze.com</span>。</span><span data-l="en">Send report shows you what it sends first. GitHub issue and Email open a template and copy the diagnostics (no accounts, passwords or manuscript titles); GitHub posts are public. Using webmail? <button type="button" class="link" data-copy-diag>Copy diagnostics</button> and write to <span class="addr">mituan@eonmaze.com</span>.</span></div>
+        <div class="acts"><button class="sm" id="sendReport"><span data-l="zh">发送报告</span><span data-l="en">Send report</span></button><button class="sm primary" id="issueReport"><span data-l="zh">GitHub 反馈</span><span data-l="en">GitHub issue</span></button><button class="sm" id="mailReport"><span data-l="zh">邮件反馈</span><span data-l="en">Email</span></button></div>
       </div>
       <div class="set">
         <div class="txt"><b data-l="zh">清除全部数据</b><b data-l="en">Clear all data</b><span data-l="zh">删除本机保存的全部账号、稿件记录和日志，不能撤销。</span><span data-l="en">Deletes all accounts, manuscript records and logs on this device. This can’t be undone.</span></div>

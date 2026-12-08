@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { parseHTML } from 'linkedom';
 import { scanPage, siteOf, NATIVE_HOSTS } from '../lib/scan.js';
 import { stageOf } from '../lib/normalize.js';
-import { toItems } from '../adapters/web.js';
+import { toItems, rekeyLegacy } from '../adapters/web.js';
 
 const doc = (body, head = '') => parseHTML(`<!doctype html><html><head>${head}</head><body>${body}</body></html>`).document;
 const EM = 'https://www.editorialmanager.com/demoj/AuthorSubmissions.aspx';
@@ -102,6 +102,23 @@ test('识别结果转成稿件：同一网站同一稿件号键相同；没有�
   assert.equal(b.venue, 'Other Journal');
 });
 
+test('没有稿件号的中文标题：键各不相同；旧版本的键（中文全被删掉、互相冲突）升级时换成新键', () => {
+  const page = { site: 'cnki.net', journal: 'J', url: EM };
+  const row = (title) => ({ id: '', title, status: '审稿中', submitted: null, updated: null, journal: null });
+  const [a, b, c] = toItems(page, [row('基于深度学习的故障诊断'), row('一种新的控制方法'), row('Only A Title Here')]);
+  assert.notEqual(a.key, b.key);
+  const ascii = toItems({ ...page, site: 'editorialmanager.com/demoj' }, [row('Only A Title Here')])[0].key;
+  assert.match(ascii, /:t[0-9a-z]+$/);
+  // 旧版本：两个中文标题共用 t<空串的哈希>，只剩最后写入的一条
+  const old = 'web:cnki.net:t' + (5381).toString(36);
+  const all = { [old]: { ...b, key: old }, [c.key]: c, 'web:cnki.net:X-1': { ...a, key: 'web:cnki.net:X-1', manuscriptId: 'X-1' } };
+  rekeyLegacy(all);
+  assert.deepEqual(Object.keys(all).sort(), [b.key, c.key, 'web:cnki.net:X-1'].sort());
+  assert.equal(all[b.key].key, b.key);
+  rekeyLegacy(all); // 可以重复执行
+  assert.equal(Object.keys(all).length, 3);
+});
+
 test('状态归类：其他投稿系统的常见说法', () => {
   const cases = {
     'Submitted to Journal': 'submitted',
@@ -127,4 +144,10 @@ test('状态归类：其他投稿系统的常见说法', () => {
     已发表: 'accepted',
   };
   for (const [s, want] of Object.entries(cases)) assert.equal(stageOf(s), want, s);
+});
+
+test('审稿人、编辑的工作台不算作者页（自动识别不收别人的稿件）', () => {
+  const doc = (title, h1) => parseHTML(`<html><head><title>${title}</title></head><body><h1>${h1}</h1></body></html>`).document;
+  assert.equal(scanPage(doc('Editorial Manager', 'Reviewer Main Menu'), 'https://www.editorialmanager.com/demo/default.aspx').notAuthor, true);
+  assert.equal(scanPage(doc('Editorial Manager', 'Author Main Menu'), 'https://www.editorialmanager.com/demo/default.aspx').notAuthor, false);
 });

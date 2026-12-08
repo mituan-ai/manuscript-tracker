@@ -269,3 +269,10 @@ html[data-lang="en"] [data-l="zh"], html[data-lang="zh"] [data-l="en"] { display
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition-duration: .01ms !important; }
 }
+
+/* 诊断报告：发送前的预览（弹窗和追踪面板共用） */
+dialog.report[open] { display: grid; gap: 10px; width: min(560px, calc(100vw - 24px)); max-height: calc(100vh - 24px); background: var(--card-solid); color: var(--text); }
+dialog.report::backdrop { background: rgba(0, 0, 0, .35); }
+body:has(dialog.report[open]) { min-height: 540px; } /* 弹窗按内容定高，预览要撑开它 */
+dialog.report .small { color: var(--muted); font-size: 12px; }
+dialog.report pre { margin: 0; max-height: 45vh; overflow: auto; padding: 10px; border-radius: 8px; background: var(--raise); font-size: 11px; white-space: pre-wrap; word-break: break-all; }

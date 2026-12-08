@@ -16,7 +16,7 @@
   const zh = () => html.dataset.lang === 'zh';
 
   // 主题和语言：各一个按钮加小菜单（dropdown.js）。都有“跟随系统”：选它就删掉保存的偏好
-  const THEMES = { system: ['跟随系统', 'System'], light: ['亮色', 'Light'], dark: ['暗色', 'Dark'] };
+  const THEMES = { system: ['跟随系统', 'System'], light: ['浅色', 'Light'], dark: ['深色', 'Dark'] };
   const t = (pair) => pair[zh() ? 0 : 1];
   const themePref = () => (html.dataset.theme === 'light' || html.dataset.theme === 'dark' ? html.dataset.theme : 'system');
   const themeMenu = mtMenu(document.getElementById('themeSlot'), {
