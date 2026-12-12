@@ -151,3 +151,20 @@ test('审稿人、编辑的工作台不算作者页（自动识别不收别人�
   assert.equal(scanPage(doc('Editorial Manager', 'Reviewer Main Menu'), 'https://www.editorialmanager.com/demo/default.aspx').notAuthor, true);
   assert.equal(scanPage(doc('Editorial Manager', 'Author Main Menu'), 'https://www.editorialmanager.com/demo/default.aspx').notAuthor, false);
 });
+
+test('明确的非作者工作台不返回行、文件夹或嵌套框架，With Editor 不误判', () => {
+  const html = '<table><tr><th>ID</th><th>Status</th></tr><tr><td>EX-123</td><td>With Editor</td></tr></table>';
+  for (const name of ['Editor Dashboard', 'Reviewer Main Menu', '审稿人中心']) {
+    for (const body of [html, '<iframe src="/home"></iframe><a href="list">Submissions (2)</a>']) {
+      const page = scanPage(doc('<h1>' + name + '</h1>' + body), EM);
+      assert.equal(page.notAuthor, true);
+      assert.deepEqual([...page.rows, ...page.frames, ...page.folders], []);
+    }
+  }
+  assert.equal(scanPage(doc(html), EM).rows.length, 1);
+});
+
+test('网站追踪保留分页参数，去掉一次性登录参数', async () => {
+  const { listUrl } = await import('../lib/scan.js');
+  assert.equal(listUrl('https://demo.example/folder?id=42&fromLogin=true&page=2&access_token=example#x'), 'https://demo.example/folder?id=42&page=2');
+});

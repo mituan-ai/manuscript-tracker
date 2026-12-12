@@ -44,9 +44,11 @@
   const $ = (sel) => document.querySelector(sel);
   const textOf = (el) => (el?.textContent || '').replace(/\s+/g, ' ').trim();
   let role = 'normal';
+  let capture = false;
 
   // ───────── 代发同源请求（仅工作窗口） ─────────
   chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+    if (msg?.type === 'tracker:captureSetting') capture = msg.enabled;
     if (msg?.type !== 'tracker:fetch' || sender.id !== chrome.runtime.id || role !== 'worker') return false;
     const url = new URL(msg.url, location.href);
     if (url.origin !== location.origin) {
@@ -202,8 +204,10 @@
   function captureOn(getValues, { clickSelector, formSelector, keySelector }) {
     let sent = '';
     const fire = () => {
+      if (!capture) return;
       const v = getValues();
-      if (!v || !v.username || !v.password) return;
+      const twoStep = platform === 'snapp' || platform === 'wiley';
+      if (!v || (twoStep ? !v.username && !v.password : !v.username || !v.password)) return;
       // 同一次提交会同时触发点击和回车：同样的账号密码 3 秒内只发一次；改了密码再提交时照发
       const sig = `${v.username}\n${v.password}`;
       if (sent === sig) return;
@@ -252,15 +256,7 @@
     } else if (FORMS[platform]) {
       // 两步登录：填邮箱提交时记在这个标签页里（下一步可能没有邮箱框了），填密码登录时一起交给后台
       const f = FORMS[platform];
-      const KEY = 'mituan-login-user';
-      const keep = () => {
-        const v = $(f.user)?.value.trim();
-        if (v) sessionStorage.setItem(KEY, v);
-      };
-      document.addEventListener('click', (e) => e.target.closest?.(f.submit) && keep(), true);
-      document.addEventListener('submit', keep, true);
-      document.addEventListener('keydown', (e) => e.key === 'Enter' && e.target.matches?.(f.user) && keep(), true);
-      captureOn(() => ({ username: $(f.user)?.value.trim() || sessionStorage.getItem(KEY), password: $(f.pass)?.value, site: platform === 'aip' ? host.toLowerCase() : undefined }), {
+      captureOn(() => ({ username: $(f.user)?.value.trim(), password: $(f.pass)?.value, site: platform === 'aip' ? host.toLowerCase() : undefined }), {
         clickSelector: f.submit,
         formSelector: 'form',
         keySelector: `${f.user}, ${f.pass}`,
@@ -281,7 +277,8 @@
     /^\s*error/i.test(document.title) ||
     !!loginErrorText() ||
     /login information is incorrect|incorrect (user|password|pin)|invalid (user ?id|password|login)|密码错误|用户名或密码/i.test((document.body?.textContent || '').slice(0, 20000));
-  send({ type: 'tracker:hello', platform, url: location.href, loginForm, loginError }).then((info) => {
+  const authorPage = platform === 'scholarone' && ['dashboard', 'menu'].includes(s1Info().kind);
+  send({ type: 'tracker:hello', platform, loginForm, loginError, authorPage }).then((info) => {
     if (!info) return;
     role = info.role;
     if (role === 'worker') {
@@ -290,7 +287,8 @@
       else if (FORMS[platform]) workerForm(info);
       return;
     }
-    if (info.capture) setupCapture();
+    capture = info.capture;
+    setupCapture();
     if (platform === 'scholarone') {
       const s1 = s1Info();
       if ((s1.kind === 'menu' || s1.kind === 'dashboard') && s1.roleId && s1.site) {

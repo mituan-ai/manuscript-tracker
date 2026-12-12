@@ -3,7 +3,7 @@
 
 import { needCredential, parseError } from '../lib/errors.js';
 import { B } from '../lib/i18n.js';
-import { request, throwIfDown } from '../lib/http.js';
+import { throwIfDown } from '../lib/http.js';
 import { fetchViaTab } from '../lib/worker.js';
 import { parseDate } from '../lib/normalize.js';
 
@@ -53,7 +53,7 @@ async function signIn(ctx) {
     // 登录完成后不一定回到看板：ReX 的 Keycloak 会跳回"最后一次未登录时请求的地址"，
     // 实测常常是我们探测会话用的 /api/...?_search（一页 JSON）。所以回到 ReX 域名下就检查会话
     ready: (_w, tab) => !!tab.url?.startsWith(`${ORIGIN}/`),
-    check: async (w) => (await search(request).catch(() => null)) || (await search((u, o) => fetchViaTab(w.tabId, u, o)).catch(() => null)),
+    check: async (w) => (await search(ctx.request).catch(() => null)) || (await search((u, o) => fetchViaTab(w.tabId, u, o)).catch(() => null)),
     timeoutMs: 150000,
   });
 }
@@ -72,7 +72,7 @@ export default {
   },
 
   async run(ctx) {
-    let data = await search(request);
+    let data = await search(ctx.request);
     if (!data) data = await signIn(ctx);
 
     const items = [];
@@ -101,7 +101,7 @@ export default {
     for (const h of active) {
       const jid = h.journal?.id;
       if (!jid || siteOf[jid]) continue;
-      const r = await request(`${ORIGIN}/api/rex/v2/journals/tenant/2/journal/${jid}`, { headers: { Accept: 'application/json' } }).catch(() => null);
+      const r = await ctx.request(`${ORIGIN}/api/rex/v2/journals/tenant/2/journal/${jid}`, { headers: { Accept: 'application/json' } }).catch(() => null);
       try {
         const j = JSON.parse(r?.text || '');
         if (j.siteName) siteOf[jid] = { site: j.siteName, name: h.journal.name };
@@ -110,7 +110,8 @@ export default {
     const sites = [...new Set(active.map((h) => siteOf[h.journal?.id]?.site).filter(Boolean))];
     const siteNames = Object.fromEntries(Object.values(siteOf).map((x) => [x.site, x.name]));
     await ctx.setState({ siteOf, sites, siteNames });
-    ctx.log(`${items.length} 篇，在审 ${active.length} 篇，ScholarOne 站点：${sites.join('、') || '无'}`);
-    return { items };
+    ctx.log(B(`${items.length} 篇，在审 ${active.length} 篇，ScholarOne 站点：${sites.join('、') || '无'}`, `${items.length} manuscripts, ${active.length} active on ScholarOne: ${sites.join(', ') || 'none'}`));
+    const more = data.hits.length >= 100 && data.total !== data.hits.length;
+    return { items, warnings: more ? [B('仅查询了前 100 条，可能还有更多稿件', 'Only the first 100 entries were checked')] : [] };
   },
 };

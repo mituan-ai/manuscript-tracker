@@ -1,23 +1,67 @@
-// 诊断报告的页面去隐私：结构和状态留下，标题、姓名、邮箱、编号、表单值去掉。
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseHTML } from 'linkedom';
-import { redactPage, maskText } from '../lib/report.js';
+import { pageSummary, pagesSummary, buildReport, sendReport, scrub, shape } from '../lib/report.js';
 
-test('maskText：邮箱和 4 位以上数字打码，短数字保留', () => {
-  assert.equal(maskText('SENSORS-3301245 by a.b@uni.edu, 2 files, 2025-01-03'), 'SENSORS-0000000 by [email], 2 files, 0000-01-03');
+test('脱敏：去掉邮箱、稿件号、令牌和网址参数值，保留日期、状态码和期刊名', () => {
+  const t = scrub('Sensors: jane@uni.edu JPCM-123456.R1 LL12345 on 2026-12-08 HTTP 403 https://mc.manuscriptcentral.com/tii?PARAMS=xik_abc&x=1#a ' + 'a'.repeat(40));
+  assert.doesNotMatch(t, /jane|123456|12345\b|xik_abc|aaaaaaaa/);
+  assert.match(t, /Sensors: <email> AAAA-999999\.A9 AA99999 on 2026-12-08 HTTP 403 https:\/\/mc\.manuscriptcentral\.com\/tii\?PARAMS&x <token>/);
+  assert.equal(shape('TII-25-1234 稿件'), 'AAA-99-9999 字字');
 });
 
-test('redactPage：标题和作者列、长文字、问候语、表单值、脚本和查询参数都去掉，表头和状态保留', () => {
-  const { document } = parseHTML(`<!doctype html><html><head><title>Author Dashboard</title><script>var token="x"</script></head><body>
-    <p>Dear Dr. Jane Doe</p>
-    <table><tr><th>Manuscript ID</th><th>Title</th><th>Authors</th><th>Journal Name</th><th>Status</th></tr>
-    <tr><td><a href="/view?id=88812345&amp;s=abc">JMS-2025-04567</a></td><td>A Short Title</td><td>Jane Doe; Li Lei</td><td>Sensors</td><td title="Jane">Under Review</td></tr></table>
-    <div>Deep learning for robust estimation of manuscript status in large-scale editorial systems</div>
-    <input type="hidden" name="csrf" value="secret-token"><img src="/photo.jpg"></body></html>`);
-  const { url, title, html } = redactPage(document, 'https://x.example.com/author/88812345?session=abc#top');
-  assert.equal(url, 'https://x.example.com/author/00000000');
-  assert.equal(title, 'Author Dashboard');
-  for (const kept of ['<th>Title</th>', '<th>Authors</th>', '<td>Sensors</td>', '<td>Under Review</td>', 'JMS-0000-00000', 'href="/view"', 'name="csrf"']) assert.ok(html.includes(kept), kept);
-  for (const gone of ['Jane', 'Li Lei', 'A Short Title', 'Deep learning', 'secret-token', 'token', 'photo', 'abc', '88812345']) assert.ok(!html.includes(gone), gone);
+test('页面骨架：留结构、表头和状态词，标题、姓名、稿件号只留形状，重复行折叠', () => {
+  const rows = Array.from({ length: 8 }, (_, i) => `<tr class="r"><td>LL1234${i}</td><td>A very long manuscript title about secret things ${i}</td><td>Jane Doe</td><td>Under Review</td></tr>`).join('');
+  const { document } = parseHTML(`<html><body><script>var token="secret"</script><table id="ms" class="grid"><tr><th>Manuscript ID</th><th>Title</th><th>Status</th></tr>${rows}</table><a href="/detail?id=LL12340&token=zzz">LL12340</a></body></html>`);
+  const p = pageSummary(document, 'https://journals.aps.org/list?user=jane@x.org');
+  assert.equal(p.url, 'https://journals.aps.org/list?user');
+  assert.equal(p.rows, 9);
+  assert.match(p.outline, /th "Manuscript ID"/);
+  assert.match(p.outline, /td "Under Review"/);
+  assert.match(p.outline, /td ~AA99999/);
+  assert.match(p.outline, /td ~\(\d+\)/);
+  assert.match(p.outline, /td ~Aaaa Aaa/);
+  assert.match(p.outline, /… 5 more/);
+  assert.match(p.outline, /a\[href=\/detail\?id&token\]/);
+  assert.doesNotMatch(p.outline, /secret|Jane|LL1234|zzz|title about/);
+});
+
+test('多个框架共用长度上限', () => {
+  const big = '<html><body>' + Array.from({ length: 3000 }, (_, i) => `<div class="c${i}">x</div>`).join('') + '</body></html>';
+  const frames = Array.from({ length: 10 }, () => ({ html: big, url: 'https://a.org/' }));
+  const pages = pagesSummary(frames, (h) => parseHTML(h).document);
+  assert.ok(pages.reduce((n, p) => n + p.outline.length, 0) < 160000);
+  assert.ok(pages.length < 10);
+});
+
+test('完整报告：平台错误、日志（含调用栈）、稿件状态记录可用于排查，但不含账号和稿件内容', async () => {
+  const store = { logs: [
+    { at: 1, source: 'MDPI', level: 'info', msg: '开始查询（定时）␞Starting check (定时)' },
+    { at: 2, source: 'MDPI', level: 'error', msg: 'Failed (error): jcm-4360823 not found for jane@uni.edu', stack: 'TypeError: x is undefined\n at run (adapters/mdpi.js:42:7)' },
+  ] };
+  globalThis.chrome = { runtime: { getManifest: () => ({ version: '9.9' }) }, storage: { local: { get: async () => store } }, alarms: { getAll: async () => [{ name: 'tick', scheduledTime: 5, periodInMinutes: 10 }] } };
+  const item = { key: 'mdpi:jcm-4360823', platform: 'mdpi', venue: 'JCM', manuscriptId: 'jcm-4360823', title: 'Secret title', people: 'Jane Doe', url: 'https://susy.mdpi.com/x?token=1', status: 'Pending major revision', history: [{ at: 1, status: 'Under review', initial: true }, { at: 2, status: 'Pending major revision', from: 'Under review' }] };
+  const r = await buildReport({
+    settings: { interval: 60, notify: true, scholaroneSites: ['mc.manuscriptcentral.com/tii'] },
+    adapters: [{ id: 'mdpi' }, { id: 'iop' }],
+    platforms: { mdpi: { status: 'error', message: 'HTTP 500 for jcm-4360823', lastRunAt: 3 }, iop: { status: 'disabled' } },
+    creds: { creds: { mdpi: { username: 'jan***@uni.edu', savedAt: 1, source: 'manual' } }, trackCounts: {} },
+    items: { [item.key]: item }, web: [],
+  });
+  const json = JSON.stringify(r);
+  assert.doesNotMatch(json, /4360823|jane|Jane|jan\*\*\*|Secret title|token=1|username/);
+  assert.deepEqual(Object.keys(r.platforms), ['mdpi']);
+  assert.equal(r.platforms.mdpi.message, 'HTTP 500 for aaa-9999999');
+  assert.equal(r.manuscripts[0].idShape, 'aaa-9999999');
+  assert.match(r.manuscripts[0].id, /^[0-9a-f]{8}$/);
+  assert.equal(r.manuscripts[0].stage, 'revision');
+  assert.equal(r.manuscripts[0].history.length, 2);
+  assert.match(r.logs[1].stack, /adapters\/mdpi\.js:42/);
+  assert.equal(r.connections.accounts.mdpi.source, 'manual');
+  assert.equal(r.schedule[0].name, 'tick');
+});
+
+test('报告的 HTTP 错误无需解析响应体', async () => {
+  globalThis.fetch = async () => new Response('Too large', { status: 413 });
+  await assert.rejects(sendReport({}), { status: 413 });
 });

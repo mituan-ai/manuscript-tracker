@@ -4,7 +4,7 @@
 
 import { needCredential, authRejected, needHuman, parseError } from '../lib/errors.js';
 import { B } from '../lib/i18n.js';
-import { request, assertCredentialOrigin, sleep } from '../lib/http.js';
+import { assertCredentialOrigin, sleep } from '../lib/http.js';
 import { rsaEncrypt } from '../lib/rsa.js';
 
 const BASE = 'https://cms.amss.ac.cn/';
@@ -13,12 +13,12 @@ const DISCOVER_EVERY = 7 * 24 * 3600 * 1000;
 const CAPTCHA = () => B('TCCT 要验证码：请在网页上登录一次', 'TCCT wants a CAPTCHA: sign in on the website once');
 
 async function authorPage(ctx, confid) {
-  const r = await request(`${BASE}author.php?confid=${confid}`);
+  const r = await ctx.request(`${BASE}author.php?confid=${confid}`);
   return ctx.extract('tcctAuthor', r.text, r.url);
 }
 
-async function loginPage(confid) {
-  const r = await request(`${BASE}index.php?confid=${confid}`);
+async function loginPage(ctx, confid) {
+  const r = await ctx.request(`${BASE}index.php?confid=${confid}`);
   return {
     key: /setPublicKey\('([^']+)'\)/.exec(r.text)?.[1] || null,
     captcha: /var enable_captcha\s*=\s*true/.test(r.text),
@@ -26,17 +26,17 @@ async function loginPage(confid) {
 }
 
 async function login(ctx, cred, confid) {
-  let lp = await loginPage(confid);
+  let lp = await loginPage(ctx, confid);
   if (lp.captcha) {
     // 这个会话之前登录失败过，换一个新会话
     await chrome.cookies.remove({ url: BASE, name: 'CMS_SESSID' }).catch(() => {});
-    lp = await loginPage(confid);
+    lp = await loginPage(ctx, confid);
     if (lp.captcha) throw needHuman(CAPTCHA());
   }
   if (!lp.key) throw parseError(B('TCCT 登录页里没有找到公钥', 'No public key found on the TCCT sign-in page'));
   const url = `${BASE}index.php?confid=${confid}`;
   assertCredentialOrigin('tcct', url);
-  const res = await request(url, {
+  const res = await ctx.request(url, {
     form: { request: 'ajax', user: rsaEncrypt(lp.key, cred.username), pswd: rsaEncrypt(lp.key, cred.password) },
     headers: { 'X-Requested-With': 'XMLHttpRequest', Accept: 'application/json, text/javascript, */*; q=0.01' },
   });
@@ -50,7 +50,7 @@ async function login(ctx, cred, confid) {
     if (/验证码|captcha/i.test(data.errmsg || '')) throw needHuman(CAPTCHA());
     throw authRejected(data.errmsg || B('TCCT 拒绝了账号或密码', 'TCCT rejected the account or password'));
   }
-  ctx.log('登录成功');
+  ctx.log(B('登录成功', 'Signed in'));
 }
 
 export default {
@@ -75,7 +75,7 @@ export default {
     let first = await authorPage(ctx, confids[0]);
     if (!first.loggedIn) {
       if (!cred) throw needCredential(B('请登录一次 TCCT', 'Sign in to TCCT once'));
-      ctx.log('会话已失效，自动登录');
+      ctx.log(B('会话已失效，自动登录', 'Session expired. Signing in again.'));
       await login(ctx, cred, confids[0]);
       first = await authorPage(ctx, confids[0]);
       if (!first.loggedIn) throw parseError(B('登录后仍然打不开作者工作区', 'The author workspace still does not open after sign-in'));
@@ -84,7 +84,7 @@ export default {
 
     // 每周自动发现一次：哪些 TCCT 会议里有你的投稿
     if (!state.discoveredAt || Date.now() - state.discoveredAt > DISCOVER_EVERY) {
-      const r = await request(`${BASE}default.php?confid=${confids[0]}`);
+      const r = await ctx.request(`${BASE}default.php?confid=${confids[0]}`);
       const all = await ctx.extract('tcctConfids', r.text, r.url);
       const found = [];
       for (const id of all) {
@@ -93,15 +93,21 @@ export default {
         if (p.rows?.length) found.push(id);
         await sleep(300);
       }
-      ctx.log(`自动发现：${found.length} 个会议有投稿（共检查 ${all.length} 个）`);
+      ctx.log(B(`自动发现：${found.length} 个会议有投稿（共检查 ${all.length} 个）`, `Submissions found at ${found.length} of ${all.length} conferences`));
       confids = [...new Set([...(ctx.settings.tcctConfids || []), ...(found.length ? found : confids)])];
       await ctx.setState({ confids, discoveredAt: Date.now() });
     }
 
     const items = [];
+    const warnings = [];
+    let checked = 0;
     for (const confid of confids) {
       const p = pages.get(confid) || (await authorPage(ctx, confid));
-      if (!p.rows) continue;
+      if (!p.rows) {
+        warnings.push(B(`会议 ${confid} 的作者列表未能读取`, `Unable to read the author list for conference ${confid}`));
+        continue;
+      }
+      checked++;
       const venue = p.confShort || p.confName || `TCCT ${confid}`;
       for (const r of p.rows) {
         items.push({
@@ -116,6 +122,7 @@ export default {
         });
       }
     }
-    return { items };
+    if (!checked) throw parseError(warnings[0]);
+    return { items, warnings };
   },
 };

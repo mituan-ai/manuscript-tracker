@@ -1,12 +1,13 @@
 // 追踪面板：稿件（按期刊）、账号（按期刊类型）、设置。
 import {
-  send, esc, ago, fmtDate, STAGES, stageOf, prepareItems, isActive, groupByJournal, FILTERS, FAMILIES, problems, lastCheckedAt,
-  msRow, journalHead, cleanStatus, peopleText, reviewText, reviewChange, toMarkdown, ICON, BRAND, footerHtml, toast, diagnostics, openReport,
+  watchUnread, send, esc, ago, fmtDate, STAGES, stageOf, prepareItems, isActive, groupByJournal, FILTERS, FAMILIES, problems, lastCheckedAt,
+  msRow, journalHead, cleanStatus, peopleText, reviewText, reviewChange, toMarkdown, ICON, BRAND, footerHtml, toast, openReport,
   L, loc, currentLangPref, setLangPref, currentTheme, setTheme, THEME_TITLE, localizeAttrs, setHtml, onlyLogs, requestMail, requestIssue, reportMail, reportIssue, hasConnection,
   FEEDBACK_EMAIL, familyOfItem, familyOfPage, familyOfS1, familyById, s1Clues, FAMILY_CHOICES,
 } from './common.js';
 import { INTERVALS } from '../lib/store.js';
 import { MIN_PASSWORD } from '../lib/backup.js';
+import { parseIds, trackingKeys } from '../lib/tracking.js';
 import { originPattern } from '../lib/scan.js';
 import { parseS1Site, s1NeedsGrant, s1Pattern, PERMISSION, SESSION_SITES, LOGIN_PERMISSION, platformOrigins } from '../lib/hosts.js';
 
@@ -28,6 +29,7 @@ function route() {
   const tab = h.startsWith('accounts') ? 'accounts' : h === 'settings' || h === 'feedback' ? 'settings' : 'manuscripts';
   for (const t of ['manuscripts', 'accounts', 'settings']) $(`#view-${t}`).hidden = t !== tab;
   $$('#tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));
+  if (h === 'all' || h.startsWith('ms=')) $('#search').value = '';
   if (h === 'all') filter = 'all';
   if (h.startsWith('ms=')) pendingFocus = { ms: h.slice(3) };
   if (h === 'feedback') pendingFocus = { feedback: true }; // 页脚的「问题反馈」：设置里的反馈一栏
@@ -107,6 +109,7 @@ function renderAlerts() {
   const told = warn.find((w) => (w.status === 'blocked' || w.status === 'parse-error') && w.detail);
   if (warn.length)
     html += `<div class="banner warn"><span class="ico">i</span><div class="grow"><b>${esc(warn.map((w) => w.title).join(L('；', '; ')))}</b><div class="small">${told ? esc(told.detail) : L('稍后将自动重试，通常无需处理。', 'It will be retried automatically; usually no action is needed.')}</div></div><button class="sm ghost" data-goto="#accounts/${esc(warn[0].family)}">${L('查看', 'View')}</button></div>`;
+  if (state.vaultError) html += `<div class="banner"><div class="grow">${L('账号库暂时无法读取。请重试，或在设置中恢复备份。', 'Cannot read saved accounts. Retry or restore a backup in Settings.')}</div><button data-goto="#settings">${L('设置', 'Settings')}</button></div>`;
   setHtml($('#alerts'), html);
 }
 
@@ -154,14 +157,18 @@ function detailHtml(it) {
   ].filter(([, v]) => v);
   return `<div class="detail">
     ${facts.length ? `<div class="facts">${facts.map(([k, v]) => `<div><span>${k}</span>${esc(v)}</div>`).join('')}</div>` : ''}
+    ${it.lastSeenAt ? `<div class="small muted">${L('上次确认', 'Last seen')} ${fmtDate(it.lastSeenAt)}</div>` : ''}
     ${timelineHtml(it)}
-    <div class="row">${it.url ? `<a class="button sm" href="${esc(it.url)}" target="_blank">${ICON.external}${L('去投稿网站查看', 'View on website')}</a>` : ''}${it.manuscriptId ? `<button class="sm ghost" data-copy="${esc(it.manuscriptId)}">${L('复制稿件号', 'Copy ID')}</button>` : ''}</div>
+    <div class="row">${['elsevier', 'aps'].includes(it.platform) ? `<button class="sm" data-tracked="${esc(it.key)}">${ICON.external}${L('去投稿网站查看', 'View on website')}</button>` : it.url ? `<a class="button sm" href="${esc(it.url)}" target="_blank">${ICON.external}${L('去投稿网站查看', 'View on website')}</a>` : ''}${it.manuscriptId ? `<button class="sm ghost" data-copy="${esc(it.manuscriptId)}">${L('复制稿件号', 'Copy ID')}</button>` : ''}</div>
   </div>`;
 }
 
+const observeList = watchUnread($('#journals'));
+
 function renderManuscripts() {
+  for (const i of Object.values(state.items)) if (i.unseen) seenThisVisit.add(i.key);
   const all = prepareItems(state.items).map((it) => ({ ...it, unseen: it.unseen || seenThisVisit.has(it.key) }));
-  const fresh = !all.length && !hasConnection(state) && !state.running.length;
+  const fresh = !state.vaultError && !all.length && !hasConnection(state) && !state.running.length;
   $('#onboard').hidden = !fresh;
   $('#installed').hidden = location.hash !== '#welcome';
   $('#dash').hidden = fresh;
@@ -197,6 +204,7 @@ function renderManuscripts() {
           .join('')}</section>`,
     )
     .join(''));
+  observeList(state.items);
 }
 
 function toggleRow(row) {
@@ -213,7 +221,7 @@ const SLOTS = {
   ieee: [
     {
       cred: 'scholarone', adapter: 'scholarone', label: L('ScholarOne 账号', 'ScholarOne account'), user: L('User ID（通常是邮箱）', 'User ID (usually your email)'),
-      hint: L('mc.manuscriptcentral.com 的账号，各期刊通用。', 'Your mc.manuscriptcentral.com account, shared by all journals.'),
+      hint: L('用于 mc.manuscriptcentral.com 上的 IEEE 期刊。其他站点可单独填写。', 'For IEEE journals on mc.manuscriptcentral.com. Other sites can use separate accounts.'),
     },
     {
       cred: 'ieee', adapter: 'rex', label: L('IEEE 账号', 'IEEE account'), optional: true, user: L('IEEE 账号邮箱', 'IEEE account email'),
@@ -275,7 +283,7 @@ function idSlotHtml(fam) {
     <div class="who" data-who></div>
     <form data-ids="${fam}">
       <div class="hint" data-hint></div>
-      <textarea name="links" rows="2" spellcheck="false"></textarea>
+      <textarea name="links" aria-label="${esc(ID_SLOTS[fam].label)}" rows="2" spellcheck="false"></textarea>
       <div class="row"><button class="primary sm" type="submit" data-submit></button><button class="sm ghost" type="button" data-cancel-ids>${L('取消', 'Cancel')}</button></div>
     </form>
   </div>`;
@@ -303,7 +311,7 @@ const adapterUrl = (id) => state?.adapters.find((a) => a.id === id)?.openUrl || 
 function credFormHtml(id, hint, user, submit = L('保存并验证', 'Save and verify')) {
   return `<form data-id="${id}" autocomplete="off" hidden>
       ${hint ? `<div class="hint">${esc(hint)}</div>` : ''}
-      <div class="two"><input name="username" placeholder="${esc(user)}" autocomplete="off" required><input name="password" type="password" placeholder="${L('密码', 'Password')}" autocomplete="new-password" required></div>
+      <div class="two"><input name="username" aria-label="${esc(user)}" placeholder="${esc(user)}" autocomplete="off" required><input name="password" aria-label="${L('密码', 'Password')}" type="password" placeholder="${L('密码', 'Password')}" autocomplete="new-password" required></div>
       <div class="row"><button class="primary sm" type="submit">${submit}</button><button class="sm ghost" type="button" data-cancel>${L('取消', 'Cancel')}</button></div>
     </form>`;
 }
@@ -343,7 +351,7 @@ function ieeeAdvanced() {
     <form data-site-form autocomplete="off" class="slot">
       <div class="hint">${L('某本期刊的账号不一样时，单独填：', 'A journal with a different account:')}</div>
       <input name="site" placeholder="${L('投稿网址，如 mc.manuscriptcentral.com/tmm-ieee', 'Submission URL, e.g. mc.manuscriptcentral.com/tmm-ieee')}" required>
-      <div class="two"><input name="username" placeholder="User ID" required><input name="password" type="password" placeholder="${L('密码', 'Password')}" autocomplete="new-password" required></div>
+      <div class="two"><input name="username" aria-label="User ID" placeholder="User ID" required><input name="password" aria-label="${L('密码', 'Password')}" type="password" placeholder="${L('密码', 'Password')}" autocomplete="new-password" required></div>
       <div class="row"><button class="sm" type="submit">${L('保存该期刊的账号', 'Save account for this journal')}</button></div>
     </form>
   </div></details>`;
@@ -458,10 +466,10 @@ function closeForm(form) {
   form.hidden = true;
 }
 
-function famStatus(fam, hasCred, adapters = fam.adapters) {
+function famStatus(fam, hasCred, adapters, problemsForAll) {
   // 网站是几张卡共用的平台：看这张卡自己的网站，不看整体状态（别的卡的网站出错不影响这张）
   if (adapters.some((id) => state.running.includes(id))) return ['run', L('查询中', 'Checking')];
-  const probs = problems(state).filter((p) => p.family === fam.id);
+  const probs = problemsForAll.filter((p) => p.family === fam.id);
   if (probs.some((p) => p.level === 'action')) return ['bad', L('需要处理', 'Needs attention')];
   if (probs.some((p) => p.own)) return ['warn', L('登录过期', 'Sign-in expired')];
   const quiet = probs.find((p) => p.level === 'quiet');
@@ -517,7 +525,7 @@ function renderAccounts() {
     // 这张卡在用的平台：自己的，加上归这张卡的 ScholarOne 期刊、网站
     const adapters = [...fam.adapters, ...(active.s1 && !fam.adapters.includes('scholarone') ? ['scholarone'] : []), ...(active.web && !fam.adapters.includes('web') ? ['web'] : [])];
     card.dataset.adapters = adapters.join(' ');
-    const [tone, text] = famStatus(fam, hasCred, adapters);
+    const [tone, text] = famStatus(fam, hasCred, adapters, probs);
     const pill = $('[data-pill]', card);
     pill.className = `pill ${tone}`;
     pill.textContent = text;
@@ -653,6 +661,7 @@ function renderCredSlots(card, fam) {
     $('[data-who]', slot).innerHTML = c
       ? `<b>${esc(c.username)}</b> · ${c.source === 'captured' ? L('来自你的登录', 'from your sign-in') : c.source === 'backup' ? L('来自备份', 'from a backup') : L('手动填写', 'entered manually')}${rejected ? ` · <span class="bad">${L('密码被拒绝，请更新', 'Password rejected; please update it')}</span>` : ''}`
       : usesSession ? L('已连接', 'Connected')
+      : !state.settings.captureLogins ? L('手动填写，已关闭自动保存', 'Add manually. Auto-save is off.')
       : s.cred === 'ieee' ? L('可不填：在 IEEE 网站登录一次会自动记下', 'Optional: signing in on the IEEE site once saves it')
       : s.optional ? L('用到时再填', 'Add it if you use it')
       : L('未填写：在投稿网站登录一次会自动记下', 'Not added: sign in on the submission site once and it is saved');
@@ -693,7 +702,10 @@ function s1Html(site) {
   const ungranted = (state.discovered.s1Ungranted || []).includes(site);
   const own = state.creds.creds[`scholarone:${site}`];
   const rejected = state.s1Rejected?.includes(site);
-  const acct = (own ? ` · ${L('账号', 'account')} <b>${esc(own.username)}</b>` : '') + (rejected ? ` · <span class="bad">${L('密码被拒绝，在该期刊网站登录一次即可记下新的账号', 'Password rejected; sign in on the journal site once to save the new account')}</span>` : '');
+  const fix = state.settings.captureLogins
+    ? L('密码被拒绝，在该期刊网站登录一次即可记下新的账号', 'Password rejected. Sign in on the journal site to save the new account.')
+    : L('密码被拒绝，请在 IEEE 卡片的高级设置中更新该期刊账号', 'Password rejected. Update this journal account under IEEE → Advanced.');
+  const acct = (own ? ` · ${L('账号', 'account')} <b>${esc(own.username)}</b>` : '') + (rejected ? ` · <span class="bad">${fix}</span>` : '');
   return `<div class="web" data-s1site="${esc(site)}">
     <div class="grow"><b>${esc(name)}</b><div class="small muted">ScholarOne · <code>${esc(site)}</code>${acct}</div></div>
     ${ungranted ? `<button class="sm" type="button" data-grant-s1="${esc(site)}">${L('允许', 'Allow')}</button>` : ''}
@@ -767,17 +779,22 @@ async function saveIds(form) {
   const cfg = ID_SLOTS[fam];
   const append = form.dataset.mode !== 'edit';
   const text = String(form.elements.links.value || '');
+  const before = append ? undefined : JSON.parse(form.dataset.before || '[]');
   if (!append) {
     // 改列表：删掉了几行，先问一句（删掉的稿件记录也会删除）
-    const now = new Set(text.split('\n').map((l) => l.trim()).filter(Boolean));
-    const gone = JSON.parse(form.dataset.before || '[]').filter((l) => !now.has(l)).length;
+    const now = trackingKeys(fam, parseIds(fam, text));
+    const old = trackingKeys(fam, parseIds(fam, before.join('\n')));
+    const gone = [...old].filter((id) => !now.has(id)).length;
+    if (text.trim() && !now.size) return toast(cfg.none);
     if (gone && !confirm(now.size
       ? L(`有 ${gone} 条删掉了：这些稿件不再追踪，记录也会删除。继续？`, `${gone} removed: those manuscripts will no longer be tracked and their records will be deleted. Continue?`)
       : L('清空后，这里的稿件都不再追踪，记录也会删除。继续？', 'Clearing stops tracking all of these manuscripts and deletes their records. Continue?'))) return;
   }
   const allowed = await askAccess(cfg.perm ? [cfg.perm] : []);
   if (!allowed) return toast(L('没有允许访问，没有保存', 'Access not allowed; nothing was saved'));
-  const res = fam === 'elsevier' ? await send('ui:setElsevier', { text, append }) : await send('ui:setIds', { kind: fam, text, append });
+  const res = await send(fam === 'elsevier' ? 'ui:setElsevier' : 'ui:setIds', { kind: fam, text, append, before });
+  if (res?.code === 'stale') return toast(L('列表已有更新，请重新打开管理后再修改。', 'List changed. Reopen Manage to edit it.'));
+  if (res?.error) return toast(L('保存失败，请查看设置', 'Save failed. Check Settings.'));
   // 有认不出的行、或一条都没认出来时什么都不改
   if (!res?.ok)
     return toast(res?.bad?.length
@@ -785,6 +802,7 @@ async function saveIds(form) {
       : cfg.none);
   closeIds(form);
   const n = res.count;
+  if (append && !n) return toast(L('已在追踪', 'Already tracked'));
   toast(append ? L(`已添加 ${cfg.unit(n)}，正在查询…`, `Added ${cfg.unit(n)}. Checking…`) : n ? L('已保存，正在查询…', 'Saved. Checking…') : L('已清空，不再追踪', 'Cleared; nothing is tracked here now'));
   if (n) pillRunning(form.closest('.fam'));
   render();
@@ -823,7 +841,6 @@ async function onAccountClick(e) {
     for (const id of (card.dataset.adapters || '').split(' ').filter(Boolean)) await send('ui:refresh', { id });
     pillRunning(card);
     toast(L('已开始查询', 'Check started'));
-    setTimeout(render, 2000); // 同上：被跳过的平台不写存储
   } else if (t.matches('[data-edit]')) openForm(t.closest('.slot'));
   else if (t.matches('[data-cancel]')) closeForm(t.closest('form'));
   else if (t.matches('[data-delete]')) {
@@ -834,7 +851,8 @@ async function onAccountClick(e) {
     closeIds(form);
     if (edit) {
       const res = await send('ui:getIds', { kind: form.dataset.ids });
-      const lines = res?.lines || [];
+      if (!res?.ok) return toast(L('无法读取列表', 'Cannot read list'));
+      const lines = res.lines;
       form.elements.links.value = lines.join('\n');
       form.elements.links.rows = Math.min(10, Math.max(3, lines.length + 1));
       form.dataset.before = JSON.stringify(lines);
@@ -852,7 +870,8 @@ async function onAccountClick(e) {
     if (!(await askAccess(platformOrigins(id))) && !(await chrome.permissions.contains({ origins: [PERMISSION[id]] })))
       return toast(L(`没有允许访问 ${L(...SESSION_SITES[id].site)}，连接不上`, `Access to ${L(...SESSION_SITES[id].site)} was not allowed`));
     const r = await send('ui:session', { id, connect: true });
-    if (!r?.checking) {
+    if (!r?.ok) return toast(L('未能连接', 'Could not connect'));
+    if (!r.checking) {
       render(); // 可能只是重新允许了访问，存储没变，不会自己重绘
       return toast(L('已连接', 'Connected'));
     }
@@ -878,7 +897,8 @@ async function onAccountClick(e) {
     const bad = raw.filter((x) => !parseS1Site(x));
     // mc03 等其他服务器上的期刊：在这次点击里一起申请访问
     const allowed = await askAccess(list.filter(s1NeedsGrant).map(s1Pattern));
-    await send('ui:saveSettings', { patch: { scholaroneSites: list } });
+    const r = await send('ui:saveSettings', { patch: { scholaroneSites: list } });
+    if (!r?.ok) return toast(L('保存失败', 'Save failed'));
     toast(
       bad.length ? L(`已保存；没有认出：${bad.join('、')}`, `Saved; not recognised: ${bad.join(', ')}`)
       : allowed ? L('已保存，下次查询时生效', 'Saved. Takes effect at the next check.')
@@ -895,13 +915,15 @@ const IS_EDGE = /Edg\//.test(navigator.userAgent);
 
 function renderSettings() {
   const s = state.settings;
+  $('#vaultWarning').hidden = !state.vaultError;
+  $('#backupExport').disabled = state.vaultError;
   $('#notify').checked = s.notify;
   $('#capture').checked = s.captureLogins;
-  $('#freq').innerHTML = INTERVALS.map((m) => `<option value="${m}">${freqLabel(m)}</option>`).join('');
+  setHtml($('#freq'), INTERVALS.map((m) => `<option value="${m}">${freqLabel(m)}</option>`).join(''));
   $('#freq').value = String(s.interval);
-  $('#theme').innerHTML = ['system', 'light', 'dark'].map((v) => `<option value="${v}">${THEME_TITLE[v]}</option>`).join('');
+  setHtml($('#theme'), ['system', 'light', 'dark'].map((v) => `<option value="${v}">${THEME_TITLE[v]}</option>`).join(''));
   $('#theme').value = currentTheme();
-  $('#lang').innerHTML = [['auto', L('跟随系统', 'System')], ['zh', '中文'], ['en', 'English']].map(([v, t]) => `<option value="${v}">${t}</option>`).join('');
+  setHtml($('#lang'), [['auto', L('跟随系统', 'System')], ['zh', '中文'], ['en', 'English']].map(([v, t]) => `<option value="${v}">${t}</option>`).join(''));
   $('#lang').value = currentLangPref();
   $('#bgHint').textContent = IS_EDGE
     ? L('Edge 默认开启。如果关掉了，在「系统和性能」里开启「在 Microsoft Edge 关闭后继续运行后台扩展和应用」。', "On by default in Edge. If it's off, turn on 'Continue running background extensions and apps when Microsoft Edge is closed' under System and performance.")
@@ -909,7 +931,12 @@ function renderSettings() {
 }
 
 async function saveSetting(patch, msg = L('已保存', 'Saved')) {
-  await send('ui:saveSettings', { patch });
+  const r = await send('ui:saveSettings', { patch });
+  if (!r?.ok) {
+    renderSettings();
+    return toast(L('保存失败', 'Save failed'));
+  }
+  state.settings = r.settings;
   toast(msg);
 }
 
@@ -925,17 +952,17 @@ async function renderLogs() {
 
 // ───────── 渲染 ─────────
 
-let settingsRendered = false;
 async function render(fetch = true) {
-  if (fetch) state = await send('ui:state');
+  if (fetch) {
+    const s = await send('ui:state');
+    if (!s || s.ok === false) return;
+    state = s;
+  }
   if (!state) return;
   renderBar();
   if (!$('#view-manuscripts').hidden) renderManuscripts();
   renderAccounts();
-  if (!settingsRendered) {
-    renderSettings();
-    settingsRendered = true;
-  }
+  if (!$('#view-settings').hidden) renderSettings();
   if (!$('#view-settings').hidden && $('#logsBox').open) renderLogs();
   applyFocus();
 }
@@ -997,6 +1024,8 @@ document.body.addEventListener('click', async (e) => {
   if (g) location.hash = g.dataset.goto;
   const w = e.target.closest('[data-window]');
   if (w) send('ui:focusWindow', { windowId: Number(w.dataset.window) });
+  const track = e.target.closest('[data-tracked]');
+  if (track && !(await send('ui:openTracked', { key: track.dataset.tracked }))?.ok) toast(L('追踪信息不可用', 'Tracking information unavailable'));
   const c = e.target.closest('[data-copy]');
   if (c) {
     await navigator.clipboard.writeText(c.dataset.copy);
@@ -1008,8 +1037,6 @@ $('#refreshAll').addEventListener('click', async () => {
   $('#refreshAll').disabled = true;
   await send('ui:refresh');
   toast(L('已开始查询，结果将自动显示', 'Check started. Results will appear automatically.'));
-  // 没有可查的平台时存储不会变、不会触发重绘：过一会儿按实际状态恢复按钮
-  setTimeout(render, 2000);
 });
 
 $('#notify').addEventListener('change', (e) => saveSetting({ notify: e.target.checked }, e.target.checked ? L('已开启通知', 'Notifications on') : L('已关闭通知', 'Notifications off')));
@@ -1043,7 +1070,7 @@ function openBackupForm(mode) {
   const exp = mode === 'export';
   $('#backupHint').textContent = exp
     ? L(`设置备份密码，至少 ${MIN_PASSWORD} 位。恢复时需要它，忘记后无法找回。`, `Set a backup password of at least ${MIN_PASSWORD} characters. You will need it to restore, and it cannot be recovered.`)
-    : L('输入导出时设置的备份密码。恢复不会删除本机已有的账号和记录。', 'Enter the password set when the backup was exported. Restoring keeps the accounts and records already on this device.');
+    : L('输入备份密码。合并记录，同一账号保留较新的密码，已断开的平台保持断开。', 'Enter the backup password. Records are merged, newer credentials win and disconnected platforms stay off.');
   f.elements.password.placeholder = L('备份密码', 'Backup password');
   f.elements.confirm.hidden = !exp;
   f.elements.confirm.required = exp;
@@ -1091,7 +1118,8 @@ async function submitBackup() {
     closeBackupForm();
     return toast(L('备份已下载，请妥善保管文件和密码', 'Backup downloaded. Keep the file and its password safe.'));
   }
-  const r = await send('ui:importBackup', { text: backupText, password: password.value });
+  if (state.vaultError && !confirm(L('本机账号库无法读取。用此备份替换账号库？', 'Replace the unreadable account vault with this backup?'))) return;
+  const r = await send('ui:importBackup', { text: backupText, password: password.value, replace: state.vaultError });
   if (!r?.ok)
     return toast(
       r?.code === 'bad-password' ? L('备份密码不对，或者文件已损坏', 'Wrong backup password, or the file is damaged')
@@ -1100,6 +1128,7 @@ async function submitBackup() {
     );
   closeBackupForm();
   const parts = [
+    r.scriptError && L('请重启浏览器以恢复网站自动更新', 'Restart the browser to restore automatic site updates'),
     r.accounts && L(`${r.accounts} 个账号`, `${r.accounts} account${r.accounts === 1 ? '' : 's'}`),
     r.links && L(`${r.links} 个追踪链接或稿件号`, `${r.links} tracking link${r.links === 1 ? '' : 's'} or ID${r.links === 1 ? '' : 's'}`),
     r.platforms.length && L(`${r.platforms.join('、')} 的连接`, `the ${r.platforms.join(', ')} connection${r.platforms.length === 1 ? '' : 's'}`),
@@ -1107,7 +1136,6 @@ async function submitBackup() {
     r.items && L(`${r.items} 条稿件记录`, `${r.items} manuscript record${r.items === 1 ? '' : 's'}`),
   ].filter(Boolean);
   toast(L(`已恢复：${parts.join('、') || '没有新内容'}。正在查询…`, `Restored: ${parts.join(', ') || 'nothing new'}. Checking now…`));
-  settingsRendered = false; // 恢复了设置：重画设置页
   render();
   // 恢复的界面语言：切换要刷新页面，等提示看完
   if (r.lang && r.lang !== currentLangPref()) setTimeout(() => setLangPref(r.lang), 1500);
@@ -1116,31 +1144,15 @@ $('#copyMd').addEventListener('click', async () => {
   await navigator.clipboard.writeText(toMarkdown(state.items));
   toast(L('投稿记录已复制', 'Manuscripts copied'));
 });
-const copyDiagnostics = async () => navigator.clipboard.writeText(JSON.stringify(await diagnostics(state), null, 2)).then(() => true, () => false);
-$$('[data-copy-diag]').forEach((b) =>
-  b.addEventListener('click', async () => {
-    const ok = await copyDiagnostics();
-    toast(ok ? L('诊断信息已复制', 'Diagnostics copied') : L('没能复制，请再点一次', 'Could not copy; please try again'));
-  }),
-);
+// 反馈：先发诊断报告（拿到编号后可以直接去 GitHub 或邮件），也可以直接写 GitHub 或邮件
 $('#sendReport').addEventListener('click', () => openReport(state));
-// 反馈：GitHub（推荐）或邮件，都先复制诊断信息
-$('#issueReport').addEventListener('click', async () => {
-  const copied = await copyDiagnostics();
-  window.open(reportIssue(), '_blank', 'noopener');
-  toast(copied ? L('诊断信息已复制，需要时粘贴到「诊断信息」一栏', 'Diagnostics copied; paste them into the Diagnostics field if you like') : L('诊断信息没能复制，可以点说明里的「复制诊断信息」再试', 'Diagnostics could not be copied; try Copy diagnostics in the description'));
-});
-$('#mailReport').addEventListener('click', async () => {
-  const copied = await copyDiagnostics();
-  location.href = reportMail({ copied });
-  toast(copied ? L('诊断信息已复制，粘贴进邮件正文即可', 'Diagnostics copied; paste them into the email') : L('诊断信息没能复制，可以点说明里的「复制诊断信息」再试', 'Diagnostics could not be copied; try Copy diagnostics in the description'));
-});
+$('#issueReport').addEventListener('click', () => window.open(reportIssue(), '_blank', 'noopener'));
+$('#mailReport').addEventListener('click', () => { location.href = reportMail(); });
 $('#clearAll').addEventListener('click', async () => {
   if (!confirm(L('确定删除本机保存的全部账号、稿件记录和日志？此操作不能撤销。', 'Delete all accounts, manuscript records and logs stored on this device? This cannot be undone.'))) return;
   const r = await send('ui:clearAll');
-  await syncLangSetting();
-  settingsRendered = false;
-  toast(r?.ok ? L('已全部清除', 'All data cleared') : L('没有清除完，请再点一次', "Couldn't clear everything; try again"));
+  if (r?.ok) return;
+  toast(L('没有清除完，请再点一次', "Couldn't clear everything; try again"));
   render();
 });
 
@@ -1161,19 +1173,14 @@ chrome.storage.onChanged.addListener((changes) => {
   timer = setTimeout(render, 400);
 });
 addEventListener('hashchange', route);
+chrome.runtime.onMessage.addListener((msg) => {
+  if (msg.type === 'refocus' && location.hash === msg.hash) route();
+  if (msg.type === 'checks-finished') render();
+});
 
 (async () => {
   state = await send('ui:state');
-  if (state && (state.settings.lang || 'auto') !== currentLangPref()) syncLangSetting();
-  for (const it of Object.values(state?.items || {})) if (it.unseen) seenThisVisit.add(it.key);
+  if (!state || state.ok === false) return;
+  if ((state.settings.lang || 'auto') !== currentLangPref()) syncLangSetting();
   route();
-  // 看过面板就清掉工具栏图标上的数字；这次浏览期间"新"的标记保留
-  if (seenThisVisit.size) setTimeout(() => send('ui:markSeen'), 3000);
-  // 面板一直开着、你切回来看（例如点了通知）：新的变化也算看过了
-  document.addEventListener('visibilitychange', () => {
-    const fresh = Object.values(state?.items || {}).filter((it) => it.unseen && !seenThisVisit.has(it.key));
-    if (document.hidden || !fresh.length) return;
-    for (const it of fresh) seenThisVisit.add(it.key);
-    setTimeout(() => send('ui:markSeen'), 3000);
-  });
 })();

@@ -1,13 +1,26 @@
 // 弹窗和追踪面板共用的工具。
 import { STAGES, stageOf, fmtDate } from '../lib/normalize.js';
-import { prepareItems, isActive, changedAt, isEditorialManager } from '../lib/view.js';
+import { prepareItems, isActive, changedAt } from '../lib/view.js';
 import { L, loc, getLang, bilingual } from '../lib/i18n.js';
-import { maskText, sendReport } from '../lib/report.js';
+import { buildReport, sendReport } from '../lib/report.js';
 
 export { STAGES, stageOf, fmtDate, L, loc };
 export * from '../lib/view.js';
 
+if (globalThis.chrome?.runtime?.onMessage) {
+  chrome.runtime.onMessage.addListener((msg) => {
+    if (msg.type === 'data-cleared') location.reload();
+  });
+}
+
 export const send = (type, data = {}) => chrome.runtime.sendMessage({ type, ...data });
+
+// 弹窗和面板里没被接住的异常交给后台记进日志（各页面直接写日志会互相覆盖）
+if (globalThis.chrome?.runtime?.sendMessage && globalThis.addEventListener) {
+  const crash = (e) => send('ui:crash', { where: location.pathname.split('/').pop(), message: e?.message || String(e), stack: e?.stack }).catch(() => {});
+  addEventListener('error', (e) => crash(e.error || e.message));
+  addEventListener('unhandledrejection', (e) => crash(e.reason));
+}
 
 /** 内容变了才替换 innerHTML。查询期间后台会频繁写存储，每次都把期刊卡片整块重建会让卡片闪烁（尤其是带 backdrop-filter 的卡片）。
  *  同一个元素要一直用它来写，不要再直接赋 innerHTML，否则记下的内容会过期。 */
@@ -84,13 +97,53 @@ export function msRow(it, { interactive = false, compact = false } = {}) {
   ]).filter(Boolean);
   const idAsTitle = !it.title && !!it.manuscriptId;
   const title = it.title || it.manuscriptId || untitled();
+  const tag = compact ? 'a' : 'div';
+  const href = compact ? ` href="options.html#ms=${encodeURIComponent(it.key)}"` : '';
   const attrs = interactive ? ` tabindex="0" role="button" aria-expanded="false"` : '';
-  return `<div class="ms${compact ? ' compact' : ''}${active ? '' : ' done'}${it.unseen ? ' unseen' : ''}" data-key="${esc(it.key)}"${attrs}>
+  return `<${tag}${href} class="ms${compact ? ' compact' : ''}${active ? '' : ' done'}${it.unseen ? ' unseen' : ''}" data-key="${esc(it.key)}"${attrs}>
     ${stageBadge(it.stage)}
     <div class="t${idAsTitle ? ' idt' : ''}" title="${esc(title)}">${it.unseen ? `<span class="new">${L('新', 'New')}</span>` : ''}${esc(title)}</div>
     ${compact || idAsTitle ? '' : `<span class="id">${esc(it.manuscriptId || '')}</span>`}
     <div class="meta">${meta.join(' · ')}</div>
-  </div>`;
+  </${tag}>`;
+}
+
+// 只确认持续出现在可见视口内的版本。切换页面、筛选或切到后台即取消计时。
+export function watchUnread(root) {
+  const visible = new Map();
+  let timer;
+  const schedule = () => {
+    clearTimeout(timer);
+    if (document.hidden || !visible.size) return;
+    timer = setTimeout(() => {
+      const versions = {};
+      for (const [row, at] of visible) {
+        if (!document.hidden && row.isConnected && row.getClientRects().length) versions[row.dataset.key] = at;
+        observer.unobserve(row);
+      }
+      visible.clear();
+      if (Object.keys(versions).length) send('ui:markSeen', { versions });
+    }, 2000);
+  };
+  const observer = new IntersectionObserver((entries) => {
+    for (const { target, intersectionRatio } of entries) {
+      if (intersectionRatio >= 0.5) visible.set(target, Number(target.dataset.version));
+      else visible.delete(target);
+    }
+    schedule();
+  }, { threshold: 0.5 });
+  document.addEventListener('visibilitychange', schedule);
+  return (items) => {
+    observer.disconnect();
+    visible.clear();
+    clearTimeout(timer);
+    for (const row of root.querySelectorAll('.ms.unseen')) {
+      const it = items[row.dataset.key];
+      if (!it?.unseen) continue;
+      row.dataset.version = it.lastChangedAt;
+      observer.observe(row);
+    }
+  };
 }
 
 /** 期刊卡片的头部：全名、缩写；同一期刊有多篇时写篇数（每篇的状态在行里，不再写「几篇进行中」）。 */
@@ -113,16 +166,7 @@ export const ICON = {
   pin: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>',
 };
 
-/** 打开追踪面板（已经开着就切过去），可以带上页签或稿件，例如 #accounts、#ms=<key>。 */
-export async function openPanel(hash = '') {
-  const base = chrome.runtime.getURL('ui/options.html');
-  // 扩展自己的页面用 getContexts 就能找到，不需要 tabs 权限
-  const [ctx] = await chrome.runtime.getContexts({ contextTypes: ['TAB'] }).then((l) => l.filter((c) => c.documentUrl?.startsWith(base)));
-  if (ctx) {
-    await chrome.tabs.update(ctx.tabId, { active: true, url: base + hash });
-    await chrome.windows.update(ctx.windowId, { focused: true });
-  } else await chrome.tabs.create({ url: base + hash });
-}
+export const openPanel = (hash = '') => send('ui:openPanel', { hash });
 
 export function peopleText(it) {
   return (it.people || []).map((p) => `${p.role}: ${p.name}`).join('；');
@@ -214,16 +258,16 @@ export const requestMail = ({ site = '' } = {}) =>
     ),
   );
 
-/** 「问题反馈」：GitHub 上提交。 */
-export const reportIssue = () => issueUrl('bug.yml', { version: version(), browser: browserName() });
+/** 「问题反馈」：GitHub 上提交。report：已发送的诊断报告编号。 */
+export const reportIssue = (report = '') => issueUrl('bug.yml', { version: version(), browser: browserName(), report });
 
-/** 同上，用邮件。copied：诊断信息已经复制到剪贴板，正文里请用户直接粘贴；没复制时告诉用户去哪里复制。 */
-export const reportMail = ({ copied = false } = {}) =>
+/** 同上，用邮件。 */
+export const reportMail = (report = '') =>
   mailto(
     L(`问题反馈：（一句话说明，例如「MDPI 共同作者的稿件不显示」） · v${version()}`, `Problem report: (one line, e.g. "MDPI co-authored manuscripts missing") · v${version()}`),
     L(
-      `期刊或投稿网站（例如 Sensors / susy.mdpi.com）：\n\n发生了什么（你看到了什么，本来应该是什么；有提示或报错请照抄原文）：\n\n怎么出现的（做了哪几步，每次都这样还是偶尔，从什么时候开始）：\n\n截图（扩展里和投稿网站上各一张，请遮住稿件标题、姓名和稿件编号）：\n\n浏览器：${browserName()}\n\n诊断信息（不含账号、密码和稿件标题）：${copied ? '已经帮你复制好了，在下面粘贴即可' : '在追踪面板「设置 → 反馈问题」里点按钮会复制，再粘贴到下面'}\n\n`,
-      `Journal or submission site (e.g. Sensors / susy.mdpi.com):\n\nWhat happened (what you saw and what you expected; copy any message word for word):\n\nHow it happens (your steps; every time or sometimes; since when):\n\nScreenshots (one of the extension and one of the submission site; please cover titles, names and manuscript IDs):\n\nBrowser: ${browserName()}\n\nDiagnostics (no accounts, passwords or manuscript titles): ${copied ? 'already copied; paste them below' : 'the button under Settings → Report a problem in the dashboard copies them; paste them below'}\n\n`,
+      `期刊或投稿网站（例如 Sensors / susy.mdpi.com）：\n\n发生了什么（你看到了什么，本来应该是什么；有提示或报错请照抄原文）：\n\n怎么出现的（做了哪几步，每次都这样还是偶尔，从什么时候开始）：\n\n截图（扩展里和投稿网站上各一张，请遮住稿件标题、姓名和稿件编号）：\n\n浏览器：${browserName()}\n\n诊断报告编号：${report || '（选填，在追踪面板「设置 → 反馈问题」里点「发送诊断报告」获得）'}\n`,
+      `Journal or submission site (e.g. Sensors / susy.mdpi.com):\n\nWhat happened (what you saw and what you expected; copy any message word for word):\n\nHow it happens (your steps; every time or sometimes; since when):\n\nScreenshots (one of the extension and one of the submission site; please cover titles, names and manuscript IDs):\n\nBrowser: ${browserName()}\n\nDiagnostic report ID: ${report || '(optional; Settings → Report a problem → Send diagnostic report in the dashboard)'}\n`,
     ),
   );
 
@@ -299,6 +343,7 @@ export function toast(msg) {
   let t = document.getElementById('toast');
   if (!t) {
     t = Object.assign(document.createElement('div'), { id: 'toast', className: 'toast' });
+    t.setAttribute('role', 'status');
     document.body.appendChild(t);
   }
   t.textContent = msg;
@@ -307,59 +352,35 @@ export function toast(msg) {
   t._h = setTimeout(() => t.classList.remove('show'), 1800);
 }
 
-/** 诊断信息：用于反馈问题。只含平台状态、设置和运行日志，不含账号、密码和稿件标题。 */
-export async function diagnostics(state) {
-  const { logs = [] } = await chrome.storage.local.get('logs');
-  const items = Object.values(state.items);
-  return {
-      product: `${BRAND.name} ${BRAND.product}`,
-      version: chrome.runtime.getManifest().version,
-      userAgent: navigator.userAgent,
-      at: new Date().toISOString(),
-      settings: state.settings,
-      accounts: Object.fromEntries(Object.entries(state.creds.creds).map(([k, v]) => [k, { source: v.source, savedAt: v.savedAt }])),
-      elsevierLinks: state.creds.elsevierCount,
-      trackedIds: state.creds.trackCounts || {},
-      discovered: { scholaroneSites: state.discovered.scholaroneSites, ieeeSites: state.discovered.ieeeSites, s1Families: state.discovered.s1Families, tcctConfids: state.discovered.tcctConfids },
-      // 借用浏览器登录的平台（AIP 带期刊数）、你添加的网站：只记状态和归属，不记网址和期刊名
-      sessions: Object.fromEntries(Object.entries(state.sessions || {}).map(([k, v]) => [k, v ? { journals: v.journals.length, expired: v.expired.length } : null])),
-      sites: state.web.map((w) => ({ status: w.status || null, granted: w.granted, family: w.family || null, em: isEditorialManager(w.url) })),
-      platforms: state.platforms,
-      items: Object.fromEntries(Object.keys(PLATFORM_LABEL).map((p) => [p, items.filter((i) => i.platform === p).length])),
-      logs: logs.slice(-100).map((l) => `${new Date(l.at).toISOString()} ${l.level || 'info'} [${l.source}] ${l.msg}`),
-  };
-}
-
-/** 诊断报告：诊断信息加上各稿件的期刊和状态原文、去掉隐私的页面结构（pages，弹窗里读当前页）。
- *  先把全文给用户看，点「发送」才发；发完显示报告编号并复制，反馈时附上就能对上。 */
+// 用户可以先看完整内容，只有点「发送」才发出。发出后给编号，可直接带着编号去 GitHub 或邮件里补充说明。
 export async function openReport(state, pages = []) {
-  const report = {
-    ...(await diagnostics(state)),
-    journals: Object.values(state.items).map((i) => ({ platform: i.platform, journal: i.venue, status: maskText(i.status), stage: stageOf(i.status) })),
-    pages,
-  };
+  const report = await buildReport(state, pages);
   const dlg = document.createElement('dialog');
+  dlg.setAttribute('aria-labelledby', 'reportTitle');
   dlg.className = 'report card';
-  dlg.innerHTML = `<b>${L('发送诊断报告', 'Send a diagnostic report')}</b>
-    <div class="small">${L('下面是要发送的全部内容，稿件标题、姓名、邮箱和编号已替换掉。', 'This is everything that will be sent. Titles, names, emails and IDs are replaced.')}</div>
-    <textarea rows="2" maxlength="1000" placeholder="${L('出了什么问题？（选填）', 'What went wrong? (optional)')}"></textarea>
-    <pre></pre>
+  dlg.innerHTML = `<b id="reportTitle">${L('发送诊断报告', 'Send a diagnostic report')}</b>
+    <div class="small">${L('包含各平台的运行状态、最近的运行日志、稿件的状态记录和当前页面的结构，用来定位问题。不含账号密码、稿件标题、作者和完整稿件号。仅发给 mituan，保存 90 天。', 'Includes platform status, recent activity, manuscript status history and the structure of this page, so the problem can be pinned down. No passwords, titles, authors or full manuscript IDs. Sent only to mituan and kept for 90 days.')}</div>
+    <textarea aria-label="${L('备注', 'Note')}" rows="2" maxlength="1000" placeholder="${L('出了什么问题？（选填）', 'What went wrong? (optional)')}"></textarea>
+    <details><summary class="small">${L('查看发送内容', 'See what is sent')}</summary><pre></pre></details>
     <div class="row"><button class="primary sm" type="button" data-send>${L('发送', 'Send')}</button><button class="sm ghost" type="button" data-close>${L('取消', 'Cancel')}</button></div>`;
-  dlg.querySelector('pre').textContent = JSON.stringify(report, null, 2);
+  dlg.querySelector('pre').textContent = JSON.stringify(report, null, 1);
   dlg.addEventListener('click', async (e) => {
     if (e.target.closest('[data-close]')) return dlg.close();
+    const open = e.target.closest('[data-open]');
+    if (open) return window.open(open.dataset.open, '_blank', 'noopener');
     const btn = e.target.closest('[data-send]');
     if (!btn) return;
     btn.disabled = true;
     try {
       const id = await sendReport({ ...report, note: dlg.querySelector('textarea').value.trim() });
-      const copied = await navigator.clipboard.writeText(id).then(() => true, () => false);
-      dlg.innerHTML = `<b>${L('已发送', 'Sent')}</b>
-        <div class="small">${L(`报告编号 <code>${esc(id)}</code>${copied ? '（已复制）' : ''}。在 GitHub 或邮件里反馈时附上它。`, `Report ID <code>${esc(id)}</code>${copied ? ' (copied)' : ''}. Include it when you report the problem on GitHub or by email.`)}</div>
-        <div class="row"><button class="sm" type="button" data-close>${L('好', 'OK')}</button></div>`;
-    } catch {
+      dlg.innerHTML = `<b id="reportTitle">${L('已发送', 'Sent')}</b>
+        <div class="small">${L(`报告编号 <code>${esc(id)}</code>。想补充截图或跟进进展，可以带着编号反馈：`, `Report ID <code>${esc(id)}</code>. To add screenshots or follow up, report with this ID:`)}</div>
+        <div class="row"><button class="sm" type="button" data-open="${esc(reportIssue(id))}">${L('GitHub 反馈', 'GitHub issue')}</button><button class="sm" type="button" data-open="${esc(reportMail(id))}">${L('邮件反馈', 'Email')}</button><button class="sm ghost" type="button" data-close>${L('完成', 'Done')}</button></div>`;
+    } catch (e) {
       btn.disabled = false;
-      dlg.querySelector('.small').textContent = L('没发出去，请稍后再试。', "Couldn't send; try again later.");
+      dlg.querySelector('.small').textContent = e.status === 413 ? L('报告过大，请改用邮件反馈。', 'Report too large. Please use email.')
+        : e.status === 429 ? L('发送过于频繁，请稍后再试。', 'Too many reports. Please wait before retrying.')
+        : L('没发出去，请稍后再试。', "Couldn't send; try again later.");
     }
   });
   dlg.addEventListener('close', () => dlg.remove());

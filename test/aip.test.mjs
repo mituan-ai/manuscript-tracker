@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { parseHTML } from 'linkedom';
 import { pxpPage } from '../lib/extract.js';
 import { response } from './fake.mjs';
+import { request } from '../lib/http.js';
 
 const { default: aip } = await import('../adapters/aip.js');
 
@@ -23,6 +24,7 @@ function setup(pages, sites, { alive = () => true } = {}) {
   };
   let state = { connected: true, sites, expired: [] };
   const ctx = {
+    request,
     alive,
     log: () => {},
     getCred: async () => null,

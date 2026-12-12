@@ -2,7 +2,7 @@
 
 这份清单是「支持哪些期刊」的唯一底稿，供网站、扩展、README 和宣传文案取用。扩展按投稿系统接入，同一系统上的期刊都能用，所以表里列的是代表期刊，不是全部。
 
-最后更新：2026-12-08（随 0.9.0 发布）
+最后更新：2026-12-12（随 0.9.1 发布）
 
 **对外只说两种：支持、暂不支持。**「验证情况」一列只给自己看，用来决定宣传时点不点名、出问题先查哪里，不出现在网站和扩展里。
 
@@ -69,19 +69,19 @@
 
 两条路，GitHub 在前：
 
-1. **GitHub issue（推荐）**：公开，能贴截图、来回讨论，也方便别人搜到同样的问题。表单模板在 `.github/ISSUE_TEMPLATE/`：`bug.yml`（问题反馈）和 `journal.yml`（希望支持的期刊），空白 issue 已关闭。扩展打开的链接只预填版本号、浏览器、网站首页这类不敏感的信息；诊断信息复制到剪贴板，由用户决定贴不贴（日志里有期刊名）。
+1. **GitHub issue（推荐）**：公开，能贴截图、来回讨论，也方便别人搜到同样的问题。表单模板在 `.github/ISSUE_TEMPLATE/`：`bug.yml`（问题反馈）和 `journal.yml`（希望支持的期刊），空白 issue 已关闭。扩展打开的链接只预填版本号、浏览器、网站首页这类不敏感的信息；诊断信息复制到剪贴板，由用户决定贴不贴（摘要不含日志、期刊名和网页正文）。
 2. **邮件 mituan@eonmaze.com（不公开）**：模板和 GitHub 表单问同样的内容。
 
-两边都按「哪个期刊或网站、看到什么、本来应该是什么、怎么出现的、截图、诊断信息」逐项引导，免得用户只写一句话没法查。入口：扩展「设置 → 反馈问题」（两个按钮，点时复制诊断信息；页脚「问题反馈」跳到这里）、账号页和欢迎页底部的「没有你投稿的期刊？」、弹窗里「暂不支持」的提示、官网「支持范围」和常见问题（`#feedback`）、README。模板文字在 `ui/common.js` 的 `requestIssue`、`requestMail`、`reportIssue`、`reportMail`；官网和 README 里各有一份同样的 mailto 链接，改模板时一起改。
+两边都按「哪个期刊或网站、看到什么、本来应该是什么、怎么出现的、截图、诊断信息」逐项引导，免得用户只写一句话没法查。入口：扩展「设置 → 反馈问题」（GitHub 和邮件按钮复制摘要，发送报告可预览后直接提交；页脚「问题反馈」跳到这里）、账号页和欢迎页底部的「没有你投稿的期刊？」、弹窗里「暂不支持」的提示、官网「支持范围」和常见问题（`#feedback`）、README。模板文字在 `ui/common.js` 的 `requestIssue`、`requestMail`、`reportIssue`、`reportMail`；官网和 README 里各有一份同样的 mailto 链接，改模板时一起改。
 
 ## 五、实现备注（给后续开发）
 
 - 缺账号或权限（`need-credential`）：`background.js` 的 `runPlatform` 统一处理。从没查成功过的平台记为「未配置」并设 `noSession`（IEEE、TCCT 的 `enabled` 据此不再去试，你没用的平台不会被访问）；查成功过的、并且这个平台还有在审稿件时，算要你动手的问题（`lib/view.js` 的 `needsYou`：问题横幅、图标「!」，刚出现时通知一次；没有在审稿件的只在账号页卡片里说）。打开该平台页面、填写或记下账号时清掉 `noSession`；删掉一个平台的最后一个账号时清掉 `lastOkAt`，当作不再用它。
 - 密码被拒：只有一个账号的平台记 `rejectedStamp`（账号指纹），换账号之前定时查询跳过它（`stillRejected`）。ScholarOne、AIP 按期刊记在平台状态的 `rejected` 里（`rejectsPerSite`），只跳过那本期刊，其他期刊照查；账号页在那本期刊的账号旁标红。自动登录提交两次还停在登录页、又没有错误提示时，不算密码被拒，窗口留给你。
 - 服务器出错（5xx、限流）：`lib/http.js` 的 `request` 直接抛「暂时不可用」，不当成没登录或改版；逐条查询的 Elsevier、IOP 用 `allowDown` 自己区分。
-- 自动识别（`content/capture.js` → `onWebPage`）不收审稿人、编辑工作台上的表格（`scanPage` 的 `notAuthor`）。
+- 弹窗、自动识别和后台刷新不收审稿人、编辑工作台上的表格（`scanPage` 的 `notAuthor`）。
 - 所有「读-改-写」本地存储的操作（稿件、平台状态、设置、日志、全部清除）都排在 `lib/store.js` 的同一个队列里；作废的查询（断开、全部清除之后）不再写平台状态。
-- 权限（0.7.0 起）：已支持和计划支持的投稿系统都写进了清单的必需权限 `host_permissions`（`*.manuscriptcentral.com`、`*.papercept.net`、`*.editorialmanager.com`、`susy.mdpi.com`、Springer Nature、Frontiers、OpenReview、知网等），用户不用再逐个点「允许」。代价是：每次往必需权限里加新网址，已安装的扩展在商店更新后都会被停用一次，要用户去扩展页重新启用；所以以后接入新平台，尽量用已在名单里的网址。名单外的网站仍走可选权限 `https://*/*`，在用户添加时单独申请。`lib/hosts.js` 的 `PERMISSION` 和各处的 `permissions.contains` 检查仍然保留：用户在浏览器里把网站访问改成「点击时」或「特定网站」后，必需权限也会被收回，这时界面靠它们请用户再允许。
+- 权限：清单保留专用平台和常用投稿系统的访问权限。尚未接入的系统通过 activeTab 手动识别。其他网站沿用已有「允许后台更新」入口，拒绝或撤销授权后仍可手动刷新。
 - ScholarOne 站点标识：mc 上是 `tii`，其他服务器是 `mc03/ieee-jas`。旧数据都是 mc 上的，不需要迁移。会话按服务器分，某个站点需要重新登录时，只顺带重登同一台服务器上的站点。
 - 0.5.x 时 mc03、PaperCept、MDPI 还没有专门支持，用户可能把它们加成了「其他投稿网站」。升级后不做迁移：同一篇稿件在通用识别和专门支持的平台都有时，`hideDuplicates`（`lib/normalize.js`）只显示、只通知专门支持的那一条。
 - PaperCept 三个站点共用 `adapters/paperplaza.js` 的 `makePaperPlaza`，账号 id 分别是 `paperplaza`、`css`、`ras`。
@@ -91,5 +91,5 @@
 - AIP：`adapters/aip.js` 加 `lib/extract.js` 的 `pxpPage`。每本期刊：主页 `/cgi-bin/main.plex?form_type=home`（只靠 Cookie）→ 文字里带 Manuscripts 的文件夹链接（只跟一层，不跟投稿、说明、出版状态）→ `form_type=view_ms` 稿件详情页的 Current Stage。页面用 `<base href>` 配相对链接。详情页里有「Continue Partial Submission」的是草稿。要加的期刊记在平台状态 `sites` 里：连接时（加上已经打开的 AIP 标签页）、之后打开 `*.peerx-press.org/cgi-bin/main.plex`、页面脚本看到没有密码框（已登录）时由 `background.js` 的 `noticeSession` → `addAipSite` 加入（登录页和主页同一个网址，所以不能只看网址）。只跟同一网站 `/cgi-bin/main.plex` 下的链接，`form_type` 像操作的不跟；已登录的页面靠退出链接判断。期刊记录里的 `okAt` 是最近一次读成功的时间：只打开过登录页、从没读成功的期刊不提示也不列出；读成功过、后来遇到登录页的记进 `expired`，和「其他网站」一样单独提示。拿到第一份在审稿件后，核对文件夹页和阶段名称（`lib/normalize.js` 里 eJournalPress 的说法未实测）。
 - Springer Nature Snapp：`adapters/snapp.js` 加 `lib/extract.js` 的 `snappPage`。列表页 `submission.springernature.com/your-submissions` 由服务器渲染，只靠 Cookie。登录在会话 Cookie `idp_session` 里：后台请求续不上，真实页面里能（2026-12 实测），所以过期时走 `signInWindow`；登录页先填邮箱（`#login-email`），下一页填密码（密码页结构还没实测）；没登录时经 `idp.springernature.com` 跳到 `idp-personal-authenticator.springernature.com` 的登录页（只有邮箱框，没有密码框，所以按最终域名判断）；没有稿件时 `.c-submissions-list` 里是「No records found」。草稿不在列表里，草稿的详情页返回 500，所以至今没见过有稿件时的列表。详情页 `/submission-details/<uuid>`（地址来自第三方扩展 doctorqing/manuscript-tracker）都按文字找、限定在各自那一节：状态取「Current status」之后、下一节之前的第一个标题，备选「Progress so far」后面列表里带 `aria-current` 的一步（这一节只列走过的步骤，没有标记时取最后一项）；Title、Type、Journal 在「Your submission」之后找。列表页既不是空列表、又找不到详情页链接时报改版，不当成 0 篇；有下一页时提示只查了第一页；单篇详情页出错不影响其他稿件。拿到第一份真实稿件后，核对列表页的链接和详情页。
 - 弹窗里的「暂不支持」提示：`lib/hosts.js` 的 `UNSUPPORTED_SITES`（Frontiers、Taylor & Francis 新门户、ACS、Science、OpenReview），和本文「暂不支持」表一致；中文期刊系统各用各的域名，不在里面。只在没识别到稿件、又不是已添加的网站时显示；邮件模板只带网站首页，期刊名留给用户填（页面上猜出来的可能是稿件标题）。
-- 备份与恢复：`lib/backup.js`（PBKDF2-SHA256 60 万次派生 AES-GCM 密钥加密，格式 `mituan-backup` v1）和 `background.js` 的 `collectBackup`、`restoreBackup`。备份含凭证库、设置、已连接的平台（AIP 带期刊）、添加的网站和稿件记录，不含日志、会话和 ScholarOne 令牌。文件不可信：文件头（哈希、迭代次数 10 万到 200 万、各段编码和长度）严格校验，内容按白名单重建（`cleanVault`、`cleanSettings`、`newItems`）。恢复是合并：同一账号保留保存时间更晚的（一样新时保留本机的），链接和稿件号取并集，本机已有的稿件不被覆盖；恢复前作废正在进行的查询，之后全部查询一次。
+- 备份与恢复：`lib/backup.js`（PBKDF2-SHA256 60 万次派生 AES-GCM 密钥加密，格式 `mituan-backup` v1）和 `background.js` 的 `collectBackup`、`restoreBackup`。备份含凭证库、设置、已连接的平台（AIP 带期刊）、添加的网站和稿件记录，不含日志、会话和 ScholarOne 令牌。文件不可信：文件头（哈希、迭代次数 10 万到 200 万、各段编码和长度）严格校验，内容按白名单重建（`cleanVault`、`cleanSettings`、`newItems`）。恢复是合并：同一账号保留保存时间更晚的（一样新时保留本机的），链接和稿件号取并集，本机已有的稿件不被覆盖；恢复前作废正在进行的查询，设置、密文与稿件一次提交。本机已断开的平台保持断开，关闭的登录捕获不会被恢复操作开启。
 - 升级验证情况：用真实稿件跑一次，把页面样本放进 `test/fixtures.local/`（不入库），在测试里加用例。APS 尤其需要一份查到稿件时的结果页。

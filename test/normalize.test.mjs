@@ -60,6 +60,78 @@ test('状态归类：各平台真实出现过的状态', () => {
   for (const [s, want] of Object.entries(cases)) assert.equal(stageOf(s), want, s);
 });
 
+test('Automatica 旧记录重新归类为拒稿，保留原文并退出进行中', () => {
+  const status = 'Returned without review';
+  const [it] = prepareItems({ a: { platform: 'paperplaza', venue: 'Automatica', status, lastChangedAt: Date.now() } });
+  assert.equal(it.status, status);
+  assert.equal(it.stage, 'rejected');
+  assert.equal(isActive(it), false);
+  assert.equal(isRecentResult(it), true);
+});
+
+test('未送审退稿：区分编辑决定、补件、允许重投和审稿事件', () => {
+  const cases = {
+    'Returned without evaluation': 'rejected',
+    'Returned without review - out of scope': 'rejected',
+    'Returned without review (missing author response)': 'revision',
+    'Returned without review - missing paper ID': 'revision',
+    'Return without review': 'rejected',
+    'Returned Without Peer Review': 'rejected',
+    'Manuscript returned to the authors without external review': 'rejected',
+    'Returned without external peer-review (12-Dec-2026)': 'rejected',
+    'Returned without further review': 'rejected',
+    'Returned without refereeing': 'rejected',
+    'Returned without being sent to reviewers': 'rejected',
+    'Returned without being sent out for peer review': 'rejected',
+    '  Returned\u00a0without  review. ': 'rejected',
+    'Reject without the option to resubmit': 'rejected',
+    'Rejected for missing documents': 'rejected',
+    'Rejected - do not resubmit': 'rejected',
+    'Returned for clarification': 'revision',
+    'Manuscript returned without external review due to absent or missing information': 'revision',
+    'Returned without review for corrections': 'revision',
+    'Returned without review - please resubmit': 'revision',
+    'Provisionally rejected - may be resubmitted as Regular Paper': 'revision',
+    'Rejected - may not be resubmitted': 'rejected',
+    'Rejected - may be resubmitted as Technical Communique': 'revision',
+    'Reviewer returned without review': 'reviewing',
+    'Accepted without review': 'accepted',
+    'Withdrawn without review': 'withdrawn',
+    'Returned to author': 'unknown',
+    'Not yet sent for review': 'submitted',
+    'Reviewer rejected invitation': 'reviewing',
+    '未被录用': 'rejected',
+    'Not yet accepted': 'unknown',
+    'Rejected: no option to resubmit': 'rejected',
+    'Returned without review – out of scope': 'rejected',
+    'Returned without review (out of scope)': 'rejected',
+    'Returned without review - out of scope (12-Dec-2026)': 'rejected',
+    'Returned for revision': 'revision',
+  };
+  for (const [s, want] of Object.entries(cases)) assert.equal(stageOf(s), want, s);
+});
+
+test('PaperCept、IEEE Access 和 MDPI：重投许可与禁止重投', () => {
+  const cases = {
+    'Provisionally rejected': 'revision',
+    'Rejected for Special Issue - may be resubmitted as Regular Paper': 'revision',
+    'Reject and Encourage Resubmission': 'revision',
+    'Reject and Decline Resubmission': 'rejected',
+    'Reject (updates required before resubmission)': 'revision',
+    'Reject (do not encourage resubmission)': 'rejected',
+    'Reject (encourage resubmit)': 'revision',
+    'Reject (do not encourage resubmit)': 'rejected',
+    'Reject (Resubmission not permitted)': 'rejected',
+    'Reject (Resubmission permitted)': 'revision',
+    'Rejected without the opportunity to revise and resubmit': 'rejected',
+    'Rejected on resubmission': 'rejected',
+    'Reject and Resubmit': 'revision',
+    'Reject without review': 'rejected',
+    'Revise before review': 'revision',
+  };
+  for (const [s, want] of Object.entries(cases)) assert.equal(stageOf(s), want, s);
+});
+
 test('日期解析与格式化', () => {
   assert.equal(parseDate('03-Mar-2026'), new Date(2026, 2, 3).getTime());
   assert.equal(fmtDate(parseDate('03-Mar-2026')), '03-Mar-2026');
@@ -154,4 +226,17 @@ test('可重投的稿件用新稿号重投后，不再算进行中', () => {
   assert.equal(isActive(by['TII-26-1000']), false);
   assert.equal(by['TII-26-3000.R1'].stage, 'revision');
   assert.equal(isActive(by['TII-26-3000.R1']), true);
+});
+
+test('旧版不能隐藏最新修订版，跨刊同题或同号不合并', () => {
+  const now = Date.now();
+  const a = { platform: 'scholarone', manuscriptId: 'EX-001', venue: 'Journal A', title: 'A synthetic manuscript', status: 'Major revision', decidedAt: now };
+  const b = { ...a, platform: 'rex', status: 'Under Review', manuscriptId: 'EX-001.R1' };
+  const c = { ...b, venue: 'Journal B', submittedAt: now, manuscriptId: 'EX-002' };
+  const d = { ...c, manuscriptId: 'EX-001' };
+  const items = prepareItems({ a, b, c, d });
+  assert.deepEqual(items.map((i) => i.key), ['a', 'b', 'c', 'd']);
+  assert.equal(items[0].stage, 'revision');
+  assert.equal(parseDate('2026-02-31'), null);
+  assert.equal(fmtDate(9e15), '');
 });

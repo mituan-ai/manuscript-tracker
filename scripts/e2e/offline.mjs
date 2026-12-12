@@ -1,0 +1,162 @@
+// 使用一次性配置，不读开发浏览器的账号。外部域名不可解析，投稿接口用虚构数据。
+import assert from 'node:assert/strict';
+import { existsSync, readdirSync } from 'node:fs';
+import { dirname, join, relative } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { chromium } from 'playwright-core';
+
+const root = fileURLToPath(new URL('../../', import.meta.url));
+// 与 browser.sh 一样，优先使用当前版本，缺失时可复用已安装的 Chrome for Testing。
+function browserPath() {
+  const preferred = process.env.CHROME_BIN || chromium.executablePath();
+  if (process.env.CHROME_BIN || existsSync(preferred)) return preferred;
+  const cache = dirname(dirname(dirname(preferred)));
+  const binary = relative(dirname(dirname(preferred)), preferred);
+  if (existsSync(cache)) {
+    const versions = readdirSync(cache).filter((name) => /^chromium-\d+$/.test(name)).sort((a, b) => b.localeCompare(a, 'en', { numeric: true }));
+    for (const name of versions) if (existsSync(join(cache, name, binary))) return join(cache, name, binary);
+  }
+  throw new Error('请安装 Chrome for Testing 或设置 CHROME_BIN');
+}
+const ctx = await chromium.launchPersistentContext('', {
+  headless: true, executablePath: browserPath(),
+  args: ['--disable-extensions-except=' + root, '--load-extension=' + root, '--host-resolver-rules=MAP * ~NOTFOUND', '--no-proxy-server'],
+});
+try {
+  const sw = ctx.serviceWorkers()[0] || await ctx.waitForEvent('serviceworker');
+  const base = new URL('ui/', sw.url()).href;
+  const p = await ctx.newPage();
+  const errors = [];
+  p.on('pageerror', (e) => { errors.push(e.message); console.error(e.message); });
+  p.setDefaultTimeout(6000);
+  const send = (type, data = {}) => p.evaluate((m) => chrome.runtime.sendMessage(m), { type: 'ui:' + type, ...data });
+  const idle = async () => p.waitForFunction(async () => !(await chrome.runtime.sendMessage({ type: 'ui:state' })).running.length);
+  const open = async (hash) => {
+    await p.goto(base + 'options.html#' + hash);
+    await p.waitForSelector('#tabs button.on');
+  };
+  await open('settings');
+  for (const tab of ctx.pages()) if (tab !== p) await tab.close();
+  await sw.evaluate(async () => {
+    await chrome.alarms.clearAll();
+    globalThis.fetch = async (url) => new Response(JSON.stringify(url.includes('tracker/')
+      ? { PubdNumber: 'DEMO-123', JournalName: 'Demo', Status: 3 } : { stage: 0 }), { headers: { 'Content-Type': 'application/json' } });
+  });
+  const ids = ['AA-10000', 'BB-20000', 'CC-30000'];
+  const add = (text) => send('setIds', { kind: 'iop', text, append: true });
+  const results = await Promise.all(ids.map(add));
+  assert.ok(results.every((r) => r.ok && r.count === 1));
+  assert.deepEqual((await send('getIds', { kind: 'iop' })).lines.sort(), ids);
+  assert.equal((await add(ids[0])).count, 0);
+  assert.equal((await send('setIds', { kind: 'iop', before: [ids[0]], text: '' })).code, 'stale');
+  await idle();
+  assert.ok(!(await send('state')).platforms.iop.lastOkAt);
+  await open('settings');
+  await p.waitForSelector('#view-settings');
+  await p.click('#sendReport');
+  await p.click('dialog details summary');
+  assert.match(await p.locator('dialog pre').innerText(), /"schema": 2/);
+  assert.doesNotMatch(await p.locator('dialog pre').innerText(), /AA-10000|BB-20000|CC-30000/);
+  await p.keyboard.press('Escape');
+  await send('saveSettings', { patch: { captureLogins: false } });
+  await p.waitForFunction(() => !document.querySelector('#capture').checked);
+  const text = '12345678-aaaa-bbbb-cccc-123456789012';
+  assert.ok((await send('setElsevier', { text, append: true })).ok);
+  await idle();
+  const { items } = await send('state');
+  assert.ok(items['elsevier:DEMO-123'].trackRef);
+  assert.ok(!JSON.stringify(items).includes(text));
+  const password = 'test-only';
+  const backup = await send('exportBackup', { password });
+  assert.ok(backup.ok);
+  await sw.evaluate(async () => {
+    const { vault } = await chrome.storage.local.get('vault');
+    vault.ct = (vault.ct.startsWith('a') ? 'b' : 'a') + vault.ct.slice(1);
+    await chrome.storage.local.set({ vault });
+  });
+  assert.ok((await send('state')).vaultError);
+  assert.equal((await send('exportBackup', { password })).code, 'vault-unreadable');
+  assert.equal((await add('DD-12345')).code, 'vault-unreadable');
+  assert.ok((await send('importBackup', { password, text: backup.text, replace: true })).ok);
+  await idle();
+  assert.equal((await send('state')).creds.elsevierCount, 1);
+  assert.equal((await send('state')).settings.captureLogins, false);
+  assert.equal((await send('importBackup', { password, text: backup.text })).items, 0);
+  await idle();
+  await open('accounts/elsevier');
+  await p.click('.fam[data-family=elsevier] [data-ids-edit]');
+  const links = p.locator('form[data-ids=elsevier] textarea');
+  assert.ok((await links.inputValue()).includes(text));
+  // 清空时所有打开的扩展页都应重载，旧表单也不能保留链接。
+  const reload = p.waitForEvent('load');
+  await p.evaluate((m) => {
+    chrome.runtime.sendMessage(m).catch(() => {});
+    setTimeout(() => chrome.runtime.sendMessage({ type: 'ui:clearAll' }), 20);
+  }, { type: 'ui:importBackup', text: backup.text, password });
+  await reload;
+  await p.waitForSelector('#tabs button.on');
+  await idle();
+  assert.equal((await send('state')).creds.elsevierCount, 0);
+  assert.equal(await links.inputValue(), '');
+  console.log('✓ 并发追加、快照冲突、损坏库、恢复和清空');
+  await open('settings');
+  await sw.evaluate(async () => {
+    const items = {};
+    for (let i = 1; i <= 8; i++) {
+      const key = 'web:demo:' + i;
+      items[key] = { key, platform: 'web', venue: 'Demo Journal', manuscriptId: 'JOURNAL-D-26-0000' + i, title: 'Synthetic manuscript title ' + i,
+        status: i === 1 ? 'Accepted' : 'Under Review', unseen: true, lastChangedAt: Date.now(), history: [] };
+    }
+    await chrome.storage.local.set({ items });
+  });
+  await p.reload();
+  await p.waitForSelector('#view-settings');
+  for (const width of [320, 390, 480, 768, 1280]) {
+    await p.setViewportSize({ width, height: 760 });
+    await p.evaluate(() => document.fonts.ready.then(() => true));
+    assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'settings ' + width);
+  }
+  await p.waitForTimeout(3200);
+  assert.equal(Object.values((await send('state')).items).filter((i) => i.unseen).length, 8);
+  // 诊断报告：稿件状态可用于排查，标题和稿件号不出现；发送后可带编号去 GitHub
+  await p.evaluate(() => { globalThis.sent = null; globalThis.fetch = async (_, o) => { globalThis.sent = JSON.parse(o.body); return new Response('{"id":"20261212-abcdef"}'); }; });
+  await p.click('#sendReport');
+  await p.fill('dialog textarea', 'e2e note');
+  await p.click('dialog [data-send]');
+  await p.waitForSelector('dialog [data-open]');
+  const sent = await p.evaluate(() => globalThis.sent);
+  assert.equal(sent.note, 'e2e note');
+  assert.equal(sent.manuscripts.length, 8);
+  assert.ok(sent.manuscripts.every((m) => m.idShape === 'AAAAAAA-A-99-99999' && m.status));
+  assert.doesNotMatch(JSON.stringify(sent), /Synthetic manuscript|JOURNAL-D-26/);
+  assert.match(await p.locator('dialog [data-open]').first().getAttribute('data-open'), /report=20261212-abcdef/);
+  await p.click('dialog [data-close]');
+  // 页面里没接住的异常记进日志，带调用栈
+  await p.evaluate(() => setTimeout(() => Promise.reject(new Error('e2e-crash'))));
+  await p.waitForFunction(async () => ((await chrome.storage.local.get('logs')).logs || []).some((l) => l.msg.includes('e2e-crash') && l.stack));
+  await open('manuscripts');
+  await p.waitForSelector('.ms');
+  await p.waitForFunction(async () => Object.values((await chrome.storage.local.get('items')).items).some((i) => !i.unseen));
+  assert.ok((await send('state')).items['web:demo:1'].unseen);
+  await p.fill('#search', 'not-in-results');
+  await open('ms=web%3Ademo%3A1');
+  await p.waitForSelector('.ms[aria-expanded=true]');
+  assert.equal(await p.inputValue('#search'), '');
+  await p.fill('#search', 'not-in-results');
+  await send('openPanel', { hash: '#ms=web%3Ademo%3A1' });
+  await p.waitForSelector('.ms[aria-expanded=true]');
+  assert.equal(await p.inputValue('#search'), '');
+  await p.goto(base + 'popup.html');
+  await p.evaluate(async (text) => {
+    await chrome.storage.local.set({ platforms: { wiley: { status: 'parse-error' } } });
+    chrome.tabs.query = async () => [{ url: 'https://track.authorhub.elsevier.com/?uuid=' + text }];
+    await import('./popup.js?mock-tab');
+  }, text);
+  await p.waitForSelector('#hereAdd');
+  await p.waitForSelector('a.ms');
+  assert.equal(await p.locator('.ms').first().evaluate((el) => el.tabIndex), 0);
+  assert.deepEqual(errors.filter((e) => e !== 'e2e-crash'), []); // 上面故意触发的异常
+  console.log('✓ 设置页、可见版本已读、稿件定位和弹窗键盘访问');
+} finally {
+  await ctx.close();
+}

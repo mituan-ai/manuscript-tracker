@@ -13,7 +13,7 @@
 
 import { needCredential, authRejected, needHuman, parseError } from '../lib/errors.js';
 import { B, prefixB } from '../lib/i18n.js';
-import { request, formWith, assertCredentialOrigin, sleep, throwIfDown } from '../lib/http.js';
+import { formWith, assertCredentialOrigin, sleep, throwIfDown } from '../lib/http.js';
 import { openWorker, navigateWorker, waitWorker, closeWorker, fetchViaTab, isWorkerTab } from '../lib/worker.js';
 import { parseDate } from '../lib/normalize.js';
 import { S1_SITE, s1Url, s1Pattern, s1NeedsGrant } from '../lib/hosts.js';
@@ -41,12 +41,13 @@ class Session {
   }
 
   async page(url, form) {
+    if (!this.ctx.alive()) throw new Error('Cancelled');
     if (form) {
       const next = new URLSearchParams(form).get('NEXT_PAGE');
       if (next && !ALLOWED_NEXT.has(next)) throw new Error(`拒绝访问非查看类页面 ${next}`);
     }
     // 窗口里代发的请求不经过 request()：服务器出错要自己判断
-    const r = this.tabMode ? throwIfDown(await fetchViaTab(this.worker.tabId, url, { form })) : await request(url, { form });
+    const r = this.tabMode ? throwIfDown(await fetchViaTab(this.worker.tabId, url, { form })) : await this.ctx.request(url, { form });
     return this.ctx.extract('s1Page', r.text, r.url);
   }
 
@@ -62,7 +63,7 @@ async function credFor(ctx, site) {
   const cred = await ctx.getCred(`scholarone:${site}`);
   if (!cred) throw needCredential(B('请打开一次该期刊的作者中心', "Open the journal's Author Center once"));
   const st = await ctx.getState();
-  if (!ctx.force && st.rejected?.[site] === credStamp(cred))
+  if (st.rejected?.[site] === credStamp(cred))
     throw authRejected(B('密码被拒绝：请在账号页更新', 'Password rejected: update it on the Accounts tab'));
   return cred;
 }
@@ -97,6 +98,7 @@ async function submitLogin(s, site, p, cred) {
 
 async function loginWindow(ctx, s, site, cred) {
   const url = s1Url(site);
+  if (!ctx.alive()) throw new Error('Cancelled');
   const label = `ScholarOne ${site}`;
   if (s.worker && isWorkerTab(s.worker.tabId)) await navigateWorker(s.worker, url, { site, credId: cred.id, label });
   else {
@@ -122,7 +124,7 @@ async function tryTokens(ctx, s, site) {
 }
 
 /** 从作者看板（或登录后的首页）出发，读完所有队列：有决定的、修改中的、合著的……跳过草稿和邮件。 */
-async function collect(ctx, s, site, venue, start) {
+async function collect(ctx, s, site, venue, start, warnings) {
   const url = s1Url(site);
   let dash = start;
   if (dash.kind !== 'dashboard') dash = await s.page(start.action || url, formWith(start.pairs, { ...DASH, XIK_CUR_ROLE_ID: start.roleId }));
@@ -138,7 +140,8 @@ async function collect(ctx, s, site, venue, start) {
     await sleep(600);
     const p = await s.page(last.action || url, formWith(last.pairs, { ...DASH, MS_LIST_TO_DISPLAY: q.value }));
     if (p.kind !== 'dashboard') {
-      ctx.log(`${site}：队列「${q.name}」没有打开（${p.kind}）`, 'error');
+      warnings.push(prefixB(site, B('部分队列未能读取', 'Some queues could not be read')));
+      ctx.log(B(`${site}：队列「${q.name}」没有打开（${p.kind}）`, `${site}: could not open ${q.name} (${p.kind})`), 'error');
       continue;
     }
     rows.push(...p.rows.map((r) => ({ ...r, queue: q.name })));
@@ -204,7 +207,7 @@ export default {
         warnings.push(prefixB(site, B(`请允许访问 ${host}：在账号页的期刊站点旁点「允许」`, `Allow access to ${host}: click Allow next to the site on the Accounts tab`)));
       }
     }
-    if (!sites.length && warnings.length) return { items: [], warnings };
+    if (!sites.length && warnings.length) return { items: [], warnings, checked: false };
     if (!sites.length) return { items: [], note: B('还没有要查的期刊：打开一次期刊的作者中心即可', 'No journals yet: open a journal\'s Author Center once') };
     if (await userActive(ctx)) return { skipped: true, note: B('你最近使用过 ScholarOne，本轮跳过', 'Skipped this round because you used ScholarOne recently') };
     const names = (await ctx.getState('rex')).siteNames || {};
@@ -219,23 +222,24 @@ export default {
       warnings.push(prefixB(site, e.message));
       firstError ||= e;
     };
-    const markRejected = async (site, cred) => {
-      const st = await ctx.getState();
-      await ctx.setState({ rejected: { ...(st.rejected || {}), [site]: credStamp(cred) } });
+    const record = async (site, page) => {
+      const rows = await collect(ctx, s, site, venue(site), page, warnings);
+      items.push(...rows);
+      done.add(site);
+      ctx.log(B(`${site}：${rows.length} 篇`, `${site}: ${rows.length} manuscripts`));
     };
+    const markRejected = (site, cred) =>
+      ctx.updateState((st) => ({ ...st, rejected: { ...st.rejected, [site]: credStamp(cred) } }));
 
     try {
       // 1. 先用令牌。打开任何一个登录页都会让所有站点掉线，所以令牌必须在登录之前用掉
       const needLogin = [];
       for (const site of sites) {
+        if (!ctx.alive()) return { items: [] };
         try {
           const dash = await tryTokens(ctx, s, site);
-          if (dash) {
-            const rows = await collect(ctx, s, site, venue(site), dash);
-            ctx.log(`${site}：${rows.length} 篇`);
-            items.push(...rows);
-            done.add(site);
-          } else needLogin.push(site);
+          if (dash) await record(site, dash);
+          else needLogin.push(site);
         } catch (e) {
           if (e.code === 'blocked') needLogin.push(site);
           else fail(site, e);
@@ -254,7 +258,7 @@ export default {
       if (batch.length) {
         // 打开任何登录页，同一台服务器上已经查完的站点也会被登出（会话 Cookie 按服务器分，mc 和 mc03 互不影响）：
         // 有账号的话一起重新登录，下一轮就都能直接用令牌。实测先把所有登录页都打开、再逐个提交账号，多个站点可以同时保持登录。
-        ctx.log(`会话已失效，自动登录：${batch.map((b) => b.site).join('、')}`);
+        ctx.log(B(`会话已失效，自动登录：${batch.map((b) => b.site).join('、')}`, `Signing in again: ${batch.map((b) => b.site).join(', ')}`));
         const serverOf = (site) => (site.includes('/') ? site.split('/')[0] : 'mc');
         const servers = new Set(batch.map((b) => serverOf(b.site)));
         for (const site of [...done].filter((x) => servers.has(serverOf(x)))) {
@@ -263,6 +267,7 @@ export default {
         }
         const viaWindow = [];
         for (const b of batch) {
+          if (!ctx.alive()) return { items: [] };
           try {
             b.login = await openLoginPage(s, b.site);
           } catch (e) {
@@ -272,16 +277,12 @@ export default {
           await sleep(500);
         }
         for (const b of batch.filter((x) => x.login)) {
+          if (!ctx.alive()) return { items: [] };
           try {
             const home = await submitLogin(s, b.site, b.login, b.cred);
-            ctx.log(`${b.site}：登录成功`);
+            ctx.log(B(`${b.site}：登录成功`, `${b.site}: signed in`));
             if (done.has(b.site)) await saveTokens(ctx, b.site, home);
-            else {
-              const rows = await collect(ctx, s, b.site, venue(b.site), home);
-              ctx.log(`${b.site}：${rows.length} 篇`);
-              items.push(...rows);
-              done.add(b.site);
-            }
+            else await record(b.site, home);
           } catch (e) {
             if (e.code === 'auth-rejected') await markRejected(b.site, b.cred);
             fail(b.site, e);
@@ -291,12 +292,11 @@ export default {
 
         // 3. 后台请求被 Cloudflare 拦下的站点：在最小化窗口里由页面脚本登录
         for (const b of viaWindow) {
+          if (!ctx.alive()) return { items: [] };
           try {
-            ctx.log(`${b.site}：后台登录被 Cloudflare 拦截，改用最小化窗口`);
+            ctx.log(B(`${b.site}：后台登录被 Cloudflare 拦截，改用最小化窗口`, `${b.site}: switching to a minimized window`));
             const home = await loginWindow(ctx, s, b.site, b.cred);
-            const rows = await collect(ctx, s, b.site, venue(b.site), home);
-            ctx.log(`${b.site}：${rows.length} 篇（窗口）`);
-            items.push(...rows);
+            await record(b.site, home);
           } catch (e) {
             if (e.code === 'auth-rejected') await markRejected(b.site, b.cred);
             fail(b.site, e);

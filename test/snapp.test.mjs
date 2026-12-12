@@ -5,6 +5,7 @@ import { parseHTML } from 'linkedom';
 import { snappPage } from '../lib/extract.js';
 import { stageOf } from '../lib/normalize.js';
 import { response } from './fake.mjs';
+import { request } from '../lib/http.js';
 
 const { default: snapp } = await import('../adapters/snapp.js');
 
@@ -42,7 +43,7 @@ function mock(routes) {
     return response(final, status, body);
   };
 }
-const ctx = { log: () => {}, alive: () => true, extract: async (_n, html, url) => snappPage(doc(html), url), signIn: async () => null };
+const ctx = { request, log: () => {}, alive: () => true, extract: async (_n, html, url) => snappPage(doc(html), url), signIn: async () => null };
 
 test('Snapp：没登录（跳到 idp 登录页）→ 在最小化窗口里续登；续不上 → 请你登录一次', async () => {
   mock({ '/your-submissions': ['https://idp-personal-authenticator.springernature.com/gateway?response_type=code', 200, page('<input type="email">')] });

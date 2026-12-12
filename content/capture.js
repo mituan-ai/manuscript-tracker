@@ -23,7 +23,14 @@
     if (sig === last) return;
     last = sig;
     sent++;
-    chrome.runtime.sendMessage({ type: 'tracker:webpage', html: document.documentElement.outerHTML }).catch(() => {});
+    // 仅取识别所需的标题和表格。嵌入框架还带上外层工作台标题，避免误收审稿任务。
+    const headings = (d) => [d.title, ...[...d.querySelectorAll('h1, h2, .title')].map((el) => el.textContent)].join(' ');
+    const title = document.createElement('h1');
+    title.textContent = headings(document) + (window === top ? '' : ' ' + headings(top.document));
+    const html = title.outerHTML + grids.filter((g) => !g.parentElement.closest('table, [role=grid], [role=table]')).map((g) => g.outerHTML).join('');
+    chrome.runtime.sendMessage({ type: 'tracker:webpage', html }).then((r) => {
+      if (!r?.ok) mo.disconnect();
+    }).catch(() => mo.disconnect());
   }
 
   let timer;
@@ -31,7 +38,7 @@
     clearTimeout(timer);
     timer = setTimeout(check, 1500);
   });
-  check();
   mo.observe(document.documentElement, { childList: true, characterData: true, subtree: true });
+  check();
   setTimeout(() => mo.disconnect(), 60000);
 })();

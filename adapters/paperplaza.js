@@ -8,7 +8,7 @@
 
 import { needCredential, authRejected, parseError } from '../lib/errors.js';
 import { B, mapB } from '../lib/i18n.js';
-import { request, formWith, assertCredentialOrigin, sleep } from '../lib/http.js';
+import { formWith, assertCredentialOrigin, sleep } from '../lib/http.js';
 import { parseDate } from '../lib/normalize.js';
 import { PERMISSION } from '../lib/hosts.js';
 
@@ -17,10 +17,10 @@ const MAX_EVENTS = 16; // 一次查询最多打开的期刊、会议入口
 const https = (url) => url.replace(/^http:\/\//i, 'https://');
 
 export async function page(ctx, url, form) {
-  let r = await request(https(url), { form });
+  let r = await ctx.request(https(url), { form });
   // 跟随 <meta http-equiv="refresh">
   const refresh = /<meta[^>]+http-equiv=["']?refresh["']?[^>]+content=["']?\d+\s*;\s*url=([^"'>]+)/i.exec(r.text);
-  if (refresh) r = await request(https(new URL(refresh[1], r.url).href));
+  if (refresh) r = await ctx.request(https(new URL(refresh[1], r.url).href));
   return ctx.extract('ppPage', r.text, r.url);
 }
 
@@ -73,7 +73,7 @@ function makePaperPlaza({ id, label, start: START, permission }) {
         if (access.hasPassword || /login|password|incorrect|invalid|PIN/i.test(access.loginError || '')) throw authRejected(msg);
         throw parseError(mapB(msg, (t, l) => (l === 'zh' ? `登录时出错：${t}` : `Sign-in error: ${t}`)));
       }
-      ctx.log('登录成功');
+      ctx.log(B('登录成功', 'Signed in'));
 
       const events = uniqueEvents(access.enterLinks);
       if (!events.length) throw parseError(B('登录后没有找到期刊或会议入口', 'No journal or conference found after sign-in'));
@@ -102,7 +102,7 @@ function makePaperPlaza({ id, label, start: START, permission }) {
             url: START,
           });
         }
-        ctx.log(`${venue}：${ws.rows.length} 篇`);
+        ctx.log(B(`${venue}：${ws.rows.length} 篇`, `${venue}: ${ws.rows.length} manuscripts`));
         await sleep(800);
       }
       const warnings = events.length > MAX_EVENTS ? [B(`期刊和会议入口太多，只查了前 ${MAX_EVENTS} 个（共 ${events.length} 个）`, `Too many journals and conferences; only the first ${MAX_EVENTS} of ${events.length} were checked`)] : [];

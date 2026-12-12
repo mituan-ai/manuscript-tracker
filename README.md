@@ -16,7 +16,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-0.9.0-2b50c0" alt="版本 0.9.0">
+  <img src="https://img.shields.io/badge/version-0.9.1-2b50c0" alt="版本 0.9.1">
   <img src="https://img.shields.io/badge/Edge%20%7C%20Chrome-Manifest%20V3-9c7633" alt="Edge 和 Chrome，Manifest V3">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-PolyForm%20Strict%201.0.0-596070" alt="许可证 PolyForm Strict 1.0.0"></a>
 </p>
@@ -26,7 +26,7 @@
   <br><sub>左：追踪面板 · 右：工具栏弹窗。截图里的稿件号、标题和人名均为虚构。</sub>
 </p>
 
-**mituan 投稿追踪**是一个 Edge / Chrome 扩展。它在你自己的浏览器里定时登录各投稿系统，把所有稿件的状态汇总到一处，状态有变化时发桌面通知。不需要注册，也没有服务器，账号只加密保存在本机。界面有简体中文和英文两种，默认跟随系统语言，可在「设置」里切换。
+**mituan 投稿追踪**是一个 Edge / Chrome 扩展。它在你自己的浏览器里定时登录各投稿系统，把所有稿件的状态汇总到一处，状态有变化时发桌面通知。无需注册，查询在本机完成，账号加密保存在浏览器中。界面有简体中文和英文两种，默认跟随系统语言，可在「设置」里切换。
 
 ## 核心功能
 
@@ -61,6 +61,8 @@
 **暂不支持**：Frontiers、Taylor & Francis 的新投稿门户、ACS、Science、OpenReview，以及知网、玛格泰克等中文期刊系统。
 
 没有你投稿的期刊？通过 [GitHub](https://github.com/mituan-ai/manuscript-tracker/issues/new?template=journal.yml) 或[邮件](mailto:mituan@eonmaze.com?subject=%E5%B8%8C%E6%9C%9B%E6%94%AF%E6%8C%81%EF%BC%9A%EF%BC%88%E6%9C%9F%E5%88%8A%E5%90%8D%E7%A7%B0%EF%BC%89&body=%E4%BD%A0%E5%A5%BD%EF%BC%8C%E6%88%91%E5%B8%8C%E6%9C%9B%20mituan%20%E6%8A%95%E7%A8%BF%E8%BF%BD%E8%B8%AA%E6%94%AF%E6%8C%81%E4%B8%8B%E9%9D%A2%E7%9A%84%E6%9C%9F%E5%88%8A%E3%80%82%0A%0A%E6%9C%9F%E5%88%8A%E5%90%8D%E7%A7%B0%EF%BC%9A%0A%E5%87%BA%E7%89%88%E7%A4%BE%EF%BC%9A%0A%E6%8A%95%E7%A8%BF%E7%BD%91%E7%AB%99%E7%BD%91%E5%9D%80%EF%BC%88%E7%99%BB%E5%BD%95%E9%A1%B5%E6%88%96%E9%A6%96%E9%A1%B5%E5%8D%B3%E5%8F%AF%EF%BC%8C%E4%B8%8D%E7%94%A8%E8%B4%B4%E7%A8%BF%E4%BB%B6%E9%A1%B5%EF%BC%89%EF%BC%9A%0A%0A%E6%88%91%E7%9A%84%E7%A8%BF%E4%BB%B6%E5%9C%A8%E8%BF%99%E4%B8%AA%E7%BD%91%E7%AB%99%E4%B8%8A%E7%9A%84%E6%83%85%E5%86%B5%EF%BC%88%E6%9C%89%E5%87%A0%E7%AF%87%E3%80%81%E5%9C%A8%E5%93%AA%E4%B8%AA%E6%A0%8F%E7%9B%AE%E3%80%81%E7%8E%B0%E5%9C%A8%E6%98%AF%E4%BB%80%E4%B9%88%E7%8A%B6%E6%80%81%EF%BC%89%EF%BC%9A%0A%0A%E5%9C%A8%E7%A8%BF%E4%BB%B6%E5%88%97%E8%A1%A8%E9%A1%B5%E7%82%B9%E5%B7%A5%E5%85%B7%E6%A0%8F%E4%B8%8A%E7%9A%84%20mituan%20%E5%9B%BE%E6%A0%87%E5%90%8E%EF%BC%8C%E5%BC%B9%E7%AA%97%E9%87%8C%E5%86%99%E4%BA%86%E4%BB%80%E4%B9%88%EF%BC%9A%0A%0A%E7%A8%BF%E4%BB%B6%E5%88%97%E8%A1%A8%E9%A1%B5%E7%9A%84%E6%88%AA%E5%9B%BE%EF%BC%88%E8%AF%B7%E9%81%AE%E4%BD%8F%E7%A8%BF%E4%BB%B6%E6%A0%87%E9%A2%98%E3%80%81%E5%A7%93%E5%90%8D%E5%92%8C%E7%A8%BF%E4%BB%B6%E7%BC%96%E5%8F%B7%EF%BC%89%EF%BC%9A%0A)告诉我们。
+
+各平台的[验证范围和样本限制](docs/platform-coverage.md)不同。Snapp、AIP、MDPI 共同作者和 APS 的部分页面还缺少真实投稿样本。
 
 ## 安装
 
@@ -98,7 +100,7 @@
 - **加密存储**：账号密码用 AES-GCM 加密后存在浏览器的扩展存储里。密钥由浏览器生成，不可导出，只存在本机。
 - **只发往所属平台**：代码里有域名白名单（`lib/http.js` 的 `CREDENTIAL_ORIGINS`），每个账号只发往它所属平台的登录地址。自动登录时，密码只填进它所属网站的登录表单。
 - **只读**：只打开查看状态需要的页面，不会提交、修改或撤回任何稿件。
-- **没有服务器**：除了你使用的投稿平台，扩展不联网。安装时申请的网站权限只限学术投稿系统和出版社的查询接口，你没连接的平台不会被访问。
+- **本机查询**：浏览器直接访问投稿平台。只有你预览并点击「发送」后，扩展才把诊断报告和选填备注发给 mituan，详见[隐私说明](https://tracker.eonmaze.com/privacy.html)。
 - **不反复试密码**：密码被平台拒绝一次后，扩展会停止自动重试，等你更新密码，以免账号被锁定或触发验证码。
 - **加密备份**：「设置」里的「导出备份」生成一个用你设定的密码加密的文件，可在其他电脑上恢复账号和记录。密码无法找回。
 - **一键清除**：「设置」里的「全部清除」会删除所有账号、密钥和记录；卸载扩展也会一并删除。
@@ -129,7 +131,7 @@
 <details>
 <summary><b>通知会不会太多？</b></summary>
 
-第一次查询只记录，不发通知。之后新出现的稿件，只有投稿时间在 30 天内的才会提醒。同一篇稿件同时出现在 ScholarOne 和 IEEE Author Portal 时只通知一次。如果你收到 Reject and Resubmit 一类的决定后用同一标题重新投稿，旧稿件会自动算作已修回。
+第一次查询只记录，不发通知。之后新出现的稿件，只有投稿时间在 30 天内的才会提醒。同一篇稿件同时出现在 ScholarOne 和 IEEE Author Portal 时只通知一次。如果你收到 Reject and Resubmit 一类的决定后用同一标题向原期刊重新投稿，旧稿件会自动算作已修回。
 
 </details>
 
@@ -143,7 +145,9 @@
 <details>
 <summary><b>遇到问题怎么反馈？</b></summary>
 
-在追踪面板「设置 → 反馈问题」里点「[GitHub 反馈](https://github.com/mituan-ai/manuscript-tracker/issues/new?template=bug.yml)」或「邮件反馈」，扩展会复制诊断信息并打开反馈模板。也可以直接写信到 mituan@eonmaze.com。
+在追踪面板「设置 → 反馈问题」里点「发送诊断报告」，看过内容后发送，会得到一个报告编号。查不到某个网站的稿件时，最好在那个网站的稿件列表页点扩展图标，从弹窗里发送，报告会带上页面结构。报告含各平台状态、运行日志和稿件状态记录，不含账号密码、稿件标题和作者，保留 90 天，可凭编号邮件申请删除。
+
+想补充截图或跟进，带着编号点「[GitHub 反馈](https://github.com/mituan-ai/manuscript-tracker/issues/new?template=bug.yml)」或「邮件反馈」，也可以直接写信到 mituan@eonmaze.com。
 
 请写明：
 
@@ -151,7 +155,7 @@
 - 看到了什么、本来应该是什么；有提示或报错请照抄原文
 - 做了哪几步，每次都这样还是偶尔
 - 扩展里和投稿网站上的截图各一张（先遮住稿件标题、姓名和稿件编号）
-- 诊断信息（点上面的按钮时已复制，不含账号、密码和稿件标题）
+- 诊断报告编号
 
 </details>
 
@@ -185,8 +189,9 @@ deploy/              官网的 nginx 配置与部署步骤
 ```
 
 ```bash
-npm install          # 只为测试安装 linkedom
+npm install          # 安装测试依赖 linkedom 和 playwright-core
 npm test             # 解析器、通用识别、状态归类、合并逻辑、RSA 加密
+npm run test:browser # 隔离浏览器离线回归，可用 CHROME_BIN 指定 Chrome for Testing 路径
 npm run deploy       # 开发用：复制到 Windows 目录（WSL 下），在扩展页点「重新加载」
 npm run package      # 打包成上传到扩展商店的 dist/manuscript-tracker-<版本>.zip（去掉 manifest 里的 key）
 npm run build:site   # 生成官网到 dist/site/

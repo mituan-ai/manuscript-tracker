@@ -12,6 +12,9 @@ tar czf - -C "$ROOT/dist/site" . | ssh "$HOST" "set -e
   chmod -R a+rX '$DIR.new'
   rm -rf '$DIR.old'
   if [ -d '$DIR' ]; then mv '$DIR' '$DIR.old'; fi
-  mv '$DIR.new' '$DIR'
+  if ! mv '$DIR.new' '$DIR'; then
+    if [ -d '$DIR.old' ]; then mv '$DIR.old' '$DIR'; fi
+    exit 1
+  fi
   rm -rf '$DIR.old'"
 echo "已发布到 $HOST:$DIR"

@@ -44,8 +44,8 @@ body:
     id: version
     attributes:
       label: 扩展版本 / Extension version
-      description: 追踪面板底部可以看到，例如 v0.9.0 / Shown at the bottom of the dashboard
-      placeholder: "0.9.0"
+      description: 追踪面板底部可以看到，例如 v0.9.1 / Shown at the bottom of the dashboard
+      placeholder: "0.9.1"
     validations:
       required: true
   - type: input
@@ -56,14 +56,6 @@ body:
   - type: input
     id: report
     attributes:
-      label: 诊断报告编号（可选）/ Diagnostic report ID (optional)
-      description: 发送诊断报告后显示的编号 / The ID shown after you send a diagnostic report
+      label: 诊断报告编号 / Diagnostic report ID
+      description: 在追踪面板「设置 → 反馈问题」里点「发送诊断报告」后显示，能大大加快排查 / Shown after Settings → Report a problem → Send report in the dashboard; it speeds things up a lot
       placeholder: 20261208-1a2b3c
-  - type: textarea
-    id: diagnostics
-    attributes:
-      label: 诊断信息（可选）/ Diagnostics (optional)
-      description: |
-        在「设置 → 反馈问题」里点按钮时已复制，直接粘贴。不含账号、密码和稿件标题，但日志里有你连接的期刊名，介意可以不填。
-        Copied when you click the button under Settings → Report a problem. No accounts, passwords or titles, but the logs name the journals you connected; leave it out if you prefer.
-      render: json

@@ -22,6 +22,13 @@ const only = args.has('--edge') ? ['edge'] : args.has('--chrome') ? ['chrome'] :
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const die = (msg) => { console.error(`✗ ${msg}`); process.exit(1); };
 
+const modes = ['--check', '--status', '--cancel', '--submit-only'];
+for (const arg of args) if (!['--edge', '--chrome', ...modes].includes(arg)) die(`未知参数 ${arg}，未发布`);
+if (args.has('--edge') && args.has('--chrome')) die('只能指定一个商店。不指定时同时发布到两个商店。');
+if (modes.filter((m) => args.has(m)).length > 1) die('只能选择一种操作');
+if (args.has('--submit-only') && !args.has('--chrome')) die('--submit-only 仅用于 --chrome');
+if (args.has('--cancel') && args.has('--edge')) die('不支持通过 API 撤回 Edge 提交');
+
 function readConf() {
   if (!existsSync(CONF_FILE)) die(`找不到凭据文件 ${CONF_FILE}，见 deploy/README.md「自动发布」`);
   if (statSync(CONF_FILE).mode & 0o077) console.warn(`! ${CONF_FILE} 其他用户可读，建议 chmod 600`);
@@ -44,9 +51,9 @@ This extension tracks the user's own manuscripts on academic submission systems.
 
 Without an account you can still review the interface: after installation a welcome page opens. Click the toolbar icon to open the popup, then "Dashboard" to see the Manuscripts, Accounts and Settings tabs. Settings > "Clear all" removes all stored data.
 
-With an account: checks run on a schedule. For IEEE, the extension opens a minimized browser window to sign in and read the status page, then closes it. It only reads status pages and never submits or changes anything. Credentials are encrypted with a non-exportable AES-GCM key, stored locally, and sent only to the matching submission site. There is no developer backend and no remote code.
+With an account: checks run on a schedule. For IEEE, the extension opens a minimized browser window to sign in and read the status page, then closes it. It only reads status pages and never submits or changes anything. Credentials are encrypted with a non-exportable AES-GCM key, stored locally, and sent only to the matching submission site. Tracking runs locally with no remote code. Only an explicit Send action after preview sends diagnostics and an optional note to report.eonmaze.com for troubleshooting. Reports are retained for 90 days.
 
-The optional host permissions are requested at runtime for a single origin only, when the user chooses to track manuscripts on a submission site that is not in the host permission list.
+Optional site access is requested when the user adds a site for background updates or enables MDPI sign-in at auth.mdpi.com.
 
 Source code: https://github.com/mituan-ai/manuscript-tracker
 Privacy policy: https://tracker.eonmaze.com/privacy.html`;
@@ -61,7 +68,8 @@ const EDGE_HINT = {
 async function edgePoll(url, headers, label) {
   for (let i = 0; i < 120; i++) {
     const r = await fetch(url, { headers });
-    const j = await r.json().catch(() => ({}));
+    if (!r.ok) die(`${label}查询失败（HTTP ${r.status}）`);
+    const j = await r.json();
     if (j.status && j.status !== 'InProgress') {
       if (j.status !== 'Succeeded') die(`${label}失败：${j.message || ''} ${JSON.stringify(j.errors || j.errorCode || '')}${EDGE_HINT[j.errorCode] ? `\n  ${EDGE_HINT[j.errorCode]}` : ''}`);
       return j;

@@ -7,7 +7,7 @@
 // 所以列表页既不是「No records found」、又找不到详情页链接时报「可能改版了」，不当成 0 篇。
 // 只读：只打开列表页和稿件详情页。
 
-import { request, sleep, signedOutOrThrow } from '../lib/http.js';
+import { sleep, signedOutOrThrow } from '../lib/http.js';
 import { PERMISSION, SESSION_SITES } from '../lib/hosts.js';
 import { TrackerError, needCredential, needHuman, parseError } from '../lib/errors.js';
 import { parseDate } from '../lib/normalize.js';
@@ -49,7 +49,7 @@ export default {
       throw needCredential(B('请允许访问 springernature.com', 'Allow access to springernature.com'));
     // 没登录时返回 null：跳到了登录页，或跳转在后台请求里走不通
     const open = async (url) => {
-      const r = await request(url).catch((e) => signedOutOrThrow(e, url));
+      const r = await ctx.request(url).catch((e) => signedOutOrThrow(e, url));
       if (!r) throw expired();
       const p = await ctx.extract('snappPage', r.text, r.url);
       if (p.login || r.status === 401 || r.status === 403 || /[?&]error=cookies_not_supported/.test(r.url)) throw expired();
@@ -87,7 +87,7 @@ export default {
     if (list.details.length > MAX_MANUSCRIPTS) warnings.push(B(`稿件太多，只查了前 ${MAX_MANUSCRIPTS} 篇`, `Too many manuscripts; only the first ${MAX_MANUSCRIPTS} were checked`));
     // 列表分页（还没见过）：只查了第一页，说出来，不静默漏掉
     if (list.next) warnings.push(B('稿件列表有下一页，目前只查了第一页', 'The submissions list has more pages; only the first page was checked'));
-    ctx.log(`${items.length} 篇`);
+    ctx.log(B(`${items.length} 篇`, `${items.length} manuscripts`));
     return { items, warnings };
   },
 };

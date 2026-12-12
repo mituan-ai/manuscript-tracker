@@ -8,11 +8,14 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 VERSION="$(node -p "require('$ROOT/manifest.json').version")"
 OUT="$ROOT/dist/manuscript-tracker-$VERSION.zip"
 mkdir -p "$ROOT/dist"
-python3 -I - "$ROOT" "$OUT" <<'PY'
+python3 -I - "$ROOT" "$OUT" "${1:-}" <<'PY'
 import json, os, sys, zipfile
-root, out = sys.argv[1], sys.argv[2]
+root, out, mode = sys.argv[1:]
 include = ['manifest.json', 'background.js', 'offscreen.html', 'offscreen.js', 'LICENSE', 'README.md',
            '_locales', 'adapters', 'content', 'lib', 'ui', 'icons']
+if mode == '--files':
+    print(*include, sep='\n')
+    sys.exit()
 with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED) as z:
     for name in include:
         path = os.path.join(root, name)

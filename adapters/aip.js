@@ -9,7 +9,7 @@
 // 要查的期刊记在状态 sites 里（background.js 的 addAipSite 加入）：okAt 是最近一次读成功的时间；expired 是登录过期的期刊。
 // 只读：只打开同一网站上的主页、稿件文件夹和稿件详情页（lib/extract.js 的 pxpPage 负责筛链接）。
 
-import { request, sleep } from '../lib/http.js';
+import { sleep } from '../lib/http.js';
 import { PERMISSION, pxpSite } from '../lib/hosts.js';
 import { TrackerError, needCredential, needHuman, parseError } from '../lib/errors.js';
 import { parseDate } from '../lib/normalize.js';
@@ -43,7 +43,7 @@ class Cancelled extends Error {}
 async function readSite(ctx, site) {
   const open = async (url) => {
     if (!ctx.alive()) throw new Cancelled();
-    const r = await request(url);
+    const r = await ctx.request(url);
     if (new URL(r.url).origin !== `https://${site}`) throw new Error(B(`被转到了 ${new URL(r.url).origin}`, `redirected to ${new URL(r.url).origin}`));
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     const p = await ctx.extract('pxpPage', r.text, r.url);
@@ -84,7 +84,7 @@ async function signInSite(ctx, site, name) {
   const cred = await ctx.getCred(credId);
   if (!cred) return false;
   const stamp = `${cred.id}@${cred.savedAt}`;
-  if (!ctx.force && (await ctx.getState()).rejected?.[site] === stamp) return false; // 你点「立即查询」时再试一次
+  if ((await ctx.getState()).rejected?.[site] === stamp) return false;
   const home = pxpHome(site);
   const ok = await ctx.signIn({
     credId,
@@ -92,7 +92,7 @@ async function signInSite(ctx, site, name) {
     label: name,
     // 登录后的页面有退出链接（页面脚本报告不是登录页）；登录途中后台不去请求，免得换掉正在用的会话
     ready: (w, tab) => pxpSite(tab.url || '') === site && w.page?.kind === 'other',
-    check: async () => (await ctx.extract('pxpPage', (await request(home)).text, home)).signedIn || null,
+    check: async () => (await ctx.extract('pxpPage', (await ctx.request(home)).text, home)).signedIn || null,
   }).catch(async (e) => {
     if (e.code === 'auth-rejected') await ctx.updateState((st) => ({ ...st, rejected: { ...st.rejected, [site]: stamp } }));
     throw e;
@@ -135,12 +135,12 @@ export default {
           items.push(...r.items);
           ok[site] = r.journal || name;
           warnings.push(...r.capped.map((c) => prefixB(name, c)));
-          ctx.log(`${name}：${r.items.length} 篇`);
+          ctx.log(B(`${name}：${r.items.length} 篇`, `${name}: ${r.items.length} manuscripts`));
         } else if (s.okAt) {
           // 登录过期不算故障：账号页和稿件页单独提示，打开一次那个网站就会恢复（同「其他网站」）
           expired.push(site);
-          ctx.log(`${name}：登录已过期`);
-        } else ctx.log(`${name}：还没有登录过`); // 只打开过登录页：不提示，等你登录
+          ctx.log(B(`${name}：登录已过期`, `${name}: sign-in expired`));
+        } else ctx.log(B(`${name}：还没有登录过`, `${name}: not signed in yet`)); // 只打开过登录页：不提示，等你登录
       } catch (e) {
         if (e instanceof Cancelled) return { items: [] }; // 结果不会被采用
         const msg = prefixB(name, e.message);

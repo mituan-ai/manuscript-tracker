@@ -21,7 +21,7 @@
     .view { display: grid; gap: 16px; }
     .alerts { display: grid; gap: 10px; }
     .alerts:empty { display: none; }
-    /* 文字样子的按钮：卡片里的次要操作（立即查询、复制诊断信息） */
+    /* 文字样子的按钮：卡片里的次要操作（立即查询） */
     button.link { border: 0; background: none; box-shadow: none; padding: 0; border-radius: 0; color: var(--accent-text); font: inherit; font-weight: 500; }
     button.link:hover { background: none; text-decoration: underline; text-underline-offset: 3px; }
     button.link:active { transform: none; }
@@ -210,6 +210,19 @@
     @media (min-width: 850px), (max-width: 640px) {
       html[data-lang="en"] .bar .brand .product { display: none; }
     }
+    .ms[aria-expanded="true"] .t, .ms[aria-expanded="true"] .meta { white-space: normal; overflow-wrap: anywhere; }
+    @media (max-width: 560px) {
+      .setlist { padding: 4px 16px; min-width: 0; }
+      .set:not(:has(.switch)) { align-items: stretch; flex-direction: column; gap: 8px; }
+      .set .acts { justify-content: flex-start; }
+      .set select { min-width: 0; max-width: 100%; }
+      .ms { grid-template-columns: auto minmax(0, 1fr); gap: 6px 10px; padding: 12px 14px; }
+      .ms > .stage { grid-row: 1; }
+      .ms .id { grid-column: 2; grid-row: 1; overflow-wrap: anywhere; white-space: normal; }
+      .ms .t, .ms .meta { grid-column: 1 / -1; }
+      .ms .t { grid-row: 2; white-space: normal; overflow-wrap: anywhere; }
+      .ms[aria-expanded="false"] .t { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+    }
     @media (max-width: 420px) {
       .bar .tabs button { padding: 7px 12px; }
       .bar .tabs button::after { left: 12px; right: 12px; }
@@ -280,6 +293,7 @@
 
   <!-- 设置 -->
   <section class="view" id="view-settings" hidden>
+    <div id="vaultWarning" class="banner" hidden><span data-l="zh">账号库无法读取，原数据已保留。请重新加载或从备份恢复。</span><span data-l="en">Cannot read saved accounts. The original data has been kept. Reload or restore a backup.</span></div>
     <div class="card setlist">
       <div class="set">
         <div class="txt"><b data-l="zh">状态变化时通知</b><b data-l="en">Notify on status changes</b><span data-l="zh">第一次查询只记录当前状态，不发通知。</span><span data-l="en">The first check only records the current status.</span></div>
@@ -321,12 +335,12 @@
       </div>
       <form class="set backup-form" id="backupForm" autocomplete="off" hidden>
         <div class="hint" id="backupHint"></div>
-        <div class="two"><input type="password" name="password" autocomplete="new-password" required><input type="password" name="confirm" autocomplete="new-password"></div>
+        <div class="two"><input type="password" aria-label="备份密码" data-en-aria-label="Backup password" name="password" autocomplete="new-password" required><input type="password" aria-label="确认密码" data-en-aria-label="Repeat password" name="confirm" autocomplete="new-password"></div>
         <div class="row"><button class="primary sm" type="submit" id="backupGo"></button><button class="sm ghost" type="button" id="backupCancel"><span data-l="zh">取消</span><span data-l="en">Cancel</span></button></div>
       </form>
       <div class="set" id="feedback">
-        <div class="txt"><b data-l="zh">反馈问题</b><b data-l="en">Report a problem</b><span data-l="zh">发送报告前会先给你看内容。GitHub 和邮件反馈会复制诊断信息（不含账号、密码和稿件标题），GitHub 上所有人可见。用网页邮箱：<button type="button" class="link" data-copy-diag>复制诊断信息</button>，写信到 <span class="addr">mituan@eonmaze.com</span>。</span><span data-l="en">Send report shows you what it sends first. GitHub issue and Email open a template and copy the diagnostics (no accounts, passwords or manuscript titles); GitHub posts are public. Using webmail? <button type="button" class="link" data-copy-diag>Copy diagnostics</button> and write to <span class="addr">mituan@eonmaze.com</span>.</span></div>
-        <div class="acts"><button class="sm" id="sendReport"><span data-l="zh">发送报告</span><span data-l="en">Send report</span></button><button class="sm primary" id="issueReport"><span data-l="zh">GitHub 反馈</span><span data-l="en">GitHub issue</span></button><button class="sm" id="mailReport"><span data-l="zh">邮件反馈</span><span data-l="en">Email</span></button></div>
+        <div class="txt"><b data-l="zh">反馈问题</b><b data-l="en">Report a problem</b><span data-l="zh">先发送诊断报告：发送前可以看内容，不含账号密码和稿件标题。拿到编号后可以在 GitHub（所有人可见）或邮件 <span class="addr">mituan@eonmaze.com</span> 补充说明。</span><span data-l="en">Send a diagnostic report first; you can review it before sending, and it has no passwords or titles. Then add details on GitHub (public) or by email at <span class="addr">mituan@eonmaze.com</span> with the report ID.</span></div>
+        <div class="acts"><button class="sm primary" id="sendReport"><span data-l="zh">发送诊断报告</span><span data-l="en">Send report</span></button><button class="sm" id="issueReport"><span data-l="zh">GitHub 反馈</span><span data-l="en">GitHub issue</span></button><button class="sm" id="mailReport"><span data-l="zh">邮件反馈</span><span data-l="en">Email</span></button></div>
       </div>
       <div class="set">
         <div class="txt"><b data-l="zh">清除全部数据</b><b data-l="en">Clear all data</b><span data-l="zh">删除本机保存的全部账号、稿件记录和日志，不能撤销。</span><span data-l="en">Deletes all accounts, manuscript records and logs on this device. This can’t be undone.</span></div>

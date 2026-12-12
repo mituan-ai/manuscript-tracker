@@ -87,3 +87,36 @@ test('查询频率：旧的分平台间隔换成统一的一档', () => {
   assert.equal(migrateInterval({ interval: 720, intervals: { scholarone: 60 } }), 720); // 已经是新设置
   assert.equal(migrateInterval({ interval: 99 }), 240); // 不认识的值
 });
+
+test('同批次的冲突行不能产生反复变化，明确日期取最新', async () => {
+  const a = item('dup', 'Under Review');
+  const b = item('dup', 'With Editor');
+  await applyResults([a], { firstRun: true });
+  for (const rows of [[a, b], [b, a]]) {
+    assert.deepEqual(await applyResults(rows, { firstRun: false }), []);
+    assert.equal(mem.items[a.key].history.length, 1);
+  }
+  const changes = await applyResults([{ ...b, updatedAt: 20 }, { ...a, updatedAt: 10 }], { firstRun: false });
+  assert.equal(changes.length, 1);
+  assert.equal(mem.items[a.key].status, b.status);
+});
+
+test('跨来源的同一修订版只提醒一次，已读确认不覆盖后续变化', async () => {
+  const { markSeen } = await import('../lib/store.js');
+  const r = { ...item('TII-001.R1', 'Under Review'), key: 'rex:TII-001.R1', platform: 'rex', submittedAt: Date.now() - DAY };
+  assert.equal((await applyResults([r], { firstRun: false })).length, 1);
+  const s = { ...r, key: 'scholarone:tii:TII-001.R1', platform: 'scholarone' };
+  assert.deepEqual(await applyResults([s], { firstRun: false }), []);
+  assert.ok(mem.items[s.key].unseen);
+  const before = mem.items[s.key].lastChangedAt;
+  await applyResults([{ ...s, status: 'Accepted' }], { firstRun: false });
+  await markSeen({ [s.key]: before });
+  assert.ok(mem.items[s.key].unseen);
+  await markSeen({ [s.key]: mem.items[s.key].lastChangedAt });
+  assert.ok(!mem.items[s.key].unseen);
+});
+
+test('没有投稿日期及旧稿近期更新不触发新稿提醒', async () => {
+  const old = item('old', 'Under Review', { submittedAt: Date.now() - 60 * DAY, updatedAt: Date.now() });
+  assert.deepEqual(await applyResults([old, item('undated', 'Submitted')], { firstRun: false }), []);
+});

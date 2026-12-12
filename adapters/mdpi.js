@@ -11,11 +11,11 @@
 // 服务器渲染、没有接口（status_type 只认上面几类），从页面上读（lib/extract.js 的 mdpiCoAuthored）。
 // 只读：只调用列表接口、打开列表页，不打开、不提交任何稿件操作。
 
-import { request, sleep, signedOutOrThrow } from '../lib/http.js';
+import { sleep, signedOutOrThrow } from '../lib/http.js';
 import { PERMISSION, LOGIN_PERMISSION, SESSION_SITES } from '../lib/hosts.js';
 import { needCredential, needHuman, parseError, blocked } from '../lib/errors.js';
 import { parseDate } from '../lib/normalize.js';
-import { B, mapB, pair } from '../lib/i18n.js';
+import { B, mapB } from '../lib/i18n.js';
 
 const ORIGIN = 'https://susy.mdpi.com';
 const LIST_PAGE = `${ORIGIN}/user/my_manuscripts/status`;
@@ -61,7 +61,7 @@ export function mdpiCoItem(r) {
  * 出错时抛出，由调用方降级成提示，不影响已经查到的自己的稿件。
  */
 async function coAuthored(ctx) {
-  const r = await request(CO_PAGE);
+  const r = await ctx.request(CO_PAGE);
   checkUp(r);
   const u = new URL(r.url);
   if (u.origin !== ORIGIN || /\/user\/login/.test(u.pathname) || /name=["']?password/i.test(r.text)) throw new Error(B('登录状态不对，打开一次 susy.mdpi.com 即可', 'not signed in; open susy.mdpi.com once'));
@@ -84,8 +84,8 @@ const checkUp = (r) => {
 };
 
 /** 稿件页：没登录时返回 null（允许访问 auth.mdpi.com 后，跳转会停在它的登录页上）。 */
-async function listPage() {
-  const page = await request(LIST_PAGE).catch((e) => signedOutOrThrow(e, LIST_PAGE));
+async function listPage(ctx) {
+  const page = await ctx.request(LIST_PAGE).catch((e) => signedOutOrThrow(e, LIST_PAGE));
   if (!page) return null;
   checkUp(page);
   const u = new URL(page.url);
@@ -109,7 +109,7 @@ export default {
     if (!(await chrome.permissions.contains({ origins: [PERMISSION.mdpi] })))
       throw needCredential(B('请允许访问 susy.mdpi.com', 'Allow access to susy.mdpi.com'));
 
-    let page = await listPage();
+    let page = await listPage(ctx);
     if (!page) {
       // 登录页在 auth.mdpi.com：有账号却没允许访问它时，没法自动填表
       if ((await ctx.getCred('mdpi')) && !(await chrome.permissions.contains({ origins: [LOGIN_PERMISSION.mdpi] })))
@@ -121,14 +121,14 @@ export default {
         ready: (_w, tab) => SESSION_SITES.mdpi.pages.test(tab.url || ''),
         // 没允许访问 auth.mdpi.com 时读不到那里的网址：加载完了还读不到，就是停在了它的登录页（统一登录还记得你时只是跳转经过）
         atLogin: (tab) => tab.status === 'complete' && !tab.url,
-        check: listPage,
+        check: () => listPage(ctx),
       });
       if (!page) throw expired();
     }
     const csrf = /susy_csrf_token:\s*'([^']+)'/.exec(page.text)?.[1];
     if (!csrf) throw parseError(B('MDPI 页面里没有找到 CSRF 令牌，可能改版了', 'No CSRF token found on the MDPI page; the site may have changed'));
 
-    const jr = await request(`${ORIGIN}/user/ajax/get_api_jwt`, { headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' } });
+    const jr = await ctx.request(`${ORIGIN}/user/ajax/get_api_jwt`, { headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' } });
     checkUp(jr);
     let token = null;
     try {
@@ -143,9 +143,10 @@ export default {
     };
 
     const items = [];
+    const warnings = [];
     for (const type of TYPES) {
       for (let p = 1; p <= MAX_PAGES; p++) {
-        const r = await request(`${ORIGIN}/restapi/my_manuscript/list?status_type=${type}&current_page=${p}&page_size=${PAGE_SIZE}`, { headers });
+        const r = await ctx.request(`${ORIGIN}/restapi/my_manuscript/list?status_type=${type}&current_page=${p}&page_size=${PAGE_SIZE}`, { headers });
         checkUp(r);
         if (r.status === 401 || r.status === 403) throw expired();
         let j = null;
@@ -155,23 +156,24 @@ export default {
         if (!j?.success || !Array.isArray(j.data?.results)) throw parseError(B(`MDPI 稿件列表格式不对（${type}，HTTP ${r.status}）`, `Unexpected MDPI manuscript list (${type}, HTTP ${r.status})`));
         items.push(...j.data.results.map(mdpiItem).filter(Boolean));
         if (p * PAGE_SIZE >= (j.data.count || 0)) break;
+        if (p === MAX_PAGES) warnings.push(B(`${type} 仅查了前 ${MAX_PAGES} 页`, `Only the first ${MAX_PAGES} pages of ${type} were checked`));
         await sleep(400);
       }
       await sleep(400);
     }
     // 共同作者的稿件：和上面重复的（你也是通讯作者）以上面的为准
-    const warnings = [];
     try {
       await sleep(400);
       const co = await coAuthored(ctx);
       const own = new Set(items.map((x) => x.key));
-      items.push(...co.items.filter((x) => !own.has(x.key)));
+      const added = co.items.filter((x) => !own.has(x.key));
+      items.push(...added);
       if (co.warning) warnings.push(co.warning);
-      ctx.log(`${items.length} 篇（其中共同作者 ${co.items.filter((x) => !own.has(x.key)).length} 篇）`);
+      ctx.log(B(`${items.length} 篇（其中共同作者 ${added.length} 篇）`, `${items.length} manuscripts, ${added.length} co-authored`));
     } catch (e) {
       // 自己的稿件已经查到了：共同作者这一步出什么错（被拦截、超时、登录状态不对）都只提示，下次再试
       warnings.push(mapB(e.message, (t, l) => (l === 'zh' ? `共同作者的稿件暂时没查到：${t}` : `Co-authored manuscripts could not be checked: ${t}`)));
-      ctx.log(`${items.length} 篇；共同作者的稿件没查到：${pair(e.message)[0]}`, 'error');
+      ctx.log(warnings.at(-1), 'error');
     }
     return { items, warnings };
   },

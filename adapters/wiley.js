@@ -10,7 +10,6 @@
 // （先填邮箱点继续，再填密码，见 content/login.js）。
 // 只读：只调用列表接口，不打开、不修改任何稿件。
 
-import { request } from '../lib/http.js';
 import { PERMISSION, SESSION_SITES } from '../lib/hosts.js';
 import { needCredential, needHuman, parseError } from '../lib/errors.js';
 import { parseDate } from '../lib/normalize.js';
@@ -58,8 +57,8 @@ export function wileyItems(j) {
 const expired = () => needHuman(B('请登录一次 Wiley', 'Sign in to Wiley once'));
 
 /** 读一次看板卡片：没登录时返回 null。 */
-async function cards() {
-  const r = await request(CARDS, { headers: { Accept: 'application/json' } });
+async function cards(ctx) {
+  const r = await ctx.request(CARDS, { headers: { Accept: 'application/json' } });
   const final = new URL(r.url);
   // 服务器出错或维护时不是"没登录"
   const bad = () => parseError(B(`Wiley 稿件列表格式不对（HTTP ${r.status}）`, `Unexpected Wiley manuscript list (HTTP ${r.status})`));
@@ -89,19 +88,19 @@ export default {
       throw needCredential(B('请允许访问 authors.wiley.com', 'Allow access to authors.wiley.com'));
 
     const got =
-      (await cards()) ||
+      (await cards(ctx)) ||
       (await ctx.signIn({
         credId: 'wiley',
         url: LOGIN,
         label: 'Wiley',
         ready: (_w, tab) => SESSION_SITES.wiley.pages.test(tab.url || ''), // 回到看板（不是错误页）
-        check: cards,
+        check: () => cards(ctx),
       }));
     if (!got) throw expired();
     const { r, j } = got;
 
     const items = wileyItems(j);
-    ctx.log(`${items.length} 篇（共 ${j.content.length} 张卡片，草稿不计）`);
+    ctx.log(B(`${items.length} 篇（共 ${j.content.length} 张卡片，草稿不计）`, `${items.length} manuscripts from ${j.content.length} cards, excluding drafts`));
     // 206 或带 affectedSystem/errorMessage：某个来源系统没响应，列表不全。拿到的照常更新，其余的保留上次的结果
     const why = [].concat(j.affectedSystem || []).filter(Boolean).join(', ') || j.errorMessage || (r.status === 206 ? 'HTTP 206' : '');
     return { items, warnings: why ? [B(`有一部分稿件暂时没取到（${why}）`, `Some manuscripts could not be loaded (${why})`)] : [] };

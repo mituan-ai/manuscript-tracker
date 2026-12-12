@@ -22,11 +22,13 @@
 
 ## 诊断报告（report.eonmaze.com）
 
-扩展里用户点「发送诊断报告」时，把诊断信息和去掉隐私的页面结构 POST 到这里（`lib/report.js`）。服务端是 `deploy/report.py`（Python 标准库，只听本机 8795），存到 `/var/lib/mt-report/<编号>.json`，90 天后自动删除；nginx 不记访问日志，按 IP 限流（只在内存里）。
+扩展里用户点「发送诊断报告」时，预览并确认后把脱敏后的诊断报告 POST 到这里（`lib/report.js`，`schema: 2`）：各平台状态和错误、最近 150 条运行日志（含程序异常的调用栈）、稿件的状态记录（稿件号只留格式和哈希）、定时任务、连接和权限情况，在投稿网站上发起时还有当前页面的结构骨架（表头和状态词原样，其余文字只留形状）。服务端是 `deploy/report.py`（Python 标准库，只听本机 8795），存到 `/var/lib/mt-report/<编号>.json`，每小时清理超过 90 天的报告；nginx 不记访问日志，按 IP 限流（只在内存里）。
 
 部署（已完成）：Cloudflare 上 `report` 的 A / AAAA 记录开代理，并加进 tracker 那条 Origin Rule（`http.host in {...} and ssl` 回源 8443）；`report.py` 放到 `/srv/mt-report/`，`report.service` 装成 `/etc/systemd/system/mt-report.service`，`report.nginx.conf` 装成 `sites-available/mt-report.conf` 并软链，证书同上用 certbot webroot。改了 `report.py` 后重新复制并 `systemctl restart mt-report`。
 
-看报告：`ssh dmit ls /var/lib/mt-report/`，按用户给的编号打开对应文件。
+看报告：`ssh dmit ls /var/lib/mt-report/`，按用户给的编号打开对应文件。页面骨架在 `pages[].outline`，用 `jq -r '.pages[0].outline'` 看。
+
+收到报告时推送：主题名不进仓库，写在服务器的 `/etc/systemd/system/mt-report.service.d/notify.conf`（`[Service]` 下一行 `Environment=NOTIFY_URL=https://ntfy.sh/<长随机主题>`），手机装 ntfy 订阅该主题。每份报告推一行摘要：编号、版本、浏览器、异常平台、是否附页面结构和备注。ntfy.sh 是第三方，所以不推备注和报告内容。
 
 ## 发布扩展新版本
 

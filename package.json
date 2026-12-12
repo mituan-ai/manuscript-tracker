@@ -12,7 +12,8 @@
     "publish:stores": "node scripts/publish-stores.mjs",
     "e2e:browser": "bash scripts/e2e/browser.sh",
     "e2e:reload": "node scripts/e2e/run.mjs --reload",
-    "e2e": "node scripts/e2e/run.mjs"
+    "e2e": "node scripts/e2e/run.mjs",
+    "test:browser": "node scripts/e2e/offline.mjs"
   },
   "devDependencies": {
     "linkedom": "^0.18.0",

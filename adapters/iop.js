@@ -3,7 +3,7 @@
 //   GET …/prod?articleId=<稿件号> → {"stage": 2, "sub_stage": 1, "doi": null}；查不到时 stage 为 0。
 // 状态文字基本沿用 IOP 的阶段名，个别改写成能归到统一阶段的说法（例如 Revision → Revision requested）。
 
-import { request, isDown } from '../lib/http.js';
+import { isDown } from '../lib/http.js';
 import { getTrackIds } from '../lib/vault.js';
 import { PERMISSION } from '../lib/hosts.js';
 import { needCredential } from '../lib/errors.js';
@@ -65,7 +65,12 @@ export default {
     const warnings = [];
     let down = 0;
     for (const id of await getTrackIds('iop')) {
-      const r = await request(API + encodeURIComponent(id), { headers: { Accept: 'application/json' }, allowDown: true });
+      const r = await ctx.request(API + encodeURIComponent(id), { headers: { Accept: 'application/json' }, allowDown: true }).catch((e) => {
+        if (e.code === 'blocked' || !ctx.alive()) throw e;
+        warnings.push(e.message);
+        return null;
+      });
+      if (!r) continue;
       let d = null;
       try {
         d = JSON.parse(r.text);
@@ -94,6 +99,6 @@ export default {
     }
     for (const w of warnings) ctx.log(w, 'error');
     if (down && !items.length) throw new Error(B('IOP 查询服务暂时不可用，稍后自动重试', 'The IOP tracking service is temporarily unavailable; it will be retried automatically'));
-    return { items, warnings };
+    return { items, checked: items.length > 0, warnings };
   },
 };

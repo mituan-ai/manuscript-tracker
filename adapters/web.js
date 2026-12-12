@@ -2,7 +2,7 @@
 // 后台带着浏览器里的登录状态重新打开这些页面并识别稿件；不保存这些网站的密码，登录过期时等你再打开一次。
 // 需要你允许扩展访问该网站，否则只在你打开页面、点扩展图标时更新。
 
-import { request, sleep } from '../lib/http.js';
+import { sleep } from '../lib/http.js';
 import { parseDate } from '../lib/normalize.js';
 import { originPattern } from '../lib/scan.js';
 import { publisherOfPage } from '../lib/hosts.js';
@@ -54,8 +54,10 @@ export function toItems(page, rows) {
  */
 async function scan(ctx, url, done, depth = 0, findPublisher = false) {
   done.add(url);
-  const r = await request(url);
+  const r = await ctx.request(url);
   const p = await ctx.extract('webPage', r.text, r.url);
+  if (p.notAuthor) return { rows: [], tables: 0, skipped: true };
+  let truncated = p.truncated;
   const rows = [...p.rows];
   const publisher = findPublisher ? publisherOfPage(r.text) : null; // 只看最外层的页面：内层框架里没有页头页脚
   let tables = p.tables;
@@ -65,7 +67,10 @@ async function scan(ctx, url, done, depth = 0, findPublisher = false) {
   for (const f of p.folders.filter((x) => !done.has(x.url))) {
     done.add(f.url);
     await sleep(500);
-    const sub = await ctx.extract('webPage', (await request(f.url)).text, f.url);
+    const result = await ctx.request(f.url);
+    const sub = await ctx.extract('webPage', result.text, result.url);
+    if (sub.notAuthor) continue;
+    truncated ||= sub.truncated;
     rows.push(...sub.rows);
     tables += sub.tables;
     if (!sub.tables && !sub.rows.length) missed = true;
@@ -75,13 +80,15 @@ async function scan(ctx, url, done, depth = 0, findPublisher = false) {
     for (const fr of p.frames.filter((x) => !done.has(x))) {
       await sleep(500);
       const sub = await scan(ctx, fr, done, 1);
+      if (sub.skipped) continue;
+      truncated ||= sub.truncated;
       rows.push(...sub.rows);
       tables += sub.tables;
       menu ||= sub.menu;
       login ||= sub.login;
       missed ||= sub.missed;
     }
-  return { rows, tables, menu, login, missed, publisher };
+  return { rows, tables, menu, login, missed, publisher, truncated };
 }
 
 export default {
@@ -117,6 +124,11 @@ export default {
         for (const url of [page.url, ...(page.more || [])].slice(0, 6)) {
           if (done.has(url)) continue;
           const r = await scan(ctx, url, done, 0, findPublisher && url === page.url);
+          if (r.skipped) {
+            if (url === page.url) throw new Error(B('请打开作者投稿列表', 'Open your author dashboard'));
+            continue;
+          }
+          if (r.truncated) warnings.push(prefixB(page.journal, B('列表较长，可能未查全', 'Long list, results may be incomplete')));
           publisher ||= r.publisher;
           rows.push(...r.rows);
           tables += r.tables;
@@ -128,14 +140,14 @@ export default {
         if ((!tables && !menu) || missed) {
           // 打开的是登录页或别的页面：多半是登录过期了
           status[page.site] = { status: 'expired' };
-          ctx.log(`${page.journal}：${login ? '登录已过期' : '没有识别到稿件列表'}，等你再打开一次`);
+          ctx.log(B(`${page.journal}：${login ? '登录已过期' : '没有识别到稿件列表'}，等你再打开一次`, `${page.journal}: ${login ? 'sign-in expired' : 'list not found'}. Open the site again.`));
           continue;
         }
         items.push(...toItems(page, rows));
         status[page.site] = { status: 'ok', lastOkAt: Date.now(), count: new Set(rows.map((r) => r.id || r.title)).size };
         // 认不出的记为「其他出版社」，以后不再识别；写回时只补空的，你选过的不改
         if (findPublisher) status[page.site].family = publisher || 'other-publishers';
-        ctx.log(`${page.journal}：${status[page.site].count} 篇`);
+        ctx.log(B(`${page.journal}：${status[page.site].count} 篇`, `${page.journal}: ${status[page.site].count} manuscripts`));
       } catch (e) {
         status[page.site] = { status: 'error', message: e.message };
         warnings.push(prefixB(page.journal, e.message));
@@ -149,6 +161,6 @@ export default {
         if (next[site]) next[site] = { ...next[site], message: null, ...s, ...(family && !next[site].family && { family }) };
       return { ...st, pages: next };
     });
-    return { items, warnings, note: pages.length ? B(`${pages.length} 个网站`, `${pages.length} site${pages.length > 1 ? 's' : ''}`) : B('还没有添加网站', 'No sites added yet') };
+    return { items, warnings, checked: Object.values(status).some((s) => s.status === 'ok'), note: pages.length ? B(`${pages.length} 个网站`, `${pages.length} site${pages.length > 1 ? 's' : ''}`) : B('还没有添加网站', 'No sites added yet') };
   },
 };

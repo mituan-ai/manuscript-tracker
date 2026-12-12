@@ -10,12 +10,16 @@ probe() { curl -sL --max-time 20 -o /dev/null "$@" || { echo "查询扩展商店
 EDGE_URL="" CHROME_URL=""
 # Edge：已上架的扩展，这个接口返回 200 和详情；没上架的返回 404
 EDGE_CODE="$(probe -w '%{http_code}' "https://microsoftedge.microsoft.com/addons/getproductdetailsbycrxid/$EDGE_ID")"
-[ "$EDGE_CODE" = 200 ] && EDGE_URL="https://microsoftedge.microsoft.com/addons/detail/$EDGE_ID"
-# Chrome：已上架的详情页会跳转到 /detail/<名称>/<ID>，没上架的跳到 /detail/empty-title/<ID>
-CHROME_FINAL="$(probe -w '%{url_effective}' "https://chromewebstore.google.com/detail/$CHROME_ID")"
-case "$CHROME_FINAL" in
-  */detail/empty-title/*) ;;
-  *) CHROME_URL="https://chromewebstore.google.com/detail/$CHROME_ID" ;;
+case "$EDGE_CODE" in
+  200) EDGE_URL="https://microsoftedge.microsoft.com/addons/detail/$EDGE_ID" ;;
+  404) ;;
+  *) echo "Edge 商店状态未知（HTTP $EDGE_CODE），停止构建" >&2; exit 1 ;;
+esac
+CHROME_RESULT="$(probe -w '%{http_code} %{url_effective}' "https://chromewebstore.google.com/detail/$CHROME_ID")"
+case "$CHROME_RESULT" in
+  "200 https://chromewebstore.google.com/detail/empty-title/$CHROME_ID"*|"404 "*) ;;
+  "200 https://chromewebstore.google.com/detail/"*"$CHROME_ID"*) CHROME_URL="https://chromewebstore.google.com/detail/$CHROME_ID" ;;
+  *) echo "Chrome 商店状态未知，停止构建" >&2; exit 1 ;;
 esac
 echo "Edge 加载项：${EDGE_URL:-审核中}"
 echo "Chrome 应用商店：${CHROME_URL:-审核中}"

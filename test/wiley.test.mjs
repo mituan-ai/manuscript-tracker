@@ -2,10 +2,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { response } from './fake.mjs';
+import { request } from '../lib/http.js';
 
 const { default: wiley } = await import('../adapters/wiley.js');
 
-const ctx = { log: () => {}, alive: () => true, getCred: async () => null, signIn: async () => null };
+const ctx = { request, log: () => {}, alive: () => true, getCred: async () => null, signIn: async () => null };
 function respond(url, status, body, type = 'application/json') {
   globalThis.fetch = async () => response(url, status, body, type);
 }

@@ -3,9 +3,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { response } from './fake.mjs';
+import { request } from '../lib/http.js';
 
 const { default: mdpi } = await import('../adapters/mdpi.js');
-const ctx = { log: () => {}, getCred: async () => null, signIn: async () => null };
+const ctx = { request, log: () => {}, getCred: async () => null, signIn: async () => null };
 const page = (url, status, body = '<html></html>') => response(url, status, body);
 
 /** follow：正常请求（跟随跳转）的结果；manual：不跟随跳转的探测结果。 */
@@ -136,7 +137,7 @@ function site(coPage) {
     throw new Error(`unexpected ${url}`);
   };
 }
-const runCtx = { log: () => {}, extract: async (name, html, url) => EXTRACTORS[name](parseHTML(html).document, url) };
+const runCtx = { request, log: () => {}, extract: async (name, html, url) => EXTRACTORS[name](parseHTML(html).document, url) };
 
 test('MDPI 查询：共同作者页被拦截 → 自己的稿件照常，中英文提示都完整', async () => {
   site((url) => page(url, 403, 'Access Denied'));

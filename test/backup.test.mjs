@@ -76,3 +76,17 @@ test('恢复：稿件记录按白名单重建，坏字段进不来，本机已�
 test('恢复：设置逐项检查', () => {
   assert.deepEqual(cleanSettings({ notify: false, lang: 'fr', interval: 60, tcctConfids: [171, '171&x=1', -1], scholaroneSites: ['tii', 'bad site!'], pauseWhenActiveMinutes: 99999 }), { notify: false, interval: 60, tcctConfids: [171], scholaroneSites: ['tii'] });
 });
+
+test('旧记录迁移保留关联，普通稿件不带完整追踪链接和作者查询参数', async () => {
+  const { stripTrackingUrls, trackingKeys } = await import('../lib/tracking.js');
+  const uuid = '12345678-aaaa-bbbb-cccc-123456789012';
+  const items = {
+    'elsevier:e': { platform: 'elsevier', url: 'https://track.authorhub.elsevier.com/?uuid=' + uuid, status: 'Under Review' },
+    'aps:a': { platform: 'aps', url: 'https://authors.aps.org/Submissions/status?author=Example', status: 'Under Review' },
+  };
+  await stripTrackingUrls(items);
+  const restored = newItems({}, items, new Set(['elsevier', 'aps']));
+  assert.match(restored['elsevier:e'].trackRef, /^[0-9a-f]{64}$/);
+  assert.doesNotMatch(JSON.stringify(restored), /12345678-aaaa|author=Example/);
+  assert.deepEqual(trackingKeys('aps', ['LL12345|A']), trackingKeys('aps', ['LL12345|B']));
+});

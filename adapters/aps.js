@@ -1,7 +1,6 @@
 // APS Physical Review 稿件状态查询：公开页面，凭稿件号（LL12345 这种）和前三位作者之一的姓查询，不需要登录。
 // 查询表单和"查不到"的页面已核实（2026-12）；查到时的结果页没有真实样本，解析见 lib/extract.js 的 apsStatus。
 
-import { request } from '../lib/http.js';
 import { getTrackIds } from '../lib/vault.js';
 import { PERMISSION } from '../lib/hosts.js';
 import { needCredential, parseError } from '../lib/errors.js';
@@ -21,7 +20,7 @@ export function parseApsEntries(text) {
   return [...new Set(out)];
 }
 
-const statusUrl = (code, author) => `${FORM.replace(/\/$/, '')}?accode=${encodeURIComponent(code)}&author=${encodeURIComponent(author)}`;
+export const statusUrl = (code, author) => `${FORM.replace(/\/$/, '')}?accode=${encodeURIComponent(code)}&author=${encodeURIComponent(author)}`;
 
 export default {
   id: 'aps',
@@ -43,7 +42,12 @@ export default {
     for (const entry of entries) {
       const [code, author] = entry.split('|');
       const url = statusUrl(code, author);
-      const r = await request(url);
+      const r = await ctx.request(url).catch((e) => {
+        if (e.code === 'blocked' || !ctx.alive()) throw e;
+        warnings.push(e.message);
+        return null;
+      });
+      if (!r) continue;
       const p = await ctx.extract('apsStatus', r.text, r.url);
       if (!p.found) {
         // "No match found" 是确定的查不到；其他情况是结果页格式没认出来
@@ -65,11 +69,10 @@ export default {
         status: p.status || latest?.text || '',
         updatedAt: latest?.at || null,
         extra: { events: events.slice(0, 20) },
-        url,
       });
     }
     for (const w of warnings) ctx.log(w, 'error');
     if (!items.length && unreadable) throw parseError(B('APS 返回的结果页格式没有认出来，请在设置页「反馈问题」告诉我们', 'The APS result page format was not recognised; please report it under Settings > Report a problem'));
-    return { items, warnings };
+    return { items, checked: items.length > 0, warnings };
   },
 };
