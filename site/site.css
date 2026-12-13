@@ -356,9 +356,6 @@ footer { display: block; border-top: 1px solid var(--line); padding: 28px 0 40px
   .links { display: none; }
   .navin .tools { margin-left: auto; }
 }
-/* 手机：装不了扩展，安装一节只留提示（site.js 按 UA 加 .phone） */
-.phone #install .browsers, .phone #install .panel { display: none !important; }
-.phone #install .mobile-note { margin-bottom: 0; }
 @media (max-width: 640px) {
   .wrap { padding-left: 16px; padding-right: 16px; }
   .hero { padding-top: 32px; gap: 40px; margin-bottom: 88px; }
