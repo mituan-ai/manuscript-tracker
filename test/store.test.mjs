@@ -120,3 +120,12 @@ test('没有投稿日期及旧稿近期更新不触发新稿提醒', async () =>
   const old = item('old', 'Under Review', { submittedAt: Date.now() - 60 * DAY, updatedAt: Date.now() });
   assert.deepEqual(await applyResults([old, item('undated', 'Submitted')], { firstRun: false }), []);
 });
+
+test('「不是同一篇」：同一稿件从新来源出现时继承，旧来源删掉后仍有效', async () => {
+  const { applyResults } = await import('../lib/store.js');
+  const now = Date.now();
+  await chrome.storage.local.set({ items: { 'rex:EX-1': { key: 'rex:EX-1', platform: 'rex', venue: 'Journal A', manuscriptId: 'EX-1', title: 'x', status: 'Major Revision', unlinked: ['EX-2'], firstSeenAt: now, history: [] } } });
+  await applyResults([{ key: 'scholarone:ja:EX-1', platform: 'scholarone', site: 'ja', venue: 'Journal A', manuscriptId: 'EX-1', title: 'x', status: 'Major Revision' }], { firstRun: false });
+  const { items } = await chrome.storage.local.get('items');
+  assert.deepEqual(items['scholarone:ja:EX-1'].unlinked, ['EX-2']);
+});

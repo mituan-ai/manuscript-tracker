@@ -221,7 +221,7 @@ test('可重投的稿件用新稿号重投后，不再算进行中', () => {
   };
   const list = prepareItems(items);
   const by = Object.fromEntries(list.map((i) => [i.manuscriptId, i]));
-  assert.equal(by['TII-26-1000'].stage, 'revised');
+  assert.equal(by['TII-26-1000'].stage, 'resubmitted');
   assert.equal(by['TII-26-1000'].resubmittedAs, 'TII-26-2000');
   assert.equal(isActive(by['TII-26-1000']), false);
   assert.equal(by['TII-26-3000.R1'].stage, 'revision');
@@ -236,7 +236,192 @@ test('旧版不能隐藏最新修订版，跨刊同题或同号不合并', () =>
   const d = { ...c, manuscriptId: 'EX-001' };
   const items = prepareItems({ a, b, c, d });
   assert.deepEqual(items.map((i) => i.key), ['a', 'b', 'c', 'd']);
-  assert.equal(items[0].stage, 'revision');
+  assert.equal(items[0].stage, 'revised'); // 修改稿 .R1 已经交了
   assert.equal(parseDate('2026-02-31'), null);
   assert.equal(fmtDate(9e15), '');
+});
+
+// ───────── 重投、改题重投、修改稿：同一篇工作的下一次投稿 ─────────
+const D = 86400000;
+const TII = 'IEEE Transactions on Industrial Informatics';
+const T = 'Graph Learning for Industrial Fault Diagnosis';
+const ago = (n) => Date.now() - n * D;
+const s1 = (id, o = {}) => ({ platform: 'scholarone', site: 'tii-ieee', venue: TII, manuscriptId: id, title: T, ...o });
+const rex = (id, o = {}) => ({ platform: 'rex', venue: 'IEEE TRANSACTIONS ON INDUSTRIAL INFORMATICS', manuscriptId: id, title: T, ...o });
+const OLD = { status: 'Reject with the Option to Resubmit', submittedAt: ago(100), decidedAt: ago(40) };
+const NEW = { status: 'Assigning Reviewers', submittedAt: ago(10) };
+const byId = (items) => Object.fromEntries(prepareItems(items).map((i) => [i.key, i]));
+
+test('TII：新稿同时来自 IEEE Author Portal 和 ScholarOne，旧稿仍认成已重投，只剩一篇进行中', () => {
+  const by = byId({
+    'scholarone:tii-ieee:TII-26-1000': s1('TII-26-1000', OLD),
+    'rex:TII-26-1000': rex('TII-26-1000', OLD),
+    'scholarone:tii-ieee:TII-26-2000': s1('TII-26-2000', NEW),
+    'rex:TII-26-2000': rex('TII-26-2000', NEW),
+  });
+  assert.deepEqual(Object.keys(by).sort(), ['scholarone:tii-ieee:TII-26-1000', 'scholarone:tii-ieee:TII-26-2000']);
+  const old = by['scholarone:tii-ieee:TII-26-1000'];
+  assert.equal(old.stage, 'resubmitted');
+  assert.equal(old.resubmittedAs, 'TII-26-2000');
+  assert.equal(old.status, 'Reject with the Option to Resubmit'); // 原始状态不改
+  assert.equal(Object.values(by).filter(isActive).length, 1);
+  assert.equal(isRecentResult(old), false); // 弹窗里也不再出现
+});
+
+test('旧稿只在 Author Portal、新稿只在 ScholarOne（期刊名写法不同），按稿号前缀认同刊', () => {
+  const by = byId({ 'rex:TII-26-1000': rex('TII-26-1000', OLD), 'scholarone:tii-ieee:TII-26-2000': s1('TII-26-2000', { ...NEW, venue: 'tii-ieee' }) });
+  assert.equal(by['rex:TII-26-1000'].stage, 'resubmitted');
+});
+
+test('ScholarOne 的新稿缺投稿日期时，从 Author Portal 的同一条补上', () => {
+  const by = byId({
+    o: s1('TII-26-1000', OLD),
+    'scholarone:tii-ieee:TII-26-2000': s1('TII-26-2000', { status: 'Under Review' }),
+    'rex:TII-26-2000': rex('TII-26-2000', NEW),
+  });
+  assert.equal(by.o.stage, 'resubmitted');
+  assert.equal(by['scholarone:tii-ieee:TII-26-2000'].submittedAt, NEW.submittedAt);
+});
+
+test('同刊改题重投：小改认作重投，换了实词、编号或 Part 不认', () => {
+  const run = (title) => byId({ o: s1('TII-26-1000', OLD), n: s1('TII-26-2000', { ...NEW, title }) }).o.stage;
+  assert.equal(run('Graph Learning for Industrial Fault Diagnosis and Prognosis'), 'resubmitted');
+  assert.equal(run('graph-learning for industrial fault diagnosis'), 'resubmitted');
+  assert.equal(run('Contrastive Learning for Industrial Anomaly Detection'), 'revision');
+  assert.equal(run('Graph Learning for Industrial Fault Diagnosis, Part II'), 'revision');
+  assert.equal(run('Graph Learning for Industrial Fault Diagnosis 2'), 'revision');
+  const greek = (t) => byId({ o: s1('TII-26-1000', { ...OLD, title: `Robust α estimation for ${T}` }), n: s1('TII-26-2000', { ...NEW, title: `Robust β estimation for ${T}` }) }).o.stage;
+  assert.equal(greek(), 'revision');
+});
+
+test('跨期刊同题不自动关联；只有出版社名的不算同刊', () => {
+  const cross = byId({ o: s1('TII-26-1000', OLD), n: { platform: 'elsevier', venue: 'Journal of Process Control', manuscriptId: 'JPROCONT-D-26-1', title: T, ...NEW } });
+  assert.equal(cross.o.stage, 'revision');
+  const w = (id, venue, o) => ({ platform: 'wiley', venue, manuscriptId: id, title: T, ...o });
+  assert.equal(byId({ o: w('advs.1', 'Wiley', OLD), n: w('adma.2', 'Wiley', NEW) }).o.stage, 'revision');
+  assert.equal(byId({ o: w('advs.1', 'Advanced Science', OLD), n: w('advs.2', 'Advanced Science', NEW) }).o.stage, 'resubmitted');
+});
+
+test('新稿投在决定之前、或是同时导入分不清先后的，不关联', () => {
+  assert.equal(byId({ o: s1('TII-26-1000', OLD), n: s1('TII-26-2000', { ...NEW, submittedAt: ago(60) }) }).o.stage, 'revision');
+  const now = Date.now();
+  const snapp = (id, o) => ({ platform: 'snapp', venue: 'Scientific Reports', manuscriptId: '', title: T, firstSeenAt: now, ...o });
+  assert.equal(byId({ 'snapp:a': snapp('', { status: 'Major Revision' }), 'snapp:b': snapp('', { status: 'Under Review' }) })['snapp:a'].stage, 'revision');
+  // 新稿是之后才出现的：认作重投
+  assert.equal(byId({ 'snapp:a': snapp('', { status: 'Major Revision', firstSeenAt: now - 20 * D }), 'snapp:b': snapp('', { status: 'Under Review', firstSeenAt: now - 2 * D }) })['snapp:a'].stage, 'resubmitted');
+});
+
+test('连续重投 A→B→C：A 指向 B，B 指向 C，只有 C 进行中', () => {
+  const by = byId({
+    a: s1('TII-26-1000', { ...OLD, submittedAt: ago(200), decidedAt: ago(150) }),
+    b: s1('TII-26-2000', { ...OLD, submittedAt: ago(140), decidedAt: ago(40) }),
+    c: s1('TII-26-3000', NEW),
+  });
+  assert.equal(by.a.resubmittedAs, 'TII-26-2000');
+  assert.equal(by.b.resubmittedAs, 'TII-26-3000');
+  assert.deepEqual(Object.values(by).filter(isActive).map((i) => i.key), ['c']);
+});
+
+test('修改稿 .R1 交了以后，旧版本的"需修改"不再算进行中；拒稿等终态不改', () => {
+  const by = byId({ a: s1('TII-26-1000', { status: 'Major Revision', decidedAt: ago(30) }), b: s1('TII-26-1000.R1', { status: 'Under Review', submittedAt: ago(5) }) });
+  assert.equal(by.a.stage, 'revised');
+  assert.equal(by.a.relation, 'revision');
+  // 修改稿只在 Author Portal 出现，旧版本在 ScholarOne
+  assert.equal(byId({ a: s1('TII-26-1000', { status: 'Major Revision', decidedAt: ago(30) }), b: rex('TII-26-1000.R1', { status: 'Under Review', submittedAt: ago(5) }) }).a.stage, 'revised');
+  const hard = byId({ a: s1('TII-26-1000', { ...OLD, status: 'Reject' }), b: s1('TII-26-2000', NEW) });
+  assert.equal(hard.a.stage, 'rejected');
+  assert.equal(hard.a.supersededBy, undefined);
+});
+
+test('点过「不是同一篇」：不再关联，记在另一来源的记录上也算', () => {
+  const items = { o: s1('TII-26-1000', { ...OLD, unlinked: ['TII-26-2000'] }), n: s1('TII-26-2000', NEW) };
+  assert.equal(byId(items).o.stage, 'revision');
+  const viaTwin = byId({ 'scholarone:x:TII-26-1000': s1('TII-26-1000', OLD), 'rex:TII-26-1000': rex('TII-26-1000', { ...OLD, unlinked: ['TII-26-2000'] }), n: s1('TII-26-2000', NEW) });
+  assert.equal(viaTwin['scholarone:x:TII-26-1000'].stage, 'revision');
+});
+
+test('没有决定日期的平台：看到它变成"需修改"已超过 90 天，不再算进行中', () => {
+  const [it] = prepareItems({ a: { platform: 'mdpi', venue: 'Sensors', manuscriptId: 'sensors-1', status: 'Major Revision', history: [{ at: ago(120), status: 'Under Review', initial: true }, { at: ago(95), status: 'Major Revision', from: 'Under Review' }] } });
+  assert.equal(isActive(it), false);
+  const [fresh] = prepareItems({ a: { platform: 'mdpi', venue: 'Sensors', manuscriptId: 'sensors-1', status: 'Major Revision', history: [{ at: ago(10), status: 'Major Revision', initial: true }] } });
+  assert.equal(isActive(fresh), true);
+});
+
+test('会诊反例：不同站点或不同期刊名，稿号前缀相同也不关联；修改稿也要同刊', () => {
+  const A = { platform: 'scholarone', site: 'ja', venue: 'Journal A', manuscriptId: 'EX-1', title: T, status: 'Major Revision', submittedAt: ago(60), decidedAt: ago(10) };
+  const B = { ...A, manuscriptId: 'EX-2', status: 'Under Review', submittedAt: ago(5), decidedAt: null };
+  assert.equal(byId({ a: A, b: { ...B, venue: 'Journal B', site: 'jb' } }).a.stage, 'revision');
+  const r = { ...A, platform: 'rex', site: undefined };
+  assert.equal(byId({ a: r, b: { ...B, platform: 'rex', site: undefined, venue: 'Journal B', manuscriptId: 'EX-1.R1', title: 'A Completely Different Manuscript' } }).a.stage, 'revision');
+  assert.equal(byId({ a: A, b: B }).a.stage, 'resubmitted');
+});
+
+test('会诊反例：决定前投的、已知投稿日期早于决定的，不关联；旧稿缺投稿日期但决定日期已知时照常关联', () => {
+  const A = { platform: 'scholarone', site: 'ja', venue: 'Journal A', manuscriptId: 'EX-1', title: T, status: 'Major Revision', submittedAt: ago(60), decidedAt: ago(10) };
+  const B = { ...A, manuscriptId: 'EX-2', status: 'Under Review', submittedAt: ago(5), decidedAt: null };
+  assert.equal(byId({ a: A, b: { ...B, submittedAt: A.decidedAt - D } }).a.stage, 'revision');
+  assert.equal(byId({ a: { ...A, submittedAt: null, firstSeenAt: ago(20) }, b: { ...B, submittedAt: ago(40), firstSeenAt: ago(2) } }).a.stage, 'revision');
+  assert.equal(byId({ a: { ...A, submittedAt: null }, b: B }).a.stage, 'resubmitted');
+  // 同一天作出决定、当天重投
+  assert.equal(byId({ a: A, b: { ...B, submittedAt: A.decidedAt } }).a.stage, 'resubmitted');
+});
+
+test('会诊反例：多轮修改按最近一轮算，刚收到第二轮意见的仍是进行中', () => {
+  const [it] = prepareItems({ a: { platform: 'mdpi', venue: 'Sensors', manuscriptId: 'sensors-1', title: T, status: 'Major Revision', submittedAt: ago(180), history: [
+    { at: ago(180), status: 'Under Review', initial: true },
+    { at: ago(120), status: 'Major Revision', from: 'Under Review' },
+    { at: ago(70), status: 'Under Review', from: 'Major Revision' },
+    { at: ago(2), status: 'Major Revision', from: 'Under Review' },
+  ] } });
+  assert.equal(isActive(it), true);
+  assert.equal(isRecentResult(it), false);
+});
+
+test('会诊反例：标题差一个编号字母、词序相反、类型异常，都不算同一篇', () => {
+  const A = { platform: 'scholarone', site: 'ja', venue: 'Journal A', manuscriptId: 'EX-1', title: T, status: 'Major Revision', submittedAt: ago(60), decidedAt: ago(10) };
+  const B = { ...A, manuscriptId: 'EX-2', status: 'Under Review', submittedAt: ago(5), decidedAt: null };
+  assert.equal(byId({ a: { ...A, title: `${T} Part A` }, b: { ...B, title: `${T} Part` } }).a.stage, 'revision');
+  assert.equal(byId({ a: { ...A, title: 'Transfer Learning from Images to Text Domains' }, b: { ...B, title: 'Transfer Learning from Text to Images Domains' } }).a.stage, 'revision');
+  assert.equal(byId({ a: { ...A, title: {} }, b: { ...B, title: {} } }).a.stage, 'revision');
+  assert.doesNotThrow(() => prepareItems({ a: { ...A, decidedAt: null, history: {} }, b: B }));
+  assert.doesNotThrow(() => prepareItems({ a: { ...A, decidedAt: null, history: [null] }, b: B }));
+});
+
+test('会诊反例：同一档有两篇都在审、分不清哪篇是重投时，旧稿照常显示', () => {
+  const A = { platform: 'scholarone', site: 'ja', venue: 'Journal A', manuscriptId: 'EX-1', title: T, status: 'Major Revision', submittedAt: ago(60), decidedAt: ago(10) };
+  const B = { ...A, manuscriptId: 'EX-2', status: 'Under Review', submittedAt: ago(5), decidedAt: null };
+  assert.equal(byId({ a: A, b: B, c: { ...B, manuscriptId: 'EX-3', submittedAt: ago(3) } }).a.stage, 'revision');
+});
+
+test('会诊二轮：IEEE 两个来源期刊名不同不算同刊；冠词 A 不算编号但 Part A 算；说过不是同一篇的不算连续重投；当天决定当天重投', () => {
+  const A = { platform: 'scholarone', site: 'ja', venue: 'Journal A', manuscriptId: 'EX-1', title: 'Graph Learning Framework for Industrial Fault Diagnosis', status: 'Major Revision', submittedAt: ago(60), decidedAt: ago(10) };
+  const B = { ...A, manuscriptId: 'EX-2', status: 'Under Review', submittedAt: ago(5), decidedAt: null };
+  assert.equal(byId({ a: A, b: { ...B, platform: 'rex', site: null, venue: 'Journal B' } }).a.stage, 'revision');
+  assert.equal(byId({ a: A, b: { ...B, platform: 'rex', site: null, venue: 'Journal B', manuscriptId: 'EX-1.R1', title: 'Other' } }).a.stage, 'revision');
+  assert.equal(byId({ a: { ...A, title: `A ${A.title} Part A` }, b: { ...B, title: `A ${A.title} Part` } }).a.stage, 'revision');
+  assert.equal(byId({ a: A, b: { ...B, title: `A ${A.title}` } }).a.stage, 'resubmitted');
+  assert.equal(byId({ a: A, b: { ...B, status: 'Major Revision', decidedAt: ago(3), unlinked: ['EX-3'] }, c: { ...B, manuscriptId: 'EX-3', submittedAt: ago(2) } }).a.stage, 'revision');
+  const day = new Date(); day.setHours(0, 0, 0, 0);
+  const t = day.getTime() - 5 * D;
+  assert.equal(byId({ a: { ...A, decidedAt: null, history: [{ at: t + 10 * 3600000, status: 'Major Revision', from: 'Under Review' }] }, b: { ...B, submittedAt: t } }).a.stage, 'resubmitted');
+  assert.equal(byId({ a: { ...A, submittedAt: null, decidedAt: null, firstSeenAt: ago(20) }, b: { ...B, firstSeenAt: ago(2) } }).a.stage, 'resubmitted');
+  const [bad] = prepareItems({ a: { ...A, decidedAt: null, history: [null, 3] } });
+  assert.deepEqual(bad.history, []);
+});
+
+test('会诊三轮：Cohort A 的 A 是编号；决定前就出现过的、旧稿首次出现之前投的，不算重投', () => {
+  const H = 3600000;
+  const t = new Date(2026, 10, 10).getTime();
+  const A = { platform: 'scholarone', venue: 'Journal A', manuscriptId: 'EX-1', title: 'Graph Learning Framework for Industrial Fault Diagnosis', status: 'Major Revision', submittedAt: t - 720 * H, decidedAt: t + 10 * H };
+  const B = { ...A, manuscriptId: 'EX-2', status: 'Under Review', submittedAt: t + 24 * H, decidedAt: null };
+  assert.equal(byId({ a: { ...A, title: `${A.title} Cohort A` }, b: { ...B, title: `${B.title} Cohort` } }).a.stage, 'revision');
+  assert.equal(byId({ a: A, b: { ...B, submittedAt: t, firstSeenAt: t + 8 * H } }).a.stage, 'revision');
+  assert.equal(byId({ a: { ...A, submittedAt: null, decidedAt: null, firstSeenAt: t, history: [{ initial: true, status: A.status, at: t }] }, b: { ...B, submittedAt: t - 2400 * H, firstSeenAt: t + 48 * H } }).a.stage, 'revision');
+  assert.equal(byId({ a: A, b: B }).a.stage, 'resubmitted');
+});
+
+test('刚装扩展时新旧两篇同时出现（首次出现时间相同）：照常认作重投', () => {
+  const now = Date.now();
+  const by = byId({ o: s1('TII-26-1000', { ...OLD, firstSeenAt: now }), n: s1('TII-26-2000', { ...NEW, firstSeenAt: now }) });
+  assert.equal(by.o.stage, 'resubmitted');
 });

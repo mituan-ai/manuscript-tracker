@@ -25,6 +25,8 @@
     button.link { border: 0; background: none; box-shadow: none; padding: 0; border-radius: 0; color: var(--accent-text); font: inherit; font-weight: 500; }
     button.link:hover { background: none; text-decoration: underline; text-underline-offset: 3px; }
     button.link:active { transform: none; }
+    .rate { text-align: center; margin: 16px 0 0; }
+    .rate button.link { margin-left: 10px; color: var(--muted); font-weight: 400; }
 
     /* 稿件 */
     /* 筛选：一行写在纸上，像目录的一栏；数字用衬线，选中的那一项底下一道品牌蓝，压在细线上 */
@@ -275,6 +277,7 @@
       <label class="search" id="searchBox" hidden><span id="searchIcon"></span><input type="search" id="search" placeholder="搜索期刊、稿件号或标题" aria-label="搜索稿件" data-en-placeholder="Search journals, IDs or titles" data-en-aria-label="Search manuscripts"></label>
     </div>
     <div class="journals" id="journals"></div>
+    <p class="rate small muted" id="rate" hidden></p>
   </section>
 
   <!-- 账号 -->

@@ -22,7 +22,7 @@ import { saveTracking, trackingLines, trackingUrl, stripTrackingUrls } from './l
 import { sealBackup, openBackup, mergeVault, newItems, cleanVault, cleanSettings, strArr, isObj } from './lib/backup.js';
 import { getSettings, saveSettings, getPlatformState, patchPlatformState, updatePlatformState, setPlatformStatus, snapshot, applyResults, markSeen, deleteItems, updateItems, clearLocal, log } from './lib/store.js';
 import { getWorker, isWorkerTab, onWorkerPage, onWorkerAttempt, closeAllWorkers, closeHandedWindow, signInWindow } from './lib/worker.js';
-import { stageOf, STAGES, hideDuplicates } from './lib/normalize.js';
+import { stageOf, STAGES, resolveItems, workId, sameSubmission } from './lib/normalize.js';
 import { familyOf, familyOfS1, makeS1Clues, FAMILY_CHOICES, ACCOUNT_LABEL, PLATFORM_NAME, needsYou } from './lib/view.js';
 import { L, B, loc, pair, mapB, setLang, resolveLang } from './lib/i18n.js';
 
@@ -247,9 +247,10 @@ async function notifyChanges(changes) {
   if (!changes.length) return;
   // 每次变化发没发通知都记一笔：用户说「没收到通知」时，诊断报告里能看到原因
   if (!(await getSettings()).notify) return log(B('通知', 'Notify'), B(`${changes.length} 处变化，通知已关闭`, `${changes.length} changes; notifications off`));
-  // 同一篇稿件在两处都有时（IEEE Author Portal 和 ScholarOne、通用识别和专门支持的平台），和列表一样只按一处通知
+  // 和列表一样：同一篇稿件在两处都有时（IEEE Author Portal 和 ScholarOne、通用识别和专门支持的平台）只按一处通知；
+  // 已经重投、交了修改稿的旧记录不再通知（它的变化你不用处理，新的那条才是当前进度）
   const { items = {} } = await chrome.storage.local.get('items');
-  const shown = new Set(hideDuplicates(Object.values(items)).map((i) => i.key));
+  const shown = new Set(resolveItems(items).filter((i) => !i.supersededBy).map((i) => i.key));
   const total = changes.length;
   changes = changes.filter((c) => shown.has(c.item.key));
   const dup = total - changes.length;
@@ -323,7 +324,7 @@ chrome.notifications.onClicked.addListener(async (nid) => {
 
 async function updateBadge() {
   const { items = {}, platforms = {} } = await chrome.storage.local.get(['items', 'platforms']);
-  const unseen = hideDuplicates(Object.values(items)).filter((i) => i.unseen).length;
+  const unseen = resolveItems(items).filter((i) => i.unseen && !i.supersededBy).length;
   const attention = Object.entries(platforms).some(([id, p]) => needsYou(id, p, items));
   await chrome.action.setBadgeBackgroundColor({ color: attention && !unseen ? '#dc2626' : '#2b50c0' });
   await chrome.action.setBadgeText({ text: unseen ? String(unseen) : attention ? '!' : '' });
@@ -1022,6 +1023,17 @@ async function onUiMessage(msg) {
     case 'ui:saveSettings': {
       const next = await saveSettings(msg.patch || {});
       return { ok: true, settings: next };
+    }
+    case 'ui:unlink': {
+      // 「不是同一篇」：这篇旧稿件不再和 msg.other（新稿件的 workId）关联。同一篇稿件在别的来源的记录也记上
+      const other = String(msg.other || '').slice(0, 300);
+      if (!other) return { ok: false };
+      await updateItems((all) => {
+        const old = all[msg.key];
+        if (!old) return;
+        for (const [k, it] of Object.entries(all)) if (k === msg.key || (old.manuscriptId && sameSubmission(it, old))) it.unlinked = [...new Set([...(it.unlinked || []), other])];
+      });
+      return { ok: true };
     }
     case 'ui:getIds':
       return trackingLines(msg.kind);

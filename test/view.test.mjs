@@ -227,3 +227,22 @@ test('ScholarOne 稿件没有 site 字段时，从键里取站点', () => {
   assert.equal(familyOfItem(items.a, { items }).id, 'ieee');
   assert.equal(familyOfItem(items.b, { items }).id, 'ieee');
 });
+
+test('评分提示：商店版、查到过真实状态变化、没关掉时才显示，并指向对应商店', async () => {
+  const { rateUrl, STORE_REVIEW } = await import('../lib/view.js');
+  const changed = { a: { history: [{ status: 'Under Review', initial: true }, { status: 'Accepted', from: 'Under Review' }] } };
+  const quiet = { a: { history: [{ status: 'Under Review', initial: true }, { status: 'Under Review', from: 'Under Review', review: '1/2' }] } };
+  const chrome = 'https://clients2.google.com/service/update2/crx';
+  const edge = 'https://edge.microsoft.com/extensionwebstorebase/v1/crx';
+  assert.equal(rateUrl(changed, chrome, false), STORE_REVIEW.chrome);
+  assert.equal(rateUrl(changed, edge, false), STORE_REVIEW.edge);
+  assert.equal(rateUrl(changed, undefined, false), null);
+  assert.equal(rateUrl(changed, chrome, true), null);
+  assert.equal(rateUrl(quiet, chrome, false), null);
+  assert.equal(rateUrl({}, chrome, false), null);
+});
+
+test('评分提示：历史记录格式异常时不报错', async () => {
+  const { rateUrl } = await import('../lib/view.js');
+  assert.equal(rateUrl({ a: { history: {} }, b: { history: [null] }, c: null }, 'https://clients2.google.com/service/update2/crx', false), null);
+});

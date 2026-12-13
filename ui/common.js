@@ -1,10 +1,10 @@
 // 弹窗和追踪面板共用的工具。
-import { STAGES, stageOf, fmtDate } from '../lib/normalize.js';
+import { STAGES, stageOf, fmtDate, workId } from '../lib/normalize.js';
 import { prepareItems, isActive, changedAt } from '../lib/view.js';
 import { L, loc, getLang, bilingual } from '../lib/i18n.js';
 import { buildReport, sendReport } from '../lib/report.js';
 
-export { STAGES, stageOf, fmtDate, L, loc };
+export { STAGES, stageOf, fmtDate, L, loc, workId };
 export * from '../lib/view.js';
 
 if (globalThis.chrome?.runtime?.onMessage) {
@@ -90,7 +90,9 @@ export function msRow(it, { interactive = false, compact = false } = {}) {
   const decided = !active && it.decidedAt && L(`${fmtDate(it.decidedAt)} 决定`, `Decided ${fmtDate(it.decidedAt)}`);
   const meta = (compact ? [esc(cleanStatus(it.status)), changed || since || decided] : [
     esc(cleanStatus(it.status)),
-    it.resubmittedAs && L(`已重投为 ${esc(it.resubmittedAs)}`, `Resubmitted as ${esc(it.resubmittedAs)}`),
+    it.relation && (it.resubmittedAs
+      ? (it.relation === 'revision' ? L(`修改稿 ${esc(it.resubmittedAs)}`, `Revised as ${esc(it.resubmittedAs)}`) : L(`已重投为 ${esc(it.resubmittedAs)}`, `Resubmitted as ${esc(it.resubmittedAs)}`))
+      : L('已重投', 'Resubmitted')),
     since,
     decided,
     changed,

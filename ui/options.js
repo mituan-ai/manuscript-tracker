@@ -1,9 +1,9 @@
 // 追踪面板：稿件（按期刊）、账号（按期刊类型）、设置。
 import {
   watchUnread, send, esc, ago, fmtDate, STAGES, stageOf, prepareItems, isActive, groupByJournal, FILTERS, FAMILIES, problems, lastCheckedAt,
-  msRow, journalHead, cleanStatus, peopleText, reviewText, reviewChange, toMarkdown, ICON, BRAND, footerHtml, toast, openReport,
+  msRow, rateUrl, journalHead, cleanStatus, peopleText, reviewText, reviewChange, toMarkdown, ICON, BRAND, footerHtml, toast, openReport,
   L, loc, currentLangPref, setLangPref, currentTheme, setTheme, THEME_TITLE, localizeAttrs, setHtml, onlyLogs, requestMail, requestIssue, reportMail, reportIssue, hasConnection,
-  FEEDBACK_EMAIL, familyOfItem, familyOfPage, familyOfS1, familyById, s1Clues, FAMILY_CHOICES,
+  FEEDBACK_EMAIL, workId, familyOfItem, familyOfPage, familyOfS1, familyById, s1Clues, FAMILY_CHOICES,
 } from './common.js';
 import { INTERVALS } from '../lib/store.js';
 import { MIN_PASSWORD } from '../lib/backup.js';
@@ -159,20 +159,29 @@ function detailHtml(it) {
     ${facts.length ? `<div class="facts">${facts.map(([k, v]) => `<div><span>${k}</span>${esc(v)}</div>`).join('')}</div>` : ''}
     ${it.lastSeenAt ? `<div class="small muted">${L('上次确认', 'Last seen')} ${fmtDate(it.lastSeenAt)}</div>` : ''}
     ${timelineHtml(it)}
-    <div class="row">${['elsevier', 'aps'].includes(it.platform) ? `<button class="sm" data-tracked="${esc(it.key)}">${ICON.external}${L('去投稿网站查看', 'View on website')}</button>` : it.url ? `<a class="button sm" href="${esc(it.url)}" target="_blank">${ICON.external}${L('去投稿网站查看', 'View on website')}</a>` : ''}${it.manuscriptId ? `<button class="sm ghost" data-copy="${esc(it.manuscriptId)}">${L('复制稿件号', 'Copy ID')}</button>` : ''}</div>
+    <div class="row">${['elsevier', 'aps'].includes(it.platform) ? `<button class="sm" data-tracked="${esc(it.key)}">${ICON.external}${L('去投稿网站查看', 'View on website')}</button>` : it.url ? `<a class="button sm" href="${esc(it.url)}" target="_blank">${ICON.external}${L('去投稿网站查看', 'View on website')}</a>` : ''}${it.manuscriptId ? `<button class="sm ghost" data-copy="${esc(it.manuscriptId)}">${L('复制稿件号', 'Copy ID')}</button>` : ''}${it.relation === 'resubmission' ? unlinkButton(it) : ''}</div>
   </div>`;
+}
+
+// 自动认成「已重投」的旧稿件：认错了点它，这篇按自己的状态显示，不再和那篇关联
+function unlinkButton(it) {
+  const next = state.items[it.supersededBy];
+  if (!next) return '';
+  return `<button class="sm ghost" data-unlink="${esc(it.key)}" data-other="${esc(workId({ ...next, key: it.supersededBy }))}" title="${esc(L(`和 ${it.resubmittedAs || next.title || ''} 不是同一篇`, `Not the same paper as ${it.resubmittedAs || next.title || ''}`))}">${L('不是同一篇', 'Not the same paper')}</button>`;
 }
 
 const observeList = watchUnread($('#journals'));
 
 function renderManuscripts() {
   for (const i of Object.values(state.items)) if (i.unseen) seenThisVisit.add(i.key);
-  const all = prepareItems(state.items).map((it) => ({ ...it, unseen: it.unseen || seenThisVisit.has(it.key) }));
+  // 已经重投、交了修改稿的旧记录不标「新」（角标也不算它）
+  const all = prepareItems(state.items).map((it) => ({ ...it, unseen: !it.supersededBy && (it.unseen || seenThisVisit.has(it.key)) }));
   const fresh = !state.vaultError && !all.length && !hasConnection(state) && !state.running.length;
   $('#onboard').hidden = !fresh;
   $('#installed').hidden = location.hash !== '#welcome';
   $('#dash').hidden = fresh;
   renderAlerts();
+  renderRate();
   if (fresh) {
     setHtml($('#journals'), '');
     return;
@@ -206,6 +215,20 @@ function renderManuscripts() {
     .join(''));
   observeList(state.items);
 }
+
+// 评分提示：见 rateUrl
+function renderRate() {
+  const url = rateUrl(state.items, chrome.runtime.getManifest().update_url, state.settings.ratePrompted);
+  const box = $('#rate');
+  box.hidden = !url;
+  if (url) setHtml(box, `${L('好用的话，欢迎', 'Find it useful? ')}<a href="${esc(url)}" target="_blank" rel="noopener" data-rate>${L('评分', 'Rate it')}</a><button type="button" class="link" data-rate>${L('不再显示', "Don't show again")}</button>`);
+}
+$('#rate').addEventListener('click', async (e) => {
+  if (!e.target.closest('[data-rate]')) return;
+  $('#rate').hidden = true;
+  const r = await send('ui:saveSettings', { patch: { ratePrompted: true } });
+  if (r?.ok) state.settings = r.settings;
+});
 
 function toggleRow(row) {
   const key = row.dataset.key;
@@ -1026,6 +1049,12 @@ document.body.addEventListener('click', async (e) => {
   if (w) send('ui:focusWindow', { windowId: Number(w.dataset.window) });
   const track = e.target.closest('[data-tracked]');
   if (track && !(await send('ui:openTracked', { key: track.dataset.tracked }))?.ok) toast(L('追踪信息不可用', 'Tracking information unavailable'));
+  const u = e.target.closest('[data-unlink]');
+  if (u) {
+    u.disabled = true;
+    if ((await send('ui:unlink', { key: u.dataset.unlink, other: u.dataset.other }))?.ok) toast(L('已取消关联', 'Unlinked'));
+    else u.disabled = false;
+  }
   const c = e.target.closest('[data-copy]');
   if (c) {
     await navigator.clipboard.writeText(c.dataset.copy);
