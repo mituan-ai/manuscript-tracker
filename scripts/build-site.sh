@@ -37,5 +37,11 @@ cp "$ROOT/ui/theme.js" "$OUT/theme.js"
 cp -r "$ROOT/ui/fonts" "$OUT/fonts"
 cp "$ROOT/ui/logo.svg" "$OUT/logo.svg"
 cp "$ROOT/icons/128.png" "$OUT/icon-128.png"
+# 样式和脚本带上内容指纹，改了以后浏览器立刻取新的，不会出现新页面配旧样式
+for f in site.css base.css theme.js site.js dropdown.js controls.js page.js; do
+  [ -f "$OUT/$f" ] || continue
+  v="$(md5sum "$OUT/$f" | cut -c1-8)"
+  sed -i -e "s|href=\"$f\"|href=\"$f?v=$v\"|g" -e "s|src=\"$f\"|src=\"$f?v=$v\"|g" "$OUT"/*.html
+done
 sed -i -e "s|__VERSION__|$VERSION|g" -e "s|__EDGE_URL__|$EDGE_URL|g" -e "s|__CHROME_URL__|$CHROME_URL|g" "$OUT/index.html"
 echo "官网已生成：$OUT（扩展 v$VERSION）"
