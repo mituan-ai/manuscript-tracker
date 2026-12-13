@@ -235,7 +235,6 @@ html[data-lang="en"] .mock-top .brand .product { font-size: 14px; }
 .policy-link { font-weight: 600; white-space: nowrap; }
 
 /* ───── 安装 ───── */
-.mobile-note { margin-bottom: 20px; border-color: color-mix(in srgb, var(--warn) 40%, transparent); }
 /* 浏览器选择：连在一起的下划线页签，和扩展追踪面板的页签一样 */
 .browsers { display: flex; gap: 4px; margin-bottom: 28px; border-bottom: 1px solid var(--line-strong); overflow-x: auto; scrollbar-width: none; }
 .browsers button { position: relative; display: inline-flex; align-items: center; gap: 10px; padding: 12px 18px 15px; border: 0; border-radius: 8px 8px 0 0; background: none; box-shadow: none;

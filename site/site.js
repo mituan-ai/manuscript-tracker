@@ -100,13 +100,11 @@
   }));
 
   const ua = navigator.userAgent;
-  const mobile = /Android|iPhone|iPad|Mobile/i.test(ua);
   const detected = /Edg\//.test(ua) ? 'edge'
     : /Firefox\//.test(ua) ? 'firefox'
     : /(QIHU|360SE|360EE|QQBrowser|MetaSr|SE 2\.X|Brave|OPR\/|YaBrowser|Vivaldi)/.test(ua) ? 'chromium'
     : /Chrome\//.test(ua) ? 'chrome'
     : /Safari\//.test(ua) ? 'safari' : 'edge';
-  $('#mobileNote').hidden = !mobile;
 
   // 切换语言：静态文字由 CSS 按 <html data-lang> 显示，其余在这里刷新
   const ARIA = [
