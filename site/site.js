@@ -107,6 +107,7 @@
     : /Chrome\//.test(ua) ? 'chrome'
     : /Safari\//.test(ua) ? 'safari' : 'edge';
   $('#mobileNote').hidden = !mobile;
+  html.classList.toggle('phone', mobile); // 手机上装不了扩展：安装一节只留一句提示
 
   // 切换语言：静态文字由 CSS 按 <html data-lang> 显示，其余在这里刷新
   const ARIA = [

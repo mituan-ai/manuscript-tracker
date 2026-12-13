@@ -232,7 +232,7 @@ html[data-lang="en"] .mock-top .brand .product { font-size: 14px; }
 .points > div { border-top: 1px solid var(--line-strong); padding-top: 20px; }
 .points dt { font: 600 19px/1.4 var(--display); margin-bottom: 8px; }
 .points dd { margin: 0; color: var(--muted); font-size: 15px; }
-.policy-link { margin-top: 48px; font-weight: 600; }
+.policy-link { font-weight: 600; white-space: nowrap; }
 
 /* ───── 安装 ───── */
 .mobile-note { margin-bottom: 20px; border-color: color-mix(in srgb, var(--warn) 40%, transparent); }
@@ -356,20 +356,33 @@ footer { display: block; border-top: 1px solid var(--line); padding: 28px 0 40px
   .links { display: none; }
   .navin .tools { margin-left: auto; }
 }
+/* 手机：装不了扩展，安装一节只留提示（site.js 按 UA 加 .phone） */
+.phone #install .browsers, .phone #install .panel { display: none !important; }
+.phone #install .mobile-note { margin-bottom: 0; }
 @media (max-width: 640px) {
   .wrap { padding-left: 16px; padding-right: 16px; }
-  .hero { padding-top: 40px; gap: 48px; margin-bottom: 96px; }
+  .hero { padding-top: 32px; gap: 40px; margin-bottom: 88px; }
+  .head { margin-bottom: 24px; }
+  /* 出版社卡：期刊名排成一段，不列学科，免得每家占满一屏 */
+  .pub { gap: 12px; padding: 24px 0 22px; }
+  .pub .jlist { display: flex; flex-wrap: wrap; gap: 4px 0; }
+  .pub .jlist li { display: inline; padding: 0; border: 0; white-space: nowrap; }
+  .pub .jlist li::before { content: none; }
+  .pub .jlist li:not(:last-child)::after { content: "·"; margin: 0 9px; color: var(--faint); }
+  .pub .jlist .jn { white-space: normal; overflow: visible; font-size: 15px; }
+  .pub .jlist .js { display: none; }
   h1, html[data-lang="en"] h1 { font-size: 38px; }
   h2 { font-size: 27px; }
   .lead { font-size: 16.5px; }
-  .sec { margin-bottom: 96px; }
-  .band { margin-bottom: 96px; padding: 80px 0; }
+  .sec { margin-bottom: 72px; }
+  .band { margin-bottom: 72px; padding: 56px 0; }
   .feats { grid-template-columns: minmax(0, 1fr); }
   .feat, .feat:first-child, .feat:last-child, .feat:nth-child(even) { padding: 22px 0; border-left: 0; }
   .feat + .feat { border-top: 1px solid var(--line); }
   .pub h3 { font-size: 26px; }
-  .points { grid-template-columns: minmax(0, 1fr); gap: 28px; }
-  .logoband { margin-top: -56px; margin-bottom: 88px; }
+  .points { grid-template-columns: minmax(0, 1fr); gap: 24px; }
+  .flow { margin: 36px 0 40px; }
+  .logoband { margin-top: -48px; margin-bottom: 72px; }
   .logoband .logos { justify-content: flex-start; gap: 14px 26px; }
   .foot { justify-content: center; text-align: center; }
   .foot-meta, .foot-links { justify-content: center; }
