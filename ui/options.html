@@ -167,7 +167,6 @@
     .set:first-child { border-top: 0; }
     .set .txt { flex: 1; min-width: 0; }
     .set .txt b { display: block; font-size: 14.5px; font-weight: 600; }
-    .set .txt span { color: var(--muted); font-size: 12.5px; }
     .set .acts { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
     .set select { width: auto; min-width: 150px; }
     .set.backup-form { display: grid; gap: 8px; border-top: 0; padding-top: 0; }
@@ -175,7 +174,6 @@
     .backup-form .hint { font-size: 12.5px; color: var(--muted); }
     details.logs { padding: 14px 22px; }
     details.logs summary { font-size: 13.5px; }
-    details.logs summary .faint { margin-left: 12px; }
     #logs { margin-top: 12px; max-height: 360px; overflow: auto; font: 12px/1.7 var(--mono); white-space: pre-wrap; color: var(--muted); }
     #logs .err { color: var(--bad); }
 
@@ -296,23 +294,23 @@
 
   <!-- 设置 -->
   <section class="view" id="view-settings" hidden>
-    <div id="vaultWarning" class="banner" hidden><span data-l="zh">账号库无法读取，原数据已保留。请重新加载或从备份恢复。</span><span data-l="en">Cannot read saved accounts. The original data has been kept. Reload or restore a backup.</span></div>
+    <div id="vaultWarning" class="banner" hidden><span data-l="zh">账号读取失败，请重新加载或从备份恢复。</span><span data-l="en">Couldn’t read saved accounts. Reload or restore a backup.</span></div>
     <div class="card setlist">
       <div class="set">
-        <div class="txt"><b data-l="zh">状态变化时通知</b><b data-l="en">Notify on status changes</b><span data-l="zh">第一次查询只记录当前状态，不发通知。</span><span data-l="en">The first check only records the current status.</span></div>
+        <div class="txt"><b data-l="zh">状态变化时通知</b><b data-l="en">Notify on status changes</b></div>
         <label class="switch"><input type="checkbox" id="notify" aria-label="状态变化时通知" data-en-aria-label="Notify on status changes"><i></i></label>
       </div>
       <div class="set">
-        <div class="txt"><b data-l="zh">查询频率</b><b data-l="en">Check frequency</b><span data-l="zh">所有平台按同一频率查询。</span><span data-l="en">All platforms are checked at the same frequency.</span></div>
+        <div class="txt"><b data-l="zh">查询频率</b><b data-l="en">Check frequency</b></div>
         <select id="freq" aria-label="查询频率" data-en-aria-label="Check frequency"></select>
       </div>
       <div class="set">
-        <div class="txt"><b data-l="zh">关闭浏览器窗口后继续查询</b><b data-l="en">Keep checking after closing the browser</b><span id="bgHint"></span></div>
-        <div class="acts"><button class="sm" id="openBgSetting"><span data-l="zh">打开浏览器设置</span><span data-l="en">Open browser settings</span></button></div>
+        <div class="txt"><b data-l="zh">关闭浏览器后继续查询</b><b data-l="en">Keep checking after closing the browser</b></div>
+        <div class="acts"><button class="sm" id="openBgSetting"><span data-l="zh">浏览器设置</span><span data-l="en">Browser settings</span></button></div>
       </div>
       <div class="set">
-        <div class="txt"><b data-l="zh">保存在投稿网站登录的账号</b><b data-l="en">Save accounts you sign in with</b><span data-l="zh">在投稿网站登录时，加密保存账号用于自动查询。</span><span data-l="en">When you sign in on a submission website, the account is saved encrypted for automatic checks.</span></div>
-        <label class="switch"><input type="checkbox" id="capture" aria-label="保存在投稿网站登录的账号" data-en-aria-label="Save accounts you sign in with"><i></i></label>
+        <div class="txt"><b data-l="zh">记住登录的账号</b><b data-l="en">Remember sign-ins</b></div>
+        <label class="switch"><input type="checkbox" id="capture" aria-label="记住登录的账号" data-en-aria-label="Remember sign-ins"><i></i></label>
       </div>
     </div>
 
@@ -329,12 +327,12 @@
 
     <div class="card setlist">
       <div class="set">
-        <div class="txt"><b data-l="zh">导出投稿记录</b><b data-l="en">Export manuscripts</b><span data-l="zh">全部稿件及状态历史，Markdown 格式</span><span data-l="en">All manuscripts with their status history, in Markdown</span></div>
+        <div class="txt"><b data-l="zh">导出投稿记录</b><b data-l="en">Export manuscripts</b></div>
         <div class="acts"><button class="sm" id="copyMd"><span data-l="zh">复制</span><span data-l="en">Copy</span></button><button class="sm" id="downloadMd"><span data-l="zh">下载</span><span data-l="en">Download</span></button></div>
       </div>
       <div class="set">
-        <div class="txt"><b data-l="zh">备份账号和设置</b><b data-l="en">Back up accounts and settings</b><span data-l="zh">账号、已连接的平台和稿件记录，导出为用密码加密的文件，可在其他电脑上恢复</span><span data-l="en">Accounts, connected platforms and manuscript records, in a password-encrypted file you can restore on another computer</span></div>
-        <div class="acts"><button class="sm" id="backupExport"><span data-l="zh">导出备份</span><span data-l="en">Export</span></button><button class="sm" id="backupImport"><span data-l="zh">从备份恢复</span><span data-l="en">Restore</span></button><input type="file" id="backupFile" accept=".json,application/json" hidden></div>
+        <div class="txt"><b data-l="zh">备份与恢复</b><b data-l="en">Backup and restore</b></div>
+        <div class="acts"><button class="sm" id="backupExport"><span data-l="zh">导出</span><span data-l="en">Export</span></button><button class="sm" id="backupImport"><span data-l="zh">恢复</span><span data-l="en">Restore</span></button><input type="file" id="backupFile" accept=".json,application/json" hidden></div>
       </div>
       <form class="set backup-form" id="backupForm" autocomplete="off" hidden>
         <div class="hint" id="backupHint"></div>
@@ -342,17 +340,17 @@
         <div class="row"><button class="primary sm" type="submit" id="backupGo"></button><button class="sm ghost" type="button" id="backupCancel"><span data-l="zh">取消</span><span data-l="en">Cancel</span></button></div>
       </form>
       <div class="set" id="feedback">
-        <div class="txt"><b data-l="zh">反馈问题</b><b data-l="en">Report a problem</b><span data-l="zh">先发送诊断报告：发送前可以看内容，不含账号密码和稿件标题。拿到编号后可以在 GitHub（所有人可见）或邮件 <span class="addr">mituan@eonmaze.com</span> 补充说明。</span><span data-l="en">Send a diagnostic report first; you can review it before sending, and it has no passwords or titles. Then add details on GitHub (public) or by email at <span class="addr">mituan@eonmaze.com</span> with the report ID.</span></div>
+        <div class="txt"><b data-l="zh">反馈问题</b><b data-l="en">Report a problem</b></div>
         <div class="acts"><button class="sm primary" id="sendReport"><span data-l="zh">发送诊断报告</span><span data-l="en">Send report</span></button><button class="sm" id="issueReport"><span data-l="zh">GitHub 反馈</span><span data-l="en">GitHub issue</span></button><button class="sm" id="mailReport"><span data-l="zh">邮件反馈</span><span data-l="en">Email</span></button></div>
       </div>
       <div class="set">
-        <div class="txt"><b data-l="zh">清除全部数据</b><b data-l="en">Clear all data</b><span data-l="zh">删除本机保存的全部账号、稿件记录和日志，不能撤销。</span><span data-l="en">Deletes all accounts, manuscript records and logs on this device. This can’t be undone.</span></div>
+        <div class="txt"><b data-l="zh">清除全部数据</b><b data-l="en">Clear all data</b></div>
         <div class="acts"><button class="sm danger" id="clearAll"><span data-l="zh">全部清除</span><span data-l="en">Clear all</span></button></div>
       </div>
     </div>
 
     <details class="card logs" id="logsBox">
-      <summary><span data-l="zh">运行日志<span class="faint">仅保存在本机，用于排查问题</span></span><span data-l="en">Activity log<span class="faint">Stored only on this device, for troubleshooting</span></span></summary>
+      <summary><span data-l="zh">运行日志</span><span data-l="en">Activity log</span></summary>
       <div id="logs"></div>
     </details>
   </section>

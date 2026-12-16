@@ -948,9 +948,6 @@ function renderSettings() {
   $('#theme').value = currentTheme();
   setHtml($('#lang'), [['auto', L('跟随系统', 'System')], ['zh', '中文'], ['en', 'English']].map(([v, t]) => `<option value="${v}">${t}</option>`).join(''));
   $('#lang').value = currentLangPref();
-  $('#bgHint').textContent = IS_EDGE
-    ? L('Edge 默认开启。如果关掉了，在「系统和性能」里开启「在 Microsoft Edge 关闭后继续运行后台扩展和应用」。', "On by default in Edge. If it's off, turn on 'Continue running background extensions and apps when Microsoft Edge is closed' under System and performance.")
-    : L('在 Chrome 设置的「系统」里开启「关闭 Google Chrome 后继续运行后台应用」。', "In Chrome settings, turn on 'Continue running background apps when Google Chrome is closed' under System.");
 }
 
 async function saveSetting(patch, msg = L('已保存', 'Saved')) {
@@ -1097,9 +1094,10 @@ function openBackupForm(mode) {
   f.dataset.mode = mode;
   f.reset();
   const exp = mode === 'export';
+  $('#backupHint').hidden = !exp;
   $('#backupHint').textContent = exp
-    ? L(`设置备份密码，至少 ${MIN_PASSWORD} 位。恢复时需要它，忘记后无法找回。`, `Set a backup password of at least ${MIN_PASSWORD} characters. You will need it to restore, and it cannot be recovered.`)
-    : L('输入备份密码。合并记录，同一账号保留较新的密码，已断开的平台保持断开。', 'Enter the backup password. Records are merged, newer credentials win and disconnected platforms stay off.');
+    ? L(`至少 ${MIN_PASSWORD} 位，忘记无法找回`, `At least ${MIN_PASSWORD} characters; it can’t be recovered`)
+    : '';
   f.elements.password.placeholder = L('备份密码', 'Backup password');
   f.elements.confirm.hidden = !exp;
   f.elements.confirm.required = exp;
@@ -1135,10 +1133,10 @@ backupForm.addEventListener('submit', async (e) => {
   }
 });
 async function submitBackup() {
-  const { password, confirm } = backupForm.elements;
+  const { password, confirm: repeat } = backupForm.elements;
   if (backupForm.dataset.mode === 'export') {
     if (password.value.length < MIN_PASSWORD) return toast(L(`备份密码至少 ${MIN_PASSWORD} 位`, `The backup password needs at least ${MIN_PASSWORD} characters`));
-    if (password.value !== confirm.value) return toast(L('两次输入的密码不一样', 'The passwords do not match'));
+    if (password.value !== repeat.value) return toast(L('两次输入的密码不一样', 'The passwords do not match'));
     const r = await send('ui:exportBackup', { password: password.value });
     if (!r?.ok) return toast(L('没能导出备份', 'Could not export the backup'));
     const url = URL.createObjectURL(new Blob([r.text], { type: 'application/json' }));
@@ -1176,7 +1174,12 @@ $('#copyMd').addEventListener('click', async () => {
 // 反馈：先发诊断报告（拿到编号后可以直接去 GitHub 或邮件），也可以直接写 GitHub 或邮件
 $('#sendReport').addEventListener('click', () => openReport(state));
 $('#issueReport').addEventListener('click', () => window.open(reportIssue(), '_blank', 'noopener'));
-$('#mailReport').addEventListener('click', () => { location.href = reportMail(); });
+// 没装邮件客户端时 mailto 没反应，所以同时复制地址；复制不了就直接显示地址
+$('#mailReport').addEventListener('click', () => {
+  Promise.resolve().then(() => navigator.clipboard.writeText(FEEDBACK_EMAIL))
+    .then(() => toast(L(`已复制邮箱 ${FEEDBACK_EMAIL}`, `Copied ${FEEDBACK_EMAIL}`)), () => toast(L(`邮箱：${FEEDBACK_EMAIL}`, `Email: ${FEEDBACK_EMAIL}`)));
+  location.href = reportMail();
+});
 $('#clearAll').addEventListener('click', async () => {
   if (!confirm(L('确定删除本机保存的全部账号、稿件记录和日志？此操作不能撤销。', 'Delete all accounts, manuscript records and logs stored on this device? This cannot be undone.'))) return;
   const r = await send('ui:clearAll');
