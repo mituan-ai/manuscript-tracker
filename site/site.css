@@ -186,7 +186,6 @@ html[data-lang="en"] .mock-top .brand .product { font-size: 14px; }
 .side > div + div { padding-top: 16px; border-top: 1px solid var(--line); }
 /* 首屏下面的出版社剪影：灰度、低对比，不抢主视觉。说明一行，Logo 一行两端对齐；各家按视觉大小微调高度 */
 .logoband { display: grid; gap: 14px; margin-top: -88px; margin-bottom: 132px; }
-.logoband p { margin: 0; font-size: 13px; color: var(--faint); }
 .logoband .logos { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px 24px; }
 .logoband img { height: 17px; width: auto; filter: grayscale(1); opacity: .42; }
 .logoband img[src$="mdpi.svg"] { height: 24px; }
