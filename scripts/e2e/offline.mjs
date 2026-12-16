@@ -155,6 +155,55 @@ try {
   await p.waitForSelector('#hereAdd');
   await p.waitForSelector('a.ms');
   assert.equal(await p.locator('.ms').first().evaluate((el) => el.tabIndex), 0);
+  // GEMS：模拟同源网页和授权，实际运行弹窗、存储、后台刷新和 offscreen 解析。
+  await p.reload();
+  const aguHome = 'https://advances-submit.agu.org/cgi-bin/main.plex?form_type=home';
+  const aguKey = 'web:advances-submit.agu.org:2026AV000001';
+  const agu = {
+    home: '<div id="author-contents"><a href="?form_type=view_ms&ms_id=123">Check Status</a></div>',
+    view_ms: '<table><tr><th>Manuscript #</th><td>2026AV000001</td></tr><tr><th>Current Stage</th><td>Under Review</td></tr></table>',
+  };
+  await p.evaluate(async ({ agu, aguHome }) => {
+    chrome.tabs.query = async () => [{ id: 1, url: aguHome + '&temporary=1' }];
+    chrome.scripting.executeScript = async ({ args: [url] }) => [{
+      result: { url, ok: true, status: 200, text: agu[new URL(url).searchParams.get('form_type')] },
+    }];
+    chrome.permissions.request = async () => false;
+    await import('./popup.js?mock-agu');
+  }, { agu, aguHome });
+  await p.waitForSelector('#hereAdd');
+  assert.equal(await p.inputValue('#hereJournal'), 'AGU Advances');
+  await p.click('#hereAdd');
+  await p.waitForSelector('#here .slim');
+  const added = await send('state');
+  assert.equal(added.items[aguKey].status, 'Under Review');
+  const [saved] = added.web;
+  assert.equal(saved.url, aguHome);
+  assert.deepEqual(saved.more, []);
+  await sw.evaluate((agu) => {
+    chrome.permissions.contains = async () => true;
+    globalThis.fetch = async (url) => {
+      const body = agu[new URL(url).searchParams.get('form_type')].replace('Under Review', 'Accepted');
+      return Object.defineProperty(new Response(body), 'url', { value: url });
+    };
+  }, agu);
+  await p.evaluate(() => new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('web refresh timed out')), 6000);
+    chrome.runtime.onMessage.addListener(function done(msg) {
+      if (msg.type !== 'checks-finished') return;
+      chrome.runtime.onMessage.removeListener(done);
+      clearTimeout(timer);
+      resolve();
+    });
+    chrome.runtime.sendMessage({ type: 'ui:refresh', id: 'web' }).catch(reject);
+  }));
+  const after = await send('state');
+  assert.equal(after.web[0].status, 'ok');
+  const changed = after.items[aguKey];
+  assert.equal(changed.status, 'Accepted');
+  assert.equal(changed.url, aguHome);
+  assert.ok(changed.history.some((e) => e.from === 'Under Review' && e.status === 'Accepted'));
+  console.log('✓ AGU Advances 模拟添加和后台状态变化');
   assert.deepEqual(errors.filter((e) => e !== 'e2e-crash'), []); // 上面故意触发的异常
   console.log('✓ 设置页、可见版本已读、稿件定位和弹窗键盘访问');
 } finally {

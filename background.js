@@ -13,6 +13,7 @@ import wiley from './adapters/wiley.js';
 import aip from './adapters/aip.js';
 import snapp from './adapters/snapp.js';
 import web, { toItems, originPattern, rekeyLegacy } from './adapters/web.js';
+import { AGU_HOME, isAgu } from './lib/agu.js';
 import { siteOf, listUrl, NATIVE_HOSTS } from './lib/scan.js';
 import { s1SiteOf, parseS1Site, S1_SITE, s1Pattern, s1NeedsGrant, PERMISSION, SESSION_SITES, LOGIN_PERMISSION, platformOrigins, pxpSite } from './lib/hosts.js';
 import { extract } from './lib/dom.js';
@@ -698,7 +699,8 @@ const granted = async (patterns) => (await Promise.all(patterns.map(async (o) =>
 /** 你添加的网站：允许后台更新的，注入识别脚本。 */
 async function syncWebScripts() {
   const { pages = {} } = await getPlatformState('web');
-  const matches = await granted([...new Set(Object.values(pages).map((p) => originPattern(p.url)))]);
+  // GEMS 同一页可能有多种身份，不能用只含表格的页面快照更新。
+  const matches = await granted([...new Set(Object.values(pages).filter((p) => !isAgu(p.url)).map((p) => originPattern(p.url)))]);
   await syncScript({ id: WEB_SCRIPT, matches, js: ['content/capture.js'], runAt: 'document_idle', allFrames: true });
 }
 
@@ -754,6 +756,8 @@ async function mergeWebRows(site, rows, { url, journal, family, first = false, c
     if (journal) page.journal = journal;
     // 同一网站的其他列表页（例如另一个稿件文件夹）也记下，后台一起刷新
     if (prev && url && url !== page.url && !(page.more || []).includes(url)) page.more = [...(page.more || []), url].slice(-5);
+    // AGU 只用固定首页（0.9.2 用通用识别添加的可能记着文件夹或带临时参数的地址）
+    if (isAgu(page.url || url)) Object.assign(page, { url: AGU_HOME, more: [] });
     pages[site] = { ...page, status: 'ok', message: null, lastOkAt: Date.now(), count: prev?.count ?? clean.length };
     return { ...cur, pages };
   });
@@ -775,7 +779,7 @@ async function mergeWebRows(site, rows, { url, journal, family, first = false, c
 
 /** 你打开已添加网站的页面时，页面脚本把页面交过来识别。 */
 async function onWebPage(msg, sender) {
-  if (!sender.url || isWorkerTab(sender.tab?.id)) return { ok: false };
+  if (!sender.url || isAgu(sender.url) || isWorkerTab(sender.tab?.id)) return { ok: false };
   // 识别期间你移除了网站或全部清除：结果不再写回
   const gen = generation.web;
   const myEpoch = epoch;

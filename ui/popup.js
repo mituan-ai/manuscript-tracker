@@ -1,6 +1,8 @@
 // 弹窗：一眼看到各期刊里进行中、以及 30 天内刚有结果的稿件。账号、全部稿件和设置在追踪面板里。
 import { watchUnread, send, esc, ago, prepareItems, isActive, isRecentResult, groupByJournal, problems, lastCheckedAt, msRow, journalHead, ICON, openPanel, BRAND, footerHtml, L, localizeAttrs, setHtml, onlyLogs, hasConnection, requestMail, requestIssue, isEditorialManager, familyById, ACCOUNT_LABEL, openReport } from './common.js';
 import { trackRef } from '../adapters/elsevier.js';
+import { AGU_HOME, isAgu, readAgu } from '../lib/agu.js';
+import { aguPage } from '../lib/extract.js';
 import { pagesSummary } from '../lib/report.js';
 import { scanPage, siteOf, originPattern, NATIVE_HOSTS } from '../lib/scan.js';
 import { S1_HOST, s1SiteOf, s1NeedsGrant, s1Pattern, PERMISSION, SESSION_SITES, UNSUPPORTED_SITES, publisherOfPage, platformOrigins } from '../lib/hosts.js';
@@ -197,6 +199,25 @@ async function detectHere(s) {
     return;
   }
 
+  if (isAgu(tab.url)) {
+    slim(L('正在查询 AGU Advances 作者稿件…', 'Checking AGU Advances submissions…'), '', 'i');
+    let result;
+    try {
+      result = await readAgu({
+        alive: () => true,
+        request: (url) => readTab(tab.id, async (url) => {
+          const r = await fetch(url, { mode: 'same-origin', cache: 'no-store', signal: AbortSignal.timeout(15000) });
+          return { url: r.url, ok: r.ok, status: r.status, text: await r.text() };
+        }, [url]),
+        extract: (_, html, url) => aguPage(new DOMParser().parseFromString(html, 'text/html'), url),
+      });
+    } catch {
+      return slim(L('未能读出 AGU Advances 稿件', 'Could not read AGU Advances submissions'), L(`请在 GEMS 作者主页重试。仍读不出时，${reportLink()}`, `Retry on the GEMS author desktop. If that fails, ${reportLink()}`), '!');
+    }
+    if (result.login) return slim(L('请先登录 AGU Advances', 'Sign in to AGU Advances first'), L('登录后再点扩展图标。', 'Click the extension again after signing in.'), 'i');
+    return offerWeb(s, { ...tab, url: AGU_HOME }, 'AGU Advances', result.rows, result.truncated);
+  }
+
   const parse = (html, url = tab.url) => scanPage(new DOMParser().parseFromString(html || '', 'text/html'), url);
   const frames = await readFrames(tab).catch(() => []);
   if (!frames.length) return;
@@ -232,9 +253,13 @@ async function detectHere(s) {
     return;
   }
 
+  return offerWeb(s, tab, scan.journal, rows, truncated, folderList.map((f) => f.url), frames);
+}
+
+async function offerWeb(s, tab, journalName, rows, truncated, folders = [], frames = []) {
+  const tracked = s.web.find((w) => w.site === siteOf(tab.url));
   const limit = truncated || rows.length > 300 ? L('列表较长，可能未查全。', 'Long list. Some entries may be missing.') : '';
   rows = rows.slice(0, 300);
-  const folders = folderList.map((f) => f.url);
   if (tracked) {
     // 已在追踪：顺手用当前页面更新
     const saved = await send('ui:webAdd', { url: tab.url, rows, folders });
@@ -248,7 +273,7 @@ async function detectHere(s) {
   const emFamily = em ? publisherOfPage((frames.find((f) => f.url === tab.url) || frames[0]).html) || 'other-publishers' : null;
   here(`<div class="card here">
     <div class="here-head"><span class="ico">${ICON.search}</span><div class="grow"><b>${L(`本页识别到 ${rows.length} 篇稿件`, `${rows.length} manuscript${rows.length === 1 ? '' : 's'} found on this page`)}</b><div class="small">${L('追踪后，状态有变化会出现在这里并通知你', 'Once tracked, status changes appear here and you are notified')}</div></div></div>
-    <label>${L('期刊名称', 'Journal name')}<input id="hereJournal" maxlength="120" value="${esc(scan.journal)}"></label>
+    <label>${L('期刊名称', 'Journal name')}<input id="hereJournal" maxlength="120" value="${esc(journalName)}"></label>
     ${em ? `<label>${L('出版社', 'Publisher')}<select id="hereFamily">${EM_FAMILIES.map((id) => `<option value="${id}"${id === emFamily ? ' selected' : ''}>${esc(familyById(id).name)}</option>`).join('')}</select></label>` : ''}
     <button class="primary" id="hereAdd" type="button">${L('追踪这些稿件', 'Track these manuscripts')}</button>
     <div class="small faint">${limit || L('状态以投稿网站为准。', 'The site itself is authoritative.')}</div>
@@ -257,7 +282,7 @@ async function detectHere(s) {
     const journal = $('#hereJournal').value.trim();
     const saved = send('ui:webAdd', { url: tab.url, journal, rows, folders, family: em ? $('#hereFamily').value : undefined });
     // 后台更新要能访问这个网站：权限请求必须在点击的同一时刻发起
-    const name = esc(journal || scan.journal);
+    const name = esc(journal || journalName);
     const started = L(`已开始追踪「${name}」`, `Now tracking ${name}`);
     const granted = chrome.permissions.request({ origins: [originPattern(tab.url)] }).catch(() => false);
     Promise.all([saved, granted]).then(([r, ok]) => {
