@@ -60,6 +60,11 @@ const PLATFORM_LABEL = {
 
 export function ago(ms) {
   if (!ms) return L('从未', 'never');
+  // 平台只给到天的日期解析成本地零点，只能按天说；按小时算会把"今天"说成"16 小时前"
+  if (new Date(ms).setHours(0, 0, 0, 0) === ms) {
+    const d = Math.round((new Date().setHours(0, 0, 0, 0) - ms) / 86400000);
+    return d <= 0 ? L('今天', 'today') : d === 1 ? L('昨天', 'yesterday') : L(`${d} 天前`, `${d} d ago`);
+  }
   const m = Math.round((Date.now() - ms) / 60000);
   if (m < 1) return L('刚刚', 'just now');
   if (m < 60) return L(`${m} 分钟前`, `${m} min ago`);
