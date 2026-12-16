@@ -16,7 +16,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-0.9.2-2b50c0" alt="版本 0.9.2">
+  <img src="https://img.shields.io/badge/version-0.10.0-2b50c0" alt="版本 0.10.0">
   <img src="https://img.shields.io/badge/Edge%20%7C%20Chrome-Manifest%20V3-9c7633" alt="Edge 和 Chrome，Manifest V3">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-PolyForm%20Strict%201.0.0-596070" alt="许可证 PolyForm Strict 1.0.0"></a>
 </p>
@@ -51,6 +51,7 @@
 | **MDPI** | Sensors、Applied Sciences、Remote Sensing、IJMS 等全部期刊 | 登录一次，自动连接 |
 | **Wiley** | Advanced Science、Advanced Functional Materials、Laser & Photonics Reviews 等 | 登录一次，自动连接 |
 | **AIP Publishing** | Journal of Applied Physics、Applied Physics Letters 等 | 登录一次期刊网站，自动加入 |
+| AGU | AGU Advances | 登录后在作者主页点扩展图标 |
 | IOP Publishing | Journal of Physics: Condensed Matter、Nanotechnology 等全部期刊 | 填稿件号，无需登录 |
 | APS | PRL、PRX、PRA 到 PRE 等 Physical Review 系列 | 填稿件号和作者姓，无需登录 |
 | 其他出版社的 ScholarOne 期刊 | Wiley、Taylor & Francis、SAGE、The BMJ 等 | 打开一次该期刊的作者中心后自动加入 |
@@ -89,6 +90,7 @@
 | IOP、APS | 在「账号」页填写稿件号（APS 另加前三位作者之一的姓）。 |
 | MDPI、Wiley、Springer Nature | 在投稿网站登录一次，打开你的稿件列表，就自动连接；也可以在「账号」页点「连接」。自动连上的 MDPI 要记住账号，在「账号」页点一次「允许」。 |
 | AIP Publishing | 登录一次你投稿的期刊网站（如 jap.peerx-press.org），这本期刊就自动加入。 |
+| AGU | 登录 AGU Advances 投稿系统（GEMS），在作者主页点扩展图标，再点「追踪这些稿件」。 |
 | 其他投稿网站 | 登录后打开列出你稿件的页面，例如 Editorial Manager 的作者主菜单（Author Main Menu）或「Submissions Being Processed」。点扩展图标，识别到稿件时点「追踪这些稿件」，之后会在后台更新（不在常见投稿系统名单里的网站，浏览器会再问你一次是否允许访问）。 |
 
 之后的事都是自动的：所有平台默认每 4 小时查一次，可以在「设置」里改成每 1 小时或每 12 小时。点工具栏图标能看到按期刊分组的进行中稿件。追踪面板里有全部稿件，点开一篇可以看它的状态时间线。

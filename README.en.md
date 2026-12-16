@@ -16,7 +16,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-0.9.2-2b50c0" alt="Version 0.9.2">
+  <img src="https://img.shields.io/badge/version-0.10.0-2b50c0" alt="Version 0.10.0">
   <img src="https://img.shields.io/badge/Edge%20%7C%20Chrome-Manifest%20V3-9c7633" alt="Edge and Chrome, Manifest V3">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-PolyForm%20Strict%201.0.0-596070" alt="License: PolyForm Strict 1.0.0"></a>
 </p>
@@ -51,6 +51,7 @@ The extension works per submission system, so every journal on a supported syste
 | **MDPI** | Sensors, Applied Sciences, Remote Sensing, IJMS and all other MDPI journals | Sign in once; connects automatically |
 | **Wiley** | Advanced Science, Advanced Functional Materials, Laser & Photonics Reviews and more | Sign in once; connects automatically |
 | **AIP Publishing** | Journal of Applied Physics, Applied Physics Letters and more | Sign in to the journal site once; added automatically |
+| AGU | AGU Advances | Click the extension icon on the author home page after signing in |
 | IOP Publishing | Journal of Physics: Condensed Matter, Nanotechnology and all other IOP journals | Manuscript ID; no sign-in needed |
 | APS | PRL, PRX, PRA through PRE and the rest of the Physical Review family | Manuscript code and author surname; no sign-in needed |
 | ScholarOne journals of other publishers | Wiley, Taylor & Francis, SAGE, The BMJ and more | Added after you open the journal's Author Center once |
@@ -89,6 +90,7 @@ Click the mituan icon on the toolbar, then "Dashboard". Connect each platform yo
 | IOP, APS | Enter the manuscript IDs on the "Accounts" tab (for APS, add the surname of one of the first three authors). |
 | MDPI, Wiley, Springer Nature | Sign in on the submission site once and open your manuscript list; it connects automatically. You can also click "Connect" on the "Accounts" tab. If MDPI connected automatically, click "Allow" once on the "Accounts" tab so it can remember your account. |
 | AIP Publishing | Sign in to the journal site you submitted to (e.g. jap.peerx-press.org) once and that journal is added automatically. |
+| AGU | Sign in to the AGU Advances submission system (GEMS), click the extension icon on the author home page, then choose "Track these manuscripts". |
 | Other submission sites | Sign in and open the page that lists your manuscripts, such as the Author Main Menu in Editorial Manager. Click the extension icon and choose "Track these manuscripts" if manuscripts are found; it then updates in the background. For sites outside the list of common submission systems, the browser asks once whether to allow access. |
 
 Everything after that is automatic. All platforms are checked every 4 hours by default; you can change this to every hour or every 12 hours in "Settings". Click the toolbar icon to see active manuscripts grouped by journal. The dashboard lists all manuscripts; open one to see its status timeline.
