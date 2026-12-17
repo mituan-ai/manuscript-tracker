@@ -168,3 +168,12 @@ test('网站追踪保留分页参数，去掉一次性登录参数', async () =>
   const { listUrl } = await import('../lib/scan.js');
   assert.equal(listUrl('https://demo.example/folder?id=42&fromLogin=true&page=2&access_token=example#x'), 'https://demo.example/folder?id=42&page=2');
 });
+
+test('后台管理页的「ID + 状态」用户表不当成稿件', () => {
+  const users = `<table><tr><th>用户</th><th>ID ⇅</th><th>用户名</th><th>角色</th><th>余额</th><th>状态</th><th>最后活跃时间</th></tr>
+    <tr><td>a@example.com</td><td>22</td><td>张三</td><td>用户</td><td>$50.00</td><td>启用</td><td>2026/12/17</td></tr>
+    <tr><td>b@example.com</td><td>1</td><td>李四</td><td>管理员</td><td>$7.00</td><td>禁用</td><td>2026/12/16</td></tr></table>`;
+  assert.deepEqual(scanPage(parseHTML(`<html><body>${users}</body></html>`).document, 'https://admin.example.com/admin/users').rows, []);
+  const papers = users.replace('启用', 'Under Review');
+  assert.equal(scanPage(parseHTML(`<html><body>${papers}</body></html>`).document, 'https://conf.example.org/').rows.length, 2);
+});
