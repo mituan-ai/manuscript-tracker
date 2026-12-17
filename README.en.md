@@ -8,6 +8,7 @@
 
 <p align="center">
   <a href="https://tracker.eonmaze.com/">Website</a> ·
+  <a href="https://tracker.eonmaze.com/status.html">Status guide</a> ·
   <a href="https://microsoftedge.microsoft.com/addons/detail/hkljgniplahnifceaoaehfkefbcilmpd">Edge Add-ons</a> ·
   <a href="https://chromewebstore.google.com/detail/cgegoafnapldoacegnnapjbhpfnmjijo">Chrome Web Store</a> ·
   <a href="#install">Install</a> ·

@@ -8,6 +8,7 @@
 
 <p align="center">
   <a href="https://tracker.eonmaze.com/">官网</a> ·
+  <a href="https://tracker.eonmaze.com/status.html">投稿状态解读</a> ·
   <a href="https://microsoftedge.microsoft.com/addons/detail/hkljgniplahnifceaoaehfkefbcilmpd">Edge 加载项</a> ·
   <a href="https://chromewebstore.google.com/detail/cgegoafnapldoacegnnapjbhpfnmjijo">Chrome 应用商店</a> ·
   <a href="#安装">安装</a> ·
