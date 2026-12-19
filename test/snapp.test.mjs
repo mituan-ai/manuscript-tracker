@@ -43,7 +43,7 @@ function mock(routes) {
     return response(final, status, body);
   };
 }
-const ctx = { request, log: () => {}, alive: () => true, extract: async (_n, html, url) => snappPage(doc(html), url), signIn: async () => null };
+const ctx = { request, log: () => {}, alive: () => true, known: async () => [], extract: async (_n, html, url) => snappPage(doc(html), url), signIn: async () => null };
 
 test('Snapp：没登录（跳到 idp 登录页）→ 在最小化窗口里续登；续不上 → 请你登录一次', async () => {
   mock({ '/your-submissions': ['https://idp-personal-authenticator.springernature.com/gateway?response_type=code', 200, page('<input type="email">')] });
@@ -72,4 +72,17 @@ test('Snapp：列表页认不出来（既不是空列表也没有稿件链接）
   await assert.rejects(snapp.run(ctx), (e) => e.code === 'parse-error');
   mock({ '/your-submissions': [`${ORIGIN}/your-submissions`, 200, LIST], [`/submission-details/${ID}`]: [`${ORIGIN}/submission-details/${ID}`, 200, page('<h1>Something else</h1>')] });
   await assert.rejects(snapp.run(ctx), (e) => e.code === 'parse-error');
+});
+
+// 2026-12 用户报告：自动登录用的是记住的账号，列表是「No records found」，却报「0 篇」查询成功，旧状态一直挂着没人发现
+test('Snapp：列表空了、之前查到的稿件还没结束 → 提示可能登录了另一个账号，不当成静默的 0 篇', async () => {
+  mock({ '/your-submissions': [`${ORIGIN}/your-submissions`, 200, EMPTY] });
+  const open = { key: `snapp:${ID}`, platform: 'snapp', status: 'Editorial assignment - in progress' };
+  const res = await snapp.run({ ...ctx, known: async () => [open] });
+  assert.deepEqual(res.items, []);
+  assert.equal(res.warnings.length, 1);
+  assert.match(res.warnings[0], /账号/);
+  // 已经结束的稿件（接收、拒稿）从列表里消失不算异常
+  const done = await snapp.run({ ...ctx, known: async () => [{ ...open, status: 'Rejected' }] });
+  assert.deepEqual(done.warnings, []);
 });

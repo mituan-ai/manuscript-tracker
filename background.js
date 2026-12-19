@@ -97,13 +97,29 @@ const stillRejected = (adapter, p, creds) => p.status === 'auth-rejected' && p.r
 
 async function makeCtx(adapter, { force = false, signal, alive = () => true } = {}) {
   const settings = await getSettings();
+  const requests = [];
   const ctx = {
+    requests,
     platform: adapter.id,
     settings,
     force,
     alive, // false：这次查询已作废（你断开了平台或全部清除），不要再发请求、改状态
     log: (msg, level, stack) => alive() && log(adapter.label, msg, level, stack),
-    request: (url, opts) => request(url, { ...opts, signal }),
+    request: async (url, opts) => {
+      const started = Date.now();
+      let status = 0;
+      try {
+        const response = await request(url, { ...opts, signal });
+        status = response.status;
+        return response;
+      } catch (error) {
+        status = Number(error.message?.match(/HTTP (\d{3})/)?.[1]) || 0;
+        throw error;
+      } finally {
+        requests.push({ status, ms: Date.now() - started });
+        if (requests.length > 8) requests.shift();
+      }
+    },
     getCred: async (id) => {
       if (!id.startsWith('scholarone:')) return getCredential(id);
       const site = id.slice(11);
@@ -111,6 +127,8 @@ async function makeCtx(adapter, { force = false, signal, alive = () => true } = 
     },
     credIds: async () => Object.keys((await credentialSummary()).creds),
     getState: (id = adapter.id) => getPlatformState(id),
+    // 已记下的这个平台的稿件（列表忽然空了时，适配器据此判断是不是登错了账号）
+    known: async () => Object.values((await chrome.storage.local.get('items')).items || {}).filter((it) => it.platform === adapter.id),
     // 作废后（断开、全部清除）不再写状态，否则会把刚清掉的期刊、令牌写回去；在队列里判断，排队期间作废的也不写
     setState: (patch) => updatePlatformState(adapter.id, (cur) => (alive() ? { ...cur, ...patch } : cur)),
     updateState: (fn) => updatePlatformState(adapter.id, (cur) => (alive() ? fn(cur) : cur)),
@@ -187,7 +205,7 @@ async function runPlatform(id, { force = false, reason = '定时' } = {}) {
       retryAt: null,
       lastOkAt: res.checked === false ? prev.lastOkAt || null : Date.now(),
       count: res.checked === false ? prev.count || 0 : res.items.length,
-      ms: Date.now() - started,
+      ms: Date.now() - started, requests: ctx.requests,
     });
     await ctx.log(B(`本次查到 ${res.items.length} 篇，${changes.length} 处变化`, `Found ${res.items.length} manuscripts, ${changes.length} changes`));
     if (!ctx.alive()) return;
@@ -206,7 +224,7 @@ async function runPlatform(id, { force = false, reason = '定时' } = {}) {
       await Promise.all([patchPlatformState(id, { noSession: true }), setPlatformStatus(id, { status: 'disabled', message: B('未配置', 'Not set up'), running: false, lastRunAt: Date.now() })]);
       return;
     }
-    const now = await setPlatformStatus(id, { status: code, message: e.message, running: false, retryAt: null, lastRunAt: Date.now(), windowId: e.windowId || null, rejectedStamp });
+    const now = await setPlatformStatus(id, { ms: Date.now() - started, requests: ctx.requests, status: code, message: e.message, running: false, retryAt: null, lastRunAt: Date.now(), windowId: e.windowId || null, rejectedStamp });
     // 程序异常（不是平台返回的已知情况）带上调用栈，诊断报告里能定位到代码
     await ctx.log(mapB(e.message, (t, l) => (l === 'zh' ? `失败（${code}）：${t}` : `Failed (${code}): ${t}`)), 'error', code === 'error' ? e.stack : undefined);
     // 要你处理时通知：刚变成要处理的时候、或又开了一个等你验证的窗口（同样的问题不每轮都通知）
@@ -937,8 +955,14 @@ async function uiState() {
   const s1 = await getPlatformState('scholarone');
   const rexState = await getPlatformState('rex');
   const tcctState = await getPlatformState('tcct');
-  let vaultError = false;
-  const vault = await readVault().catch(() => { vaultError = true; return {}; });
+  let vaultError = false, vaultErrorType;
+  const vault = await readVault().catch((error) => {
+    vaultError = true;
+    const cause = error?.cause || error;
+    // DOMException 名称原样带上（UnknownError、QuotaExceededError 等），只允许字母
+    vaultErrorType = cause?.message === 'Missing device key' ? 'MissingDeviceKey' : /^[A-Za-z]{1,40}$/.test(cause?.name) ? cause.name : 'Error';
+    return {};
+  });
   const creds = await credentialSummary(vault);
   const ownSites = Object.keys(creds.creds).filter((k) => k.startsWith('scholarone:')).map((k) => k.slice(11));
   return {
@@ -946,7 +970,7 @@ async function uiState() {
     platforms: all.platforms || {},
     settings,
     creds,
-    vaultError,
+    vaultError, vaultErrorType,
     elsevierRefs: await Promise.all((vault.elsevier || []).map(trackRef)),
     discovered: {
       scholaroneSites: [...new Set([...(rexState.sites || []), ...Object.keys(s1.tokens || {}), ...ownSites])],

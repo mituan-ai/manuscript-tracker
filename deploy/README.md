@@ -20,15 +20,27 @@
 
 服务器和目录可以用环境变量 `SITE_HOST`、`SITE_DIR` 覆盖。
 
-## 诊断报告（report.eonmaze.com）
+## 反馈接收与处理
 
-扩展里用户点「发送诊断报告」时，预览并确认后把脱敏后的诊断报告 POST 到这里（`lib/report.js`，`schema: 2`）：各平台状态和错误、最近 150 条运行日志（含程序异常的调用栈）、稿件的状态记录（稿件号只留格式和哈希）、定时任务、连接和权限情况，在投稿网站上发起时还有当前页面的结构骨架（表头和状态词原样，其余文字只留形状）。服务端是 `deploy/report.py`（Python 标准库，只听本机 8795），存到 `/var/lib/mt-report/<编号>.json`，每小时清理超过 90 天的报告；nginx 不记访问日志，按 IP 限流（只在内存里）。
+用户提交后，服务器（`report.py`）当场做四件事：
 
-部署（已完成）：Cloudflare 上 `report` 的 A / AAAA 记录开代理，并加进 tracker 那条 Origin Rule（`http.host in {...} and ssl` 回源 8443）；`report.py` 放到 `/srv/mt-report/`，`report.service` 装成 `/etc/systemd/system/mt-report.service`，`report.nginx.conf` 装成 `sites-available/mt-report.conf` 并软链，证书同上用 certbot webroot。改了 `report.py` 后重新复制并 `systemctl restart mt-report`。
+1. 把原文、截图、邮箱存到 DMIT 的 `/var/lib/mt-report/<编号>.json`，90 天后清理；
+2. 在公开仓库建一条 Issue（标签「用户反馈」），只写类型、平台和版本；
+3. 在私有仓库 [manuscript-tracker-feedback](https://github.com/mituan-ai/manuscript-tracker-feedback/issues) 建一条 Issue：用户说明、类型、平台、版本、附件、平台状态、最近的警告和错误、公开 Issue 和完整报告的链接。截图和邮箱只在完整报告里；
+4. 推一条手机通知，点开就是私有 Issue。
 
-看报告：`ssh dmit ls /var/lib/mt-report/`，按用户给的编号打开对应文件。页面骨架在 `pages[].outline`，用 `jq -r '.pages[0].outline'` 看。
+GitHub 或 ntfy 暂时不通时，服务器五分钟后重试。用户在扩展里看进度时，服务器才去查公开 Issue：打开的显示「已收到」，关闭的显示「已处理」（结果缓存 10 分钟）。处理完在公开 Issue 写一句结果并关闭，私有 Issue 一并关闭，不需要打标签。
 
-收到报告时推送：主题名不进仓库，写在服务器的 `/etc/systemd/system/mt-report.service.d/notify.conf`（`[Service]` 下一行 `Environment=NOTIFY_URL=https://ntfy.sh/<长随机主题>`），手机装 ntfy 订阅该主题。每份报告推一行摘要：编号、版本、浏览器、异常平台、是否附页面结构和备注。ntfy.sh 是第三方，所以不推备注和报告内容。
+完整报告需要登录，账号 `mituan`，密码在操作机 `~/.config/mt-feedback/password`，不要写进 Git、Issue 或推送地址。
+
+### 部署
+
+1. `report.py`、`triage.py` 放到 `/srv/mt-report/`，`report.service` 放到 `/etc/systemd/system/mt-report.service`，只监听 127.0.0.1:8795；
+2. 推送地址和 GitHub 令牌写在 `/etc/systemd/system/mt-report.service.d/` 下（root，0600）：`notify.conf` 里是 `Environment=NOTIFY_URL=...`，`github.conf` 里是 `Environment=GITHUB_TOKEN=...`。令牌用 fine-grained token，只授权 manuscript-tracker 和 manuscript-tracker-feedback 两个仓库，权限只开 Issues 读写，本机副本在 `~/.config/mituan/github-feedback-token`；到期前在 GitHub 设置里续期并替换；
+3. `openssl passwd -6 -stdin` 生成 mituan 的密码哈希，写入 `/etc/nginx/mt-report.htpasswd`（root:www-data，0640）。安装 `report.nginx.conf`，`nginx -t` 后重载。未登录访问详情页必须返回 401；
+4. `systemctl daemon-reload && systemctl restart mt-report`。本地验证用 `python3 -B deploy/test_feedback.py`。
+
+删除请求：按编号删掉服务器上的 `<编号>.*`，再删除对应的两条 Issue。
 
 ## 发布扩展新版本
 

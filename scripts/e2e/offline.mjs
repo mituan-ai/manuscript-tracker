@@ -54,7 +54,7 @@ try {
   await open('settings');
   await p.waitForSelector('#view-settings');
   await p.click('#sendReport');
-  await p.click('dialog details summary');
+  await p.click('dialog [data-preview]');
   assert.match(await p.locator('dialog pre').innerText(), /"schema": 2/);
   assert.doesNotMatch(await p.locator('dialog pre').innerText(), /AA-10000|BB-20000|CC-30000/);
   await p.keyboard.press('Escape');
@@ -98,7 +98,23 @@ try {
   await idle();
   assert.equal((await send('state')).creds.elsevierCount, 0);
   assert.equal(await links.inputValue(), '');
-  console.log('✓ 并发追加、快照冲突、损坏库、恢复和清空');
+  // 密钥被清理：丢掉解不开的密文，不再卡在「账号库无法读取」，之后能重新保存
+  assert.ok((await add('EE-12345')).ok);
+  await sw.evaluate(() => new Promise((resolve) => {
+    indexedDB.open('submission-tracker-vault').onsuccess = (e) => {
+      const tx = e.target.result.transaction('keys', 'readwrite');
+      tx.objectStore('keys').delete('device');
+      tx.oncomplete = resolve;
+    };
+  }));
+  // 密钥缓存在内存里，像重启浏览器一样停掉后台再查
+  const cdp = await ctx.newCDPSession(p);
+  await cdp.send('ServiceWorker.enable');
+  await cdp.send('ServiceWorker.stopAllWorkers');
+  assert.ok(!(await send('state')).vaultError);
+  assert.ok((await add('FF-12345')).ok);
+  assert.equal((await send('state')).creds.trackCounts.iop, 1);
+  console.log('✓ 并发追加、快照冲突、损坏库、密钥丢失、恢复和清空');
   await open('settings');
   await sw.evaluate(async () => {
     const items = {};
@@ -118,18 +134,44 @@ try {
   }
   await p.waitForTimeout(3200);
   assert.equal(Object.values((await send('state')).items).filter((i) => i.unseen).length, 8);
-  // 诊断报告：稿件状态可用于排查，标题和稿件号不出现；发送后可带编号去 GitHub
-  await p.evaluate(() => { globalThis.sent = null; globalThis.fetch = async (_, o) => { globalThis.sent = JSON.parse(o.body); return new Response('{"id":"20261212-abcdef"}'); }; });
+  // 诊断报告：稿件状态可用于排查，标题和稿件号不出现；提交后直接查进度
+  await p.evaluate(() => { globalThis.sent = null; globalThis.fetch = async (_, o) => { globalThis.sent = JSON.parse(o.body); return new Response('{"id":"20261212-abcdef","key":"fake","20261212-abcdef":{"state":"received","issue":7}}'); }; });
   await p.click('#sendReport');
   await p.fill('dialog textarea', 'e2e note');
+  await p.click('dialog summary');
+  await p.setInputFiles('dialog [type=file]', join(root, 'icons/128.png'));
+  const canvas = p.locator('dialog canvas');
+  await canvas.waitFor();
+  const box = await canvas.boundingBox();
+  const pixels = () => canvas.evaluate((el) => el.toDataURL());
+  const original = await pixels();
+  await p.mouse.move(box.x+5, box.y+5);
+  await p.mouse.down();
+  await p.mouse.move(box.x+50, box.y+50);
+  await p.mouse.up();
+  assert.notEqual(await pixels(), original);
+  await p.click('dialog [data-undo]');
+  assert.equal(await pixels(), original);
+  await p.click('dialog summary');
   await p.click('dialog [data-send]');
-  await p.waitForSelector('dialog [data-open]');
+  await p.waitForSelector('dialog [data-status]');
   const sent = await p.evaluate(() => globalThis.sent);
   assert.equal(sent.note, 'e2e note');
+  assert.match(sent.image, /^data:image\/jpeg;base64,/);
   assert.equal(sent.manuscripts.length, 8);
   assert.ok(sent.manuscripts.every((m) => m.idShape === 'AAAAAAA-A-99-99999' && m.status));
   assert.doesNotMatch(JSON.stringify(sent), /Synthetic manuscript|JOURNAL-D-26/);
-  assert.match(await p.locator('dialog [data-open]').first().getAttribute('data-open'), /report=20261212-abcdef/);
+  await p.click("dialog [data-status]");
+  await p.waitForFunction(() => /已收到|Received/.test(document.querySelector("dialog p a")?.textContent));
+  assert.match(await p.getAttribute('dialog p a', 'href'), /manuscript-tracker\/issues\/7$/);
+  await p.click('dialog [data-close]');
+  await p.click('#sendReport');
+  await p.uncheck('dialog [type=checkbox]');
+  await p.fill('dialog textarea', 'manual');
+  await p.click('dialog [data-send]');
+  await p.waitForSelector('dialog [data-status]');
+  const limited = await p.evaluate(() => globalThis.sent);
+  assert.ok(!limited.logs && !limited.manuscripts && !limited.connections && !limited.image);
   await p.click('dialog [data-close]');
   // 页面里没接住的异常记进日志，带调用栈
   await p.evaluate(() => setTimeout(() => Promise.reject(new Error('e2e-crash'))));

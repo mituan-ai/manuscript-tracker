@@ -1,0 +1,205 @@
+import { L, loc, esc, BRAND } from './common.js';
+import { buildReport, sendReport, REPORT_URL } from '../lib/report.js';
+
+const categories = {
+  auto: ['选择问题类型（选填）', 'Issue type (optional)'],
+  missing: ['查不到稿件', 'Missing manuscript'],
+  stale: ['状态没有更新', 'Outdated status'],
+  login: ['登录或账号异常', 'Account or sign-in'],
+  notify: ['通知异常', 'Notifications'],
+  support: ['申请支持新网站', 'Request a site'],
+  other: ['其他问题或建议', 'Other feedback'],
+};
+const states = {
+  received: ['已收到', 'Received'], closed: ['已处理', 'Resolved'], expired: ['已过期', 'Expired'],
+};
+
+function dialog(title, body) {
+  const d = document.createElement('dialog');
+  d.className = 'report card';
+  d.setAttribute('aria-labelledby', 'reportTitle');
+  d.innerHTML = `<b id="reportTitle">${title}</b>${body}`;
+  d.onclick = (e) => { if (e.target.closest('[data-close]')) d.close(); };
+  d.onclose = () => d.remove();
+  document.body.append(d);
+  d.showModal();
+  return d;
+}
+const done = () => `<button class="sm" data-close>${L('完成', 'Done')}</button>`;
+
+export async function showReceipts() {
+  const { receipts = [] } = await chrome.storage.local.get('receipts');
+  const d = dialog(L('反馈进度', 'Feedback status'), `<div data-list></div>${done()}`);
+  d.querySelector('[data-list]').textContent = L('查询中…','Checking…');
+  let result = {};
+  try {
+    const res = await fetch(REPORT_URL + 'status', { method: 'POST',
+      body: JSON.stringify(receipts.map(({ id, key }) => ({ id, key }))), signal: AbortSignal.timeout(6000) });
+    if (res.ok) result = await res.json();
+  } catch { /* Keep local dates and IDs visible offline. */ }
+  d.querySelector('[data-list]').textContent = '';
+  for (const { id, at, category } of receipts) {
+    const row = document.createElement('p');
+    const { state, issue } = result[id] || {};
+    const status = states[state] || (Date.now() - at > 90 * 86400000 ? states.expired : [ '暂时无法查询', 'Unavailable' ]);
+    const label = category === 'auto' ? L('反馈','Feedback') : L(...categories[category]);
+    row.textContent = new Date(at).toLocaleDateString() + ' · ' + label + ' · ';
+    const link = document.createElement(issue ? 'a' : 'span');
+    if (issue) Object.assign(link, { href: `${BRAND.github}/issues/${issue}`, target: '_blank', rel: 'noopener' });
+    link.textContent = L(...status);
+    row.append(link);
+    const sub = document.createElement('div');
+    sub.className = 'small';
+    sub.textContent = id;
+    row.append(sub);
+    d.querySelector('[data-list]').append(row);
+  }
+}
+
+// Re-encode pixels locally so file names, EXIF and covered pixels stay out of the upload.
+function screenshot(d, error) {
+  const canvas = d.querySelector('canvas');
+  const file = d.querySelector('[type=file]');
+  const ctx = canvas.getContext('2d');
+  let start, before;
+  const undo = d.querySelector('[data-undo]');
+  const point = (e) => [e.offsetX * canvas.width / canvas.clientWidth, e.offsetY * canvas.height / canvas.clientHeight];
+  canvas.onpointerdown = (e) => {
+    canvas.setPointerCapture(e.pointerId);
+    before = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    start = point(e);
+  };
+  canvas.onpointermove = (e) => {
+    if (!start) return;
+    const [x, y] = point(e);
+    ctx.putImageData(before, 0, 0);
+    ctx.fillStyle = '#111';
+    ctx.fillRect(...start, x - start[0], y - start[1]);
+  };
+  canvas.onpointerup = (e) => { canvas.onpointermove(e); start = null; undo.disabled = !before; };
+  canvas.onpointercancel = () => { start = null; };
+  undo.onclick = () => { ctx.putImageData(before, 0, 0); undo.disabled = true; };
+  d.querySelector('[data-remove]').onclick = () => { file.value = ''; canvas.parentElement.hidden = true; };
+  file.onchange = async () => {
+    const image = file.files[0];
+    undo.disabled = true;
+    canvas.parentElement.hidden = true;
+    if (!image) return;
+    const btn = d.querySelector('[data-send]');
+    btn.disabled = true;
+    try {
+      if (image.size > 12 * 1024 * 1024 || !/^image\/(jpeg|png|webp)$/.test(image.type)) throw Error();
+      const bmp = await createImageBitmap(image);
+      const scale = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+      canvas.width = Math.max(1, Math.round(bmp.width * scale));
+      canvas.height = Math.max(1, Math.round(bmp.height * scale));
+      ctx.drawImage(bmp, 0, 0, canvas.width, canvas.height);
+      bmp.close();
+      canvas.parentElement.hidden = false;
+      error.textContent = '';
+    } catch {
+      file.value = '';
+      error.textContent = L('请选择 12 MB 以内的 PNG、JPG 或 WebP 图片。', 'Choose a PNG, JPG or WebP under 12 MB.');
+    } finally { btn.disabled = false; }
+  };
+  return (budget) => {
+    if (canvas.parentElement.hidden) return;
+    const out = document.createElement('canvas');
+    for (const scale of [1, 0.8, 0.6, 0.4]) {
+      out.width = Math.max(1, Math.round(canvas.width * scale));
+      out.height = Math.max(1, Math.round(canvas.height * scale));
+      out.getContext('2d').drawImage(canvas, 0, 0, out.width, out.height);
+      const data = out.toDataURL('image/jpeg', 0.8);
+      if (data.length < budget || scale === 0.4) return data;
+    }
+  };
+}
+
+export async function openReport(state, pages = [], category = 'auto', platform = '') {
+  if (document.querySelector('dialog.report')) return;
+  const report = await buildReport(state, pages).catch(() => null);
+  const sites = state.adapters.filter(({ id }) => id === platform || report?.platforms[id]);
+  const failures = sites.filter(({ id }) => !['ok', 'skipped', undefined].includes(report?.platforms[id]?.status));
+  if (!platform && failures.length === 1) platform = failures[0].id;
+  if (!platform && sites.length === 1) platform = sites[0].id;
+  if (category === 'auto' && state.vaultError) category = 'login';
+  const d = dialog(L('反馈问题', 'Give feedback'), `
+    <div class="row">
+      <select aria-label="${L('问题类型','Issue type')}" name="category">${Object.entries(categories).map(([id, label]) =>
+        `<option value="${id}" ${id === category ? 'selected' : ''}>${L(...label)}</option>`).join('')}</select>
+      <select aria-label="${L('涉及平台','Platform')}" name="platform" ${sites.length > 1 ? '' : 'hidden'}>
+        <option value="">${L('不确定平台','Unknown platform')}</option>
+        ${sites.map(({ id, label }) => `<option value="${esc(id)}" ${id === platform ? 'selected' : ''}>${esc(loc(label) || id)}</option>`).join('')}
+      </select>
+    </div>
+    <textarea autofocus aria-label="${L('问题描述','Description')}" rows="3" maxlength="1000"></textarea>
+    <details><summary>${L('附上截图或联系邮箱（选填）', 'Add a screenshot or contact email (optional)')}</summary>
+      <input type="file" accept="image/jpeg,image/png,image/webp" aria-label="${L('截图','Screenshot')}">
+      <div hidden><canvas></canvas><span class="small">${L('拖动遮住姓名、标题和稿号，提交前请检查。','Drag to cover names, titles and IDs. Check before sending.')}</span>
+      <button class="sm ghost" data-undo disabled>${L('撤销','Undo')}</button>
+      <button class="sm ghost" data-remove>${L('移除','Remove')}</button></div>
+      <input type="email" maxlength="254" autocomplete="off" aria-label="${L('联系邮箱','Contact email')}" placeholder="${L('联系邮箱，仅用于回复', 'Email for replies only')}">
+    </details>
+    <div class="row"><label><input type="checkbox" ${report ? 'checked' : 'disabled'}> ${L('附带脱敏诊断信息','Include diagnostics')}</label>
+      <button class="sm ghost" data-preview ${report ? '' : 'hidden'}>${L('预览','Preview')}</button></div>
+    ${pages.length && report ? `<div class="small">${L('诊断包含当前投稿页面结构，请先预览。','Diagnostics include this submission page’s structure. Please preview it.')}</div>` : ''}
+    <pre hidden></pre>
+    <div class="small">${L('请勿填写密码。','Do not include passwords.')}</div>
+    <div role="alert"></div>
+    <div class="row"><button class="primary sm" data-send>${L('提交反馈', 'Submit')}</button><button class="sm ghost" data-close>${L('取消','Cancel')}</button></div>
+    <div class="small">${L('其他方式','Alternatives')} · <a href="mailto:mituan@eonmaze.com">mituan@eonmaze.com</a> · <a target="_blank" rel="noopener" href="${BRAND.github}/issues/new/choose">${L('公开提问','Public GitHub')}</a></div>`);
+  const q = (selector) => d.querySelector(selector);
+  const error = q('[role=alert]');
+  const image = screenshot(d, error);
+  const kind = q('[name=category]');
+  const note = q('textarea');
+  kind.onchange = () => {
+    note.placeholder = kind.value === 'support' ? L('期刊名称或投稿网站首页','Journal or submission site') :
+      kind.value === 'other' ? L('请描述问题或建议','Describe the issue or suggestion') :
+      L('你做了什么？实际和预期有什么不同？（选填）','What happened? What did you expect? (optional)');
+  };
+  kind.onchange();
+  q('[type=checkbox]').onchange = (event) => {
+    q('[data-preview]').hidden = !event.target.checked;
+    q('pre').hidden = true;
+  };
+  const preview = q('pre');
+  q('[data-preview]').onclick = () => { preview.textContent = JSON.stringify(report, null, 2); preview.hidden = !preview.hidden; };
+  const btn = q('[data-send]');
+  btn.onclick = async () => {
+    const mail = q('[type=email]');
+    const include = q('[type=checkbox]').checked;
+    if (!mail.validity.valid) { mail.closest('details').open = true; return mail.reportValidity(); }
+    if (!note.value.trim() && ((kind.value === 'support' && (!include || !pages.length)) || kind.value === 'other' || (!include && kind.value === 'auto'))) {
+      error.textContent = L('请简要描述问题或填写期刊名称。','Describe the issue or name the journal.');
+      return note.focus();
+    }
+    const payload = { ...(include ? report : { schema: 2, platforms: {} }), category: kind.value, platform: include || sites.length > 1 ? q('[name=platform]').value : '',
+      note: note.value.trim(), email: mail.value.trim() };
+    payload.image = image(1024 * 1024 - new Blob([JSON.stringify(payload)]).size - 32);
+    btn.disabled = true;
+    q('[data-close]').disabled = true;
+    d.oncancel = (e) => e.preventDefault();
+    try {
+      if (new Blob([JSON.stringify(payload)]).size > 1024 * 1024) throw { status: 413 };
+      const { id, key } = await sendReport(payload);
+      let saved = false;
+      if (key) {
+        try {
+          const { receipts = [] } = await chrome.storage.local.get('receipts');
+          await chrome.storage.local.set({ receipts: [{ id, key, category: kind.value, at: Date.now() }, ...receipts].slice(0, 10) });
+          saved = true;
+        } catch { /* Already received. Never prompt a duplicate submission. */ }
+      }
+      d.innerHTML = `<b id="reportTitle">${L('已收到反馈','Feedback received')}</b><code>${esc(id)}</code>
+        <div class="row">${saved ? `<button class="sm primary" data-status>${L('查看进度','Track feedback')}</button>` : ''}${done()}</div>`;
+      if (saved) q('[data-status]').onclick = () => { d.close(); showReceipts(); };
+      q('[data-close]').focus();
+    } catch (e) {
+      error.textContent = e.status === 413 ? L('超过 1 MB，请移除截图或取消附带诊断。', 'Over 1 MB. Remove the screenshot or diagnostics.')
+        : e.status === 429 ? L('发送过于频繁，请稍后重试。', 'Too many requests. Try later.')
+        : L('发送失败，请重试或使用下方邮箱。', 'Could not send. Retry or email us below.');
+      btn.disabled = q('[data-close]').disabled = false;
+    } finally { d.oncancel = null; }
+  };
+}

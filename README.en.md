@@ -148,17 +148,9 @@ No. A userscript runs only while you have the matching page open, so it can't ch
 <details>
 <summary><b>How do I report a problem?</b></summary>
 
-In the dashboard, Settings → Report a problem → Send report shows you the report, sends it and gives you a report ID. If manuscripts from a site are missing, open that site's manuscript list and send the report from the extension popup so it includes the page structure. Reports contain platform status, activity logs and manuscript status history, but no passwords, titles or authors. They are kept for 90 days; email the report ID to request earlier deletion.
+Use Settings → Report a problem in the dashboard. If manuscripts from a site are missing, open that site's manuscript list, click the extension icon and report from there.
 
-To add screenshots or follow up, use "[GitHub issue](https://github.com/mituan-ai/manuscript-tracker/issues/new?template=bug.yml)" or "Email" with the ID, or write to mituan@eonmaze.com.
-
-Please include:
-
-- The journal or submission site (e.g. Sensors / susy.mdpi.com)
-- What you saw and what you expected; copy any message word for word
-- Your steps, and whether it happens every time
-- A screenshot of the extension and one of the submission site (cover titles, names and manuscript IDs)
-- The diagnostic report ID
+mituan@eonmaze.com
 
 </details>
 

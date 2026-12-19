@@ -1,9 +1,10 @@
+import { openReport, showReceipts } from "./feedback.js";
 // 追踪面板：稿件（按期刊）、账号（按期刊类型）、设置。
 import {
   watchUnread, send, esc, ago, fmtDate, STAGES, stageOf, prepareItems, isActive, groupByJournal, FILTERS, FAMILIES, problems, lastCheckedAt,
-  msRow, rateUrl, journalHead, cleanStatus, peopleText, reviewText, reviewChange, toMarkdown, ICON, BRAND, footerHtml, toast, openReport,
-  L, loc, currentLangPref, setLangPref, currentTheme, setTheme, THEME_TITLE, localizeAttrs, setHtml, onlyLogs, requestMail, requestIssue, reportMail, reportIssue, hasConnection,
-  FEEDBACK_EMAIL, workId, familyOfItem, familyOfPage, familyOfS1, familyById, s1Clues, FAMILY_CHOICES,
+  msRow, rateUrl, journalHead, cleanStatus, peopleText, reviewText, reviewChange, toMarkdown, ICON, BRAND, footerHtml, toast,
+  L, loc, currentLangPref, setLangPref, currentTheme, setTheme, THEME_TITLE, localizeAttrs, setHtml, onlyLogs, hasConnection,
+  workId, familyOfItem, familyOfPage, familyOfS1, familyById, s1Clues, FAMILY_CHOICES,
 } from './common.js';
 import { INTERVALS } from '../lib/store.js';
 import { MIN_PASSWORD } from '../lib/backup.js';
@@ -380,12 +381,13 @@ function ieeeAdvanced() {
   </div></details>`;
 }
 
-/** 「没有你投稿的期刊？告诉我们」：链接打开写好模板的邮件；用网页邮箱、点了没反应的，可以照着地址自己写信。 */
-const askLine = () =>
-  L(
-    `没有你投稿的期刊？通过 <a href="${requestIssue()}" target="_blank">GitHub</a> 或<a href="${requestMail()}">邮件</a>告诉我们：<span class="addr">${FEEDBACK_EMAIL}</span>`,
-    `Don’t see your journal? Tell us on <a href="${requestIssue()}" target="_blank">GitHub</a> or by <a href="${requestMail()}">email</a>: <span class="addr">${FEEDBACK_EMAIL}</span>`,
-  );
+const askLine = () => `<a href="#" data-support>${L('没有你投稿的期刊？告诉我们', 'Request a journal')}</a>`;
+document.addEventListener('click', (e) => {
+  if (e.target.closest('[data-support]')) {
+    e.preventDefault();
+    openReport(state, [], 'support');
+  }
+});
 
 /** 你在稿件列表页添加的网站：Editorial Manager 和其他网站各一份添加方法。还没有网站时展开，有了以后收起。 */
 const HOWTO = {
@@ -1171,15 +1173,13 @@ $('#copyMd').addEventListener('click', async () => {
   await navigator.clipboard.writeText(toMarkdown(state.items));
   toast(L('投稿记录已复制', 'Manuscripts copied'));
 });
-// 反馈：先发诊断报告（拿到编号后可以直接去 GitHub 或邮件），也可以直接写 GitHub 或邮件
 $('#sendReport').addEventListener('click', () => openReport(state));
-$('#issueReport').addEventListener('click', () => window.open(reportIssue(), '_blank', 'noopener'));
-// 没装邮件客户端时 mailto 没反应，所以同时复制地址；复制不了就直接显示地址
-$('#mailReport').addEventListener('click', () => {
-  Promise.resolve().then(() => navigator.clipboard.writeText(FEEDBACK_EMAIL))
-    .then(() => toast(L(`已复制邮箱 ${FEEDBACK_EMAIL}`, `Copied ${FEEDBACK_EMAIL}`)), () => toast(L(`邮箱：${FEEDBACK_EMAIL}`, `Email: ${FEEDBACK_EMAIL}`)));
-  location.href = reportMail();
-});
+$('#receipts').addEventListener('click', showReceipts);
+const refreshReceipts = async () => {
+  $('#receipts').hidden = !(await chrome.storage.local.get('receipts')).receipts?.length;
+};
+refreshReceipts();
+chrome.storage.onChanged.addListener((changes) => { if (changes.receipts) refreshReceipts(); });
 $('#clearAll').addEventListener('click', async () => {
   if (!confirm(L('确定删除本机保存的全部账号、稿件记录和日志？此操作不能撤销。', 'Delete all accounts, manuscript records and logs stored on this device? This cannot be undone.'))) return;
   const r = await send('ui:clearAll');

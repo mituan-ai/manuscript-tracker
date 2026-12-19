@@ -2,7 +2,7 @@
 import { STAGES, stageOf, fmtDate, workId } from '../lib/normalize.js';
 import { prepareItems, isActive, changedAt } from '../lib/view.js';
 import { L, loc, getLang, bilingual } from '../lib/i18n.js';
-import { buildReport, sendReport } from '../lib/report.js';
+
 
 export { STAGES, stageOf, fmtDate, L, loc, workId };
 export * from '../lib/view.js';
@@ -237,47 +237,6 @@ export const BRAND = {
   github: 'https://github.com/mituan-ai/manuscript-tracker',
 };
 
-/**
- * 反馈有两条路：GitHub issue（推荐，公开，可以贴截图、来回讨论，模板在 .github/ISSUE_TEMPLATE/）和邮件（不公开）。
- * 两边都按「哪个期刊或网站、看到什么、本来应该是什么、怎么出现的、截图、诊断信息」引导，免得只写一句话没法查。
- * GitHub 链接只预填版本号和浏览器这类不敏感的信息；诊断信息复制到剪贴板，由用户决定贴不贴（issue 是公开的）。
- */
-export const FEEDBACK_EMAIL = 'mituan@eonmaze.com';
-const mailto = (subject, body) => `mailto:${FEEDBACK_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
-const issueUrl = (template, fields) => `${BRAND.github}/issues/new?${new URLSearchParams({ template, ...Object.fromEntries(Object.entries(fields).filter(([, v]) => v)) })}`;
-const version = () => chrome.runtime.getManifest().version;
-const browserName = () => {
-  const m = /(Edg|OPR|Chrome)\/(\d+)/.exec(navigator.userAgent) || [];
-  const os = /Windows/.test(navigator.userAgent) ? 'Windows' : /Mac OS X/.test(navigator.userAgent) ? 'macOS' : /Linux/.test(navigator.userAgent) ? 'Linux' : '';
-  return [m[1] && `${{ Edg: 'Edge', OPR: 'Opera' }[m[1]] || m[1]} ${m[2]}`, os].filter(Boolean).join(' / ');
-};
-
-/** 「没有你投稿的期刊？」：GitHub 上提需求。在投稿网站上点开时带上网站首页（不带稿件页的网址）。 */
-export const requestIssue = ({ site = '' } = {}) => issueUrl('journal.yml', { site });
-
-/** 同上，用邮件。 */
-export const requestMail = ({ site = '' } = {}) =>
-  mailto(
-    L('希望支持：（期刊名称）', 'Support request: (journal name)'),
-    L(
-      `你好，我希望 mituan 投稿追踪支持下面的期刊。\n\n期刊名称：\n出版社：\n投稿网站网址（登录页或首页即可，不用贴稿件页）：${site}\n\n我的稿件在这个网站上的情况（有几篇、在哪个栏目、现在是什么状态）：\n\n在稿件列表页点工具栏上的 mituan 图标后，弹窗里写了什么：\n\n稿件列表页的截图（请遮住稿件标题、姓名和稿件编号）：\n`,
-      `Hi, I would like mituan Manuscript Tracker to support this journal.\n\nJournal:\nPublisher:\nSubmission site URL (the sign-in or home page; not a manuscript page): ${site}\n\nMy manuscripts on this site (how many, under which tab, current status):\n\nWhat the popup said when I clicked the mituan icon on the manuscript list:\n\nA screenshot of the manuscript list (please cover titles, names and manuscript IDs):\n`,
-    ),
-  );
-
-/** 「问题反馈」：GitHub 上提交。report：已发送的诊断报告编号。 */
-export const reportIssue = (report = '') => issueUrl('bug.yml', { version: version(), browser: browserName(), report });
-
-/** 同上，用邮件。 */
-export const reportMail = (report = '') =>
-  mailto(
-    L(`问题反馈：（一句话说明，例如「MDPI 共同作者的稿件不显示」） · v${version()}`, `Problem report: (one line, e.g. "MDPI co-authored manuscripts missing") · v${version()}`),
-    L(
-      `期刊或投稿网站（例如 Sensors / susy.mdpi.com）：\n\n发生了什么（你看到了什么，本来应该是什么；有提示或报错请照抄原文）：\n\n怎么出现的（做了哪几步，每次都这样还是偶尔，从什么时候开始）：\n\n截图（扩展里和投稿网站上各一张，请遮住稿件标题、姓名和稿件编号）：\n\n浏览器：${browserName()}\n\n诊断报告编号：${report || '（选填，在追踪面板「设置 → 反馈问题」里点「发送诊断报告」获得）'}\n`,
-      `Journal or submission site (e.g. Sensors / susy.mdpi.com):\n\nWhat happened (what you saw and what you expected; copy any message word for word):\n\nHow it happens (your steps; every time or sometimes; since when):\n\nScreenshots (one of the extension and one of the submission site; please cover titles, names and manuscript IDs):\n\nBrowser: ${browserName()}\n\nDiagnostic report ID: ${report || '(optional; Settings → Report a problem → Send diagnostic report in the dashboard)'}\n`,
-    ),
-  );
-
 /** 连接过任何一个平台：填过账号、追踪链接或稿件号，连了 MDPI、Wiley、AIP 或 Springer Nature，或添加过网站。弹窗和稿件页据此决定显示首次引导还是「还没有查到稿件」。 */
 // 查成功过的平台也算（只靠浏览器登录的 IEEE、TCCT，只有会话令牌的 ScholarOne 期刊）
 export const hasConnection = (s) =>
@@ -357,40 +316,4 @@ export function toast(msg) {
   t.classList.add('show');
   clearTimeout(t._h);
   t._h = setTimeout(() => t.classList.remove('show'), 1800);
-}
-
-// 用户可以先看完整内容，只有点「发送」才发出。发出后给编号，可直接带着编号去 GitHub 或邮件里补充说明。
-export async function openReport(state, pages = []) {
-  const report = await buildReport(state, pages);
-  const dlg = document.createElement('dialog');
-  dlg.setAttribute('aria-labelledby', 'reportTitle');
-  dlg.className = 'report card';
-  dlg.innerHTML = `<b id="reportTitle">${L('发送诊断报告', 'Send a diagnostic report')}</b>
-    <div class="small">${L('包含各平台的运行状态、最近的运行日志、稿件的状态记录和当前页面的结构，用来定位问题。不含账号密码、稿件标题、作者和完整稿件号。仅发给 mituan，保存 90 天。', 'Includes platform status, recent activity, manuscript status history and the structure of this page, so the problem can be pinned down. No passwords, titles, authors or full manuscript IDs. Sent only to mituan and kept for 90 days.')}</div>
-    <textarea aria-label="${L('备注', 'Note')}" rows="2" maxlength="1000" placeholder="${L('出了什么问题？（选填）', 'What went wrong? (optional)')}"></textarea>
-    <details><summary class="small">${L('查看发送内容', 'See what is sent')}</summary><pre></pre></details>
-    <div class="row"><button class="primary sm" type="button" data-send>${L('发送', 'Send')}</button><button class="sm ghost" type="button" data-close>${L('取消', 'Cancel')}</button></div>`;
-  dlg.querySelector('pre').textContent = JSON.stringify(report, null, 1);
-  dlg.addEventListener('click', async (e) => {
-    if (e.target.closest('[data-close]')) return dlg.close();
-    const open = e.target.closest('[data-open]');
-    if (open) return window.open(open.dataset.open, '_blank', 'noopener');
-    const btn = e.target.closest('[data-send]');
-    if (!btn) return;
-    btn.disabled = true;
-    try {
-      const id = await sendReport({ ...report, note: dlg.querySelector('textarea').value.trim() });
-      dlg.innerHTML = `<b id="reportTitle">${L('已发送', 'Sent')}</b>
-        <div class="small">${L(`报告编号 <code>${esc(id)}</code>。想补充截图或跟进进展，可以带着编号反馈：`, `Report ID <code>${esc(id)}</code>. To add screenshots or follow up, report with this ID:`)}</div>
-        <div class="row"><button class="sm" type="button" data-open="${esc(reportIssue(id))}">${L('GitHub 反馈', 'GitHub issue')}</button><button class="sm" type="button" data-open="${esc(reportMail(id))}">${L('邮件反馈', 'Email')}</button><button class="sm ghost" type="button" data-close>${L('完成', 'Done')}</button></div>`;
-    } catch (e) {
-      btn.disabled = false;
-      dlg.querySelector('.small').textContent = e.status === 413 ? L('报告过大，请改用邮件反馈。', 'Report too large. Please use email.')
-        : e.status === 429 ? L('发送过于频繁，请稍后再试。', 'Too many reports. Please wait before retrying.')
-        : L('没发出去，请稍后再试。', "Couldn't send; try again later.");
-    }
-  });
-  dlg.addEventListener('close', () => dlg.remove());
-  document.body.append(dlg);
-  dlg.showModal();
 }

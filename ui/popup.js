@@ -1,5 +1,6 @@
+import { openReport } from "./feedback.js";
 // 弹窗：一眼看到各期刊里进行中、以及 30 天内刚有结果的稿件。账号、全部稿件和设置在追踪面板里。
-import { watchUnread, send, esc, ago, prepareItems, isActive, isRecentResult, groupByJournal, problems, lastCheckedAt, msRow, journalHead, ICON, openPanel, BRAND, footerHtml, L, localizeAttrs, setHtml, onlyLogs, hasConnection, requestMail, requestIssue, isEditorialManager, familyById, ACCOUNT_LABEL, openReport } from './common.js';
+import { watchUnread, send, esc, ago, prepareItems, isActive, isRecentResult, groupByJournal, problems, lastCheckedAt, msRow, journalHead, ICON, openPanel, BRAND, footerHtml, L, localizeAttrs, setHtml, onlyLogs, hasConnection, isEditorialManager, familyById, ACCOUNT_LABEL } from './common.js';
 import { trackRef } from '../adapters/elsevier.js';
 import { AGU_HOME, isAgu, readAgu } from '../lib/agu.js';
 import { aguPage } from '../lib/extract.js';
@@ -88,13 +89,20 @@ async function readFrames(tab) {
 
 // 没认出稿件、或这里的平台读不出稿件列表时：发送诊断报告，附上本页结构（先看内容再发）
 const saveFailed = () => slim(L('未能保存，请重试', 'Could not save. Please try again.'), '', '!');
-const reportLink = () => `<a href="#" data-report>${L('发送诊断报告', 'Send a diagnostic report')}</a>`;
-function bindReport(s, tab) {
-  $('#here').addEventListener('click', async (e) => {
-    if (!e.target.closest('[data-report]')) return;
+const reportLink = () => `<a href="#" data-report>${L('反馈问题', 'Report a problem')}</a>`;
+function bindReport(s, tab, platform) {
+  const feedback = $('#footer [data-panel="#feedback"]');
+  if (feedback && (platform || s.web.some((w) => w.site === siteOf(tab.url)))) {
+    feedback.removeAttribute('data-panel');
+    feedback.dataset.report = 'auto';
+  }
+  document.addEventListener('click', async (e) => {
+    const link = e.target.closest('[data-report]');
+    if (!link) return;
     e.preventDefault();
     const frames = await readFrames(tab).catch(() => []);
-    openReport(s, pagesSummary(frames, (html) => new DOMParser().parseFromString(html, 'text/html')));
+    const pages = pagesSummary(frames, (html) => new DOMParser().parseFromString(html, 'text/html'));
+    openReport(s, pages, link.dataset.report || 'missing', platform);
   });
 }
 
@@ -115,10 +123,10 @@ async function detectHere(s) {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true }).catch(() => []);
   if (!tab?.url || !/^https?:/.test(tab.url)) return; // 没有 activeTab 时看不到网址
   const host = new URL(tab.url).hostname;
-  bindReport(s, tab);
   const sid = Object.keys(SESSION_SITES).find((k) => SESSION_SITES[k].host.test(host));
   const platform = sid || (S1_HOST.test(host) ? 'scholarone' : ACCOUNT_HOSTS.find(([re]) => re.test(host))?.[1])
     || ({ 'ieee.submission.researchexchange.com': 'rex', 'cms.amss.ac.cn': 'tcct' })[host];
+  bindReport(s, tab, platform);
   if (platform && s.platforms[platform]?.status === 'parse-error')
     return slim(L('没能读出稿件列表', "Couldn't read the manuscript list"), L(`打开稿件列表后，${reportLink()}`, `Open the manuscript list, then ${reportLink()}`), '!');
   if (host === 'track.authorhub.elsevier.com') return elsevierHere(s, tab.url);
@@ -240,12 +248,9 @@ async function detectHere(s) {
     if (isEditorialManager(tab.url) && !tracked)
       return slim(L('本页没有认出稿件列表', 'No manuscript list found on this page'), L(`请在作者主菜单（Author Main Menu）上点扩展图标。已经在了？${reportLink()}`, `Click the extension icon on the Author Main Menu. Already there? ${reportLink()}`), 'i');
     // 已知暂不支持的投稿系统（又不是你已经在追踪的网站）：说清楚，免得以为是没识别对。
-    // 邮件里只带网站首页；期刊名请用户自己填（页面上猜出来的可能是稿件标题）
     const known = !s.web.some((w) => w.site === siteOf(tab.url)) && UNSUPPORTED_SITES.find((x) => x.host.test(host));
     if (known) {
-      const site = new URL(tab.url).origin;
-      const [gh, mail] = [esc(requestIssue({ site })), esc(requestMail({ site }))];
-      return slim(L(`暂不支持 ${esc(known.name)} 的投稿系统`, `${esc(known.name)} submissions are not supported yet`), L(`需要追踪这里的稿件？通过 <a href="${gh}" target="_blank">GitHub</a> 或<a href="${mail}">邮件</a>告诉我们`, `Need to track manuscripts here? Tell us on <a href="${gh}" target="_blank">GitHub</a> or by <a href="${mail}">email</a>`), 'i');
+      return slim(L(`暂不支持 ${esc(known.name)} 的投稿系统`, `${esc(known.name)} submissions are not supported yet`), `<a href="#" data-report="support">${L('申请支持这个网站','Request support for this site')}</a>`, 'i');
     }
     // 在追踪的网站、或看起来是投稿网站的稿件页：没认出来就可以发报告
     if (tracked || /manuscript|submission|稿件|投稿/i.test(`${tab.title} ${tab.url}`))

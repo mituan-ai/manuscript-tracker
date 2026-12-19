@@ -276,3 +276,11 @@ dialog.report::backdrop { background: rgba(0, 0, 0, .35); }
 body:has(dialog.report[open]) { min-height: 540px; } /* 弹窗按内容定高，预览要撑开它 */
 dialog.report .small { color: var(--muted); font-size: 12px; }
 dialog.report pre { margin: 0; max-height: 45vh; overflow: auto; padding: 10px; border-radius: 8px; background: var(--raise); font-size: 11px; white-space: pre-wrap; word-break: break-all; }
+dialog.report { overflow: auto; font-size: 14px; }
+dialog.report > * { min-width: 0; }
+dialog.report select { min-width: 0; flex: 1; }
+dialog.report summary { cursor: pointer; }
+dialog.report canvas { display: block; width: 100%; cursor: crosshair; touch-action: none; }
+dialog.report [role=alert] { color: var(--text); font-weight: 600; }
+dialog.report [role=alert]:empty { display: none; }
+dialog.report input[type=email] { margin-top: 8px; }

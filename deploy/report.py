@@ -1,113 +1,207 @@
 #!/usr/bin/env python3
-"""诊断报告接收：扩展里用户点「发送」后 POST 一份 JSON（按 text/plain 发，免预检），存成文件，回一个报告编号。
-
-只监听本机，由 nginx 反代（report.eonmaze.com）。不记 IP，报告保存 90 天。
-设了 NOTIFY_URL 时，每收到一份报告就 POST 一行摘要过去（ntfy 之类的推送地址），开发者不用盯着服务器。
-"""
-import json, os, secrets, threading, time, logging, urllib.request
+"""Local-only listener behind nginx. Each report becomes a private GitHub issue and a phone alert."""
+import base64, hashlib, html, json, logging, os, re, secrets, threading, time, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from triage import classify, headline, issue, public, PUBLIC_REPO
 
-DATA = os.environ.get('REPORT_DIR', '/var/lib/mt-report')
-PORT = int(os.environ.get('PORT', '8795'))
-MAX_BYTES = 1024 * 1024
+DATA = Path(os.environ.get('REPORT_DIR', '/var/lib/mt-report'))
 NOTIFY_URL = os.environ.get('NOTIFY_URL', '')
-KEEP_DAYS = 90
+GITHUB_TOKEN = os.environ.get('GITHUB_TOKEN', '')
+GITHUB_REPO = os.environ.get('GITHUB_REPO', 'mituan-ai/manuscript-tracker-feedback')
+MAX_BYTES = 1024 * 1024
+RID = re.compile(r'[0-9]{8}-[a-f0-9]{6,24}')
+FIELDS = 'schema version browser os uiLang at settings platforms connections schedule manuscripts logs pages note category platform email image'.split()
+wake = threading.Event()
 
 
-class ReportServer(ThreadingHTTPServer):
-    next_sweep = 0
-
-    def service_actions(self):
-        # 不依赖新报告触发清理，清理失败也不影响已接收的报告。
-        if time.monotonic() < self.next_sweep:
-            return
-        self.next_sweep = time.monotonic() + 3600
-        cutoff = time.time() - KEEP_DAYS * 86400
-        for entry in os.scandir(DATA):
-            try:
-                if entry.name.endswith('.json') and entry.stat().st_mtime < cutoff:
-                    os.remove(entry.path)
-            except OSError:
-                logging.exception('Report cleanup failed')
+def save(path, obj):
+    tmp = path.with_name(path.name + '.tmp')
+    with tmp.open('w') as f:
+        json.dump(obj, f, allow_nan=False)
+        f.flush()
+        os.fsync(f.fileno())
+    tmp.replace(path)
 
 
-SCHEMA2 = ('schema', 'version', 'browser', 'os', 'uiLang', 'at', 'settings', 'platforms', 'connections', 'schedule', 'manuscripts', 'logs', 'pages', 'note')
+def read(path):
+    return json.loads(path.read_text())
 
 
-def notify(rid, report):
-    """一行摘要：编号、版本、出问题的平台。推送服务是第三方，不带备注和报告内容。失败只记一笔，不影响接收。"""
-    bad = [f"{k}:{v.get('status')}" for k, v in (report.get('platforms') or {}).items() if isinstance(v, dict) and v.get('status') not in ('ok', 'disabled', None)]
-    pages = report.get('pages') or []
-    lines = [f"{rid} · v{report.get('version')} · {report.get('browser') or ''} {report.get('os') or ''}".strip(),
-             ('异常平台：' + ', '.join(bad)) if bad else '平台都正常',
-             (f"附页面结构 {len(pages)} 个") if pages else '',
-             '有备注' if report.get('note') else '']
-    body = '\n'.join(x for x in lines if x).encode()
+def github(path, data=None, method=None, repo=GITHUB_REPO):
+    req = urllib.request.Request(f'https://api.github.com/repos/{repo}{path}', method=method,
+                                 data=None if data is None else json.dumps(data).encode(),
+                                 headers={'Authorization': 'Bearer ' + GITHUB_TOKEN, 'User-Agent': 'mt-report',
+                                          'Accept': 'application/vnd.github+json'})
+    with urllib.request.urlopen(req, timeout=15) as res:
+        return json.loads(res.read() or b'{}')
+
+
+def progress(p, r):
+    # The public issue is the user-visible record: open = received, closed = done.
+    # Asked only when the user opens the list; cached 10 minutes.
+    cache = p.with_suffix('.state')
+    old = 'closed' if cache.exists() and read(cache) == 'closed' else 'received'
+    if not (r.get('_public') and GITHUB_TOKEN) or (cache.exists() and cache.stat().st_mtime > time.time() - 600):
+        return old
     try:
-        urllib.request.urlopen(urllib.request.Request(NOTIFY_URL, data=body, headers={'Title': 'mituan report ' + rid}), timeout=10).close()
+        state = 'closed' if github(f"/issues/{r['_public']}", repo=PUBLIC_REPO)['state'] == 'closed' else 'received'
     except Exception:
-        logging.exception('Notify failed')
+        logging.warning('Issue lookup failed %s', p.stem)
+        return old
+    save(cache, state)
+    return state
 
 
-def subset(data, keys):
-    return {k: data[k] for k in keys if k in data} if isinstance(data, dict) else {}
+def clean(r):
+    if not isinstance(r, dict) or not isinstance(r.get('platforms'), dict):
+        raise ValueError()
+    if r.get('schema') == 2:
+        r = {k: r[k] for k in FIELDS if k in r}
+    else:
+        r = dict(version=r.get('version'), browser=r.get('browser'), note=r.get('note'),
+                 platforms={k: {a: v[a] for a in ('status','count','lastRunAt','lastOkAt') if a in v}
+                            for k,v in r['platforms'].items() if isinstance(v, dict)})
+    r['note'] = str(r.get('note') or '')[:1000]
+    if r.get('image'):
+        data = str(r['image']).removeprefix('data:image/jpeg;base64,')
+        if not base64.b64decode(data, validate=True).startswith(b'\xff\xd8\xff'):
+            raise ValueError()
+        r['image'] = 'data:image/jpeg;base64,' + data
+    if len(str(r.get('email', ''))) > 254:
+        raise ValueError()
+    r['receivedAt'] = time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())
+    return r
+
+
+def detail(rid, r):
+    image = r.pop('image', '')
+    r.pop('_key', None)
+    r.pop('_public', None)
+    n = r.pop('_issue', None)
+    link = f'<p><a href="https://github.com/{GITHUB_REPO}/issues/{int(n)}">GitHub #{int(n)}</a></p>' if n else ''
+    note = html.escape(str(r.pop('note', '')))
+    shot = f'<img alt="截图" src="{html.escape(image)}">' if image else ''
+    return f"""<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
+    <title>{rid}</title><style>body{{font:16px/1.6 system-ui;max-width:960px;margin:auto;padding:16px}}
+    img{{max-width:100%}}pre,p{{white-space:pre-wrap;overflow-wrap:anywhere}}pre{{font-size:13px}}</style>
+    <h2>{headline(classify(r))}</h2>{rid}{link}<p>{note}</p>{shot}<details open><summary>诊断详情</summary>
+    <pre>{html.escape(json.dumps(r, ensure_ascii=False, indent=2))}</pre></details>""".encode()
+
+
+def notify(rid, r):
+    t = classify(r)
+    body = ' · '.join([f"v{t['version']}", f"异常平台 {t['errors']} 个",
+                       *(label for k, label in [('note','有说明'),('image','有截图'),('pages','有页面结构')] if t[k])])
+    click = f"https://github.com/{GITHUB_REPO}/issues/{r['_issue']}" if r.get('_issue') else 'https://report.eonmaze.com/detail/' + rid
+    headers = {'Title': headline(t).encode('utf-8'), 'Click': click, 'Priority': '4' if t['priority']=='P1' else '3'}
+    with urllib.request.urlopen(urllib.request.Request(NOTIFY_URL, data=body.encode(), headers=headers), timeout=10):
+        pass
+
+
+def maintain():
+    while True:
+        wake.clear()
+        now = time.time()
+        for p in sorted(DATA.glob('*.json'), key=lambda p: p.stat().st_mtime):  # oldest first
+            try:
+                if p.stat().st_mtime < now - 90*86400:
+                    for ext in ('.json','.state','.pending','.gh'):
+                        p.with_suffix(ext).unlink(missing_ok=True)
+                    continue
+                # Issue first so the phone alert can open it. Failures retry after 5 minutes.
+                for ext, send in (('.gh', open_issue), ('.pending', notify)):
+                    job = p.with_suffix(ext)
+                    if job.exists() and job.stat().st_mtime <= now:
+                        try:
+                            send(p.stem, read(p))
+                            job.unlink()
+                        except Exception:
+                            os.utime(job, (now+300, now+300))
+                            logging.warning('%s pending %s', ext, p.stem)
+            except Exception:
+                logging.warning('Cleanup or delivery failed %s', p.stem)
+        wake.wait(60)
+
+
+def open_issue(rid, r):
+    # Public first so the private issue can link to it. A retry skips whatever already exists.
+    if not r.get('_public'):
+        r['_public'] = github('/issues', public(r), 'POST', PUBLIC_REPO)['number']
+        save(DATA / (rid+'.json'), r)
+    r['_issue'] = github('/issues', issue(rid, r), 'POST')['number']
+    save(DATA / (rid+'.json'), r)
 
 
 class Handler(BaseHTTPRequestHandler):
-    def reply(self, code, body=None):
-        data = json.dumps(body or {}).encode()
+    def reply(self, code, obj=None):
+        page = isinstance(obj, bytes)
+        data = obj if page else json.dumps(obj or {}).encode()
         self.send_response(code)
-        self.send_header('Access-Control-Allow-Origin', '*')
-        self.send_header('Content-Type', 'application/json')
+        self.send_header('Content-Type', ('text/html' if page else 'application/json')+'; charset=utf-8')
+        self.send_header('Cache-Control', 'private, no-store')
+        self.send_header('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; img-src data:; frame-ancestors 'none'")
+        self.send_header('Referrer-Policy', 'no-referrer')
+        if not page:
+            self.send_header('Access-Control-Allow-Origin', '*')
         self.send_header('Content-Length', str(len(data)))
         self.end_headers()
         self.wfile.write(data)
 
+    def do_GET(self):
+        rid = self.path.removeprefix('/detail/')
+        # nginx sets this header only after checking the operator password.
+        if self.headers.get('X-Operator') == 'mituan' and RID.fullmatch(rid):
+            p = DATA / (rid+'.json')
+            if p.exists():
+                return self.reply(200, detail(rid, read(p)))
+        self.reply(404)
+
     def do_POST(self):
         try:
+            self.connection.settimeout(12)
             size = int(self.headers.get('Content-Length') or 0)
-        except ValueError:
-            return self.reply(400, {'error': 'bad length'})
-        if not 0 < size <= MAX_BYTES:
-            return self.reply(413, {'error': 'too large'})
-        try:
-            report = json.loads(self.rfile.read(size))
-            if not isinstance(report, dict):
-                raise ValueError()
-        except (ValueError, RecursionError):
-            return self.reply(400, {'error': 'bad json'})
-        platforms = report.get('platforms')
-        if not isinstance(platforms, dict):
-            return self.reply(400, {'error': 'bad report'})
-        if report.get('schema') == 2:
-            # schema 2：扩展端已脱敏（lib/report.js），只挑已知字段存
-            report = {k: report[k] for k in SCHEMA2 if k in report}
-        else:
-            # 旧客户端的整页内容、日志和自由文本报错不落盘
-            report = {
-                'version': report.get('version'),
-                'browser': report.get('browser'),
-                'sites': report.get('sites') if isinstance(report.get('sites'), int) else None,
-                'settings': subset(report.get('settings'), ('notify', 'captureLogins', 'lang', 'interval')),
-                'platforms': {k: subset(v, ('status', 'count', 'lastRunAt', 'lastOkAt')) for k, v in platforms.items()},
-                'note': report.get('note'),
-            }
-        report['note'] = str(report.get('note') or '')[:1000]
-        rid = time.strftime('%Y%m%d') + '-' + secrets.token_hex(3)
-        report['receivedAt'] = time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())
-        try:
-            with open(os.path.join(DATA, f'{rid}.json'), 'x', encoding='utf-8') as f:
-                json.dump(report, f, ensure_ascii=False, indent=1)
+            if not 0 < size <= MAX_BYTES:
+                return self.reply(413)
+            obj = json.loads(self.rfile.read(size))
+            if self.path == '/status':
+                if not isinstance(obj, list) or len(obj) > 10:
+                    return self.reply(400)
+                result = {}
+                for token in obj:
+                    rid = str(token.get('id'))
+                    if not RID.fullmatch(rid):
+                        continue
+                    p = DATA / (rid+'.json')
+                    key = hashlib.sha256(str(token.get('key')).encode()).hexdigest()
+                    r = read(p) if p.exists() else {}
+                    if secrets.compare_digest(key, r.get('_key', '')):
+                        result[rid] = dict(state=progress(p, r), issue=r.get('_public'))
+                return self.reply(200, result)
+            if self.path != '/':
+                return self.reply(404)
+            r = clean(obj)
+            key = secrets.token_urlsafe(32)
+            r['_key'] = hashlib.sha256(key.encode()).hexdigest()
+            rid = time.strftime('%Y%m%d') + '-' + secrets.token_hex(8)
+            save(DATA / (rid+'.json'), r)
+        except (ValueError, AttributeError, RecursionError, OverflowError):
+            return self.reply(400)
         except OSError:
-            return self.reply(503, {'error': 'storage unavailable'})
-        self.reply(200, {'id': rid})
+            return self.reply(503)
+        if GITHUB_TOKEN:
+            (DATA / (rid+'.gh')).touch()
         if NOTIFY_URL:
-            threading.Thread(target=notify, args=(rid, report), daemon=True).start()
+            (DATA / (rid+'.pending')).touch()
+        wake.set()
+        self.reply(200, {'id': rid, 'key': key})
 
     def log_message(self, *args):
-        pass  # 不记访问日志（含 IP）
+        pass
 
 
 if __name__ == '__main__':
-    os.makedirs(DATA, exist_ok=True)
-    ReportServer(('127.0.0.1', PORT), Handler).serve_forever()
+    os.umask(0o077)
+    DATA.mkdir(exist_ok=True)
+    threading.Thread(target=maintain, daemon=True).start()
+    ThreadingHTTPServer(('127.0.0.1', int(os.environ.get('PORT','8795'))), Handler).serve_forever()
