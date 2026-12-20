@@ -627,10 +627,10 @@ async function sessionPage(id, tab) {
   else await retrySoonIfStuck(id, 1);
 }
 
-/** 这本 AIP 期刊在等你登录：登录过期了，或者加进来以后还没读成功过。 */
+/** 这本 AIP 期刊在等你：登录过期了、要过人机验证，或者加进来以后还没读成功过。 */
 function aipWaiting(st, url) {
   const site = pxpSite(url);
-  return !!site && (!!st.expired?.includes(site) || (!!st.sites?.[site] && !st.sites[site].okAt));
+  return !!site && (!!st.expired?.includes(site) || !!st.verify?.includes(site) || (!!st.sites?.[site] && !st.sites[site].okAt));
 }
 
 /** 你在网页上处理好了（登录、过了验证码），平台却还停在"需要处理"时，不等 12 小时，尽快再查一次。 */
@@ -1106,7 +1106,7 @@ async function onUiMessage(msg) {
       invalidate(id);
       // off：你断开的，打开它的页面时不再自动连回去；还在暂存、没确认的登录也丢掉
       for (const [k, c] of Object.entries(await chrome.storage.session.get(null))) if (k.startsWith('capture:') && c?.platform === id) await chrome.storage.session.remove(k);
-      await patchPlatformState(id, id === 'aip' ? { connected: false, off: true, sites: null, expired: null } : { connected: false, off: true });
+      await patchPlatformState(id, id === 'aip' ? { connected: false, off: true, sites: null, expired: null, verify: null } : { connected: false, off: true });
       invalidate(id);
       // 保存的账号一起删掉（AIP 还有各期刊的）：断开就是不再用它
       for (const k of Object.keys((await credentialSummary()).creds)) if (k === id || k.startsWith(`${id}:`)) await removeCredential(k);

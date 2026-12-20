@@ -135,3 +135,18 @@ test('SIAM：和 AIP 一起查；没允许访问的期刊只提示，不影响�
     chrome.permissions.contains = contains;
   }
 });
+
+test('SIAM：返回人机验证页 → 提示打开一次期刊网站，记进 verify；读成功后清除', async () => {
+  const S = 'simax.siam.org';
+  const CF = '<html><head><title>Just a moment...</title></head><body><script>window._cf_chl_opt={}</script></body></html>';
+  const pages = { [A]: { home: HOME, detail: DETAIL }, [S]: { home: CF, status: 403 } };
+  const { ctx, state } = setup(pages, { [A]: { journal: 'JAP' }, [S]: { journal: 'SIMAX', okAt: 1 } });
+  const r = await aip.run(ctx);
+  assert.deepEqual(r.items.map((i) => i.key), ['aip:JAP26-AR-00001']);
+  assert.match(r.warnings[0], /SIMAX：需要人机验证，打开一次期刊网站即可/);
+  assert.deepEqual(state().verify, [S]);
+  assert.equal(aip.openUrlFor(state()), `https://${S}/cgi-bin/main.plex?form_type=home`);
+  pages[S] = { home: HOME, detail: DETAIL.replace('JAP26-AR-00001', 'M200046') };
+  await aip.run(ctx);
+  assert.deepEqual(state().verify, []);
+});
