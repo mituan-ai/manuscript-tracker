@@ -87,11 +87,10 @@ export default {
     if (list.details.length > MAX_MANUSCRIPTS) warnings.push(B(`稿件太多，只查了前 ${MAX_MANUSCRIPTS} 篇`, `Too many manuscripts; only the first ${MAX_MANUSCRIPTS} were checked`));
     // 列表分页（还没见过）：只查了第一页，说出来，不静默漏掉
     if (list.next) warnings.push(B('稿件列表有下一页，目前只查了第一页', 'The submissions list has more pages; only the first page was checked'));
-    // 列表空了，之前查到的稿件却还没结束：多半登录的是另一个账号（例如自动登录用的记住的账号不是投稿用的那个）。
-    // 不说出来的话会报「0 篇」查询成功，旧状态一直挂着
+    // 列表空了、之前查到的稿件却还没结束：多半登录了另一个账号，不报成「0 篇」
     if (list.empty) {
       const gone = (await ctx.known()).filter((it) => !STAGES[stageOf(it.status)]?.final).length;
-      if (gone) warnings.push(B(`之前查到的 ${gone} 篇稿件不在这个账号的列表里，可能登录的不是投稿用的账号：请用投稿的账号登录一次 Springer Nature`, `${gone} previously found manuscript${gone === 1 ? ' is' : 's are'} missing from this account's list; this may not be the account you submitted with. Sign in to Springer Nature once with that account`));
+      if (gone) warnings.push(B(`有 ${gone} 篇进行中的稿件没找到，请用投稿账号重新登录 Springer Nature`, `${gone} in-progress manuscript${gone === 1 ? ' is' : 's are'} missing; sign in to Springer Nature with the account you submitted from`));
     }
     ctx.log(B(`${items.length} 篇`, `${items.length} manuscripts`));
     return { items, warnings };

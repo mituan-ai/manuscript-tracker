@@ -17,7 +17,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-0.11.3-2b50c0" alt="版本 0.11.3">
+  <img src="https://img.shields.io/badge/version-0.11.4-2b50c0" alt="版本 0.11.4">
   <img src="https://img.shields.io/badge/Edge%20%7C%20Chrome-Manifest%20V3-9c7633" alt="Edge 和 Chrome，Manifest V3">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-PolyForm%20Strict%201.0.0-596070" alt="许可证 PolyForm Strict 1.0.0"></a>
 </p>
@@ -105,7 +105,7 @@
 - **加密存储**：账号密码用 AES-GCM 加密后存在浏览器的扩展存储里。密钥由浏览器生成，不可导出，只存在本机。
 - **只发往所属平台**：代码里有域名白名单（`lib/http.js` 的 `CREDENTIAL_ORIGINS`），每个账号只发往它所属平台的登录地址。自动登录时，密码只填进它所属网站的登录表单。
 - **只读**：只打开查看状态需要的页面，不会提交、修改或撤回任何稿件。
-- **本机查询**：浏览器直接访问投稿平台。只有你预览并点击「发送」后，扩展才把诊断报告和选填备注发给 mituan，详见[隐私说明](https://tracker.eonmaze.com/privacy.html)。
+- **本机查询**：浏览器直接访问投稿平台。只有你提交反馈时，扩展才把说明和诊断信息发给 mituan，诊断可预览或取消，详见[隐私说明](https://tracker.eonmaze.com/privacy.html)。
 - **不反复试密码**：密码被平台拒绝一次后，扩展会停止自动重试，等你更新密码，以免账号被锁定或触发验证码。
 - **加密备份**：「设置」里的「导出备份」生成一个用你设定的密码加密的文件，可在其他电脑上恢复账号和记录。密码无法找回。
 - **一键清除**：「设置」里的「全部清除」会删除所有账号、密钥和记录；卸载扩展也会一并删除。
@@ -150,7 +150,7 @@
 <details>
 <summary><b>遇到问题怎么反馈？</b></summary>
 
-在追踪面板「设置 → 反馈问题」中提交。查不到某个网站的稿件时，请在该网站的稿件列表页点扩展图标后反馈。
+在追踪面板「设置 → 反馈问题」中提交。查不到稿件时，打开投稿网站的稿件列表，点扩展图标反馈。
 
 mituan@eonmaze.com
 

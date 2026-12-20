@@ -123,7 +123,7 @@ async function makeCtx(adapter, { signal, alive = () => true } = {}) {
     },
     credIds: async () => Object.keys((await credentialSummary()).creds),
     getState: (id = adapter.id) => getPlatformState(id),
-    // 已记下的这个平台的稿件（列表忽然空了时，适配器据此判断是不是登错了账号）
+    // 列表忽然空了时，适配器据此判断是不是登错了账号
     known: async () => Object.values((await chrome.storage.local.get('items')).items || {}).filter((it) => it.platform === adapter.id),
     // 作废后（断开、全部清除）不再写状态，否则会把刚清掉的期刊、令牌写回去；在队列里判断，排队期间作废的也不写
     setState: (patch) => updatePlatformState(adapter.id, (cur) => (alive() ? { ...cur, ...patch } : cur)),
@@ -220,7 +220,7 @@ async function runPlatform(id, { reason = '定时' } = {}) {
       await Promise.all([patchPlatformState(id, { noSession: true }), setPlatformStatus(id, { status: 'disabled', message: B('未配置', 'Not set up'), running: false, lastRunAt: Date.now() })]);
       return;
     }
-    const now = await setPlatformStatus(id, { ms: Date.now() - started, requests: ctx.requests, status: code, message: e.message, running: false, retryAt: null, lastRunAt: Date.now(), windowId: e.windowId || null, rejectedStamp });
+    const now = await setPlatformStatus(id, { ms: Date.now() - started, requests: ctx.requests, status: code, message: e.message, running: false, retryAt: e.retryLater ? Date.now() + 15 * 60000 : null, lastRunAt: Date.now(), windowId: e.windowId || null, rejectedStamp });
     // 程序异常（不是平台返回的已知情况）带上调用栈，诊断报告里能定位到代码
     await ctx.log(mapB(e.message, (t, l) => (l === 'zh' ? `失败（${code}）：${t}` : `Failed (${code}): ${t}`)), 'error', code === 'error' ? e.stack : undefined);
     // 要你处理时通知：刚变成要处理的时候、或又开了一个等你验证的窗口（同样的问题不每轮都通知）
@@ -483,7 +483,7 @@ async function onContentMessage(msg, sender) {
       let added = false;
       await updatePlatformState('scholarone', (st) => {
         added = !st.tokens?.[site];
-        return { ...st, tokens: { ...st.tokens, [site]: { pairs: msg.pairs, roleId: msg.roleId, at: Date.now(), from: 'page' } } };
+        return { ...st, tokens: { ...st.tokens, [site]: { pairs: msg.pairs, roleId: msg.roleId, at: Date.now() } } };
       });
       await rememberS1Name(site, msg.journal);
       // 新期刊马上查（用这个页面的令牌，不会登出你）
@@ -516,7 +516,6 @@ async function captureCredential(msg, sender) {
     }
   }
   if (!msg.username || !msg.password) return { ok: false };
-  // 期刊按页面网址认：ScholarOne 是站点，AIP 是期刊网站
   const site = msg.platform === 'scholarone' ? s1SiteOf(sender.url) : msg.platform === 'aip' ? pxpSite(sender.url) : undefined;
   if (site === null) return { ok: false };
   const staged = { platform: msg.platform, site, journal: cut(msg.journal, 120), username: msg.username, password: msg.password, host: new URL(sender.url).host, at: Date.now() };
@@ -568,7 +567,7 @@ async function noticeSession(tab) {
 
 /**
  * 连接 Wiley、MDPI、AIP、Springer Nature（在账号页点「连接」，或你打开了登录后的稿件页）。
- * tabs：AIP 要加进来的期刊页面。还没连接、或加了新期刊时马上查询；返回是否会查询（AIP 还没有期刊时不查）。
+ * tabs：AIP 要加进来的期刊页面。还没连接、加了新期刊或你手动连接时马上查询；返回是否开始查询（AIP 还没有期刊时不查）。
  */
 async function connectSession(id, tabs, reason, { manual = false } = {}) {
   let was = false;
@@ -582,8 +581,8 @@ async function connectSession(id, tabs, reason, { manual = false } = {}) {
   if (skipped) return false;
   let added = false;
   if (id === 'aip') for (const t of tabs) if (await addAipSite(t.url || '', t.title)) added = true;
-  const checking = await byId[id].enabled(await makeCtx(byId[id]));
-  if (checking && (!was || added)) enqueue(id, { reason });
+  const checking = (await byId[id].enabled(await makeCtx(byId[id]))) && (!was || added || manual);
+  if (checking) enqueue(id, { reason });
   return checking;
 }
 
@@ -972,7 +971,7 @@ async function uiState() {
     vaultError = true;
     const cause = error?.cause || error;
     // DOMException 名称原样带上（UnknownError、QuotaExceededError 等），只允许字母
-    vaultErrorType = cause?.message === 'Missing device key' ? 'MissingDeviceKey' : /^[A-Za-z]{1,40}$/.test(cause?.name) ? cause.name : 'Error';
+    vaultErrorType = /^[A-Za-z]{1,40}$/.test(cause?.name) ? cause.name : 'Error';
     return {};
   });
   const creds = await credentialSummary(vault);

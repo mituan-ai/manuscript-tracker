@@ -39,7 +39,7 @@ class Feedback(unittest.TestCase):
 
     def test_issue_flow(self):
         calls = []
-        def api(path, data=None, method=None, repo=report.GITHUB_REPO):
+        def api(path, data=None, method=None, repo=report.GITHUB_REPO, timeout=None):
             calls.append((repo.split('/')[1], path, method))
             if method == 'POST':
                 return dict(number=len(calls))
@@ -48,9 +48,10 @@ class Feedback(unittest.TestCase):
             token = json.loads(self.call('', dict(schema=2, platforms={}, note='hi', email='a@b.c')))
             rid = token['id']
             report.open_issue(rid, report.read(report.DATA / (rid + '.json')))
+            report.open_issue(rid, report.read(report.DATA / (rid + '.json')))  # 重试不重复建
             self.assertEqual(json.loads(self.call('status', [token])), {rid: dict(state='closed', issue=1)})
             self.assertEqual(json.loads(self.call('status', [token])), {rid: dict(state='closed', issue=1)})
-        # Public first, private links to it, progress follows the public one; second lookup cached.
+        # 第二次查进度走缓存
         self.assertEqual(calls, [('manuscript-tracker', '/issues', 'POST'),
                                  ('manuscript-tracker-feedback', '/issues', 'POST'),
                                  ('manuscript-tracker', '/issues/1', None)])
@@ -63,6 +64,10 @@ class Feedback(unittest.TestCase):
         self.assertNotIn('private', json.dumps(classify(r)))
         r = dict(platforms={'snapp': dict(status='ok', count=0)}, manuscripts=[dict(platform='snapp')])
         self.assertEqual(classify(r)['kind'], 'empty')
+        r['platforms']['snapp']['status'] = 'partial'
+        self.assertEqual(classify(r)['kind'], 'empty')
+        r = dict(platforms={'mdpi': dict(status='partial', count=0)}, manuscripts=[dict(platform='mdpi')])
+        self.assertEqual(classify(r)['kind'], 'failure')
         self.assertNotIn('logs', report.clean(dict(platforms={}, logs=['private'])))
 
     def test_issue_body(self):
@@ -78,7 +83,7 @@ class Feedback(unittest.TestCase):
         body = out['body']
         self.assertEqual(out['labels'], ['P2', 'bug'])
         self.assertTrue(out['title'].startswith('查询返回空列表 · snapp：查不到 ＠someone'))
-        self.assertIn('````text\n查不到 @someone ```x```\n````', body)  # note fenced, mentions inert
+        self.assertIn('````text\n查不到 @someone ```x```\n````', body)  # 说明放进代码块，@ 不会提及
         self.assertIn('ok 2 → ok 0', body)
         self.assertIn('HTTP 500 \\| ＠bot', body)
         self.assertIn('at parse (adapters/snapp.js:10)', body)
@@ -86,12 +91,18 @@ class Feedback(unittest.TestCase):
         self.assertIn('联系邮箱', body)
         for leak in ('me@x.org', 'secret'):
             self.assertNotIn(leak, body)
-        self.assertIn('用户未附带诊断信息', issue('x', dict(platforms={}))['body'])
+        self.assertIn('（用户选择：查不到稿件）', body)
+        bare = dict(platforms={}, category='stale')
+        self.assertIn('用户未附带诊断信息', issue('x', bare)['body'])
+        self.assertNotIn('用户选择', issue('x', bare)['body'])
+        self.assertNotIn('v', issue('x', bare)['body'].split('环境')[1].split('\n')[0])
+        self.assertEqual(public(bare)['body'], '来自扩展内反馈。')
         r['_public'] = 3
         self.assertIn('https://github.com/mituan-ai/manuscript-tracker/issues/3', issue('x', r)['body'])
         pub = public(r)
         self.assertEqual(pub['title'], 'Springer Nature Snapp：查询返回空列表')
         self.assertEqual(pub['labels'], ['用户反馈', 'bug'])
+        self.assertEqual(pub['body'], '来自扩展内反馈，版本 0.11.0。')
         for leak in ('查不到', 'someone', 'me@x.org', 'HTTP 500', 'boom', 'snapp.js', 'Edg'):
             self.assertNotIn(leak, pub['title'] + pub['body'])
 

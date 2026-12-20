@@ -56,6 +56,6 @@ body:
   - type: input
     id: report
     attributes:
-      label: 诊断报告编号 / Diagnostic report ID
-      description: 在追踪面板「设置 → 反馈问题」里点「发送诊断报告」后显示，能大大加快排查 / Shown after Settings → Report a problem → Send report in the dashboard; it speeds things up a lot
+      label: 反馈编号（选填） / Feedback ID (optional)
+      description: 在追踪面板「设置 → 反馈问题」提交后显示 / Shown after you submit in Settings → Report a problem
       placeholder: 20261208-1a2b3c

@@ -5,7 +5,7 @@ import { parseHTML } from 'linkedom';
 import { pxpPage } from '../lib/extract.js';
 import { response } from './fake.mjs';
 import { request } from '../lib/http.js';
-import { onWorkerPage } from '../lib/worker.js';
+import { onWorkerPage, getWorker } from '../lib/worker.js';
 
 const { default: aip } = await import('../adapters/aip.js');
 
@@ -170,4 +170,72 @@ test('SIAM：后台请求返回人机验证页 → 在最小化窗口里过验�
   assert.deepEqual(closed, [20]);
   assert.deepEqual(state().verify, []);
   assert.ok(state().sites[S].okAt > 1);
+});
+
+test('SIAM：密码被拒过的账号，被拦后改用窗口时也不再拿去登录', async () => {
+  const S = 'simax.siam.org';
+  const CF = '<html><head><title>Just a moment...</title></head><body><script>window._cf_chl_opt={}</script></body></html>';
+  const { ctx, state } = setup({ [S]: { home: CF, status: 403 } }, { [S]: { journal: 'SIMAX', okAt: 1 } });
+  ctx.platform = 'aip';
+  ctx.getCred = async (id) => ({ id, savedAt: 5, username: 'u', password: 'p' });
+  state().rejected = { [S]: `aip:${S}@5` };
+  const creds = [];
+  chrome.windows = {
+    create: async () => {
+      setTimeout(() => onWorkerPage(10, { kind: 'login', url: `https://${S}/cgi-bin/main.plex` }), 1);
+      return { id: 20, tabs: [{ id: 10 }] };
+    },
+    remove: async () => {},
+  };
+  chrome.tabs = { get: async () => (creds.push(getWorker(10)?.credId), { status: 'complete', url: `https://${S}/cgi-bin/main.plex` }) };
+  await assert.rejects(aip.run(ctx), (e) => e.code === 'need-human');
+  assert.deepEqual([...new Set(creds)], [null]);
+  assert.deepEqual(state().expired, [S]);
+});
+
+// SIAM 投出的稿件在「Live Manuscripts (1)」文件夹里，文件夹和状态页照 2026-12 用户截图模拟
+const S = 'simax.siam.org';
+// 照用户截图：Detailed Status Information，竖排的字段表，Current Stage 是链接，下面还有阶段历史表
+const STATUS_DETAILS = page(`${LOGOUT}<h3>Detailed Status Information</h3><table>
+  <tr><th>Manuscript #</th><td>M7001</td></tr><tr><th>Current Revision #</th><td>0</td></tr>
+  <tr><th>Submission Date</th><td>2026-11-17 10:26:00</td></tr>
+  <tr><th><a href="cgi-bin/main.plex?form_type=display_stage_help">Current Stage</a></th><td>In Review</td></tr>
+  <tr><th>Title</th><td>Synthetic Title</td></tr><tr><th>Manuscript Type</th><td>Research Article</td></tr></table>
+  <table><tr><th>Stage</th><th>Start Date</th></tr><tr><td>In Review</td><td>2026-11-18</td></tr>
+  <tr><td>Preliminary Manuscript Data Submitted</td><td>2026-11-17</td></tr></table>`);
+function siam(folderBody, { base = '<base href="https://simax.siam.org/">' } = {}) {
+  const seen = [];
+  globalThis.fetch = async (url) => {
+    const u = new URL(url);
+    seen.push(u.pathname + u.search);
+    const form = u.searchParams.get('form_type');
+    const body = form === 'view_ms' ? (u.searchParams.get('ms_id') === '7001' ? DETAIL : page(LOGOUT))
+      : form === 'status_details' ? STATUS_DETAILS
+      : form === 'ndt_folder' ? `<html><head><title>SIMAX</title>${base}</head><body>${LOGOUT}${folderBody}</body></html>`
+      : page(`${LOGOUT}<a href="cgi-bin/main.plex?form_type=submit_ms_splash&j_id=7">Submit Manuscript</a><a href="cgi-bin/main.plex?form_type=ndt_folder&j_id=7&folder_id=1">Live Manuscripts (1)</a>`);
+    return response(url, 200, body);
+  };
+  const logs = [];
+  let state = { connected: true, sites: { [S]: { journal: 'SIMAX' } }, expired: [] };
+  const ctx = {
+    request, alive: () => true, log: (m, level) => logs.push([level, m]), getCred: async () => null,
+    getState: async () => state, updateState: async (fn) => (state = fn(state)),
+    extract: async (_name, html, url) => pxpPage(parseHTML(html).document, url),
+  };
+  globalThis.chrome = { permissions: { contains: async () => true } };
+  return { ctx, seen, logs };
+}
+
+test('SIAM：「Live Manuscripts」里只有 Check Status（status_details）链接 → 打开它读状态', async () => {
+  const { ctx, seen } = siam('<h3>Live Manuscripts</h3><a href="cgi-bin/main.plex?form_type=status_details&j_id=7&ms_id=7001&ms_rev_no=0&ms_id_key=k1">Check Status # M7001 33 days</a>');
+  const r = await aip.run(ctx);
+  assert.deepEqual(r.items.map((i) => [i.key, i.status]), [['aip:M7001', 'In Review']]);
+  assert.ok(seen.some((x) => /form_type=status_details&j_id=7&ms_id=7001&ms_rev_no=0&ms_id_key=k1/.test(x)));
+});
+
+test('SIAM：文件夹写着 (1) 却一篇也没认出来 → 报改版并把链接种类写进日志，不算 0 篇', async () => {
+  const { ctx, logs } = siam('<div>M7001 In Review <span>Check Status</span></div>');
+  await assert.rejects(aip.run(ctx), (e) => e.code === 'parse-error' && /没认出来/.test(e.message));
+  const shape = logs.find(([level, m]) => level === 'error' && m.startsWith(S));
+  assert.ok(shape && /ndt_folder/.test(shape[1]) && !/M7001/.test(shape[1]), shape?.[1]);
 });

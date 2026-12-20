@@ -1,6 +1,7 @@
 // mituan 投稿追踪 · 页面脚本（运行在各平台的网页里）
 // 1. 工作窗口（扩展自己打开的最小化窗口）：自动填表登录，上报页面，代发同源请求。
-//    Wiley（wiley.scienceconnect.io）、MDPI（auth.mdpi.com，允许访问后动态注入）、AIP 和 SIAM 期刊网站、Springer Nature（idp*.springernature.com）只填登录表单。
+//    Wiley（wiley.scienceconnect.io）、MDPI（auth.mdpi.com，允许访问后动态注入）、Springer Nature（idp*.springernature.com）只填登录表单；
+//    AIP 和 SIAM 期刊网站还要上报页面、代发请求（SIAM 被 Cloudflare 拦后台请求时用）。
 // 2. 你自己的标签页：你手动登录时记下账号（可在追踪面板的设置页关闭）；ScholarOne 页面上顺手记下表单令牌。
 // 账号密码只有在后台确认"这是扩展开的工作窗口、域名匹配"之后才会下发到这里。
 

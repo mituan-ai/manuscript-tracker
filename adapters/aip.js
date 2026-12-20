@@ -1,13 +1,10 @@
-// AIP Publishing（Journal of Applied Physics、Applied Physics Letters 等）和 SIAM 期刊：都是 eJournalPress，每本期刊一个子域名
-// （jap.peerx-press.org、simax.siam.org…），账号也按期刊分。SIAM 的页面结构和 AIP 一样（2026-12 用真实账号的草稿核实）。过期时用 signInWindow 自动登录。2026-12 用真实账号核实：
-//   作者主页 /cgi-bin/main.plex?form_type=home（只靠 Cookie；没登录时同一网址返回登录页）列出稿件链接 form_type=view_ms&ms_id=…，
-//   投出的稿件收在「Live Manuscripts」等文件夹里（APL 作者说明，未见实物）；稿件详情页有 Manuscript #、Current Stage、Submission Date。
-//   草稿也在主页上，详情页多一个「Continue Partial Submission」，不追踪。
-// 登录 Cookie（jap_ejp 等）是会话 Cookie，几个小时就失效：这时在最小化窗口里打开期刊主页，用保存的 AIP 账号填表
-// （content/login.js）。各期刊账号分开：你登录时记在 aip:<网站>；账号页填的 aip 是通用账号，期刊没有自己的账号时用它。
-// 某本期刊的密码被拒后记在 rejected[网站]（账号指纹），换了密码之前不再拿它去试，免得账号被锁；其他期刊照查（rejectsPerSite）。
-// 要查的期刊记在状态 sites 里（background.js 的 addAipSite 加入）：okAt 是最近一次读成功的时间；expired 是登录过期的期刊；
-// verify 是返回人机验证页的期刊（SIAM 用 Cloudflare）：要你打开一次网站过验证，之后你打开它时马上再查（background.js 的 aipWaiting）。
+// AIP Publishing（jap.peerx-press.org…）和 SIAM（simax.siam.org…）都用 eJournalPress：每本期刊一个子域名，账号也按期刊分。
+// 2026-12 实测：作者主页 /cgi-bin/main.plex?form_type=home 只靠 Cookie，没登录时同一网址返回登录页；稿件在主页（view_ms 链接）
+// 或「Live Manuscripts」等文件夹里（SIAM 只给 status_details 链接）；详情页有 Manuscript #、Current Stage、Submission Date。
+// 草稿的详情页有「Continue Partial Submission」，不追踪。
+// 登录 Cookie 几个小时就失效：用保存的账号在最小化窗口里登录（content/login.js 填表）。账号按期刊记在 aip:<网站>，
+// 通用的 aip 账号只用于 AIP 期刊。密码被拒后记在 rejected[网站]，换密码之前不再试，免得账号被锁。
+// SIAM 的 Cloudflare 常拦后台请求、不拦网页：被拦时在最小化窗口里打开期刊，由页面代发请求读稿件。
 // 只读：只打开同一网站上的主页、稿件文件夹和稿件详情页（lib/extract.js 的 pxpPage 负责筛链接）。
 
 import { sleep } from '../lib/http.js';
@@ -55,10 +52,14 @@ async function readSite(ctx, site, get = ctx.request) {
   const home = await open(pxpHome(site));
   if (home.login) return null;
   const links = new Map(home.manuscripts.map((m) => [m.msId, m.url]));
+  const forms = [home.forms];
+  let listed = 0; // 文件夹名里写着的篇数
   for (const f of home.folders.slice(0, MAX_FOLDERS)) {
     await sleep(400);
     const p = await open(f);
     if (p.login) return null;
+    listed += home.folderCount[f];
+    forms.push(p.forms);
     for (const m of p.manuscripts) if (!links.has(m.msId)) links.set(m.msId, m.url);
   }
   const items = [];
@@ -72,6 +73,11 @@ async function readSite(ctx, site, get = ctx.request) {
     if (it) items.push(it);
     else drafts++;
   }
+  // 文件夹写着有稿件却一篇也没认出来：报改版，不当成 0 篇；日志里记下链接种类（不含稿件号）
+  if (listed && !items.length && !drafts) {
+    ctx.log(`${site} ${JSON.stringify(forms)}`.slice(0, 1500), 'error');
+    throw parseError(B(`稿件文件夹里有 ${listed} 篇，但没认出来，可能改版了`, `The manuscript folder lists ${listed}, but none were recognised; the site may have changed`));
+  }
   const capped = [
     home.folders.length > MAX_FOLDERS && B(`稿件文件夹太多，只查了前 ${MAX_FOLDERS} 个`, `too many manuscript folders; only the first ${MAX_FOLDERS} were checked`),
     links.size > MAX_MANUSCRIPTS && B(`稿件太多，只查了前 ${MAX_MANUSCRIPTS} 篇`, `too many manuscripts; only the first ${MAX_MANUSCRIPTS} were checked`),
@@ -79,18 +85,29 @@ async function readSite(ctx, site, get = ctx.request) {
   return { journal: home.journal, items, drafts, capped };
 }
 
+/** 这本期刊能用来自动登录的账号；密码被拒过、还没换的不用。 */
+async function siteCred(ctx, site) {
+  const cred = await ctx.getCred(`aip:${site}`);
+  if (!cred) return null;
+  const stamp = `${cred.id}@${cred.savedAt}`;
+  return (await ctx.getState()).rejected?.[site] === stamp ? null : { credId: `aip:${site}`, stamp };
+}
+
+/** 登录窗口报密码错误时记下这个账号，换密码之前不再试。 */
+async function noteRejected(ctx, site, cred, e) {
+  if (cred && e.code === 'auth-rejected') await ctx.updateState((st) => ({ ...st, rejected: { ...st.rejected, [site]: cred.stamp } }));
+}
+
 /**
- * 后台请求返回了人机验证页（SIAM 用 Cloudflare，你的网页能打开、后台请求时常被拦）：在最小化窗口里打开期刊主页，
- * 浏览器自己过了验证后，由页面脚本代发同源请求读稿件。要你点「我是真人」时，超时后窗口留给你（need-human）。
- * 停在登录页：有账号时页面脚本自动填表，等它登上；没有账号返回 null（同登录过期）。
+ * 后台请求被人机验证拦下时，在最小化窗口里打开期刊主页，浏览器过了验证后由页面代发同源请求读稿件。
+ * 停在登录页时，有账号就等页面脚本填表登录，没有账号返回 null（同登录过期）。要你点验证时，超时后窗口留给你（need-human）。
  */
 async function readSiteInWindow(ctx, site, name) {
-  const credId = `aip:${site}`;
-  const cred = await ctx.getCred(credId);
+  const cred = await siteCred(ctx, site);
   ctx.log(B(`${name}：后台请求要人机验证，改用最小化窗口`, `${name}: CAPTCHA on background requests; using a minimized window`));
-  const w = await openWorker({ platform: ctx.platform, credId: cred ? credId : null, site, url: pxpHome(site), label: name });
+  const w = await openWorker({ platform: ctx.platform, credId: cred?.credId || null, site, url: pxpHome(site), label: name });
   w.alive = ctx.alive;
-  let tried = null; // 每次页面加载只试一次：过了验证、登录成功后页面都会重新加载并报告
+  let tried = null; // 每次页面加载只试一次：过了验证、登录后页面都会重新加载并报告
   try {
     const out = await waitWorker(w, async (_w, tab) => {
       if (tab.status !== 'complete' || pxpSite(tab.url || '') !== site || !w.page || w.page.at === tried) return null;
@@ -104,31 +121,28 @@ async function readSiteInWindow(ctx, site, name) {
       }
     });
     return out.r;
+  } catch (e) {
+    await noteRejected(ctx, site, cred, e);
+    throw e;
   } finally {
     if (isWorkerTab(w.tabId)) await closeWorker(w);
   }
 }
 
-/**
- * 期刊返回登录页：用这本期刊的账号（aip:<网站>，没有时用默认的 aip）在最小化窗口里登录。
- * 登上了返回 true；没有账号或没登上时返回 false。
- */
+/** 期刊返回登录页：在最小化窗口里登录。登上了返回 true；没有可用账号或没登上时返回 false。 */
 async function signInSite(ctx, site, name) {
-  const credId = `aip:${site}`;
-  const cred = await ctx.getCred(credId);
+  const cred = await siteCred(ctx, site);
   if (!cred) return false;
-  const stamp = `${cred.id}@${cred.savedAt}`;
-  if ((await ctx.getState()).rejected?.[site] === stamp) return false;
   const home = pxpHome(site);
   const ok = await ctx.signIn({
-    credId,
+    credId: cred.credId,
     url: home,
     label: name,
     // 登录后的页面有退出链接（页面脚本报告不是登录页）；登录途中后台不去请求，免得换掉正在用的会话
     ready: (w, tab) => pxpSite(tab.url || '') === site && w.page?.kind === 'other',
     check: async () => (await ctx.extract('pxpPage', (await ctx.request(home)).text, home)).signedIn || null,
   }).catch(async (e) => {
-    if (e.code === 'auth-rejected') await ctx.updateState((st) => ({ ...st, rejected: { ...st.rejected, [site]: stamp } }));
+    await noteRejected(ctx, site, cred, e);
     throw e;
   });
   return !!ok;
@@ -139,10 +153,9 @@ export default {
   label: 'AIP / SIAM',
   credIds: ['aip'],
   rejectsPerSite: true, // 被拒的密码按期刊记在 rejected 里，见 signInSite
-  /** 「去登录」打开登录过期的那本期刊；没有过期的时打开第一本。 */
+  /** 「去登录」先打开要验证的期刊，再是登录过期的，都没有时打开第一本。 */
   openUrlFor: (st) => pxpHome(st.verify?.[0] || st.expired?.[0] || Object.keys(st.sites || {})[0] || 'jap.peerx-press.org'),
 
-  // 连接了、并且至少打开过一本期刊才查询
   async enabled(ctx) {
     const st = await ctx.getState();
     return !!st.connected && Object.keys(st.sites || {}).length > 0;
@@ -167,15 +180,13 @@ export default {
       const name = s.journal || site;
       try {
         let r;
-        let viaWindow = false;
         try {
           r = await readSite(ctx, site);
+          if (!r && (await signInSite(ctx, site, name))) r = await readSite(ctx, site);
         } catch (e) {
           if (e.code !== 'blocked') throw e;
-          viaWindow = true;
           r = await readSiteInWindow(ctx, site, name);
         }
-        if (!r && !viaWindow && (await signInSite(ctx, site, name))) r = await readSite(ctx, site);
         if (!ctx.alive()) return { items: [] }; // 最后一个请求途中作废：结果不会被采用
         if (r) {
           items.push(...r.items);
@@ -202,11 +213,11 @@ export default {
         if (e.windowId) break;
       }
     }
-    // 读成功才清除过期标记（这次出错的期刊保留上次的标记）；只改还在的期刊
+    // 过期、验证标记只在读成功时清除（这次出错或没查到的期刊保留上次的）；只改还在的期刊
     await ctx.updateState((cur) => {
       const sitesNow = Object.fromEntries(Object.entries(cur.sites || {}).map(([k, v]) => [k, ok[k] ? { ...v, journal: ok[k], okAt: Date.now() } : v]));
-      const stale = new Set([...(cur.expired || []).filter((k) => !ok[k]), ...expired]);
-      return { ...cur, sites: sitesNow, expired: [...stale].filter((k) => sitesNow[k]), verify: verify.filter((k) => sitesNow[k]) };
+      const keep = (old, now) => [...new Set([...(old || []).filter((k) => !ok[k]), ...now])].filter((k) => sitesNow[k]);
+      return { ...cur, sites: sitesNow, expired: keep(cur.expired, expired), verify: keep(cur.verify, verify) };
     });
 
     // 一本都没读成功：不算查询成功（不消耗「首次查询不发通知」）

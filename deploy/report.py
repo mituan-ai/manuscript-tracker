@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Local-only listener behind nginx. Each report becomes a private GitHub issue and a phone alert."""
-import base64, hashlib, html, json, logging, os, re, secrets, threading, time, urllib.request
+"""只监听本机，nginx 转发。每条反馈存盘，再建 GitHub Issue、推手机通知。"""
+import base64, hashlib, html, json, logging, os, re, secrets, tempfile, threading, time, urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from triage import classify, headline, issue, public, PUBLIC_REPO
@@ -16,36 +17,40 @@ wake = threading.Event()
 
 
 def save(path, obj):
-    tmp = path.with_name(path.name + '.tmp')
-    with tmp.open('w') as f:
-        json.dump(obj, f, allow_nan=False)
-        f.flush()
-        os.fsync(f.fileno())
-    tmp.replace(path)
+    # 多个请求可能同时写同一份报告，各用各的临时文件
+    fd, tmp = tempfile.mkstemp(dir=path.parent, suffix='.tmp')
+    try:
+        with os.fdopen(fd, 'w') as f:
+            json.dump(obj, f, allow_nan=False)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, path)
+    except BaseException:
+        os.unlink(tmp)
+        raise
 
 
 def read(path):
     return json.loads(path.read_text())
 
 
-def github(path, data=None, method=None, repo=GITHUB_REPO):
+def github(path, data=None, method=None, repo=GITHUB_REPO, timeout=15):
     req = urllib.request.Request(f'https://api.github.com/repos/{repo}{path}', method=method,
                                  data=None if data is None else json.dumps(data).encode(),
                                  headers={'Authorization': 'Bearer ' + GITHUB_TOKEN, 'User-Agent': 'mt-report',
                                           'Accept': 'application/vnd.github+json'})
-    with urllib.request.urlopen(req, timeout=15) as res:
+    with urllib.request.urlopen(req, timeout=timeout) as res:
         return json.loads(res.read() or b'{}')
 
 
 def progress(p, r):
-    # The public issue is the user-visible record: open = received, closed = done.
-    # Asked only when the user opens the list; cached 10 minutes.
+    # 用户看到的进度跟公开 Issue 走：打开 = 已收到，关闭 = 已处理。缓存 10 分钟
     cache = p.with_suffix('.state')
     old = 'closed' if cache.exists() and read(cache) == 'closed' else 'received'
     if not (r.get('_public') and GITHUB_TOKEN) or (cache.exists() and cache.stat().st_mtime > time.time() - 600):
         return old
     try:
-        state = 'closed' if github(f"/issues/{r['_public']}", repo=PUBLIC_REPO)['state'] == 'closed' else 'received'
+        state = 'closed' if github(f"/issues/{r['_public']}", repo=PUBLIC_REPO, timeout=4)['state'] == 'closed' else 'received'
     except Exception:
         logging.warning('Issue lookup failed %s', p.stem)
         return old
@@ -91,7 +96,7 @@ def detail(rid, r):
 
 def notify(rid, r):
     t = classify(r)
-    body = ' · '.join([f"v{t['version']}", f"异常平台 {t['errors']} 个",
+    body = ' · '.join([*([f"v{t['version']}"] if t['version'] else []), f"异常平台 {t['errors']} 个",
                        *(label for k, label in [('note','有说明'),('image','有截图'),('pages','有页面结构')] if t[k])])
     click = f"https://github.com/{GITHUB_REPO}/issues/{r['_issue']}" if r.get('_issue') else 'https://report.eonmaze.com/detail/' + rid
     headers = {'Title': headline(t).encode('utf-8'), 'Click': click, 'Priority': '4' if t['priority']=='P1' else '3'}
@@ -102,35 +107,49 @@ def notify(rid, r):
 def maintain():
     while True:
         wake.clear()
-        now = time.time()
-        for p in sorted(DATA.glob('*.json'), key=lambda p: p.stat().st_mtime):  # oldest first
-            try:
-                if p.stat().st_mtime < now - 90*86400:
-                    for ext in ('.json','.state','.pending','.gh'):
-                        p.with_suffix(ext).unlink(missing_ok=True)
-                    continue
-                # Issue first so the phone alert can open it. Failures retry after 5 minutes.
-                for ext, send in (('.gh', open_issue), ('.pending', notify)):
-                    job = p.with_suffix(ext)
-                    if job.exists() and job.stat().st_mtime <= now:
-                        try:
-                            send(p.stem, read(p))
-                            job.unlink()
-                        except Exception:
-                            os.utime(job, (now+300, now+300))
-                            logging.warning('%s pending %s', ext, p.stem)
-            except Exception:
-                logging.warning('Cleanup or delivery failed %s', p.stem)
+        try:
+            sweep()
+        except Exception:
+            logging.exception('Maintenance failed')
         wake.wait(60)
 
 
+def sweep():
+    now = time.time()
+    found = []
+    for p in DATA.glob('*.json'):
+        try:
+            found.append((p.stat().st_mtime, p))
+        except FileNotFoundError:
+            pass
+    for mtime, p in sorted(found):  # 旧的先处理
+        try:
+            if mtime < now - 90*86400:
+                for ext in ('.json','.state','.pending','.gh'):
+                    p.with_suffix(ext).unlink(missing_ok=True)
+                continue
+            # 先建 Issue，通知才能点开它；失败的 5 分钟后重试
+            for ext, send in (('.gh', open_issue), ('.pending', notify)):
+                job = p.with_suffix(ext)
+                if job.exists() and job.stat().st_mtime <= now:
+                    try:
+                        send(p.stem, read(p))
+                        job.unlink()
+                    except Exception:
+                        os.utime(job, (now+300, now+300))
+                        logging.warning('%s pending %s', ext, p.stem)
+        except Exception:
+            logging.warning('Cleanup or delivery failed %s', p.stem)
+
+
 def open_issue(rid, r):
-    # Public first so the private issue can link to it. A retry skips whatever already exists.
+    # 先建公开的，私有的才能链接过去；每建一条就存盘，重试时跳过已建的
     if not r.get('_public'):
         r['_public'] = github('/issues', public(r), 'POST', PUBLIC_REPO)['number']
         save(DATA / (rid+'.json'), r)
-    r['_issue'] = github('/issues', issue(rid, r), 'POST')['number']
-    save(DATA / (rid+'.json'), r)
+    if not r.get('_issue'):
+        r['_issue'] = github('/issues', issue(rid, r), 'POST')['number']
+        save(DATA / (rid+'.json'), r)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -150,7 +169,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         rid = self.path.removeprefix('/detail/')
-        # nginx sets this header only after checking the operator password.
+        # nginx 校验过操作员密码才带这个头
         if self.headers.get('X-Operator') == 'mituan' and RID.fullmatch(rid):
             p = DATA / (rid+'.json')
             if p.exists():
@@ -167,7 +186,7 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == '/status':
                 if not isinstance(obj, list) or len(obj) > 10:
                     return self.reply(400)
-                result = {}
+                mine = []
                 for token in obj:
                     rid = str(token.get('id'))
                     if not RID.fullmatch(rid):
@@ -176,8 +195,11 @@ class Handler(BaseHTTPRequestHandler):
                     key = hashlib.sha256(str(token.get('key')).encode()).hexdigest()
                     r = read(p) if p.exists() else {}
                     if secrets.compare_digest(key, r.get('_key', '')):
-                        result[rid] = dict(state=progress(p, r), issue=r.get('_public'))
-                return self.reply(200, result)
+                        mine.append((p, r))
+                # 扩展只等 6 秒，各条同时查
+                with ThreadPoolExecutor(10) as pool:
+                    states = list(pool.map(lambda pr: progress(*pr), mine))
+                return self.reply(200, {p.stem: dict(state=s, issue=r.get('_public')) for (p, r), s in zip(mine, states)})
             if self.path != '/':
                 return self.reply(404)
             r = clean(obj)

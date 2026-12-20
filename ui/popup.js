@@ -161,7 +161,6 @@ async function detectHere(s) {
   if (sid) {
     const { name } = SESSION_SITES[sid];
     const site = L(...SESSION_SITES[sid].site);
-    // SIAM 期刊要单独允许访问这本期刊的网站
     const pxp = sid === 'aip' && pxpSite(tab.url);
     const origins = pxp && pxpNeedsGrant(pxp) ? [pxpPattern(pxp)] : platformOrigins(sid);
     const allowed = await chrome.permissions.contains({ origins: [origins[0]] });
@@ -170,7 +169,7 @@ async function detectHere(s) {
       if (sid === 'aip') {
         const r = await send('ui:aipSite', { url: tab.url, journal: tab.title });
         if (r?.added) return slim(L('已加入这本期刊，正在查询', 'Journal added; checking now'));
-        if (r?.checking) return slim(L('正在重新查询这本期刊', 'Checking this journal again'), L('请先在这个网站登录', 'Sign in on this site first'), 'i');
+        if (r?.checking) return slim(L('正在重新查询这本期刊', 'Checking this journal again'));
       }
       // 上次没查成（登录过期或被拦截）：你现在打开了这个网站，马上再查一次
       const st = s.platforms[sid]?.status;

@@ -168,6 +168,8 @@ async function collect(ctx, s, site, venue, start, warnings) {
     }));
 }
 
+const DEFERRED = B('需要重新登录，等你用完 ScholarOne 后再查', 'Needs sign-in; will retry after you finish using ScholarOne');
+
 /** 你最近用过 ScholarOne 标签页：这时不打开登录页，免得把你登出（例如正在提交修改稿）；用令牌查询不受影响。 */
 async function userActive(ctx) {
   const mins = ctx.settings.pauseWhenActiveMinutes;
@@ -209,7 +211,6 @@ export default {
     }
     if (!sites.length && warnings.length) return { items: [], warnings, checked: false };
     if (!sites.length) return { items: [], note: B('还没有要查的期刊：打开一次期刊的作者中心即可', 'No journals yet: open a journal\'s Author Center once') };
-    const busy = await userActive(ctx);
     const names = (await ctx.getState('rex')).siteNames || {};
     const venue = (site) => names[site] || site;
     const s = new Session(ctx);
@@ -247,14 +248,11 @@ export default {
         }
       }
 
-      // 2. 需要登录的站点里，有能用的账号的。你正在用 ScholarOne 时先不登录，稍后再查
-      if (busy && needLogin.length) {
-        for (const site of needLogin) warnings.push(prefixB(site, B('需要重新登录，等你用完 ScholarOne 后再查', 'Needs sign-in; will retry after you finish using ScholarOne')));
-        needLogin.length = 0;
-        retryLater = true;
-      }
+      // 2. 需要登录的站点里，有能用的账号的。你正在用 ScholarOne 时先不登录（登录会把你登出），稍后再查
+      retryLater = needLogin.length > 0 && (await userActive(ctx));
+      if (retryLater) for (const site of needLogin) warnings.push(prefixB(site, DEFERRED));
       const batch = [];
-      for (const site of needLogin) {
+      for (const site of retryLater ? [] : needLogin) {
         try {
           batch.push({ site, cred: await credFor(ctx, site) });
         } catch (e) {
@@ -318,8 +316,8 @@ export default {
       await s.close();
     }
     // 一本都没查成功才算失败（查成功、但没有稿件的期刊也算成功）
-    if (!done.size && firstError) throw attention || firstError;
-    if (!done.size && retryLater) return { skipped: true, note: B('需要重新登录，等你用完 ScholarOne 后再查', 'Needs sign-in; will retry after you finish using ScholarOne') };
+    if (!done.size && firstError) throw Object.assign(attention || firstError, { retryLater });
+    if (!done.size && retryLater) return { skipped: true, note: DEFERRED };
     return { items, warnings, attention, retryLater };
   },
 };

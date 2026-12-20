@@ -352,7 +352,7 @@ function slotHtml(s) {
 const SESSION_CRED = {
   wiley: { user: L('邮箱', 'Email'), hint: L('用 Google、ORCID 登录的不用填。', 'Not needed if you sign in with Google or ORCID.') },
   mdpi: { user: L('邮箱', 'Email'), hint: '' },
-  aip: { user: 'Login Name', hint: L('所有 AIP 期刊通用。', 'Used for all your AIP journals.') },
+  aip: { user: 'Login Name', hint: '' },
   snapp: { user: L('邮箱', 'Email'), hint: L('用 Google 登录的不用填。', 'Not needed if you sign in with Google.') },
 };
 
@@ -381,7 +381,7 @@ function ieeeAdvanced() {
   </div></details>`;
 }
 
-const askLine = () => `<a href="#" data-support>${L('没有你投稿的期刊？告诉我们', 'Request a journal')}</a>`;
+const askLine = () => `<a href="#" data-support>${L('申请支持新网站', 'Request a site')}</a>`;
 document.addEventListener('click', (e) => {
   if (e.target.closest('[data-support]')) {
     e.preventDefault();
@@ -647,7 +647,9 @@ function renderSession(blk, id) {
   const loginBlocked = (sessionOn || !!c) && id in LOGIN_PERMISSION && !state.loginGranted?.[id];
   // 一行说清现状；有问题时说怎么办（红字）。不讲原理
   const conn = !sessionOn
-    ? state.sessionOff?.includes(id) ? L('已断开', 'Disconnected') : L(`登录 ${site} 后自动连接`, `Connects automatically once you sign in at ${site}`)
+    ? state.sessionOff?.includes(id) ? L('已断开', 'Disconnected')
+      : id === 'aip' ? L('登录期刊网站后点扩展图标连接', 'Sign in to your journal site, then click the extension icon')
+      : L(`登录 ${site} 后自动连接`, `Connects automatically once you sign in at ${site}`)
     : !granted ? L(`浏览器收回了访问 ${site} 的权限`, `The browser has withdrawn access to ${site}`)
     : journals?.length ? L(`期刊：${journals.join('、')}`, `Journals: ${journals.join(', ')}`)
     : journals ? L('登录你投稿的期刊网站后点扩展图标即可加入', 'Sign in to your journal site, then click the extension icon')

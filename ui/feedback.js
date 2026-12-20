@@ -36,7 +36,7 @@ export async function showReceipts() {
     const res = await fetch(REPORT_URL + 'status', { method: 'POST',
       body: JSON.stringify(receipts.map(({ id, key }) => ({ id, key }))), signal: AbortSignal.timeout(6000) });
     if (res.ok) result = await res.json();
-  } catch { /* Keep local dates and IDs visible offline. */ }
+  } catch { /* 查不到时照样列出本机记下的日期和编号 */ }
   d.querySelector('[data-list]').textContent = '';
   for (const { id, at, category } of receipts) {
     const row = document.createElement('p');
@@ -56,13 +56,14 @@ export async function showReceipts() {
   }
 }
 
-// Re-encode pixels locally so file names, EXIF and covered pixels stay out of the upload.
+// 在本机重新编码，文件名、EXIF 和遮住的像素都不会上传
 function screenshot(d, error) {
   const canvas = d.querySelector('canvas');
   const file = d.querySelector('[type=file]');
   const ctx = canvas.getContext('2d');
   let start, before;
   const undo = d.querySelector('[data-undo]');
+  let pick = 0; // 换图或移除后，还没解码完的旧图不再画上去
   const point = (e) => [e.offsetX * canvas.width / canvas.clientWidth, e.offsetY * canvas.height / canvas.clientHeight];
   canvas.onpointerdown = (e) => {
     canvas.setPointerCapture(e.pointerId);
@@ -79,9 +80,10 @@ function screenshot(d, error) {
   canvas.onpointerup = (e) => { canvas.onpointermove(e); start = null; undo.disabled = !before; };
   canvas.onpointercancel = () => { start = null; };
   undo.onclick = () => { ctx.putImageData(before, 0, 0); undo.disabled = true; };
-  d.querySelector('[data-remove]').onclick = () => { file.value = ''; canvas.parentElement.hidden = true; };
+  d.querySelector('[data-remove]').onclick = () => { pick++; file.value = ''; canvas.parentElement.hidden = true; };
   file.onchange = async () => {
     const image = file.files[0];
+    const mine = ++pick;
     undo.disabled = true;
     canvas.parentElement.hidden = true;
     if (!image) return;
@@ -90,6 +92,7 @@ function screenshot(d, error) {
     try {
       if (image.size > 12 * 1024 * 1024 || !/^image\/(jpeg|png|webp)$/.test(image.type)) throw Error();
       const bmp = await createImageBitmap(image);
+      if (mine !== pick) return bmp.close();
       const scale = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
       canvas.width = Math.max(1, Math.round(bmp.width * scale));
       canvas.height = Math.max(1, Math.round(bmp.height * scale));
@@ -98,9 +101,10 @@ function screenshot(d, error) {
       canvas.parentElement.hidden = false;
       error.textContent = '';
     } catch {
+      if (mine !== pick) return;
       file.value = '';
       error.textContent = L('请选择 12 MB 以内的 PNG、JPG 或 WebP 图片。', 'Choose a PNG, JPG or WebP under 12 MB.');
-    } finally { btn.disabled = false; }
+    } finally { if (mine === pick) btn.disabled = false; }
   };
   return (budget) => {
     if (canvas.parentElement.hidden) return;
@@ -123,7 +127,7 @@ export async function openReport(state, pages = [], category = 'auto', platform 
   if (!platform && failures.length === 1) platform = failures[0].id;
   if (!platform && sites.length === 1) platform = sites[0].id;
   if (category === 'auto' && state.vaultError) category = 'login';
-  const d = dialog(L('反馈问题', 'Give feedback'), `
+  const d = dialog(L('反馈问题', 'Report a problem'), `
     <div class="row">
       <select aria-label="${L('问题类型','Issue type')}" name="category">${Object.entries(categories).map(([id, label]) =>
         `<option value="${id}" ${id === category ? 'selected' : ''}>${L(...label)}</option>`).join('')}</select>
@@ -133,21 +137,20 @@ export async function openReport(state, pages = [], category = 'auto', platform 
       </select>
     </div>
     <textarea autofocus aria-label="${L('问题描述','Description')}" rows="3" maxlength="1000"></textarea>
-    <details><summary>${L('附上截图或联系邮箱（选填）', 'Add a screenshot or contact email (optional)')}</summary>
+    <details><summary>${L('截图和邮箱（选填）', 'Screenshot and email (optional)')}</summary>
       <input type="file" accept="image/jpeg,image/png,image/webp" aria-label="${L('截图','Screenshot')}">
       <div hidden><canvas></canvas><span class="small">${L('拖动遮住姓名、标题和稿号，提交前请检查。','Drag to cover names, titles and IDs. Check before sending.')}</span>
       <button class="sm ghost" data-undo disabled>${L('撤销','Undo')}</button>
       <button class="sm ghost" data-remove>${L('移除','Remove')}</button></div>
-      <input type="email" maxlength="254" autocomplete="off" aria-label="${L('联系邮箱','Contact email')}" placeholder="${L('联系邮箱，仅用于回复', 'Email for replies only')}">
+      <input type="email" maxlength="254" autocomplete="off" aria-label="${L('联系邮箱','Contact email')}" placeholder="${L('回复邮箱', 'Email for replies')}">
     </details>
-    <div class="row"><label><input type="checkbox" ${report ? 'checked' : 'disabled'}> ${L('附带脱敏诊断信息','Include diagnostics')}</label>
+    <div class="row"><label><input type="checkbox" ${report ? 'checked' : 'disabled'}> ${pages.length ? L('附带诊断信息和当前页面结构', 'Include diagnostics and this page’s structure') : L('附带诊断信息', 'Include diagnostics')}</label>
       <button class="sm ghost" data-preview ${report ? '' : 'hidden'}>${L('预览','Preview')}</button></div>
-    ${pages.length && report ? `<div class="small">${L('诊断包含当前投稿页面结构，请先预览。','Diagnostics include this submission page’s structure. Please preview it.')}</div>` : ''}
     <pre hidden></pre>
     <div class="small">${L('请勿填写密码。','Do not include passwords.')}</div>
     <div role="alert"></div>
     <div class="row"><button class="primary sm" data-send>${L('提交反馈', 'Submit')}</button><button class="sm ghost" data-close>${L('取消','Cancel')}</button></div>
-    <div class="small">${L('其他方式','Alternatives')} · <a href="mailto:mituan@eonmaze.com">mituan@eonmaze.com</a> · <a target="_blank" rel="noopener" href="${BRAND.github}/issues/new/choose">${L('公开提问','Public GitHub')}</a></div>`);
+    <div class="small"><a href="mailto:mituan@eonmaze.com">mituan@eonmaze.com</a> · <a target="_blank" rel="noopener" href="${BRAND.github}/issues/new/choose">${L('公开提问','Public GitHub')}</a></div>`);
   const q = (selector) => d.querySelector(selector);
   const error = q('[role=alert]');
   const image = screenshot(d, error);
@@ -156,7 +159,7 @@ export async function openReport(state, pages = [], category = 'auto', platform 
   kind.onchange = () => {
     note.placeholder = kind.value === 'support' ? L('期刊名称或投稿网站首页','Journal or submission site') :
       kind.value === 'other' ? L('请描述问题或建议','Describe the issue or suggestion') :
-      L('你做了什么？实际和预期有什么不同？（选填）','What happened? What did you expect? (optional)');
+      L('问题描述（选填）','Description (optional)');
   };
   kind.onchange();
   q('[type=checkbox]').onchange = (event) => {
@@ -174,7 +177,7 @@ export async function openReport(state, pages = [], category = 'auto', platform 
       error.textContent = L('请简要描述问题或填写期刊名称。','Describe the issue or name the journal.');
       return note.focus();
     }
-    const payload = { ...(include ? report : { schema: 2, platforms: {} }), category: kind.value, platform: include || sites.length > 1 ? q('[name=platform]').value : '',
+    const payload = { ...(include ? report : { schema: 2, version: chrome.runtime.getManifest().version, platforms: {} }), category: kind.value, platform: include || sites.length > 1 ? q('[name=platform]').value : '',
       note: note.value.trim(), email: mail.value.trim() };
     payload.image = image(1024 * 1024 - new Blob([JSON.stringify(payload)]).size - 32);
     btn.disabled = true;
@@ -187,9 +190,9 @@ export async function openReport(state, pages = [], category = 'auto', platform 
       if (key) {
         try {
           const { receipts = [] } = await chrome.storage.local.get('receipts');
-          await chrome.storage.local.set({ receipts: [{ id, key, category: kind.value, at: Date.now() }, ...receipts].slice(0, 10) });
+          await chrome.storage.local.set({ receipts: [{ id, key, category: payload.category, at: Date.now() }, ...receipts].slice(0, 10) });
           saved = true;
-        } catch { /* Already received. Never prompt a duplicate submission. */ }
+        } catch { /* 服务器已收到，本机记不下也不让你重复提交 */ }
       }
       d.innerHTML = `<b id="reportTitle">${L('已收到反馈','Feedback received')}</b><code>${esc(id)}</code>
         <div class="row">${saved ? `<button class="sm primary" data-status>${L('查看进度','Track feedback')}</button>` : ''}${done()}</div>`;

@@ -1,4 +1,4 @@
-"""Classify a report and render its private GitHub issue. Email, screenshot and raw JSON stay on the server."""
+"""给反馈分类，生成公开和私有 Issue。邮箱、截图和原始 JSON 只留在服务器上。"""
 import calendar
 import re
 import time
@@ -8,16 +8,14 @@ TYPES = {
     'vault': ('P1', '账号库读取失败'),
     'empty': ('P2', '查询返回空列表'),
     'missing': ('P2', '查不到稿件'),
-    'stale': ('P2', '状态未更新'),
+    'stale': ('P2', '状态没有更新'),
     'login': ('P2', '登录或账号异常'),
     'notify': ('P2', '通知异常'),
-    'support': ('P3', '新网站支持请求'),
+    'support': ('P3', '申请支持新网站'),
     'failure': ('P2', '查询异常'),
-    'other': ('P3', '其他反馈'),
+    'other': ('P3', '其他问题或建议'),
 }
-CHOSEN = {'missing': '查不到稿件', 'stale': '状态没有更新', 'login': '登录或账号异常',
-          'notify': '通知异常', 'support': '申请支持新网站', 'other': '其他问题或建议'}
-NAMES = {'aip': 'AIP Publishing', 'aps': 'APS Physical Review', 'elsevier': 'Elsevier', 'iop': 'IOP Publishing',
+NAMES = {'aip': 'AIP / SIAM', 'aps': 'APS Physical Review', 'elsevier': 'Elsevier', 'iop': 'IOP Publishing',
          'mdpi': 'MDPI', 'paperplaza': 'IFAC PaperPlaza', 'css': 'IEEE CSS PaperPlaza', 'ras': 'IEEE RAS PaperCept',
          'rex': 'IEEE Author Portal', 'scholarone': 'ScholarOne', 'snapp': 'Springer Nature Snapp',
          'tcct': 'TCCT CMS', 'web': '其他投稿网站', 'wiley': 'Wiley'}
@@ -30,7 +28,8 @@ def classify(r):
     bad = [k for k, v in ps.items() if v.get('status') not in (None, 'disabled', 'ok', 'skipped')]
     ms = r.get('manuscripts')
     ms = ms if isinstance(ms, list) else []
-    empty = [k for k, v in ps.items() if v.get('count') == 0 and v.get('status') == 'ok'
+    # Springer Nature 列表空了、之前的稿件却没结束时会带警告（partial），同样算空列表
+    empty = [k for k, v in ps.items() if v.get('count') == 0 and (v.get('status') == 'ok' or (k, v.get('status')) == ('snapp', 'partial'))
              and any(isinstance(m, dict) and m.get('platform') == k for m in ms)]
     site = r.get('platform')
     if site not in PLATFORMS:
@@ -52,7 +51,7 @@ def classify(r):
     version = str(r.get('version'))
     return dict(kind=kind, priority=priority, title=title, site=site,
                 source=source or (f'adapters/{site}.js' if site else 'background.js'),
-                version=version if re.fullmatch(r'[0-9]{1,4}(?:\.[0-9]{1,4}){1,3}', version) else '?',
+                version=version if re.fullmatch(r'[0-9]{1,4}(?:\.[0-9]{1,4}){1,3}', version) else '',
                 note=bool(r.get('note')), image=bool(r.get('image')), pages=bool(r.get('pages')),
                 email=bool(r.get('email')), errors=len(bad))
 
@@ -64,7 +63,7 @@ def headline(t):
 # ───────── Issue ─────────
 
 def safe(s, n=160):
-    # Table-safe single line; no @mentions or #references.
+    # 表格里的单行；不让 @ 和 # 触发提及或引用
     s = re.sub(r'\s+', ' ', str(s)).strip()[:n]
     return s.replace('|', '\\|').replace('@', '＠').replace('#', '＃') or '—'
 
@@ -75,7 +74,7 @@ def fence(text):
 
 
 def when(ms):
-    # Beijing time, matching the operator's clock.
+    # 北京时间
     try:
         return time.strftime('%m-%d %H:%M', time.gmtime(float(ms) / 1000 + 8 * 3600))
     except (TypeError, ValueError, OverflowError):
@@ -87,11 +86,10 @@ def labels(t):
 
 
 def public(r):
-    # Public mirror: type, platform and version only. Never the note, email, screenshot or diagnostics.
+    # 公开仓库只写类型、平台和版本，不写说明、邮箱、截图和诊断
     t = classify(r)
     name = NAMES.get(t['site'])
-    facts = [('类型', t['title']), *([('平台', name)] if name else []), ('版本', 'v' + t['version'])]
-    body = '用户通过扩展内的「反馈问题」提交。\n\n' + '\n'.join(f'- {k}：{v}' for k, v in facts) + '\n\n处理进展会更新在这里。'
+    body = '来自扩展内反馈' + (f"，版本 {t['version']}。" if t['version'] else '。')
     return dict(title=(f'{name}：' if name else '') + t['title'], body=body, labels=['用户反馈', *labels(t)])
 
 
@@ -103,17 +101,17 @@ def issue(rid, r):
         title += '：' + re.sub(r'\s+', ' ', note)[:40]
     title = title.replace('@', '＠')
 
-    env = [f"v{t['version']}", *(safe(r[k], 30) for k in ('browser', 'os', 'uiLang') if r.get(k))]
-    chosen = CHOSEN.get(r.get('category'))
+    env = [*([f"v{t['version']}"] if t['version'] else []), *(safe(r[k], 30) for k in ('browser', 'os', 'uiLang') if r.get(k))]
+    chosen = r.get('category') if r.get('category') in TYPES and r.get('category') != t['kind'] else None
     files = [name for k, name in [('image', '截图'), ('email', '联系邮箱')] if t[k]]
     pages = r.get('pages') if isinstance(r.get('pages'), list) else []
     if pages:
         files.append(f'页面结构 {len(pages)} 个')
     conn = r.get('connections') if isinstance(r.get('connections'), dict) else {}
     facts = [
-        ('类型', t['title'] + (f'（用户选择：{chosen}）' if chosen and chosen != t['title'] else '')),
+        ('类型', t['title'] + (f'（用户选择：{TYPES[chosen][1]}）' if chosen else '')),
         ('平台', t['site'] or '未指定'),
-        ('环境', ' · '.join(env)),
+        ('环境', ' · '.join(env) or '—'),
         ('提交', when(calendar.timegm(time.strptime(r['receivedAt'], '%Y-%m-%dT%H:%M:%SZ')) * 1000)
          if r.get('receivedAt') else '—'),
         ('附件', ' · '.join(files) or '无'),
@@ -133,10 +131,8 @@ def issue(rid, r):
         for k, v in sorted(ps.items(), key=lambda kv: kv[1].get('status') in ('ok', 'skipped', None)):
             checks = v.get('checks') if isinstance(v.get('checks'), list) else []
             recent = ' → '.join(f"{c.get('status')} {c.get('count', '')}".strip() for c in checks[-5:] if isinstance(c, dict))
-            # Messages are stored as "中文␞English"; an ok message only repeats the count.
-            hint = str(v.get('message') or '').split('␞')[0] if v.get('status') != 'ok' else ''
             rows.append([safe(k, 20), safe(v.get('status'), 20), safe(v.get('count', '—'), 8),
-                         when(v.get('lastOkAt')), safe(recent, 120), safe(hint)])
+                         when(v.get('lastOkAt')), safe(recent, 120), safe(v.get('message') or '')])
         cols = ['平台', '状态', '稿件', '最近成功', '最近 5 次查询', '提示']
         keep = [i for i in range(len(cols)) if i < 4 or any(row[i] != '—' for row in rows)]
         out += ['', '**平台状态**（北京时间）', '', '| ' + ' | '.join(cols[i] for i in keep) + ' |', '|---' * len(keep) + '|']
