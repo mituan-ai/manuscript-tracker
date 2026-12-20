@@ -17,7 +17,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-0.11.5-2b50c0" alt="版本 0.11.5">
+  <img src="https://img.shields.io/badge/version-1.0.0-2b50c0" alt="版本 1.0.0">
   <img src="https://img.shields.io/badge/Edge%20%7C%20Chrome-Manifest%20V3-9c7633" alt="Edge 和 Chrome，Manifest V3">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-PolyForm%20Strict%201.0.0-596070" alt="许可证 PolyForm Strict 1.0.0"></a>
 </p>
@@ -92,7 +92,7 @@
 | IOP、APS | 在「账号」页填写稿件号（APS 另加前三位作者之一的姓）。 |
 | MDPI、Wiley、Springer Nature | 在投稿网站登录一次，打开你的稿件列表，就自动连接；也可以在「账号」页点「连接」。自动连上的 MDPI 要记住账号，在「账号」页点一次「允许」。 |
 | AIP Publishing | 登录一次你投稿的期刊网站（如 jap.peerx-press.org），这本期刊就自动加入。 |
-| SIAM | 登录期刊网站（如 simax.siam.org），点扩展图标，允许访问后连接。 |
+| SIAM | 登录期刊网站（如 simax.siam.org），点扩展图标连接。 |
 | AGU | 登录 AGU Advances 投稿系统（GEMS），在作者主页点扩展图标，再点「追踪这些稿件」。 |
 | 其他投稿网站 | 登录后打开列出你稿件的页面，例如 Editorial Manager 的作者主菜单（Author Main Menu）或「Submissions Being Processed」。点扩展图标，识别到稿件时点「追踪这些稿件」，之后会在后台更新（不在常见投稿系统名单里的网站，浏览器会再问你一次是否允许访问）。 |
 

@@ -10,7 +10,7 @@ import { INTERVALS } from '../lib/store.js';
 import { MIN_PASSWORD } from '../lib/backup.js';
 import { parseIds, trackingKeys } from '../lib/tracking.js';
 import { originPattern } from '../lib/scan.js';
-import { parseS1Site, s1NeedsGrant, s1Pattern, PERMISSION, SESSION_SITES, LOGIN_PERMISSION, platformOrigins, pxpNeedsGrant, pxpPattern } from '../lib/hosts.js';
+import { parseS1Site, s1NeedsGrant, s1Pattern, PERMISSION, SESSION_SITES, LOGIN_PERMISSION, platformOrigins, pxpNeedsGrant, pxpPattern, ORCID_PERMISSION } from '../lib/hosts.js';
 
 // 界面文字用 L(中文, English)。切换语言会重新加载页面，所以模块顶层的 L() 也总是当前语言。
 const $ = (s, root = document) => root.querySelector(s);
@@ -466,6 +466,7 @@ function buildFamilies() {
   const root = $('#view-accounts');
   root.addEventListener('submit', onSubmit);
   root.addEventListener('click', onAccountClick);
+  $('#orcidBox').addEventListener('click', onOrcidClick);
   root.addEventListener('change', onFamilyChange);
 }
 
@@ -612,7 +613,48 @@ function renderAccounts() {
   place($('#more'), more.map((x) => x.card));
   $('#mineBox').hidden = !mine.length;
   $('#moreBox').hidden = !more.length;
+  renderOrcid();
   $('#moreTitle').textContent = mine.length ? L('添加平台', 'Add a platform') : L('选择你投稿的出版社', 'Choose your publisher');
+}
+
+/** ORCID 账号：你用 ORCID 登录过投稿网站、或保存了 ORCID 账号时显示（SIAM、MDPI、Springer Nature、Wiley 共用）。 */
+function renderOrcid() {
+  const box = $('#orcidBox');
+  const o = state.orcid || { used: [] };
+  const c = state.creds.creds.orcid;
+  box.hidden = !c && !o.used.length;
+  if (box.hidden) return;
+  if (!box.firstChild) box.innerHTML = `<div class="slot" data-orcid>
+    <div class="slot-head"><span class="label">${L('ORCID 账号', 'ORCID account')}</span><span class="grow"></span><span class="row" data-acts></span></div>
+    <div class="who" data-who></div>
+    ${credFormHtml('orcid', '', L('邮箱或 ORCID iD', 'Email or ORCID iD'), L('保存', 'Save'))}
+  </div>`;
+  const bad = [
+    o.rejected && L('密码被拒绝，请更新', 'Password rejected; please update it'),
+    o.twoFactor && L('需要验证码，无法自动登录', 'Needs a verification code; automatic sign-in is not possible'),
+    !o.granted && L('允许访问 orcid.org，才能自动登录', 'Allow access to orcid.org for automatic sign-in'),
+  ].filter(Boolean);
+  const who = c ? `<b>${esc(c.username)}</b> · ${c.source === 'captured' ? L('来自你的登录', 'from your sign-in') : c.source === 'backup' ? L('来自备份', 'from a backup') : L('手动填写', 'entered manually')}` : '';
+  $('[data-who]', box).innerHTML = [who, ...bad.map(badText)].filter(Boolean).join(' · ');
+  setHtml($('[data-acts]', box), [
+    !o.granted && `<button class="sm primary" type="button" data-orcid-grant>${L('允许', 'Allow')}</button>`,
+    c ? `<button class="sm ghost" type="button" data-edit>${L('更换', 'Change')}</button><button class="sm ghost danger" type="button" data-delete="orcid">${L('删除', 'Delete')}</button>`
+      : `<button class="sm ghost" type="button" data-edit>${L('填写', 'Add')}</button>`,
+  ].filter(Boolean).join(''));
+  const form = $('form', box);
+  if (!form.dataset.open && !form.matches(':focus-within')) form.hidden = !o.rejected;
+}
+
+async function onOrcidClick(e) {
+  const t = e.target.closest('button');
+  if (!t) return;
+  if (t.matches('[data-orcid-grant]')) {
+    if (await askAccess([ORCID_PERMISSION])) toast(L('已允许', 'Allowed'));
+    return render();
+  }
+  if (t.matches('[data-edit]')) openForm(t.closest('.slot'));
+  else if (t.matches('[data-cancel]')) closeForm(t.closest('form'));
+  else if (t.matches('[data-delete]') && confirm(L('删除此账号？之后将不再使用它自动查询。', 'Delete this account? It will no longer be used for automatic checks.'))) await send('ui:deleteCred', { id: 'orcid' });
 }
 
 function renderIdSlot(blk, kind) {
@@ -799,6 +841,8 @@ async function onSubmit(e) {
     const site = id === 'aip' && String(fd.get('site') || '');
     if (site) id = `aip:${site}`;
     origins = site && pxpNeedsGrant(site) ? [pxpPattern(site)] : platformOrigins(site ? 'aip' : id);
+  } else if (id === 'orcid') {
+    origins = [ORCID_PERMISSION];
   } else {
     if (SLOT[id]?.perm) origins = [SLOT[id].perm];
   }
@@ -807,8 +851,9 @@ async function onSubmit(e) {
   if (!res?.ok) return toast(res?.error || L('保存失败', 'Save failed'));
   if (form.matches('[data-site-form]')) form.reset();
   else closeForm(form);
-  // Wiley、MDPI、AIP、Springer Nature 的密码要到登录过期时才用得上，现在验证不了
-  toast(SESSION_CRED[id] ? L('已保存', 'Saved') : L('已保存，正在验证…', 'Saved. Verifying…'));
+  // Wiley、MDPI、AIP、Springer Nature、ORCID 的密码要到登录过期时才用得上，现在验证不了
+  toast(SESSION_CRED[id] || id === 'orcid' ? L('已保存', 'Saved') : L('已保存，正在验证…', 'Saved. Verifying…'));
+  if (id === 'orcid') return render();
   pillRunning(form.closest('.fam'));
 }
 

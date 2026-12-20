@@ -53,7 +53,7 @@ Without an account you can still review the interface: after installation a welc
 
 With an account: checks run on a schedule. For IEEE, the extension opens a minimized browser window to sign in and read the status page, then closes it. It only reads status pages and never submits or changes anything. Credentials are encrypted with a non-exportable AES-GCM key, stored locally, and sent only to the matching submission site. Tracking runs locally with no remote code. Submitting feedback sends selected diagnostics, note, optional screenshot and reply email to report.eonmaze.com. Originals expire after 90 days. The note and a diagnostic summary become a private GitHub issue; only the feedback type, platform and version are posted publicly. unlimitedStorage keeps the browser from evicting the IndexedDB entry that holds the local encryption key.
 
-Optional site access is requested when the user adds a site for background updates or enables MDPI sign-in at auth.mdpi.com.
+New in 1.0.0: ORCID sign-in. When a SIAM, MDPI, Springer Nature or Wiley session expires, it signs in via orcid.org in a minimized window, so orcid.org, auth.mdpi.com and *.siam.org are now listed hosts. Optional site access is requested only for unlisted sites the user adds.
 
 Source code: https://github.com/mituan-ai/manuscript-tracker
 Privacy policy: https://tracker.eonmaze.com/privacy.html`;

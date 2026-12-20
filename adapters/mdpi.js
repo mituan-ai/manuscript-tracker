@@ -16,9 +16,13 @@ import { PERMISSION, LOGIN_PERMISSION, SESSION_SITES } from '../lib/hosts.js';
 import { needCredential, needHuman, parseError, blocked } from '../lib/errors.js';
 import { parseDate } from '../lib/normalize.js';
 import { B, mapB } from '../lib/i18n.js';
+import { orcidPlan } from '../lib/orcid.js';
 
 const ORIGIN = 'https://susy.mdpi.com';
 const LIST_PAGE = `${ORIGIN}/user/my_manuscripts/status`;
+// auth.mdpi.com 上「Login with your ORCID iD」的链接（固定不变，2026-12 实测）：ORCID 登录完回到 auth.mdpi.com，再转到 susy 的已登录页
+const ORCID_LOGIN =
+  'https://orcid.org/oauth/authorize?client_id=APP-WRQOUAK78G5F7GMD&response_type=code&scope=%2Fread-limited%2B%2Factivities%2Fupdate%2B%2Fperson%2Fupdate&redirect_uri=https%3A%2F%2Fauth.mdpi.com%2Forcid%2Flogin';
 const CO_PAGE = `${ORIGIN}/user/manuscripts/co-authored`;
 const TYPES = ['under_processing', 'published', 'rejected'];
 const PAGE_SIZE = 50;
@@ -114,9 +118,12 @@ export default {
       // 登录页在 auth.mdpi.com：有账号却没允许访问它时，没法自动填表
       if ((await ctx.getCred('mdpi')) && !(await chrome.permissions.contains({ origins: [LOGIN_PERMISSION.mdpi] })))
         throw needCredential(B('请允许访问 auth.mdpi.com', 'Allow access to auth.mdpi.com'));
+      // 没有 MDPI 密码、你用 ORCID 登录 MDPI 的：走 ORCID
+      const plan = (await ctx.getCred('mdpi')) ? null : await orcidPlan(ctx, 'mdpi');
       page = await ctx.signIn({
         credId: 'mdpi',
-        url: LIST_PAGE,
+        ...plan,
+        url: plan ? ORCID_LOGIN : LIST_PAGE,
         label: 'MDPI',
         ready: (_w, tab) => SESSION_SITES.mdpi.pages.test(tab.url || ''),
         // 没允许访问 auth.mdpi.com 时读不到那里的网址：加载完了还读不到，就是停在了它的登录页（统一登录还记得你时只是跳转经过）

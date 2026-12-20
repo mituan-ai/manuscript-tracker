@@ -4,17 +4,18 @@
 // 草稿的详情页有「Continue Partial Submission」，不追踪。
 // 登录 Cookie 几个小时就失效：用保存的账号在最小化窗口里登录（content/login.js 填表）。账号按期刊记在 aip:<网站>，
 // 你在期刊网站登录时自动记下，也可以在账号页填；通用的 aip 账号只用于 AIP 期刊。密码被拒后记在 rejected[网站]，换密码之前不再试。
-// SIAM 没有密码时借浏览器里的 ORCID 登录：登录页的「Log in through ORCID」在 ORCID 还登着、授权过 SIAM 时
-// 几秒内直接跳回、已登录（2026-12 实测），不用输入任何东西。
-// SIAM 的 Cloudflare 常拦后台请求、不拦网页：被拦时在最小化窗口里打开期刊，由页面代发请求读稿件。
+// SIAM 没有密码时用 ORCID 登录（lib/orcid.js）：登录页的「Log in through ORCID」在 ORCID 还登着、授权过 SIAM 时
+// 几秒内直接跳回、已登录（2026-12 实测）；ORCID 也过期时用记下的 ORCID 账号在 orcid.org 填表。
+// SIAM 的 Cloudflare 常拦后台请求、不拦网页：被拦时在最小化窗口里逐页打开期刊页面读稿件（页面里代发的请求也被拦，2026-12 实测）。
 // 只读：只打开同一网站上的主页、稿件文件夹和稿件详情页（lib/extract.js 的 pxpPage 负责筛链接）。
 
 import { sleep } from '../lib/http.js';
-import { openWorker, waitWorker, closeWorker, fetchViaTab, isWorkerTab } from '../lib/worker.js';
+import { openWorker, waitWorker, closeWorker, readViaTab, isWorkerTab } from '../lib/worker.js';
 import { PERMISSION, pxpSite, pxpNeedsGrant, pxpPattern } from '../lib/hosts.js';
 import { TrackerError, needCredential, needHuman, parseError } from '../lib/errors.js';
 import { parseDate } from '../lib/normalize.js';
 import { B, prefixB } from '../lib/i18n.js';
+import { orcidPlan } from '../lib/orcid.js';
 
 const MAX_FOLDERS = 6;
 const MAX_MANUSCRIPTS = 60; // 每本期刊
@@ -98,25 +99,19 @@ async function siteCred(ctx, site) {
 }
 
 /**
- * 后台请求被人机验证拦下时，在最小化窗口里打开期刊主页，浏览器过了验证后由页面代发同源请求读稿件。
+ * 后台请求被人机验证拦下时，在最小化窗口里打开期刊主页，过了验证后逐页打开读稿件（readViaTab）。
  * 停在登录页时返回 null（同登录过期，由 signInSite 登录）。要你点验证时，超时后窗口留给你（need-human）。
  */
 async function readSiteInWindow(ctx, site, name) {
   ctx.log(B(`${name}：后台请求要人机验证，改用最小化窗口`, `${name}: CAPTCHA on background requests; using a minimized window`));
   const w = await openWorker({ platform: ctx.platform, credId: null, site, url: pxpHome(site), label: name });
   w.alive = ctx.alive;
-  let tried = null; // 每次页面加载只试一次：过了验证后页面会重新加载并报告
   try {
     const out = await waitWorker(w, async (_w, tab) => {
-      if (tab.status !== 'complete' || pxpSite(tab.url || '') !== site || !w.page || w.page.at === tried) return null;
-      tried = w.page.at;
+      // 还在人机验证的中转页（between）：等它自己跳回来
+      if (tab.status !== 'complete' || pxpSite(tab.url || '') !== site || !w.page || w.page.kind === 'between') return null;
       if (w.page.kind === 'login') return { r: null };
-      try {
-        return { r: await readSite(ctx, site, (url) => fetchViaTab(w.tabId, url)) };
-      } catch (e) {
-        if (e.code === 'blocked') return null; // 还停在验证页
-        throw e;
-      }
+      return { r: await readSite(ctx, site, (url) => readViaTab(w, url)) };
     });
     return out.r;
   } finally {
@@ -136,13 +131,14 @@ async function readAny(ctx, site, name) {
 
 /**
  * 期刊返回登录页：在最小化窗口里登录，和其他平台共用 signInWindow。有密码时页面脚本填表；
- * SIAM 没有密码时打开 ORCID 登录链接，借浏览器里的 ORCID 登录。登上了返回 true，否则 false。
+ * SIAM 没有密码（或密码被拒）时打开 ORCID 登录链接：ORCID 还登着就直接回来，否则用 ORCID 账号填表。登上了返回 true，否则 false。
  */
 async function signInSite(ctx, site, name) {
   const cred = await siteCred(ctx, site);
-  if (!cred && !pxpNeedsGrant(site)) return false;
+  const plan = !cred && pxpNeedsGrant(site) ? await orcidPlan(ctx, `aip:${site}`, { always: true }) : null;
+  if (!cred && !plan) return false;
   const ok = await ctx.signIn({
-    credId: cred?.credId || null,
+    ...(plan || { credId: cred.credId }),
     url: cred ? pxpHome(site) : orcidLogin(site),
     label: name,
     // 回到这本期刊、页面脚本报告不是登录页，就是登上了（SIAM 的后台请求常被拦，不再用后台请求确认）

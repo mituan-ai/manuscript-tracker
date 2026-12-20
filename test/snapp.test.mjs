@@ -43,7 +43,7 @@ function mock(routes) {
     return response(final, status, body);
   };
 }
-const ctx = { request, log: () => {}, alive: () => true, known: async () => [], extract: async (_n, html, url) => snappPage(doc(html), url), signIn: async () => null };
+const ctx = { request, log: () => {}, alive: () => true, known: async () => [], getCred: async () => null, getState: async () => ({}), extract: async (_n, html, url) => snappPage(doc(html), url), signIn: async () => null };
 
 test('Snapp：没登录（跳到 idp 登录页）→ 在最小化窗口里续登；续不上 → 请你登录一次', async () => {
   mock({ '/your-submissions': ['https://idp-personal-authenticator.springernature.com/gateway?response_type=code', 200, page('<input type="email">')] });

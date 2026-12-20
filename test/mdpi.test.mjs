@@ -6,7 +6,7 @@ import { response } from './fake.mjs';
 import { request } from '../lib/http.js';
 
 const { default: mdpi } = await import('../adapters/mdpi.js');
-const ctx = { request, log: () => {}, getCred: async () => null, signIn: async () => null };
+const ctx = { request, log: () => {}, getCred: async () => null, getState: async () => ({}), signIn: async () => null };
 const page = (url, status, body = '<html></html>') => response(url, status, body);
 
 /** follow：正常请求（跟随跳转）的结果；manual：不跟随跳转的探测结果。 */

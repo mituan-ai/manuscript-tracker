@@ -2,7 +2,7 @@
 
 这份清单是「支持哪些期刊」的唯一底稿，供网站、扩展、README 和宣传文案取用。扩展按投稿系统接入，同一系统上的期刊都能用，所以表里列的是代表期刊，不是全部。
 
-最后更新：2026-12-20（随 0.11.5 发布）
+最后更新：2026-12-20（随 1.0.0 发布）
 
 **对外只说两种：支持、暂不支持。**「验证情况」一列只给自己看，用来决定宣传时点不点名、出问题先查哪里，不出现在网站和扩展里。
 
@@ -24,7 +24,7 @@
 | AIP Publishing（Peer X-Press） | Journal of Applied Physics、Applied Physics Letters 等，每本期刊一个网站（jap.peerx-press.org…） | 登录一次你投稿的期刊网站，这本期刊就自动加入，记住账号、过期自动登录 | ⚠️ 主页、草稿详情页、登录页用真实账号核实；投出后的「Live Manuscripts」文件夹没见过，按 APL 作者说明处理 |
 | IOP Publishing | JPCM、Nanotechnology、MLST、PMB 等全部 IOP 期刊 | 填稿件号（如 JPCM-123456），不用登录 | 🔶 接口和 19 个阶段名称已核实，没有真实在审稿件 |
 | APS | PRL、PRX、PRA–PRE、PR Applied 等 Physical Review 系列 | 填稿件号和作者姓，不用登录 | ⚠️ 查询表单和「查不到」页已核实，查到时的结果页没有样本 |
-| SIAM（eJournalPress） | SIAM 各期刊，每本期刊一个网站（simax.siam.org…），和 AIP 共用 `adapters/aip.js` | 登录期刊网站后点扩展图标、允许访问这本期刊的网站（不在清单的必需权限里），之后同 AIP | ⚠️ 主页、草稿详情页、登录页用真实账号核实；投出的稿件在「Live Manuscripts」文件夹里，只有 status_details 链接（依据用户截图） |
+| SIAM（eJournalPress） | SIAM 各期刊，每本期刊一个网站（simax.siam.org…），和 AIP 共用 `adapters/aip.js` | 登录期刊网站后点扩展图标（*.siam.org 从 1.0.0 起在清单的必需权限里），之后同 AIP | ⚠️ 主页、草稿详情页、登录页用真实账号核实；投出的稿件在「Live Manuscripts」文件夹里，只有 status_details 链接（依据用户截图） |
 | AGU GEMS（eJournalPress） | [AGU Advances](https://advances-submit.agu.org/cgi-bin/main.plex?form_type=home) | 登录后在 GEMS 作者主页点扩展图标 →「追踪这些稿件」。允许访问后可后台更新，过期需重新登录 | ⚠️ 已核实公开登录页。作者区、稿件文件夹和详情按同系统的 AIP 页面和 eJP 资料模拟，待真实在审稿件验证 |
 | 其他用表格列出稿件的网站 | eJournalPress（*.msubmit.net）、OJS、部分中文期刊采编系统 | 在稿件列表页点扩展图标 →「追踪这些稿件」 | ⚠️ 通用识别，未逐一核对；识别不到时不显示 |
 
@@ -90,8 +90,15 @@
   - 读取：主页 `/cgi-bin/main.plex?form_type=home`（只靠 Cookie，登录页和主页同一个网址）→ 文字里带 Manuscripts 的文件夹（只跟一层）→ 稿件的 `view_ms` 或 `status_details` 页里的 Current Stage。只跟同一网站 `/cgi-bin/main.plex` 下的链接，`form_type` 像操作的不跟。有「Continue Partial Submission」的是草稿。文件夹名写着有稿件、却一篇也没认出来时报改版，日志里记下各页的链接种类。
   - 期刊列表：记在平台状态 `sites` 里，页面脚本看到已登录的期刊页面时由 `noticeSession` → `addAipSite` 加入。`okAt` 是最近一次读成功的时间；读成功过、后来遇到登录页的记进 `expired`，被人机验证拦下的记进 `verify`。
   - 登录：和其他平台共用 `signInWindow`。账号按期刊记在 `aip:<网站>`（登录时自动记下，或在账号页按期刊填写）；通用的 `aip` 账号只用于 AIP 期刊。密码被拒记在 `rejected[网站]`，换密码前不再试。SIAM 没有密码时打开登录页的 ORCID 链接，借浏览器里的 ORCID 登录；ORCID 也过期时按登录过期处理（2026-12 实测 ORCID 登录几小时后也会过期）。
-  - SIAM：`*.siam.org/cgi-bin/main.plex`，网站权限按期刊在弹窗里申请（`pxpNeedsGrant`）；`syncLoginScripts` 给所有已允许的 SIAM 网站注册页面脚本，允许后的第一次登录就能记下账号。Cloudflare 常拦后台请求、不拦网页：被拦时在最小化窗口里打开期刊，由页面代发请求读取。
+  - SIAM：`*.siam.org/cgi-bin/main.plex`，网站权限按期刊在弹窗里申请（`pxpNeedsGrant`）；`syncLoginScripts` 给所有已允许的 SIAM 网站注册页面脚本，允许后的第一次登录就能记下账号。Cloudflare 常拦后台请求、也拦窗口里页面代发的请求（2026-12-20 在 Edge 实测 403），不拦正常打开的网页：被拦时在最小化窗口里逐页打开期刊页面、由页面脚本交回 HTML 读取（`lib/worker.js` 的 `readViaTab`）。页面脚本只把有「Log Out」链接的页面报成已登录，人机验证页和 ORCID 跳转页报 `between`。
 - Springer Nature Snapp：`adapters/snapp.js` 加 `lib/extract.js` 的 `snappPage`。列表页 `submission.springernature.com/your-submissions` 由服务器渲染，只靠 Cookie。登录在会话 Cookie `idp_session` 里：后台请求续不上，真实页面里能（2026-12 实测），所以过期时走 `signInWindow`；登录页先填邮箱（`#login-email`），下一页填密码（密码页结构还没实测）；没登录时经 `idp.springernature.com` 跳到 `idp-personal-authenticator.springernature.com` 的登录页（只有邮箱框，没有密码框，所以按最终域名判断）；没有稿件时 `.c-submissions-list` 里是「No records found」。草稿不在列表里，草稿的详情页返回 500，所以至今没见过有稿件时的列表。详情页 `/submission-details/<uuid>`（地址来自第三方扩展 doctorqing/manuscript-tracker）都按文字找、限定在各自那一节：状态取「Current status」之后、下一节之前的第一个标题，备选「Progress so far」后面列表里带 `aria-current` 的一步（这一节只列走过的步骤，没有标记时取最后一项）；Title、Type、Journal 在「Your submission」之后找。列表页既不是空列表、又找不到详情页链接时报改版，不当成 0 篇；有下一页时提示只查了第一页；单篇详情页出错不影响其他稿件。拿到第一份真实稿件后，核对列表页的链接和详情页。
+- ORCID 登录（1.0.0，设计见 [design-orcid-login.md](design-orcid-login.md)）：SIAM、MDPI、Springer Nature、Wiley 的登录页都有「用 ORCID 登录」。一个 ORCID 账号（凭证 `orcid`，只发往 `https://orcid.org`）给这几家共用，状态在 `state:orcid`（`lib/orcid.js`）。
+  - 哪些平台走 ORCID：`usedBy` 里记着你用 ORCID 登录过的平台（你在平台登录页上点了 ORCID 入口，或打开了给它登录的 orcid.org 页面）；平台自己没有密码时才走。SIAM 没有期刊密码时总是走（没有 ORCID 账号就借现成登录）。
+  - 登录：`signInWindow` 的 `orcid` 参数。SIAM、MDPI 直接打开固定的 ORCID 链接；Springer Nature、Wiley 打开平常的登录地址，页面脚本点 ORCID 入口（`FORMS` 的 `orcid`）。orcid.org 上由 `content/login.js` 的 `workerOrcid` 填表；只有 redirect_uri 指回本次平台（`orcidReturnOf`）时才下发 ORCID 账号。
+  - 授权页（Authorize access）：本窗口是扩展刚用你的 ORCID 账号登上的才自动点；借现成登录时出现就留窗口给你（可能是别人的 ORCID）。Springer Nature 的授权页放几分钟会过期，所以要马上点。
+  - ORCID 密码被拒、要两步验证：记在 `state:orcid`（`rejected`、`twoFactor`，按账号指纹），不算平台的密码被拒；平台这次按登录过期处理；账号页的 ORCID 一行标红，更新账号后恢复。
+  - 权限：1.0.0 起 orcid.org、auth.mdpi.com、*.siam.org 都在清单的必需权限里（更新时浏览器会停用一次扩展，用户批准）。界面仍先 `permissions.contains` 确认，你在浏览器里限制了网站访问时才出现「允许」。`syncLoginScripts` 按已允许的网站注入页面脚本，权限恢复后用 ORCID 的平台卡在登录过期时一分钟后再查。
+  - 记下 ORCID 账号：你在给支持的投稿网站登录的 orcid.org 页面上手动登录时，同一标签页到了授权页或回到那个平台，才算登录成功、加密保存。
 - 弹窗里的「暂不支持」提示：`lib/hosts.js` 的 `UNSUPPORTED_SITES`（Frontiers、Taylor & Francis 新门户、ACS、Science、OpenReview），和本文「暂不支持」表一致；中文期刊系统各用各的域名，不在里面。只在没识别到稿件、又不是已添加的网站时显示；邮件模板只带网站首页，期刊名留给用户填（页面上猜出来的可能是稿件标题）。
 - 备份与恢复：`lib/backup.js`（PBKDF2-SHA256 60 万次派生 AES-GCM 密钥加密，格式 `mituan-backup` v1）和 `background.js` 的 `collectBackup`、`restoreBackup`。备份含凭证库、设置、已连接的平台（AIP 带期刊）、添加的网站和稿件记录，不含日志、会话和 ScholarOne 令牌。文件不可信：文件头（哈希、迭代次数 10 万到 200 万、各段编码和长度）严格校验，内容按白名单重建（`cleanVault`、`cleanSettings`、`newItems`）。恢复是合并：同一账号保留保存时间更晚的（一样新时保留本机的），链接和稿件号取并集，本机已有的稿件不被覆盖；恢复前作废正在进行的查询，设置、密文与稿件一次提交。本机已断开的平台保持断开，关闭的登录捕获不会被恢复操作开启。
 - 升级验证情况：用真实稿件跑一次，把页面样本放进 `test/fixtures.local/`（不入库），在测试里加用例。APS 尤其需要一份查到稿件时的结果页。

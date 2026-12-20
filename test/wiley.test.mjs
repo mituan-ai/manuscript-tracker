@@ -6,7 +6,7 @@ import { request } from '../lib/http.js';
 
 const { default: wiley } = await import('../adapters/wiley.js');
 
-const ctx = { request, log: () => {}, alive: () => true, getCred: async () => null, signIn: async () => null };
+const ctx = { request, log: () => {}, alive: () => true, getCred: async () => null, getState: async () => ({}), signIn: async () => null };
 function respond(url, status, body, type = 'application/json') {
   globalThis.fetch = async () => response(url, status, body, type);
 }
@@ -50,4 +50,13 @@ test('Wiley：没登录 → 在窗口里自动登录，登上后用新会话读�
   assert.ok(!opts.ready(null, { url: 'https://authors.wiley.com/dashboard/error' }));
   assert.ok(!opts.ready(null, { url: 'https://wiley.scienceconnect.io/login' }));
   assert.equal(r.items.length, 1);
+});
+
+test('Wiley：没有 Wiley 密码、你用 ORCID 登录过 → 用 ORCID 账号在窗口里登录', async () => {
+  globalThis.fetch = async (url) => response('https://authors.wiley.com/dashboard/error', 200, '<html></html>');
+  let opts = null;
+  const c = { ...ctx, getCred: async (id) => (id === 'orcid' ? { id, savedAt: 1, username: 'u', password: 'p' } : null), getState: async (id) => (id === 'orcid' ? { usedBy: { wiley: 1 } } : {}), signIn: async (o) => ((opts = o), null) };
+  await assert.rejects(wiley.run(c), (e) => e.code === 'need-human');
+  assert.equal(opts.credId, 'orcid');
+  assert.equal(opts.orcid, 'wiley');
 });

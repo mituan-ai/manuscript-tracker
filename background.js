@@ -15,7 +15,8 @@ import snapp from './adapters/snapp.js';
 import web, { toItems, originPattern, rekeyLegacy } from './adapters/web.js';
 import { AGU_HOME, isAgu } from './lib/agu.js';
 import { siteOf, listUrl, NATIVE_HOSTS } from './lib/scan.js';
-import { s1SiteOf, parseS1Site, S1_SITE, s1Pattern, s1NeedsGrant, PERMISSION, SESSION_SITES, LOGIN_PERMISSION, platformOrigins, pxpSite, PXP_SITE, pxpNeedsGrant, pxpPattern } from './lib/hosts.js';
+import { s1SiteOf, parseS1Site, S1_SITE, s1Pattern, s1NeedsGrant, PERMISSION, SESSION_SITES, LOGIN_PERMISSION, platformOrigins, pxpSite, PXP_SITE, pxpNeedsGrant, pxpPattern, ORCID_PERMISSION, SIAM_PERMISSION, orcidKeyOf, orcidReturnOf } from './lib/hosts.js';
+import { noteOrcidUse, orcidInfo } from './lib/orcid.js';
 import { extract } from './lib/dom.js';
 import { credentialOriginOk, sleep, request, formWith } from './lib/http.js';
 import { CRED_ID, getCredential, setCredential, removeCredential, credentialSummary, getTrackIds, readVault, updateVault, clearVault } from './lib/vault.js';
@@ -460,10 +461,13 @@ async function onContentMessage(msg, sender) {
       }
       // 账号只发给这个任务要登录的那本期刊（窗口途中跳到了别的期刊、别的平台，不给）
       const credId = w.platform === 'scholarone' ? `scholarone:${w.site}` : w.credId || (w.platform === 'rex' ? 'ieee' : w.platform);
-      if ((w.alive && !w.alive()) || !credentialOriginOk(credId, sender.url)) return { role: 'worker', platform: w.platform };
+      const base = { role: 'worker', platform: w.platform, via: w.orcid ? 'orcid' : undefined };
+      // ORCID 账号：还要这个 orcid.org 页面是在给本次登录的平台登录（redirect_uri 对得上）
+      const allowed = credentialOriginOk(credId, sender.url) && (credId !== 'orcid' || (!!w.orcid && orcidReturnOf(sender.url) === w.orcid));
+      if ((w.alive && !w.alive()) || !allowed) return base;
       const cred = w.credId ? await getCredential(w.credId) : null;
-      if (w.alive && !w.alive()) return { role: 'worker', platform: w.platform };
-      return { role: 'worker', platform: w.platform, site: w.site, username: cred?.username, password: cred?.password };
+      if (w.alive && !w.alive()) return base;
+      return { ...base, site: w.site, username: cred?.username, password: cred?.password };
     }
     case 'tracker:page':
       onWorkerPage(tabId, msg.page);
@@ -472,6 +476,13 @@ async function onContentMessage(msg, sender) {
       return { ok: onWorkerAttempt(tabId, msg) };
     case 'tracker:capture':
       return captureCredential(msg, sender);
+    case 'tracker:orcidUse': {
+      // 你在用 ORCID 登录投稿网站（点了「用 ORCID 登录」，或打开了给它登录的 orcid.org 页面）
+      if (isWorkerTab(tabId)) return { ok: false };
+      const key = msg.platform === 'orcid' ? orcidReturnOf(sender.url) : orcidKeyOf(msg.platform, sender.url);
+      if (key) await noteOrcidUse(key);
+      return { ok: !!key };
+    }
     case 'tracker:loginError':
       await settleCapture(tabId, sender.url, false, true, msg.platform);
       return { ok: true };
@@ -516,9 +527,12 @@ async function captureCredential(msg, sender) {
     }
   }
   if (!msg.username || !msg.password) return { ok: false };
+  // ORCID 账号：只在你用 ORCID 登录支持的投稿网站时记下（为别的事登录 ORCID 不记）
+  const orcid = msg.platform === 'orcid' ? orcidReturnOf(sender.url) : null;
+  if (msg.platform === 'orcid' && !orcid) return { ok: false };
   const site = msg.platform === 'scholarone' ? s1SiteOf(sender.url) : msg.platform === 'aip' ? pxpSite(sender.url) : undefined;
   if (site === null) return { ok: false };
-  const staged = { platform: msg.platform, site, journal: cut(msg.journal, 120), username: msg.username, password: msg.password, host: new URL(sender.url).host, at: Date.now() };
+  const staged = { platform: msg.platform, site, orcid, journal: cut(msg.journal, 120), username: msg.username, password: msg.password, host: new URL(sender.url).host, at: Date.now() };
   await chrome.storage.session.set({ [key]: staged });
   return { ok: true, pending: true };
 }
@@ -531,11 +545,13 @@ async function settleCapture(tabId, url, loginForm, loginError, platform, author
   const key = `capture:${tabId}`;
   const c = (await chrome.storage.session.get(key))[key];
   if (!c) return;
-  const same = c.platform === platform || (c.platform === 'ieee' && platform === 'rex');
+  // ORCID：登录后同一个标签页到了授权页（还是 orcid.org），或回到了它在给登录的平台
+  const same = c.platform === platform || (c.platform === 'ieee' && platform === 'rex') || (c.platform === 'orcid' && c.orcid?.split(':')[0] === platform);
   if (!same || (c.platform === 'aip' && new URL(url).host !== c.host)) return;
   const fresh = Date.now() - c.at < 5 * 60000;
   if (fresh && !loginError) {
     if (!c.password) return;
+    if (c.platform === 'orcid' && platform === 'orcid' && !/^\/oauth\//.test(new URL(url).pathname)) return;
     if (platform === 'scholarone' && (s1SiteOf(url) !== c.site || !authorPage)) return;
     if (SESSION_SITES[platform] && !SESSION_SITES[platform].pages.test(url)) return;
     if (platform === 'tcct' && !new URL(url).pathname.endsWith('/author.php')) return;
@@ -663,6 +679,7 @@ async function isIeeeS1Site(site) {
 }
 
 async function saveCaptured(c) {
+  if (c.platform === 'orcid') return saveOrcid(c);
   const adapterId = adapterOfCred(c.platform);
   const myEpoch = epoch;
   const myGen = generation[adapterId];
@@ -704,6 +721,30 @@ async function saveCaptured(c) {
   if (changed || p.status !== 'ok') chrome.alarms.create(`soon:${adapterId}`, { delayInMinutes: 1 });
 }
 
+/** 用 ORCID 账号登录的平台（你用 ORCID 登录过的，加上 SIAM：它没有密码时本来就走 ORCID）。 */
+async function orcidAdapters() {
+  const used = Object.keys((await getPlatformState('orcid')).usedBy || {}).map((k) => k.split(':')[0]);
+  return [...new Set([...used, 'aip'])];
+}
+
+/** ORCID 账号换了（记下、填写、允许访问 orcid.org）：用它的平台卡在登录过期的，一分钟后再查。 */
+async function retryOrcidUsers() {
+  for (const id of await orcidAdapters()) await retrySoonIfStuck(id, 1);
+}
+
+/** 你用 ORCID 登录投稿网站时记下的 ORCID 账号。 */
+async function saveOrcid(c) {
+  const myEpoch = epoch;
+  const cur = (await readVault()).creds?.orcid;
+  if (myEpoch !== epoch) return;
+  await noteOrcidUse(c.orcid);
+  if (!cur || cur.username !== c.username || cur.password !== c.password) {
+    await setCredential('orcid', c.username, c.password, 'captured');
+    await log(B('账号', 'Account'), B('已记住 ORCID 账号（来自你的手动登录）', 'Saved the ORCID account from manual sign-in'));
+  }
+  await retryOrcidUsers();
+}
+
 // ───────────────────────── 其他投稿网站（通用识别） ─────────────────────────
 
 const WEB_SCRIPT = 'web-capture';
@@ -733,13 +774,13 @@ async function syncWebScripts() {
 }
 
 /**
- * 清单里没有的登录页（MDPI 的 auth.mdpi.com、SIAM 期刊）：你允许访问后注入页面脚本，用于自动登录和记下手动登录的账号。
+ * 登录页（MDPI 的 auth.mdpi.com、SIAM 期刊、orcid.org）：允许访问时注入页面脚本，用于自动登录和记下手动登录的账号。
  * SIAM 按允许访问的网站注册，不等期刊加入：允许之后的第一次登录就能记下账号。
  */
 async function syncLoginScripts() {
   const { origins = [] } = await chrome.permissions.getAll();
   const siam = origins.filter((o) => { const site = /^https:\/\/([^/]+)\/\*$/.exec(o)?.[1]; return !!site && PXP_SITE.test(site) && pxpNeedsGrant(site); });
-  await syncScript({ id: LOGIN_SCRIPT, matches: await granted([...Object.values(LOGIN_PERMISSION), ...siam]), js: ['content/login.js'], runAt: 'document_idle' });
+  await syncScript({ id: LOGIN_SCRIPT, matches: await granted([...new Set([...Object.values(LOGIN_PERMISSION), ORCID_PERMISSION, SIAM_PERMISSION, ...siam])]), js: ['content/login.js'], runAt: 'document_idle' });
 }
 
 chrome.permissions.onAdded.addListener(async (p) => {
@@ -750,7 +791,8 @@ chrome.permissions.onAdded.addListener(async (p) => {
   const own = Object.keys(PERMISSION).map((id) => [id, platformOrigins(id)]);
   for (const [id, patterns] of own) if (patterns.some((x) => origins.includes(x)) && (await byId[id].enabled(await makeCtx(byId[id])))) enqueue(id, { reason: '允许访问后' });
   if (origins.some((o) => /manuscriptcentral\.com/.test(o))) enqueue('scholarone', { reason: '允许访问后' });
-  const known = own.flatMap(([, patterns]) => patterns);
+  if (origins.includes(ORCID_PERMISSION)) await retryOrcidUsers();
+  const known = [...own.flatMap(([, patterns]) => patterns), ORCID_PERMISSION];
   if (origins.some((o) => !/manuscriptcentral\.com/.test(o) && !known.includes(o)) && (await web.enabled(await makeCtx(web)))) enqueue('web', { reason: '允许后台更新' });
 });
 chrome.permissions.onRemoved.addListener(() => Promise.all([syncWebScripts(), syncLoginScripts()]));
@@ -997,6 +1039,7 @@ async function uiState() {
       s1Ungranted: await s1Ungranted(settings.scholaroneSites, rexState.sites, Object.keys(s1.tokens || {}), ownSites),
     },
     // 已连接的平台；AIP 另外带上加进来的期刊和其中登录过期的期刊
+    orcid: await orcidInfo(),
     sessions: Object.fromEntries(await Promise.all(Object.keys(SESSION_SITES).map(async (k) => {
       const st = await getPlatformState(k);
       const sites = st.sites || {};
@@ -1033,6 +1076,13 @@ async function onUiMessage(msg) {
     case 'ui:saveCred': {
       const id = String(msg.id || '');
       if (!CRED_ID.test(id) || !msg.username?.trim() || !msg.password) return { ok: false, error: L('参数不完整', 'Incomplete parameters') };
+      if (id === 'orcid') {
+        await setCredential(id, msg.username.trim(), msg.password, 'manual');
+        await syncLoginScripts();
+        await log(B('账号', 'Account'), B('已保存 ORCID 账号', 'Saved the ORCID account'));
+        await retryOrcidUsers();
+        return { ok: true };
+      }
       // 正在用旧密码查的那次作废：它被拒时不能把新密码记成「被拒」
       invalidate(adapterOfCred(id));
       await setCredential(id, msg.username.trim(), msg.password, 'manual');
@@ -1054,6 +1104,11 @@ async function onUiMessage(msg) {
     }
     case 'ui:deleteCred': {
       const id = String(msg.id);
+      if (id === 'orcid') {
+        await removeCredential(id);
+        await log(B('账号', 'Account'), B('已删除 ORCID 账号', 'Removed the ORCID account'));
+        return { ok: true };
+      }
       const pid = adapterOfCred(id);
       invalidate(pid);
       await removeCredential(id);
@@ -1236,7 +1291,7 @@ async function syncCapture(enabled) {
     const keys = Object.keys(await chrome.storage.session.get(null)).filter((k) => k.startsWith('capture:'));
     if (keys.length) await chrome.storage.session.remove(keys);
   }
-  const tabs = await chrome.tabs.query({ url: [...STATIC_MATCHES, ...Object.values(LOGIN_PERMISSION)] });
+  const tabs = await chrome.tabs.query({ url: [...STATIC_MATCHES, ...Object.values(LOGIN_PERMISSION), ORCID_PERMISSION, SIAM_PERMISSION] });
   for (const tab of tabs) chrome.tabs.sendMessage(tab.id, { type: 'tracker:captureSetting', enabled }).catch(() => {});
 }
 

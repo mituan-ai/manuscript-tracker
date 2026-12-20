@@ -6,7 +6,7 @@ import { AGU_HOME, isAgu, readAgu } from '../lib/agu.js';
 import { aguPage } from '../lib/extract.js';
 import { pagesSummary } from '../lib/report.js';
 import { scanPage, siteOf, originPattern, NATIVE_HOSTS } from '../lib/scan.js';
-import { S1_HOST, s1SiteOf, s1NeedsGrant, s1Pattern, SESSION_SITES, UNSUPPORTED_SITES, publisherOfPage, platformOrigins, sessionSiteOf, pxpSite, pxpNeedsGrant, pxpPattern } from '../lib/hosts.js';
+import { S1_HOST, s1SiteOf, s1NeedsGrant, s1Pattern, SESSION_SITES, UNSUPPORTED_SITES, publisherOfPage, platformOrigins, sessionSiteOf, pxpSite, pxpNeedsGrant, pxpPattern, ORCID_PERMISSION } from '../lib/hosts.js';
 
 const $ = (s) => document.querySelector(s);
 
@@ -162,7 +162,8 @@ async function detectHere(s) {
     const { name } = SESSION_SITES[sid];
     const site = L(...SESSION_SITES[sid].site);
     const pxp = sid === 'aip' && pxpSite(tab.url);
-    const origins = pxp && pxpNeedsGrant(pxp) ? [pxpPattern(pxp)] : platformOrigins(sid);
+    // SIAM 大多用 ORCID 登录：同一个确认框里一起允许 orcid.org（记下 ORCID 账号、过期时自动登录）
+    const origins = pxp && pxpNeedsGrant(pxp) ? [pxpPattern(pxp), ORCID_PERMISSION] : platformOrigins(sid);
     const allowed = await chrome.permissions.contains({ origins: [origins[0]] });
     if (s.sessions?.[sid] && allowed) {
       // AIP 按期刊加：这本期刊还没加进来（连接之前就打开的）就加上；在等你登录的，马上再查

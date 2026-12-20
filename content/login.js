@@ -2,6 +2,7 @@
 // 1. 工作窗口（扩展自己打开的最小化窗口）：自动填表登录，上报页面，代发同源请求。
 //    Wiley（wiley.scienceconnect.io）、MDPI（auth.mdpi.com，允许访问后动态注入）、Springer Nature（idp*.springernature.com）只填登录表单；
 //    AIP 和 SIAM 期刊网站还要上报页面、代发请求（SIAM 被 Cloudflare 拦后台请求时用）。
+//    用 ORCID 登录时（SIAM、MDPI、Springer Nature、Wiley）：在平台登录页点「用 ORCID 登录」，在 orcid.org（允许访问后动态注入）填 ORCID 账号。
 // 2. 你自己的标签页：你手动登录时记下账号（可在追踪面板的设置页关闭）；ScholarOne 页面上顺手记下表单令牌。
 // 账号密码只有在后台确认"这是扩展开的工作窗口、域名匹配"之后才会下发到这里。
 
@@ -32,6 +33,7 @@
     : host === 'auth.mdpi.com' ? 'mdpi'
     : /^[a-z0-9-]+\.peerx-press\.org$/i.test(host) || (/^[a-z0-9-]+\.siam\.org$/i.test(host) && location.pathname === '/cgi-bin/main.plex') ? 'aip'
     : /^idp(-personal-authenticator)?\.springernature\.com$/.test(host) ? 'snapp'
+    : host === 'orcid.org' ? 'orcid'
     : null;
   if (!platform) return;
   const send = (msg) => chrome.runtime.sendMessage(msg).catch(() => null);
@@ -43,6 +45,11 @@
   // ───────── 代发同源请求（仅工作窗口） ─────────
   chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     if (msg?.type === 'tracker:captureSetting') capture = msg.enabled;
+    // 工作窗口：交回这个页面（SIAM 读稿件时，窗口逐页打开，见 lib/worker.js 的 readViaTab）
+    if (msg?.type === 'tracker:html' && sender.id === chrome.runtime.id && role === 'worker') {
+      sendResponse({ url: location.href, html: document.documentElement.outerHTML });
+      return false;
+    }
     if (msg?.type !== 'tracker:fetch' || sender.id !== chrome.runtime.id || role !== 'worker') return false;
     const url = new URL(msg.url, location.href);
     if (url.origin !== location.origin) {
@@ -137,29 +144,47 @@
   // ───────── 登录表单：Wiley、MDPI、AIP、Springer Nature ─────────
   // 工作窗口里自动填，你自己的标签页里记下你填的。Wiley、Springer Nature 是两步：先填邮箱点「继续」，再出现密码框
   // （Wiley 是单页应用，同一页面里变；Springer Nature 跳到下一页）。spa：表单可能稍后才出现，要轮询。
+  // orcid：登录页上「用 ORCID 登录」的入口（2026-12 实测；SIAM 的在期刊登录页上）。ORCID 自己的登录页（orcid.org）也是单页应用。
   const FORMS = {
-    wiley: { user: '#email-input, input[name=email]', pass: 'input[type=password]', submit: '#sign-in-btn, button[type=submit]', spa: true },
-    mdpi: { user: 'input[name=_username]', pass: 'input[name=_password]', submit: 'input[type=submit], button[type=submit]' },
-    aip: { user: '#login', pass: '#password', submit: '#submit_login' },
-    snapp: { user: '#login-email, input[type=email]', pass: 'input[type=password]', submit: 'button[type=submit], input[type=submit]' },
+    wiley: { user: '#email-input, input[name=email]', pass: 'input[type=password]', submit: '#sign-in-btn, button[type=submit]', spa: true, orcid: 'button[aria-label="ORCID button"]' },
+    mdpi: { user: 'input[name=_username]', pass: 'input[name=_password]', submit: 'input[type=submit], button[type=submit]', orcid: 'a[href^="https://orcid.org/oauth/authorize"]' },
+    aip: { user: '#login', pass: '#password', submit: '#submit_login', orcid: 'a[href*="site_nm=orcid"]' },
+    snapp: { user: '#login-email, input[type=email]', pass: 'input[type=password]', submit: 'button[type=submit], input[type=submit]', orcid: '#login-via-orcid-url' },
+    orcid: { user: '#username-input', pass: '#password', submit: '#signin-button', spa: true },
   };
   const shown = (el) => (el && (el.offsetParent || el.getClientRects().length) ? el : null);
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const submitOf = (el, f) => el.form?.querySelector(f.submit) || $(f.submit);
   const loginErrorText = () =>
     textOf(
-      [...document.querySelectorAll('[role=alert], .alert, .error, [class*=error], font[color=red]')].find(
+      [...document.querySelectorAll('[role=alert], .alert, .error, [class*=error], font[color=red], app-alert-message')].find(
         (e) => shown(e) && /incorrect|invalid|wrong|not match|not recogni|failed|locked|错误|不正确/i.test(textOf(e)),
       ),
     ).slice(0, 160);
 
   async function workerForm(info) {
     const f = FORMS[platform];
+    // 这次用 ORCID 登录：点一次「用 ORCID 登录」（每个窗口只点一次，绕回来时不再点，免得来回跳）
+    if (info.via === 'orcid' && f.orcid && !sessionStorage.getItem('tracker-orcid-entry')) {
+      // 单页应用（Wiley）的入口稍后才出现，要等；普通页面看一次（已登录的页面上没有入口，马上往下报告）
+      for (let i = 0; i < (f.spa ? 30 : 1) && alive(); i++) {
+        const entry = shown($(f.orcid));
+        if (entry) {
+          sessionStorage.setItem('tracker-orcid-entry', '1');
+          await send({ type: 'tracker:page', page: { kind: 'other', url: location.href } });
+          entry.click(); // 直接调 click()：cookie 横幅挡着也能点到
+          return;
+        }
+        if (f.spa) await wait(1000);
+      }
+    }
     let userAt = 0;
     for (let i = 0; i < 120 && alive(); i++) {
       const user = shown($(f.user));
       const pass = shown($(f.pass));
-      await send({ type: 'tracker:page', page: { kind: user || pass ? 'login' : 'other', url: location.href } });
+      // AIP、SIAM：有「Log Out」链接才算登录了；Cloudflare 验证页、ORCID 跳转页都没有登录框，不能当成已登录
+      const between = platform === 'aip' && !user && !pass && !$('a[href*="form_type=logout"]');
+      await send({ type: 'tracker:page', page: { kind: user || pass ? 'login' : between ? 'between' : 'other', url: location.href } });
       // 普通页面一次就渲染好了；单页应用（Wiley）的表单可能稍后才出现，接着看
       if (!user && !pass && !f.spa) return;
       if (!info.username) {
@@ -189,6 +214,47 @@
         await wait(400);
         submit.click();
         userAt = Date.now();
+      }
+      await wait(1000);
+    }
+  }
+
+  // ───────── 工作窗口：orcid.org ─────────
+  // 登录页填 ORCID 账号。授权页（Authorize access）只在这个窗口里是扩展刚用你的 ORCID 账号登上的时候点：
+  // 借浏览器里现成的登录时，登着的可能是别人的 ORCID，留给你。要两步验证、要你授权时报告后停下，由后台处理。
+  async function workerOrcid(info) {
+    const f = FORMS.orcid;
+    const FILLED = 'tracker-orcid-filled';
+    const AUTHORIZED = 'tracker-orcid-authorized';
+    for (let i = 0; i < 120 && alive(); i++) {
+      const user = shown($(f.user));
+      const pass = shown($(f.pass));
+      const allow = shown($('#authorize-button'));
+      const kind = shown($('#totp')) ? 'two-factor' : allow && !sessionStorage.getItem(FILLED) ? 'consent' : user || pass ? 'login' : 'other';
+      await send({ type: 'tracker:page', page: { kind, url: location.href } });
+      if (kind === 'two-factor' || kind === 'consent') return;
+      if (allow) {
+        // 只点一次：点过还停在这里就等超时，窗口留给你
+        if (!sessionStorage.getItem(AUTHORIZED)) {
+          sessionStorage.setItem(AUTHORIZED, '1');
+          await wait(400);
+          allow.click();
+        }
+        await wait(3000);
+        continue;
+      }
+      if (user && pass) {
+        if (!info.username) return; // 没有可用的 ORCID 账号：只报告是登录页
+        // 页面上已有「Invalid sign in details」时，这是第二次，后台会记成密码被拒
+        const ok = await send({ type: 'tracker:attempt', error: loginErrorText() || undefined });
+        if (!ok?.ok) return;
+        setValue(user, info.username);
+        setValue(pass, info.password);
+        sessionStorage.setItem(FILLED, '1');
+        await wait(400);
+        submitOf(pass, f)?.click();
+        await wait(8000);
+        continue;
       }
       await wait(1000);
     }
@@ -265,7 +331,8 @@
   }
 
   // ───────── 启动 ─────────
-  const loginForm = [...document.querySelectorAll('input[type=password]')].some((el) => el.offsetParent || el.getClientRects().length);
+  // ORCID 的登录表单晚于页面出现：看网址
+  const loginForm = platform === 'orcid' ? location.pathname.startsWith('/signin') : [...document.querySelectorAll('input[type=password]')].some((el) => el.offsetParent || el.getClientRects().length);
   // 登录失败后的错误页（PaperPlaza 是一个没有密码框的 "Error message" 页），不能当成登录成功
   const loginError =
     /^\s*error/i.test(document.title) ||
@@ -278,11 +345,18 @@
     if (role === 'worker') {
       if (platform === 'scholarone') workerScholarOne(info);
       else if (platform === 'ieee' || platform === 'rex') workerIeee(info);
+      else if (platform === 'orcid') workerOrcid(info);
       else if (FORMS[platform]) workerForm(info);
       return;
     }
     capture = info.capture;
     setupCapture();
+    // 你在用 ORCID 登录投稿网站：记下是哪个平台（以后它的登录过期时用 ORCID 自动登录）。不含账号
+    if (platform === 'orcid') send({ type: 'tracker:orcidUse', platform });
+    else if (FORMS[platform]?.orcid)
+      document.addEventListener('click', (e) => {
+        if (e.target.closest?.(FORMS[platform].orcid)) send({ type: 'tracker:orcidUse', platform });
+      }, true);
     if (platform === 'scholarone') {
       const s1 = s1Info();
       if ((s1.kind === 'menu' || s1.kind === 'dashboard') && s1.roleId) {

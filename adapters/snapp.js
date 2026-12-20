@@ -12,6 +12,7 @@ import { PERMISSION, SESSION_SITES } from '../lib/hosts.js';
 import { TrackerError, needCredential, needHuman, parseError } from '../lib/errors.js';
 import { parseDate, stageOf, STAGES } from '../lib/normalize.js';
 import { B, mapB } from '../lib/i18n.js';
+import { orcidPlan } from '../lib/orcid.js';
 
 const ORIGIN = 'https://submission.springernature.com';
 const LIST = `${ORIGIN}/your-submissions`;
@@ -58,9 +59,17 @@ export default {
     };
     // 没登录时返回 null（交给最小化窗口续登）
     const listPage = () => open(LIST).catch((e) => (e.code === 'need-human' ? null : Promise.reject(e)));
-    const list =
-      (await listPage()) ||
-      (await ctx.signIn({ credId: 'snapp', url: LIST, label: 'Springer Nature', ready: (_w, tab) => SESSION_SITES.snapp.pages.test(tab.url || ''), check: listPage }));
+    // 没有 Springer Nature 密码、你用 ORCID 登录的：登录页上点「Continue with ORCID」（页面脚本），在 orcid.org 填 ORCID 账号
+    const signIn = async () =>
+      ctx.signIn({
+        credId: 'snapp',
+        ...((await ctx.getCred('snapp')) ? null : await orcidPlan(ctx, 'snapp')),
+        url: LIST,
+        label: 'Springer Nature',
+        ready: (_w, tab) => SESSION_SITES.snapp.pages.test(tab.url || ''),
+        check: listPage,
+      });
+    const list = (await listPage()) || (await signIn());
     if (!list) throw expired();
     if (!list.list) throw parseError(B('Springer Nature 的稿件列表页没有认出来，可能改版了', 'The Springer Nature submissions page was not recognised; the site may have changed'));
     if (!list.details.length && !list.empty) throw parseError(B('Springer Nature 的稿件列表里没有找到稿件链接，可能改版了', 'No manuscript links on the Springer Nature submissions page; the site may have changed'));

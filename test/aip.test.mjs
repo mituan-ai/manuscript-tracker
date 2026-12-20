@@ -137,31 +137,35 @@ test('SIAM：和 AIP 一起查；没允许访问的期刊只提示，不影响�
   }
 });
 
-test('SIAM：后台请求返回人机验证页 → 在最小化窗口里过验证后由页面代发请求', async () => {
+test('SIAM：后台请求返回人机验证页 → 在最小化窗口里过验证后逐页打开读稿件', async () => {
   const S = 'simax.siam.org';
   const CF = '<html><head><title>Just a moment...</title></head><body><script>window._cf_chl_opt={}</script></body></html>';
   const { ctx, state } = setup({ [A]: { home: HOME, detail: DETAIL }, [S]: { home: CF, status: 403 } }, { [A]: { journal: 'JAP' }, [S]: { journal: 'SIMAX', okAt: 1 } });
   ctx.platform = 'aip';
-  // 窗口里的页面：先是验证页，代发的请求也被拦；页面重新加载（过了验证）后能读到稿件
-  let passed = false;
+  // 窗口：先是人机验证的中转页（between），过了验证跳回主页；之后每次打开新页面，页面脚本报告并交回 HTML
+  let url = `https://${S}/cgi-bin/main.plex?form_type=home&__cf_chl_rt_tk=x`;
   const closed = [];
   chrome.windows = {
     create: async () => {
-      setTimeout(() => onWorkerPage(10, { kind: 'other', url: `https://${S}/cgi-bin/main.plex` }), 1);
+      setTimeout(() => onWorkerPage(10, { kind: 'between', url }), 1);
+      setTimeout(() => {
+        url = `https://${S}/cgi-bin/main.plex?form_type=home`;
+        onWorkerPage(10, { kind: 'other', url });
+      }, 5);
       return { id: 20, tabs: [{ id: 10 }] };
     },
     remove: async (id) => closed.push(id),
   };
   chrome.tabs = {
-    get: async () => ({ status: 'complete', url: `https://${S}/cgi-bin/main.plex` }),
-    sendMessage: async (_tab, { url }) => {
-      if (!passed) {
-        passed = true;
-        setTimeout(() => onWorkerPage(10, { kind: 'other', url }), 1);
-        return { ok: true, res: { url, status: 403, ok: false, contentType: 'text/html', text: CF } };
-      }
+    get: async () => ({ status: 'complete', url }),
+    update: async (_tab, o) => {
+      url = o.url;
+      setTimeout(() => onWorkerPage(10, { kind: 'other', url }), 1);
+    },
+    sendMessage: async (_tab, msg) => {
+      assert.equal(msg.type, 'tracker:html');
       const detail = new URL(url).searchParams.get('form_type') === 'view_ms';
-      return { ok: true, res: { url, status: 200, ok: true, contentType: 'text/html', text: detail ? DETAIL.replace('JAP26-AR-00001', 'M200046') : HOME } };
+      return { url, html: detail ? DETAIL.replace('JAP26-AR-00001', 'M200046') : HOME };
     },
   };
   const r = await aip.run(ctx);
@@ -176,7 +180,7 @@ test('SIAM：登录过期、没有能用的密码（被拒过）→ 不填表，
   const S = 'simax.siam.org';
   const pages = { [S]: { home: LOGIN, detail: DETAIL } };
   const { ctx, state } = setup(pages, { [S]: { journal: 'SIMAX', okAt: 1 } });
-  ctx.getCred = async (id) => ({ id, savedAt: 5, username: 'u', password: 'p' });
+  ctx.getCred = async (id) => (id === `aip:${S}` ? { id, savedAt: 5, username: 'u', password: 'p' } : null);
   state().rejected = { [S]: `aip:${S}@5` };
   let opts = null;
   ctx.signIn = async (o) => {
@@ -189,6 +193,35 @@ test('SIAM：登录过期、没有能用的密码（被拒过）→ 不填表，
   assert.equal(opts.url, `https://${S}/cgi-bin/main.plex?form_type=sso_site_redirect&site_nm=orcid`);
   assert.deepEqual(r.items.map((i) => i.key), ['aip:JAP26-AR-00001']);
   assert.deepEqual(state().expired, []);
+});
+
+test('SIAM：没有期刊密码、有 ORCID 账号 → 用 ORCID 账号登录（不用你在 SIAM 上用过 ORCID 的记号）', async () => {
+  const S = 'simax.siam.org';
+  const pages = { [S]: { home: LOGIN, detail: DETAIL } };
+  const { ctx } = setup(pages, { [S]: { journal: 'SIMAX', okAt: 1 } });
+  ctx.getCred = async (id) => (id === 'orcid' ? { id, savedAt: 7, username: 'me@x.org', password: 'p' } : null);
+  let opts = null;
+  ctx.signIn = async (o) => {
+    opts = o;
+    pages[S].home = HOME;
+    return o.check();
+  };
+  await aip.run(ctx);
+  assert.equal(opts.credId, 'orcid');
+  assert.equal(opts.orcid, `aip:${S}`);
+  assert.equal(opts.url, `https://${S}/cgi-bin/main.plex?form_type=sso_site_redirect&site_nm=orcid`);
+});
+
+test('SIAM：ORCID 密码被拒过、还没更新 → 只借现成的 ORCID 登录，不再填表', async () => {
+  const S = 'simax.siam.org';
+  const { ctx, state } = setup({ [S]: { home: LOGIN } }, { [S]: { journal: 'SIMAX', okAt: 1 } });
+  ctx.getCred = async (id) => (id === 'orcid' ? { id, savedAt: 7, username: 'me@x.org', password: 'p' } : null);
+  state().rejected = 'orcid@7'; // 测试里所有状态共用一份：这里当作 state:orcid
+  let opts = null;
+  ctx.signIn = async (o) => ((opts = o), null);
+  await assert.rejects(aip.run(ctx), (e) => e.code === 'need-human');
+  assert.equal(opts.credId, null);
+  assert.equal(opts.orcid, `aip:${S}`);
 });
 
 test('AIP：没有密码时不去试 ORCID（只在 SIAM 上核实过），按登录过期处理', async () => {
