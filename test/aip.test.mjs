@@ -5,6 +5,7 @@ import { parseHTML } from 'linkedom';
 import { pxpPage } from '../lib/extract.js';
 import { response } from './fake.mjs';
 import { request } from '../lib/http.js';
+import { onWorkerPage } from '../lib/worker.js';
 
 const { default: aip } = await import('../adapters/aip.js');
 
@@ -136,17 +137,37 @@ test('SIAM：和 AIP 一起查；没允许访问的期刊只提示，不影响�
   }
 });
 
-test('SIAM：返回人机验证页 → 提示打开一次期刊网站，记进 verify；读成功后清除', async () => {
+test('SIAM：后台请求返回人机验证页 → 在最小化窗口里过验证后由页面代发请求', async () => {
   const S = 'simax.siam.org';
   const CF = '<html><head><title>Just a moment...</title></head><body><script>window._cf_chl_opt={}</script></body></html>';
-  const pages = { [A]: { home: HOME, detail: DETAIL }, [S]: { home: CF, status: 403 } };
-  const { ctx, state } = setup(pages, { [A]: { journal: 'JAP' }, [S]: { journal: 'SIMAX', okAt: 1 } });
+  const { ctx, state } = setup({ [A]: { home: HOME, detail: DETAIL }, [S]: { home: CF, status: 403 } }, { [A]: { journal: 'JAP' }, [S]: { journal: 'SIMAX', okAt: 1 } });
+  ctx.platform = 'aip';
+  // 窗口里的页面：先是验证页，代发的请求也被拦；页面重新加载（过了验证）后能读到稿件
+  let passed = false;
+  const closed = [];
+  chrome.windows = {
+    create: async () => {
+      setTimeout(() => onWorkerPage(10, { kind: 'other', url: `https://${S}/cgi-bin/main.plex` }), 1);
+      return { id: 20, tabs: [{ id: 10 }] };
+    },
+    remove: async (id) => closed.push(id),
+  };
+  chrome.tabs = {
+    get: async () => ({ status: 'complete', url: `https://${S}/cgi-bin/main.plex` }),
+    sendMessage: async (_tab, { url }) => {
+      if (!passed) {
+        passed = true;
+        setTimeout(() => onWorkerPage(10, { kind: 'other', url }), 1);
+        return { ok: true, res: { url, status: 403, ok: false, contentType: 'text/html', text: CF } };
+      }
+      const detail = new URL(url).searchParams.get('form_type') === 'view_ms';
+      return { ok: true, res: { url, status: 200, ok: true, contentType: 'text/html', text: detail ? DETAIL.replace('JAP26-AR-00001', 'M200046') : HOME } };
+    },
+  };
   const r = await aip.run(ctx);
-  assert.deepEqual(r.items.map((i) => i.key), ['aip:JAP26-AR-00001']);
-  assert.match(r.warnings[0], /SIMAX：需要人机验证，打开一次期刊网站即可/);
-  assert.deepEqual(state().verify, [S]);
-  assert.equal(aip.openUrlFor(state()), `https://${S}/cgi-bin/main.plex?form_type=home`);
-  pages[S] = { home: HOME, detail: DETAIL.replace('JAP26-AR-00001', 'M200046') };
-  await aip.run(ctx);
+  assert.deepEqual(r.items.map((i) => i.key).sort(), ['aip:JAP26-AR-00001', 'aip:M200046']);
+  assert.deepEqual(r.warnings, []);
+  assert.deepEqual(closed, [20]);
   assert.deepEqual(state().verify, []);
+  assert.ok(state().sites[S].okAt > 1);
 });
