@@ -30,6 +30,10 @@ test('状态归类：各平台真实出现过的状态', () => {
     Rejected: 'rejected',
     'In Review': 'reviewing',
     Withdrawn: 'withdrawn',
+    // Springer Nature
+    'Transfer completed - done': 'transferred',
+    'Submission withdrawn - done': 'withdrawn',
+    'To transfer - action needed': 'unknown',
     // PaperPlaza / TCCT
     Received: 'submitted',
     已收到初稿: 'submitted',
