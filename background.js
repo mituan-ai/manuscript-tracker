@@ -732,9 +732,13 @@ async function syncWebScripts() {
   await syncScript({ id: WEB_SCRIPT, matches, js: ['content/capture.js'], runAt: 'document_idle', allFrames: true });
 }
 
-/** 清单里没有的登录页（MDPI 的 auth.mdpi.com、SIAM 期刊）：你允许访问后注入页面脚本，用于自动登录和记下手动登录的账号。 */
+/**
+ * 清单里没有的登录页（MDPI 的 auth.mdpi.com、SIAM 期刊）：你允许访问后注入页面脚本，用于自动登录和记下手动登录的账号。
+ * SIAM 按允许访问的网站注册，不等期刊加入：允许之后的第一次登录就能记下账号。
+ */
 async function syncLoginScripts() {
-  const siam = Object.keys((await getPlatformState('aip')).sites || {}).filter(pxpNeedsGrant).map(pxpPattern);
+  const { origins = [] } = await chrome.permissions.getAll();
+  const siam = origins.filter((o) => { const site = /^https:\/\/([^/]+)\/\*$/.exec(o)?.[1]; return !!site && PXP_SITE.test(site) && pxpNeedsGrant(site); });
   await syncScript({ id: LOGIN_SCRIPT, matches: await granted([...Object.values(LOGIN_PERMISSION), ...siam]), js: ['content/login.js'], runAt: 'document_idle' });
 }
 
@@ -997,7 +1001,7 @@ async function uiState() {
       const st = await getPlatformState(k);
       const sites = st.sites || {};
       // 只列登录成功过的期刊（只打开过登录页的不算）
-      return [k, st.connected ? { journals: Object.values(sites).filter((x) => x.okAt).map((x) => x.journal), expired: (st.expired || []).map((x) => sites[x]?.journal || x), rejected: rejectedSites(k, st.rejected, creds.creds) } : null];
+      return [k, st.connected ? { journals: Object.values(sites).filter((x) => x.okAt).map((x) => x.journal), sites: Object.entries(sites).map(([site, x]) => [site, x.journal || site]), expired: (st.expired || []).map((x) => sites[x]?.journal || x), rejected: rejectedSites(k, st.rejected, creds.creds) } : null];
     }))),
     // 你断开过的（打开它的页面时不会自动连上）
     sessionOff: (await Promise.all(Object.keys(SESSION_SITES).map(async (k) => (await getPlatformState(k)).off && k))).filter(Boolean),

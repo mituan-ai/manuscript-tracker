@@ -10,7 +10,7 @@ import { INTERVALS } from '../lib/store.js';
 import { MIN_PASSWORD } from '../lib/backup.js';
 import { parseIds, trackingKeys } from '../lib/tracking.js';
 import { originPattern } from '../lib/scan.js';
-import { parseS1Site, s1NeedsGrant, s1Pattern, PERMISSION, SESSION_SITES, LOGIN_PERMISSION, platformOrigins } from '../lib/hosts.js';
+import { parseS1Site, s1NeedsGrant, s1Pattern, PERMISSION, SESSION_SITES, LOGIN_PERMISSION, platformOrigins, pxpNeedsGrant, pxpPattern } from '../lib/hosts.js';
 
 // 界面文字用 L(中文, English)。切换语言会重新加载页面，所以模块顶层的 L() 也总是当前语言。
 const $ = (s, root = document) => root.querySelector(s);
@@ -335,6 +335,7 @@ const adapterUrl = (id) => state?.adapters.find((a) => a.id === id)?.openUrl || 
 function credFormHtml(id, hint, user, submit = L('保存并验证', 'Save and verify')) {
   return `<form data-id="${id}" autocomplete="off" hidden>
       ${hint ? `<div class="hint">${esc(hint)}</div>` : ''}
+      ${id === 'aip' ? `<select name="site" aria-label="${L('期刊', 'Journal')}"></select>` : ''}
       <div class="two"><input name="username" aria-label="${esc(user)}" placeholder="${esc(user)}" autocomplete="off" required><input name="password" aria-label="${L('密码', 'Password')}" type="password" placeholder="${L('密码', 'Password')}" autocomplete="new-password" required></div>
       <div class="row"><button class="primary sm" type="submit">${submit}</button><button class="sm ghost" type="button" data-cancel>${L('取消', 'Cancel')}</button></div>
     </form>`;
@@ -655,7 +656,7 @@ function renderSession(blk, id) {
     : journals ? L('登录你投稿的期刊网站后点扩展图标即可加入', 'Sign in to your journal site, then click the extension icon')
     : ''; // 已连接：卡片右上角已经写着，这里不重复
   const account = c
-    ? `<b>${esc(c.username)}</b>${rejected ? ` · ${badText(L('密码被拒绝，请更新', 'Password rejected; please update it'))}` : ''}`
+    ? `${id === 'aip' ? L('AIP 通用账号：', 'AIP shared account: ') : ''}<b>${esc(c.username)}</b>${rejected ? ` · ${badText(L('密码被拒绝，请更新', 'Password rejected; please update it'))}` : ''}`
     : '';
   const ownLine = own.length
     ? `${L('各期刊的账号：', 'Per-journal accounts: ')}${own.map(([k, x]) => `<code>${esc(k.slice(id.length + 1))}</code> ${esc(x.username)}${rejectedSites.includes(k.slice(id.length + 1)) ? ` ${badText(L('密码被拒绝，在该期刊网站登录一次即可更新', 'Password rejected; sign in on the journal site once to update it'))}` : ''} <button class="link danger" type="button" data-delete="${esc(k)}">${L('删除', 'Delete')}</button>`).join('；')}`
@@ -665,10 +666,18 @@ function renderSession(blk, id) {
   const acts = [];
   if (loginBlocked && granted) acts.push(`<button class="sm primary" type="button" data-login-grant="${id}">${L('允许', 'Allow')}</button>`);
   if (sessionOn && !granted) acts.push(`<button class="sm primary" type="button" data-session-on="${id}">${L('允许', 'Allow')}</button>`);
-  if (canSave && sessionOn) acts.push(c ? `<button class="sm ghost" type="button" data-edit>${L('更换账号', 'Change account')}</button><button class="sm ghost danger" type="button" data-delete="${id}">${L('删除账号', 'Delete account')}</button>` : `<button class="sm ghost" type="button" data-edit>${L('填写账号', 'Add account')}</button>`);
+  if (canSave && sessionOn) acts.push(c && id !== 'aip' ? `<button class="sm ghost" type="button" data-edit>${L('更换账号', 'Change account')}</button><button class="sm ghost danger" type="button" data-delete="${id}">${L('删除账号', 'Delete account')}</button>` : `<button class="sm ghost" type="button" data-edit>${L('填写账号', 'Add account')}</button>${c ? `<button class="sm ghost danger" type="button" data-delete="${id}">${L('删除通用账号', 'Delete shared account')}</button>` : ''}`);
   acts.push(sessionOn ? `<button class="sm ghost danger" type="button" data-session-off="${id}">${L('断开', 'Disconnect')}</button>` : `<button class="sm primary" type="button" data-session-on="${id}">${L('连接', 'Connect')}</button>`);
   setHtml($('[data-acts]', blk), acts.join(''));
   const form = $('form', blk);
+  const pick = form && $('select[name=site]', form);
+  // AIP / SIAM：选通用账号或某一本期刊；SIAM 只能用自己期刊的账号，默认选还没有账号的那本
+  if (pick && !form.dataset.open) {
+    const sites = state.sessions?.aip?.sites || [];
+    const first = sites.find(([x]) => pxpNeedsGrant(x) && !state.creds.creds[`aip:${x}`])?.[0] || '';
+    pick.innerHTML = [['', L('AIP 通用账号', 'AIP shared account')], ...sites.map(([x, j]) => [x, `${j}（${x}）`])]
+      .map(([v, t]) => `<option value="${esc(v)}" ${v === first ? 'selected' : ''}>${esc(t)}</option>`).join('');
+  }
   if (form && !form.dataset.open && !form.matches(':focus-within')) form.hidden = !rejected;
 }
 
@@ -787,7 +796,9 @@ async function onSubmit(e) {
     id = `scholarone:${site}`;
     if (s1NeedsGrant(site)) origins = [s1Pattern(site)];
   } else if (SESSION_CRED[id]) {
-    origins = platformOrigins(id);
+    const site = id === 'aip' && String(fd.get('site') || '');
+    if (site) id = `aip:${site}`;
+    origins = site && pxpNeedsGrant(site) ? [pxpPattern(site)] : platformOrigins(site ? 'aip' : id);
   } else {
     if (SLOT[id]?.perm) origins = [SLOT[id].perm];
   }

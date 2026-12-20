@@ -172,25 +172,30 @@ test('SIAM：后台请求返回人机验证页 → 在最小化窗口里过验�
   assert.ok(state().sites[S].okAt > 1);
 });
 
-test('SIAM：密码被拒过的账号，被拦后改用窗口时也不再拿去登录', async () => {
+test('SIAM：登录过期、没有能用的密码（被拒过）→ 不填表，借浏览器里的 ORCID 登录后重读', async () => {
   const S = 'simax.siam.org';
-  const CF = '<html><head><title>Just a moment...</title></head><body><script>window._cf_chl_opt={}</script></body></html>';
-  const { ctx, state } = setup({ [S]: { home: CF, status: 403 } }, { [S]: { journal: 'SIMAX', okAt: 1 } });
-  ctx.platform = 'aip';
+  const pages = { [S]: { home: LOGIN, detail: DETAIL } };
+  const { ctx, state } = setup(pages, { [S]: { journal: 'SIMAX', okAt: 1 } });
   ctx.getCred = async (id) => ({ id, savedAt: 5, username: 'u', password: 'p' });
   state().rejected = { [S]: `aip:${S}@5` };
-  const creds = [];
-  chrome.windows = {
-    create: async () => {
-      setTimeout(() => onWorkerPage(10, { kind: 'login', url: `https://${S}/cgi-bin/main.plex` }), 1);
-      return { id: 20, tabs: [{ id: 10 }] };
-    },
-    remove: async () => {},
+  let opts = null;
+  ctx.signIn = async (o) => {
+    opts = o;
+    pages[S].home = HOME; // ORCID 还登着：跳回期刊，已登录
+    return o.check();
   };
-  chrome.tabs = { get: async () => (creds.push(getWorker(10)?.credId), { status: 'complete', url: `https://${S}/cgi-bin/main.plex` }) };
+  const r = await aip.run(ctx);
+  assert.equal(opts.credId, null);
+  assert.equal(opts.url, `https://${S}/cgi-bin/main.plex?form_type=sso_site_redirect&site_nm=orcid`);
+  assert.deepEqual(r.items.map((i) => i.key), ['aip:JAP26-AR-00001']);
+  assert.deepEqual(state().expired, []);
+});
+
+test('AIP：没有密码时不去试 ORCID（只在 SIAM 上核实过），按登录过期处理', async () => {
+  const { ctx, state } = setup({ [A]: { home: LOGIN } }, { [A]: { journal: 'JAP', okAt: 1 } });
+  ctx.signIn = async () => assert.fail('不该打开登录窗口');
   await assert.rejects(aip.run(ctx), (e) => e.code === 'need-human');
-  assert.deepEqual([...new Set(creds)], [null]);
-  assert.deepEqual(state().expired, [S]);
+  assert.deepEqual(state().expired, [A]);
 });
 
 // SIAM 投出的稿件在「Live Manuscripts (1)」文件夹里，文件夹和状态页照 2026-12 用户截图模拟

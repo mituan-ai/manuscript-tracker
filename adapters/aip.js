@@ -3,7 +3,9 @@
 // 或「Live Manuscripts」等文件夹里（SIAM 只给 status_details 链接）；详情页有 Manuscript #、Current Stage、Submission Date。
 // 草稿的详情页有「Continue Partial Submission」，不追踪。
 // 登录 Cookie 几个小时就失效：用保存的账号在最小化窗口里登录（content/login.js 填表）。账号按期刊记在 aip:<网站>，
-// 通用的 aip 账号只用于 AIP 期刊。密码被拒后记在 rejected[网站]，换密码之前不再试，免得账号被锁。
+// 你在期刊网站登录时自动记下，也可以在账号页填；通用的 aip 账号只用于 AIP 期刊。密码被拒后记在 rejected[网站]，换密码之前不再试。
+// SIAM 没有密码时借浏览器里的 ORCID 登录：登录页的「Log in through ORCID」在 ORCID 还登着、授权过 SIAM 时
+// 几秒内直接跳回、已登录（2026-12 实测），不用输入任何东西。
 // SIAM 的 Cloudflare 常拦后台请求、不拦网页：被拦时在最小化窗口里打开期刊，由页面代发请求读稿件。
 // 只读：只打开同一网站上的主页、稿件文件夹和稿件详情页（lib/extract.js 的 pxpPage 负责筛链接）。
 
@@ -18,6 +20,8 @@ const MAX_FOLDERS = 6;
 const MAX_MANUSCRIPTS = 60; // 每本期刊
 
 const pxpHome = (site) => `https://${site}/cgi-bin/main.plex?form_type=home`;
+// SIAM 登录页上的 ORCID 登录链接（2026-12 实测，不带会话参数）
+const orcidLogin = (site) => `https://${site}/cgi-bin/main.plex?form_type=sso_site_redirect&site_nm=orcid`;
 
 /** 稿件详情页解析结果 → 稿件；草稿返回 null。 */
 export function aipItem(d, site, journal) {
@@ -93,26 +97,20 @@ async function siteCred(ctx, site) {
   return (await ctx.getState()).rejected?.[site] === stamp ? null : { credId: `aip:${site}`, stamp };
 }
 
-/** 登录窗口报密码错误时记下这个账号，换密码之前不再试。 */
-async function noteRejected(ctx, site, cred, e) {
-  if (cred && e.code === 'auth-rejected') await ctx.updateState((st) => ({ ...st, rejected: { ...st.rejected, [site]: cred.stamp } }));
-}
-
 /**
  * 后台请求被人机验证拦下时，在最小化窗口里打开期刊主页，浏览器过了验证后由页面代发同源请求读稿件。
- * 停在登录页时，有账号就等页面脚本填表登录，没有账号返回 null（同登录过期）。要你点验证时，超时后窗口留给你（need-human）。
+ * 停在登录页时返回 null（同登录过期，由 signInSite 登录）。要你点验证时，超时后窗口留给你（need-human）。
  */
 async function readSiteInWindow(ctx, site, name) {
-  const cred = await siteCred(ctx, site);
   ctx.log(B(`${name}：后台请求要人机验证，改用最小化窗口`, `${name}: CAPTCHA on background requests; using a minimized window`));
-  const w = await openWorker({ platform: ctx.platform, credId: cred?.credId || null, site, url: pxpHome(site), label: name });
+  const w = await openWorker({ platform: ctx.platform, credId: null, site, url: pxpHome(site), label: name });
   w.alive = ctx.alive;
-  let tried = null; // 每次页面加载只试一次：过了验证、登录后页面都会重新加载并报告
+  let tried = null; // 每次页面加载只试一次：过了验证后页面会重新加载并报告
   try {
     const out = await waitWorker(w, async (_w, tab) => {
       if (tab.status !== 'complete' || pxpSite(tab.url || '') !== site || !w.page || w.page.at === tried) return null;
       tried = w.page.at;
-      if (w.page.kind === 'login') return cred ? null : { r: null };
+      if (w.page.kind === 'login') return { r: null };
       try {
         return { r: await readSite(ctx, site, (url) => fetchViaTab(w.tabId, url)) };
       } catch (e) {
@@ -121,28 +119,37 @@ async function readSiteInWindow(ctx, site, name) {
       }
     });
     return out.r;
-  } catch (e) {
-    await noteRejected(ctx, site, cred, e);
-    throw e;
   } finally {
     if (isWorkerTab(w.tabId)) await closeWorker(w);
   }
 }
 
-/** 期刊返回登录页：在最小化窗口里登录。登上了返回 true；没有可用账号或没登上时返回 false。 */
+/** 读一本期刊：后台请求，被人机验证拦下时改由窗口里的页面代发。没登录时返回 null。 */
+async function readAny(ctx, site, name) {
+  try {
+    return await readSite(ctx, site);
+  } catch (e) {
+    if (e.code !== 'blocked') throw e;
+    return readSiteInWindow(ctx, site, name);
+  }
+}
+
+/**
+ * 期刊返回登录页：在最小化窗口里登录，和其他平台共用 signInWindow。有密码时页面脚本填表；
+ * SIAM 没有密码时打开 ORCID 登录链接，借浏览器里的 ORCID 登录。登上了返回 true，否则 false。
+ */
 async function signInSite(ctx, site, name) {
   const cred = await siteCred(ctx, site);
-  if (!cred) return false;
-  const home = pxpHome(site);
+  if (!cred && !pxpNeedsGrant(site)) return false;
   const ok = await ctx.signIn({
-    credId: cred.credId,
-    url: home,
+    credId: cred?.credId || null,
+    url: cred ? pxpHome(site) : orcidLogin(site),
     label: name,
-    // 登录后的页面有退出链接（页面脚本报告不是登录页）；登录途中后台不去请求，免得换掉正在用的会话
+    // 回到这本期刊、页面脚本报告不是登录页，就是登上了（SIAM 的后台请求常被拦，不再用后台请求确认）
     ready: (w, tab) => pxpSite(tab.url || '') === site && w.page?.kind === 'other',
-    check: async () => (await ctx.extract('pxpPage', (await ctx.request(home)).text, home)).signedIn || null,
+    check: () => true,
   }).catch(async (e) => {
-    await noteRejected(ctx, site, cred, e);
+    if (cred && e.code === 'auth-rejected') await ctx.updateState((st) => ({ ...st, rejected: { ...st.rejected, [site]: cred.stamp } }));
     throw e;
   });
   return !!ok;
@@ -179,14 +186,8 @@ export default {
     for (const [site, s] of sites) {
       const name = s.journal || site;
       try {
-        let r;
-        try {
-          r = await readSite(ctx, site);
-          if (!r && (await signInSite(ctx, site, name))) r = await readSite(ctx, site);
-        } catch (e) {
-          if (e.code !== 'blocked') throw e;
-          r = await readSiteInWindow(ctx, site, name);
-        }
+        let r = await readAny(ctx, site, name);
+        if (!r && (await signInSite(ctx, site, name))) r = await readAny(ctx, site, name);
         if (!ctx.alive()) return { items: [] }; // 最后一个请求途中作废：结果不会被采用
         if (r) {
           items.push(...r.items);

@@ -2,7 +2,7 @@
 
 这份清单是「支持哪些期刊」的唯一底稿，供网站、扩展、README 和宣传文案取用。扩展按投稿系统接入，同一系统上的期刊都能用，所以表里列的是代表期刊，不是全部。
 
-最后更新：2026-12-20（随 0.11.4 发布）
+最后更新：2026-12-20（随 0.11.5 发布）
 
 **对外只说两种：支持、暂不支持。**「验证情况」一列只给自己看，用来决定宣传时点不点名、出问题先查哪里，不出现在网站和扩展里。
 
@@ -89,8 +89,8 @@
 - AIP / SIAM：`adapters/aip.js` 加 `lib/extract.js` 的 `pxpPage`。
   - 读取：主页 `/cgi-bin/main.plex?form_type=home`（只靠 Cookie，登录页和主页同一个网址）→ 文字里带 Manuscripts 的文件夹（只跟一层）→ 稿件的 `view_ms` 或 `status_details` 页里的 Current Stage。只跟同一网站 `/cgi-bin/main.plex` 下的链接，`form_type` 像操作的不跟。有「Continue Partial Submission」的是草稿。文件夹名写着有稿件、却一篇也没认出来时报改版，日志里记下各页的链接种类。
   - 期刊列表：记在平台状态 `sites` 里，页面脚本看到已登录的期刊页面时由 `noticeSession` → `addAipSite` 加入。`okAt` 是最近一次读成功的时间；读成功过、后来遇到登录页的记进 `expired`，被人机验证拦下的记进 `verify`。
-  - 登录：账号按期刊记在 `aip:<网站>`；通用的 `aip` 账号只用于 AIP 期刊。密码被拒记在 `rejected[网站]`，换密码前不再试。
-  - SIAM：`*.siam.org/cgi-bin/main.plex`，网站权限按期刊在弹窗里申请（`pxpNeedsGrant`），允许后 `syncLoginScripts` 注册页面脚本。Cloudflare 常拦后台请求、不拦网页：被拦时在最小化窗口里打开期刊，由页面代发请求读取。
+  - 登录：和其他平台共用 `signInWindow`。账号按期刊记在 `aip:<网站>`（登录时自动记下，或在账号页按期刊填写）；通用的 `aip` 账号只用于 AIP 期刊。密码被拒记在 `rejected[网站]`，换密码前不再试。SIAM 没有密码时打开登录页的 ORCID 链接，借浏览器里的 ORCID 登录；ORCID 也过期时按登录过期处理（2026-12 实测 ORCID 登录几小时后也会过期）。
+  - SIAM：`*.siam.org/cgi-bin/main.plex`，网站权限按期刊在弹窗里申请（`pxpNeedsGrant`）；`syncLoginScripts` 给所有已允许的 SIAM 网站注册页面脚本，允许后的第一次登录就能记下账号。Cloudflare 常拦后台请求、不拦网页：被拦时在最小化窗口里打开期刊，由页面代发请求读取。
 - Springer Nature Snapp：`adapters/snapp.js` 加 `lib/extract.js` 的 `snappPage`。列表页 `submission.springernature.com/your-submissions` 由服务器渲染，只靠 Cookie。登录在会话 Cookie `idp_session` 里：后台请求续不上，真实页面里能（2026-12 实测），所以过期时走 `signInWindow`；登录页先填邮箱（`#login-email`），下一页填密码（密码页结构还没实测）；没登录时经 `idp.springernature.com` 跳到 `idp-personal-authenticator.springernature.com` 的登录页（只有邮箱框，没有密码框，所以按最终域名判断）；没有稿件时 `.c-submissions-list` 里是「No records found」。草稿不在列表里，草稿的详情页返回 500，所以至今没见过有稿件时的列表。详情页 `/submission-details/<uuid>`（地址来自第三方扩展 doctorqing/manuscript-tracker）都按文字找、限定在各自那一节：状态取「Current status」之后、下一节之前的第一个标题，备选「Progress so far」后面列表里带 `aria-current` 的一步（这一节只列走过的步骤，没有标记时取最后一项）；Title、Type、Journal 在「Your submission」之后找。列表页既不是空列表、又找不到详情页链接时报改版，不当成 0 篇；有下一页时提示只查了第一页；单篇详情页出错不影响其他稿件。拿到第一份真实稿件后，核对列表页的链接和详情页。
 - 弹窗里的「暂不支持」提示：`lib/hosts.js` 的 `UNSUPPORTED_SITES`（Frontiers、Taylor & Francis 新门户、ACS、Science、OpenReview），和本文「暂不支持」表一致；中文期刊系统各用各的域名，不在里面。只在没识别到稿件、又不是已添加的网站时显示；邮件模板只带网站首页，期刊名留给用户填（页面上猜出来的可能是稿件标题）。
 - 备份与恢复：`lib/backup.js`（PBKDF2-SHA256 60 万次派生 AES-GCM 密钥加密，格式 `mituan-backup` v1）和 `background.js` 的 `collectBackup`、`restoreBackup`。备份含凭证库、设置、已连接的平台（AIP 带期刊）、添加的网站和稿件记录，不含日志、会话和 ScholarOne 令牌。文件不可信：文件头（哈希、迭代次数 10 万到 200 万、各段编码和长度）严格校验，内容按白名单重建（`cleanVault`、`cleanSettings`、`newItems`）。恢复是合并：同一账号保留保存时间更晚的（一样新时保留本机的），链接和稿件号取并集，本机已有的稿件不被覆盖；恢复前作废正在进行的查询，设置、密文与稿件一次提交。本机已断开的平台保持断开，关闭的登录捕获不会被恢复操作开启。
