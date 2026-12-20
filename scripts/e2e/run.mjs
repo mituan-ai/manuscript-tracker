@@ -1,6 +1,6 @@
 // 在测试浏览器里执行一段脚本（先 npm run e2e:browser）。脚本里可用：
 //   ctx  浏览器上下文（Playwright BrowserContext），ctx.pages() 是打开的标签页
-//   sw   扩展的 service worker：sw.evaluate(() => tracker.runPlatform('wiley', { force: true }))，
+//   sw   扩展的 service worker：sw.evaluate(() => tracker.runPlatform('wiley'))，
 //        后台页面暴露了 globalThis.tracker（runPlatform、request、extract…），结果读 chrome.storage.local
 //   EXT  扩展 ID（由 manifest.json 的 key 决定）
 // 用法：npm run e2e -- "return await sw.evaluate(async () => (await chrome.storage.local.get('platforms')).platforms)"

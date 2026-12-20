@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseHTML } from 'linkedom';
-import { s1SiteOf, parseS1Site, s1Url, s1Pattern, s1NeedsGrant, S1_SITE, PERMISSION, UNSUPPORTED_SITES, publisherOfPage } from '../lib/hosts.js';
+import { s1SiteOf, parseS1Site, s1Url, s1Pattern, s1NeedsGrant, S1_SITE, PERMISSION, UNSUPPORTED_SITES, publisherOfPage, pxpSite, sessionSiteOf } from '../lib/hosts.js';
 import { credentialOriginOk } from '../lib/http.js';
 import { NATIVE_HOSTS } from '../lib/scan.js';
 import { stageOf, hideDuplicates } from '../lib/normalize.js';
@@ -16,6 +16,10 @@ test('ScholarOne 站点：mc 上只写路径，其他服务器带服务器名', 
   assert.equal(s1SiteOf('https://mc03.manuscriptcentral.com/ieee-jas'), 'mc03/ieee-jas');
   assert.equal(s1SiteOf('https://mc04.manuscriptcentral.com/DUP-JAS?PARAMS=x'), 'mc04/dup-jas');
   assert.equal(s1SiteOf('https://mc03.manuscriptcentral.com/'), null);
+  // 新版登录、重设密码页面在 /site/<期刊>/ 下，不能把 site 当成期刊
+  assert.equal(s1SiteOf('https://mc03.manuscriptcentral.com/site/ieee-jas/auth/reset-password'), 'mc03/ieee-jas');
+  assert.equal(s1SiteOf('https://mc.manuscriptcentral.com/site/t-ase/auth/login'), 't-ase');
+  assert.equal(s1SiteOf('https://mc.manuscriptcentral.com/site/'), null);
   assert.equal(s1SiteOf('https://evil.example.com/tii'), null);
   assert.equal(s1Url('tii'), 'https://mc.manuscriptcentral.com/tii');
   assert.equal(s1Url('mc03/ieee-jas'), 'https://mc03.manuscriptcentral.com/ieee-jas');
@@ -114,7 +118,7 @@ import { scanPage } from '../lib/scan.js';
 import { mdpiItem } from '../adapters/mdpi.js';
 import { wileyItems } from '../adapters/wiley.js';
 import { aipItem } from '../adapters/aip.js';
-import { pxpSite, SESSION_SITES } from '../lib/hosts.js';
+import { SESSION_SITES } from '../lib/hosts.js';
 
 test('MDPI：列表接口的一条 → 稿件（虚构数据）', () => {
   const it = mdpiItem({ ms_id: 'sensors-1234567', title: 'A Synthetic Paper', journal: 'Sensors', submission_date: '2026-10-02 08:15:00', status: 'Under review', view_url: 'https://susy.mdpi.com/user/manuscripts/review_info/abc' });
@@ -291,7 +295,7 @@ test('AIP 期刊网站：只认 https 的 *.peerx-press.org', () => {
   assert.equal(pxpSite('http://jap.peerx-press.org/'), null);
   assert.equal(pxpSite('https://peerx-press.org.evil.com/'), null);
   assert.equal(pxpSite('not a url'), null);
-  assert.ok(SESSION_SITES.aip.host.test('apl.peerx-press.org'));
+  assert.equal(sessionSiteOf('https://apl.peerx-press.org/'), 'aip');
   assert.ok(SESSION_SITES.aip.pages.test('https://apl.peerx-press.org/cgi-bin/main.plex?form_type=home'));
   assert.ok(!SESSION_SITES.aip.pages.test('https://apl.peerx-press.org/cgi-bin/main.plex?form_type=logout&ms_id_key=x'));
   assert.ok(SESSION_SITES.wiley.pages.test('https://authors.wiley.com/dashboard'));
@@ -313,7 +317,7 @@ test('暂不支持的网站和支持的不重叠', () => {
   for (const h of samples) {
     assert.ok(UNSUPPORTED_SITES.some((s) => s.host.test(h)), h);
     assert.ok(!NATIVE_HOSTS.test(h), h);
-    assert.ok(!Object.values(SESSION_SITES).some((s) => s.host.test(h)), h);
+    assert.equal(sessionSiteOf(`https://${h}/`), null, h);
   }
 });
 
@@ -336,4 +340,19 @@ test('服务器出错（5xx、限流）是暂时不可用，不是没登录', as
   assert.throws(() => throwIfDown({ status: 502 }, 'Wiley'), /Wiley 暂时不可用（HTTP 502）/);
   assert.throws(() => throwIfDown({ status: 502 }), /^Error: 暂时不可用/);
   assert.deepEqual(throwIfDown({ status: 200 }), { status: 200 });
+});
+
+test('eJournalPress 期刊网站：AIP 任何页面，SIAM 只认 /cgi-bin/main.plex', () => {
+  assert.equal(pxpSite('https://jap.peerx-press.org/'), 'jap.peerx-press.org');
+  assert.equal(pxpSite('https://simax.siam.org/cgi-bin/main.plex?form_type=home'), 'simax.siam.org');
+  assert.equal(pxpSite('https://epubs.siam.org/journal/simax'), null);
+  assert.equal(pxpSite('http://simax.siam.org/cgi-bin/main.plex'), null);
+  assert.equal(sessionSiteOf('https://simax.siam.org/cgi-bin/main.plex'), 'aip');
+  assert.equal(sessionSiteOf('https://authors.wiley.com/dashboard'), 'wiley');
+  assert.equal(sessionSiteOf('https://www.siam.org/'), null);
+  // 通用的 aip 账号不发往 SIAM；SIAM 期刊的账号只发往这本期刊
+  assert.ok(credentialOriginOk('aip', 'https://jap.peerx-press.org/cgi-bin/main.plex'));
+  assert.ok(!credentialOriginOk('aip', 'https://simax.siam.org/cgi-bin/main.plex'));
+  assert.ok(credentialOriginOk('aip:simax.siam.org', 'https://simax.siam.org/cgi-bin/main.plex'));
+  assert.ok(!credentialOriginOk('aip:simax.siam.org', 'https://sicon.siam.org/cgi-bin/main.plex'));
 });

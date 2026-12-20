@@ -15,7 +15,7 @@ import snapp from './adapters/snapp.js';
 import web, { toItems, originPattern, rekeyLegacy } from './adapters/web.js';
 import { AGU_HOME, isAgu } from './lib/agu.js';
 import { siteOf, listUrl, NATIVE_HOSTS } from './lib/scan.js';
-import { s1SiteOf, parseS1Site, S1_SITE, s1Pattern, s1NeedsGrant, PERMISSION, SESSION_SITES, LOGIN_PERMISSION, platformOrigins, pxpSite } from './lib/hosts.js';
+import { s1SiteOf, parseS1Site, S1_SITE, s1Pattern, s1NeedsGrant, PERMISSION, SESSION_SITES, LOGIN_PERMISSION, platformOrigins, pxpSite, PXP_SITE, pxpNeedsGrant, pxpPattern } from './lib/hosts.js';
 import { extract } from './lib/dom.js';
 import { credentialOriginOk, sleep, request, formWith } from './lib/http.js';
 import { CRED_ID, getCredential, setCredential, removeCredential, credentialSummary, getTrackIds, readVault, updateVault, clearVault } from './lib/vault.js';
@@ -55,12 +55,9 @@ let epoch = 0; // "全部清除"后丢弃还在路上的结果
 function enqueue(id, opts = {}) {
   if (clearing || !byId[id]) return;
   const w = waiting.get(id);
-  if (w?.epoch === epoch) {
-    w.force ||= !!opts.force;
-    return queue;
-  }
+  if (w?.epoch === epoch) return queue;
   // epoch：全部清除之前排的队，清除后不再执行
-  const job = { force: !!opts.force, reason: opts.reason || '定时', epoch };
+  const job = { reason: opts.reason || '定时', epoch };
   waiting.set(id, job);
   queue = queue
     .catch(() => {})
@@ -95,14 +92,13 @@ function credStamp(adapter, creds) {
 /** 密码被拒后、你更新账号之前，不再自动拿同一个密码去试（避免账号被锁）。 */
 const stillRejected = (adapter, p, creds) => p.status === 'auth-rejected' && p.rejectedStamp != null && p.rejectedStamp === credStamp(adapter, creds);
 
-async function makeCtx(adapter, { force = false, signal, alive = () => true } = {}) {
+async function makeCtx(adapter, { signal, alive = () => true } = {}) {
   const settings = await getSettings();
   const requests = [];
   const ctx = {
     requests,
     platform: adapter.id,
     settings,
-    force,
     alive, // false：这次查询已作废（你断开了平台或全部清除），不要再发请求、改状态
     log: (msg, level, stack) => alive() && log(adapter.label, msg, level, stack),
     request: async (url, opts) => {
@@ -151,14 +147,14 @@ function invalidate(id) {
 /** 你打开过登录后的页面、登录过、填了账号：借用浏览器登录的平台（IEEE、TCCT）开始查询。 */
 const clearNoSession = async (id) => byId[id]?.borrowsSession && updatePlatformState(id, (st) => (st.noSession === false ? st : { ...st, noSession: false }));
 
-async function runPlatform(id, { force = false, reason = '定时' } = {}) {
+async function runPlatform(id, { reason = '定时' } = {}) {
   // 在第一次 await 之前记下：之后你断开平台或全部清除，这次查询的结果就不再写回
   const myEpoch = epoch;
   const myGen = generation[id];
   const adapter = byId[id];
   const controller = new AbortController();
   controllers.set(id, controller);
-  const ctx = await makeCtx(adapter, { force, signal: controller.signal, alive: () => myEpoch === epoch && myGen === generation[id] });
+  const ctx = await makeCtx(adapter, { signal: controller.signal, alive: () => myEpoch === epoch && myGen === generation[id] });
   const { platforms = {} } = await chrome.storage.local.get('platforms');
   const prev = platforms[id] || {};
   if (!(await adapter.enabled(ctx))) {
@@ -202,7 +198,7 @@ async function runPlatform(id, { force = false, reason = '定时' } = {}) {
       message: warn || res.note || B(`${res.items.length} 篇`, `${res.items.length} manuscript${res.items.length === 1 ? '' : 's'}`),
       running: false,
       lastRunAt: Date.now(),
-      retryAt: null,
+      retryAt: res.retryLater ? Date.now() + 15 * 60000 : null, // 有期刊等着登录（你正在用 ScholarOne）
       lastOkAt: res.checked === false ? prev.lastOkAt || null : Date.now(),
       count: res.checked === false ? prev.count || 0 : res.items.length,
       ms: Date.now() - started, requests: ctx.requests,
@@ -255,8 +251,8 @@ async function runDue(reason = '定时') {
   }
 }
 
-function runAll(reason, force = false) {
-  for (const a of ADAPTERS) enqueue(a.id, { force, reason });
+function runAll(reason) {
+  for (const a of ADAPTERS) enqueue(a.id, { reason });
 }
 
 // ───────────────────────── 通知与角标 ─────────────────────────
@@ -397,6 +393,13 @@ async function migrate() {
   });
   // 0.8.1 及以前断开的平台（connected 是 false，从没连接过的没有这一项）：打开它的页面时不再自动连上
   for (const id of Object.keys(SESSION_SITES)) await updatePlatformState(id, (st) => (st.connected === false && st.off === undefined ? { ...st, off: true } : st));
+  // 0.11.0 及以前：ScholarOne 新版页面 /site/<期刊>/… 被记成了期刊「site」
+  const bogus = (k) => /^(mc\d+\/)?site$/.test(k);
+  await updatePlatformState('scholarone', (st) => {
+    if (!Object.keys(st.tokens || {}).some(bogus)) return st;
+    const keep = (o) => o && Object.fromEntries(Object.entries(o).filter(([k]) => !bogus(k)));
+    return { ...st, tokens: keep(st.tokens), names: keep(st.names) };
+  });
 }
 
 /** 安装或更新后，给已经打开的平台页面补上页面脚本：你已登录的 ScholarOne 页面可以马上提供会话令牌。 */
@@ -475,10 +478,17 @@ async function onContentMessage(msg, sender) {
     case 'tracker:webpage':
       return onWebPage(msg, sender);
     case 'tracker:s1tokens': {
-      if (isWorkerTab(tabId) || !msg.site || !msg.roleId || msg.site !== s1SiteOf(sender.url)) return { ok: false };
-      await updatePlatformState('scholarone', (st) => ({ ...st, tokens: { ...st.tokens, [msg.site]: { pairs: msg.pairs, roleId: msg.roleId, at: Date.now(), from: 'page' } } }));
-      await rememberS1Name(msg.site, msg.journal);
-      await retrySoonIfStuck('scholarone', 15);
+      const site = s1SiteOf(sender.url);
+      if (isWorkerTab(tabId) || !site || !msg.roleId) return { ok: false };
+      let added = false;
+      await updatePlatformState('scholarone', (st) => {
+        added = !st.tokens?.[site];
+        return { ...st, tokens: { ...st.tokens, [site]: { pairs: msg.pairs, roleId: msg.roleId, at: Date.now(), from: 'page' } } };
+      });
+      await rememberS1Name(site, msg.journal);
+      // 新期刊马上查（用这个页面的令牌，不会登出你）
+      if (added) retrySoon('scholarone', 1);
+      else await retrySoonIfStuck('scholarone', 15);
       return { ok: true };
     }
   }
@@ -506,9 +516,10 @@ async function captureCredential(msg, sender) {
     }
   }
   if (!msg.username || !msg.password) return { ok: false };
-  if (msg.platform === 'scholarone' && (!msg.site || msg.site !== s1SiteOf(sender.url))) return { ok: false };
-  if (msg.platform === 'aip' && msg.site !== pxpSite(sender.url)) return { ok: false };
-  const staged = { platform: msg.platform, site: msg.site, journal: cut(msg.journal, 120), username: msg.username, password: msg.password, host: new URL(sender.url).host, at: Date.now() };
+  // 期刊按页面网址认：ScholarOne 是站点，AIP 是期刊网站
+  const site = msg.platform === 'scholarone' ? s1SiteOf(sender.url) : msg.platform === 'aip' ? pxpSite(sender.url) : undefined;
+  if (site === null) return { ok: false };
+  const staged = { platform: msg.platform, site, journal: cut(msg.journal, 120), username: msg.username, password: msg.password, host: new URL(sender.url).host, at: Date.now() };
   await chrome.storage.session.set({ [key]: staged });
   return { ok: true, pending: true };
 }
@@ -586,6 +597,7 @@ async function addAipSite(url, journal) {
     added = true;
     return { ...cur, sites: { ...cur.sites, [site]: { journal: journal || site, addedAt: Date.now() } } };
   });
+  if (added && pxpNeedsGrant(site)) await syncLoginScripts();
   return added;
 }
 
@@ -602,7 +614,7 @@ chrome.tabs.onUpdated.addListener(async (tabId, info, tab) => {
 /** Wiley、MDPI、Springer Nature 登录后的稿件页（这些页面没有页面脚本）是哪个平台的；AIP 由页面脚本报告。 */
 const sessionPageOf = (url = '') => Object.keys(SESSION_SITES).find((k) => k !== 'aip' && SESSION_SITES[k].pages.test(url));
 
-// 打开了登录后的页面，说明你在用它：没连接的自动连上（你断开过的除外），新的 AIP 期刊加进来，马上查询；
+// 打开了登录后的页面，说明你在用它：没连接的自动连上（你断开过的除外），新的 AIP、SIAM 期刊加进来，马上查询；
 // 已连接、而平台还停在「登录已过期」或「被拦截」时（AIP：打开的正是登录过期的那本期刊），一分钟后再查一次
 async function sessionPage(id, tab) {
   const st = await getPlatformState(id);
@@ -690,8 +702,7 @@ async function saveCaptured(c) {
   const { platforms = {} } = await chrome.storage.local.get('platforms');
   const p = platforms[adapterId] || {};
   if (p.rejectedStamp) await setPlatformStatus(adapterId, { rejectedStamp: null });
-  // ScholarOne 不立刻查：你此刻正在用它
-  if (adapterId !== 'scholarone' && (changed || p.status !== 'ok')) chrome.alarms.create(`soon:${adapterId}`, { delayInMinutes: 1 });
+  if (changed || p.status !== 'ok') chrome.alarms.create(`soon:${adapterId}`, { delayInMinutes: 1 });
 }
 
 // ───────────────────────── 其他投稿网站（通用识别） ─────────────────────────
@@ -722,9 +733,10 @@ async function syncWebScripts() {
   await syncScript({ id: WEB_SCRIPT, matches, js: ['content/capture.js'], runAt: 'document_idle', allFrames: true });
 }
 
-/** 清单里没有的登录页（MDPI 的 auth.mdpi.com）：你允许访问后注入页面脚本，用于自动登录和记下手动登录的账号。 */
+/** 清单里没有的登录页（MDPI 的 auth.mdpi.com、SIAM 期刊）：你允许访问后注入页面脚本，用于自动登录和记下手动登录的账号。 */
 async function syncLoginScripts() {
-  await syncScript({ id: LOGIN_SCRIPT, matches: await granted(Object.values(LOGIN_PERMISSION)), js: ['content/login.js'], runAt: 'document_idle' });
+  const siam = Object.keys((await getPlatformState('aip')).sites || {}).filter(pxpNeedsGrant).map(pxpPattern);
+  await syncScript({ id: LOGIN_SCRIPT, matches: await granted([...Object.values(LOGIN_PERMISSION), ...siam]), js: ['content/login.js'], runAt: 'document_idle' });
 }
 
 chrome.permissions.onAdded.addListener(async (p) => {
@@ -874,7 +886,7 @@ async function restoreBackup(b, alive, replace) {
       const sites = { ...st.sites };
       if (id === 'aip' && isObj(src.sites)) {
         for (const [site, data] of Object.entries(src.sites)) {
-          if (pxpSite(`https://${site}/`) === site && !sites[site])
+          if (PXP_SITE.test(site) && !sites[site])
             sites[site] = { journal: cut(data?.journal || site, 120), addedAt: Date.now(), okAt: 1 };
         }
       }
@@ -1113,7 +1125,7 @@ async function onUiMessage(msg) {
       const url = String(msg.url || '');
       const added = await addAipSite(url, msg.journal);
       const checking = added || aipWaiting(await getPlatformState('aip'), url);
-      if (checking) enqueue('aip', { reason: added ? '打开了新的 AIP 期刊' : '打开了等待登录的 AIP 期刊' });
+      if (checking) enqueue('aip', { reason: added ? '打开了新的期刊' : '打开了等待登录的期刊' });
       return { ok: true, added, checking };
     }
     case 'ui:s1Add': {

@@ -106,6 +106,31 @@ test('AIP 登录页', aipOpt('aip/login.html'), () => {
   assert.equal(p.signedIn, false);
 });
 
+// SIAM（simax.siam.org）：2026-12 真实账号的空主页、草稿主页、草稿详情页、登录页，和 AIP 同一套 eJournalPress
+const SIAM_HOME = 'https://simax.siam.org/cgi-bin/main.plex?form_type=home';
+
+test('SIAM 主页：没有稿件、有草稿', aipOpt('siam/home-draft.html'), () => {
+  assert.deepEqual(pxpPage(load('siam/home-empty.html'), SIAM_HOME).manuscripts, []);
+  const p = pxpPage(load('siam/home-draft.html'), SIAM_HOME);
+  assert.equal(p.signedIn, true);
+  assert.equal(p.login, false);
+  assert.equal(p.journal, 'SIAM Journal on Matrix Analysis and Applications');
+  assert.equal(p.manuscripts.length, 1);
+  assert.match(p.manuscripts[0].url, /^https:\/\/simax\.siam\.org\/cgi-bin\/main\.plex\?form_type=view_ms&/);
+});
+
+test('SIAM 草稿详情页和登录页', aipOpt('siam/view-ms-draft.html'), async () => {
+  const { parseDate } = await import('../lib/normalize.js');
+  const d = pxpPage(load('siam/view-ms-draft.html'), SIAM_HOME).detail;
+  assert.match(d.id, /^M\d+$/);
+  assert.equal(d.status, 'Preliminary Manuscript Data Submitted');
+  assert.equal(d.draft, true);
+  assert.ok(parseDate(d.submitted) > Date.UTC(2026, 0, 1), d.submitted);
+  const login = pxpPage(load('siam/login.html'), SIAM_HOME);
+  assert.equal(login.login, true);
+  assert.equal(login.signedIn, false);
+});
+
 // Wiley：2026-12 真实账号的 cards 接口（一份草稿）
 test('Wiley cards：草稿不追踪', { skip: !has('wiley/cards-draft.json') && '缺少样本' }, async () => {
   const { wileyItems } = await import('../adapters/wiley.js');

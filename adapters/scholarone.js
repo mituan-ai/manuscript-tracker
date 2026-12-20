@@ -168,10 +168,10 @@ async function collect(ctx, s, site, venue, start, warnings) {
     }));
 }
 
-/** 你最近用过 ScholarOne 标签页时跳过，免得打断你（例如正在提交修改稿）。 */
+/** 你最近用过 ScholarOne 标签页：这时不打开登录页，免得把你登出（例如正在提交修改稿）；用令牌查询不受影响。 */
 async function userActive(ctx) {
   const mins = ctx.settings.pauseWhenActiveMinutes;
-  if (!mins || ctx.force) return false;
+  if (!mins) return false;
   const tabs = (await chrome.tabs.query({ url: 'https://*.manuscriptcentral.com/*' })).filter((t) => !isWorkerTab(t.id));
   if (!tabs.length) return false;
   if (tabs.some((t) => t.lastAccessed && Date.now() - t.lastAccessed < mins * 60000)) return true;
@@ -209,7 +209,7 @@ export default {
     }
     if (!sites.length && warnings.length) return { items: [], warnings, checked: false };
     if (!sites.length) return { items: [], note: B('还没有要查的期刊：打开一次期刊的作者中心即可', 'No journals yet: open a journal\'s Author Center once') };
-    if (await userActive(ctx)) return { skipped: true, note: B('你最近使用过 ScholarOne，本轮跳过', 'Skipped this round because you used ScholarOne recently') };
+    const busy = await userActive(ctx);
     const names = (await ctx.getState('rex')).siteNames || {};
     const venue = (site) => names[site] || site;
     const s = new Session(ctx);
@@ -217,6 +217,7 @@ export default {
     const done = new Set();
     let firstError = null;
     let attention = null; // 留给你处理的窗口
+    let retryLater = false;
     const fail = (site, e) => {
       ctx.log(prefixB(site, e.message), 'error');
       warnings.push(prefixB(site, e.message));
@@ -246,7 +247,12 @@ export default {
         }
       }
 
-      // 2. 需要登录的站点里，有能用的账号的
+      // 2. 需要登录的站点里，有能用的账号的。你正在用 ScholarOne 时先不登录，稍后再查
+      if (busy && needLogin.length) {
+        for (const site of needLogin) warnings.push(prefixB(site, B('需要重新登录，等你用完 ScholarOne 后再查', 'Needs sign-in; will retry after you finish using ScholarOne')));
+        needLogin.length = 0;
+        retryLater = true;
+      }
       const batch = [];
       for (const site of needLogin) {
         try {
@@ -313,6 +319,7 @@ export default {
     }
     // 一本都没查成功才算失败（查成功、但没有稿件的期刊也算成功）
     if (!done.size && firstError) throw attention || firstError;
-    return { items, warnings, attention };
+    if (!done.size && retryLater) return { skipped: true, note: B('需要重新登录，等你用完 ScholarOne 后再查', 'Needs sign-in; will retry after you finish using ScholarOne') };
+    return { items, warnings, attention, retryLater };
   },
 };

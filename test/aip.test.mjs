@@ -120,3 +120,18 @@ test('AIP：一本期刊密码被拒 → 照查其他期刊，下一轮不再拿
   await assert.rejects(aip.run(fresh.ctx), (e) => e.code === 'auth-rejected');
   assert.equal(tried.length, 3);
 });
+
+test('SIAM：和 AIP 一起查；没允许访问的期刊只提示，不影响别的期刊', async () => {
+  const S = 'simax.siam.org';
+  const { ctx } = setup({ [A]: { home: HOME, detail: DETAIL }, [S]: { home: HOME, detail: DETAIL.replace('JAP26-AR-00001', 'M200046') } }, { [A]: { journal: 'JAP' }, [S]: { journal: 'SIMAX' } });
+  assert.deepEqual((await aip.run(ctx)).items.map((i) => i.key).sort(), ['aip:JAP26-AR-00001', 'aip:M200046']);
+  const contains = chrome.permissions.contains;
+  chrome.permissions.contains = async ({ origins }) => !origins[0].includes('siam');
+  try {
+    const r = await aip.run(ctx);
+    assert.deepEqual(r.items.map((i) => i.key), ['aip:JAP26-AR-00001']);
+    assert.match(r.warnings[0], /simax\.siam\.org/);
+  } finally {
+    chrome.permissions.contains = contains;
+  }
+});

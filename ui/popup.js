@@ -6,7 +6,7 @@ import { AGU_HOME, isAgu, readAgu } from '../lib/agu.js';
 import { aguPage } from '../lib/extract.js';
 import { pagesSummary } from '../lib/report.js';
 import { scanPage, siteOf, originPattern, NATIVE_HOSTS } from '../lib/scan.js';
-import { S1_HOST, s1SiteOf, s1NeedsGrant, s1Pattern, PERMISSION, SESSION_SITES, UNSUPPORTED_SITES, publisherOfPage, platformOrigins } from '../lib/hosts.js';
+import { S1_HOST, s1SiteOf, s1NeedsGrant, s1Pattern, SESSION_SITES, UNSUPPORTED_SITES, publisherOfPage, platformOrigins, sessionSiteOf, pxpSite, pxpNeedsGrant, pxpPattern } from '../lib/hosts.js';
 
 const $ = (s) => document.querySelector(s);
 
@@ -123,7 +123,7 @@ async function detectHere(s) {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true }).catch(() => []);
   if (!tab?.url || !/^https?:/.test(tab.url)) return; // 没有 activeTab 时看不到网址
   const host = new URL(tab.url).hostname;
-  const sid = Object.keys(SESSION_SITES).find((k) => SESSION_SITES[k].host.test(host));
+  const sid = sessionSiteOf(tab.url);
   const platform = sid || (S1_HOST.test(host) ? 'scholarone' : ACCOUNT_HOSTS.find(([re]) => re.test(host))?.[1])
     || ({ 'ieee.submission.researchexchange.com': 'rex', 'cms.amss.ac.cn': 'tcct' })[host];
   bindReport(s, tab, platform);
@@ -161,11 +161,15 @@ async function detectHere(s) {
   if (sid) {
     const { name } = SESSION_SITES[sid];
     const site = L(...SESSION_SITES[sid].site);
-    if (s.sessions?.[sid] && s.granted?.[sid]) {
+    // SIAM 期刊要单独允许访问这本期刊的网站
+    const pxp = sid === 'aip' && pxpSite(tab.url);
+    const origins = pxp && pxpNeedsGrant(pxp) ? [pxpPattern(pxp)] : platformOrigins(sid);
+    const allowed = await chrome.permissions.contains({ origins: [origins[0]] });
+    if (s.sessions?.[sid] && allowed) {
       // AIP 按期刊加：这本期刊还没加进来（连接之前就打开的）就加上；在等你登录的，马上再查
       if (sid === 'aip') {
         const r = await send('ui:aipSite', { url: tab.url, journal: tab.title });
-        if (r?.added) return slim(L('已加入这本 AIP 期刊，正在查询', 'This AIP journal was added; checking now'));
+        if (r?.added) return slim(L('已加入这本期刊，正在查询', 'Journal added; checking now'));
         if (r?.checking) return slim(L('正在重新查询这本期刊', 'Checking this journal again'), L('请先在这个网站登录', 'Sign in on this site first'), 'i');
       }
       // 上次没查成（登录过期或被拦截）：你现在打开了这个网站，马上再查一次
@@ -181,10 +185,10 @@ async function detectHere(s) {
       <button class="primary" id="hereSession" type="button">${L(`连接 ${name}`, `Connect ${name}`)}</button>
     </div>`);
     $('#hereSession').addEventListener('click', () => {
-      chrome.permissions.request({ origins: platformOrigins(sid) }).then(
+      chrome.permissions.request({ origins }).then(
         async (ok) => {
           // 登录页（auth.mdpi.com）不允许也照样连接，只是记不下账号
-          if (!ok && !(await chrome.permissions.contains({ origins: [PERMISSION[sid]] }))) return slim(L(`没有允许访问，连接不上 ${name}`, `Access not allowed; ${name} is not connected`), '', '!');
+          if (!ok && !(await chrome.permissions.contains({ origins: [origins[0]] }))) return slim(L(`没有允许访问，连接不上 ${name}`, `Access not allowed; ${name} is not connected`), '', '!');
           const r = await send('ui:session', { id: sid, connect: true, url: tab.url, journal: tab.title });
           if (!r?.ok) return saveFailed();
           slim(L(`已连接 ${name}`, `${name} connected`), r?.checking ? L('正在查询', 'Checking now') : L(`登录 ${site} 后开始查询`, `Checking starts once you sign in at ${site}`));

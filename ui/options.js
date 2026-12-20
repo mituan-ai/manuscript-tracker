@@ -650,7 +650,7 @@ function renderSession(blk, id) {
     ? state.sessionOff?.includes(id) ? L('已断开', 'Disconnected') : L(`登录 ${site} 后自动连接`, `Connects automatically once you sign in at ${site}`)
     : !granted ? L(`浏览器收回了访问 ${site} 的权限`, `The browser has withdrawn access to ${site}`)
     : journals?.length ? L(`期刊：${journals.join('、')}`, `Journals: ${journals.join(', ')}`)
-    : journals ? L('登录你投稿的 AIP 期刊网站即自动加入', 'Sign in to your AIP journal site and it is added automatically')
+    : journals ? L('登录你投稿的期刊网站后点扩展图标即可加入', 'Sign in to your journal site, then click the extension icon')
     : ''; // 已连接：卡片右上角已经写着，这里不重复
   const account = c
     ? `<b>${esc(c.username)}</b>${rejected ? ` · ${badText(L('密码被拒绝，请更新', 'Password rejected; please update it'))}` : ''}`

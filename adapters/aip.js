@@ -1,5 +1,5 @@
-// AIP Publishing（Journal of Applied Physics、Applied Physics Letters 等）：Peer X-Press，每本期刊一个子域名
-// （jap.peerx-press.org…），账号也按期刊分。过期时用 signInWindow 自动登录。2026-12 用真实账号核实：
+// AIP Publishing（Journal of Applied Physics、Applied Physics Letters 等）和 SIAM 期刊：都是 eJournalPress，每本期刊一个子域名
+// （jap.peerx-press.org、simax.siam.org…），账号也按期刊分。SIAM 的页面结构和 AIP 一样（2026-12 用真实账号的草稿核实）。过期时用 signInWindow 自动登录。2026-12 用真实账号核实：
 //   作者主页 /cgi-bin/main.plex?form_type=home（只靠 Cookie；没登录时同一网址返回登录页）列出稿件链接 form_type=view_ms&ms_id=…，
 //   投出的稿件收在「Live Manuscripts」等文件夹里（APL 作者说明，未见实物）；稿件详情页有 Manuscript #、Current Stage、Submission Date。
 //   草稿也在主页上，详情页多一个「Continue Partial Submission」，不追踪。
@@ -10,7 +10,7 @@
 // 只读：只打开同一网站上的主页、稿件文件夹和稿件详情页（lib/extract.js 的 pxpPage 负责筛链接）。
 
 import { sleep } from '../lib/http.js';
-import { PERMISSION, pxpSite } from '../lib/hosts.js';
+import { PERMISSION, pxpSite, pxpNeedsGrant, pxpPattern } from '../lib/hosts.js';
 import { TrackerError, needCredential, needHuman, parseError } from '../lib/errors.js';
 import { parseDate } from '../lib/normalize.js';
 import { B, prefixB } from '../lib/i18n.js';
@@ -102,25 +102,28 @@ async function signInSite(ctx, site, name) {
 
 export default {
   id: 'aip',
-  label: 'AIP Publishing',
+  label: 'AIP / SIAM',
   credIds: ['aip'],
   rejectsPerSite: true, // 被拒的密码按期刊记在 rejected 里，见 signInSite
   /** 「去登录」打开登录过期的那本期刊；没有过期的时打开第一本。 */
   openUrlFor: (st) => pxpHome(st.expired?.[0] || Object.keys(st.sites || {})[0] || 'jap.peerx-press.org'),
 
-  // 连接了、并且至少打开过一本 AIP 期刊才查询
+  // 连接了、并且至少打开过一本期刊才查询
   async enabled(ctx) {
     const st = await ctx.getState();
     return !!st.connected && Object.keys(st.sites || {}).length > 0;
   },
 
   async run(ctx) {
-    if (!(await chrome.permissions.contains({ origins: [PERMISSION.aip] })))
-      throw needCredential(B('请允许访问 AIP 期刊网站', 'Allow access to AIP journal sites'));
-    const sites = Object.entries((await ctx.getState()).sites || {});
+    const sites = [];
+    const warnings = [];
+    for (const [site, s] of Object.entries((await ctx.getState()).sites || {})) {
+      if (await chrome.permissions.contains({ origins: [pxpNeedsGrant(site) ? pxpPattern(site) : PERMISSION.aip] })) sites.push([site, s]);
+      else warnings.push(prefixB(s.journal || site, B(`请允许访问 ${site}：在期刊网站上点扩展图标`, `Allow access to ${site}: click the extension icon on the journal site`)));
+    }
+    if (!sites.length) throw needCredential(warnings.length > 1 ? B('请允许访问你的期刊网站', 'Allow access to your journal sites') : warnings[0]);
 
     const items = [];
-    const warnings = [];
     const ok = {}; // 读成功的期刊 → 期刊名
     const expired = []; // 登录成功过、这次是登录页
     let firstError = null;
@@ -165,8 +168,8 @@ export default {
       if (attention || firstError) throw attention || firstError;
       throw needHuman(
         expired.length
-          ? B('请登录一次 AIP 期刊网站', 'Sign in to your AIP journal site once')
-          : B('请登录一次你投稿的 AIP 期刊网站', 'Sign in to the AIP journal site you submitted to'),
+          ? B('请登录一次期刊网站', 'Sign in to your journal site once')
+          : B('请登录一次你投稿的期刊网站', 'Sign in to the journal site you submitted to'),
       );
     }
     return { items, warnings, attention: attention || undefined };

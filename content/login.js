@@ -1,6 +1,6 @@
 // mituan 投稿追踪 · 页面脚本（运行在各平台的网页里）
 // 1. 工作窗口（扩展自己打开的最小化窗口）：自动填表登录，上报页面，代发同源请求。
-//    Wiley（wiley.scienceconnect.io）、MDPI（auth.mdpi.com，允许访问后动态注入）、AIP 期刊网站、Springer Nature（idp*.springernature.com）只填登录表单。
+//    Wiley（wiley.scienceconnect.io）、MDPI（auth.mdpi.com，允许访问后动态注入）、AIP 和 SIAM 期刊网站、Springer Nature（idp*.springernature.com）只填登录表单。
 // 2. 你自己的标签页：你手动登录时记下账号（可在追踪面板的设置页关闭）；ScholarOne 页面上顺手记下表单令牌。
 // 账号密码只有在后台确认"这是扩展开的工作窗口、域名匹配"之后才会下发到这里。
 
@@ -29,17 +29,10 @@
     : host === 'cms.amss.ac.cn' ? 'tcct'
     : host === 'wiley.scienceconnect.io' ? 'wiley'
     : host === 'auth.mdpi.com' ? 'mdpi'
-    : /^[a-z0-9-]+\.peerx-press\.org$/i.test(host) ? 'aip'
+    : /^[a-z0-9-]+\.peerx-press\.org$/i.test(host) || (/^[a-z0-9-]+\.siam\.org$/i.test(host) && location.pathname === '/cgi-bin/main.plex') ? 'aip'
     : /^idp(-personal-authenticator)?\.springernature\.com$/.test(host) ? 'snapp'
     : null;
   if (!platform) return;
-  // ScholarOne 站点标识，和 lib/hosts.js 的 s1SiteOf 一致：mc 上是 tii，其他服务器是 mc03/ieee-jas
-  const s1Site = () => {
-    const path = (location.pathname.split('/')[1] || '').toLowerCase();
-    const server = host.split('.')[0].toLowerCase();
-    return !path ? '' : server === 'mc' ? path : `${server}/${path}`;
-  };
-
   const send = (msg) => chrome.runtime.sendMessage(msg).catch(() => null);
   const $ = (sel) => document.querySelector(sel);
   const textOf = (el) => (el?.textContent || '').replace(/\s+/g, ' ').trim();
@@ -88,7 +81,7 @@
     const authorHref = [...document.querySelectorAll('a')].map((a) => a.getAttribute('href') || '').find((h) => /AUTHOR_VIEW_MANUSCRIPTS/.test(h));
     const roleId = authorHref ? /'XIK_CUR_ROLE_ID'\s*,\s*'([^']+)'/.exec(authorHref)?.[1] : null;
     const kind = $('input[name=USERID]') && $('input[type=password]') ? 'login' : $('#authorDashboardQueue') ? 'dashboard' : roleId ? 'menu' : 'other';
-    return { kind, roleId, site: s1Site() };
+    return { kind, roleId };
   }
 
   // ───────── 工作窗口：自动登录 ─────────
@@ -212,7 +205,7 @@
       const sig = `${v.username}\n${v.password}`;
       if (sent === sig) return;
       sent = sig;
-      send({ type: 'tracker:capture', platform: v.platform || platform, site: v.site, journal: v.journal, username: v.username, password: v.password });
+      send({ type: 'tracker:capture', platform: v.platform || platform, journal: v.journal, username: v.username, password: v.password });
       // 单页应用（Wiley）密码错了不跳转：几秒后出现错误提示，就丢掉刚记下的账号（免得你改用 Google 登录后把错的密码存下）
       if (FORMS[platform]?.spa) {
         const failed = () => loginErrorText() && send({ type: 'tracker:loginError', platform });
@@ -238,7 +231,7 @@
   function setupCapture() {
     if (platform === 'scholarone') {
       // journal：页面顶部的期刊全名，后台据此判断是不是 IEEE 期刊、账号放在哪张卡
-      captureOn(() => ({ username: $('input[name=USERID]')?.value.trim(), password: $('input[name=PASSWORD]')?.value, site: s1Site(), journal: textOf($('a.brand')) }), {
+      captureOn(() => ({ username: $('input[name=USERID]')?.value.trim(), password: $('input[name=PASSWORD]')?.value, journal: textOf($('a.brand')) }), {
         clickSelector: '#logInButton',
         keySelector: 'input[name=USERID], input[name=PASSWORD]',
       });
@@ -256,7 +249,7 @@
     } else if (FORMS[platform]) {
       // 两步登录：填邮箱提交时记在这个标签页里（下一步可能没有邮箱框了），填密码登录时一起交给后台
       const f = FORMS[platform];
-      captureOn(() => ({ username: $(f.user)?.value.trim(), password: $(f.pass)?.value, site: platform === 'aip' ? host.toLowerCase() : undefined }), {
+      captureOn(() => ({ username: $(f.user)?.value.trim(), password: $(f.pass)?.value }), {
         clickSelector: f.submit,
         formSelector: 'form',
         keySelector: `${f.user}, ${f.pass}`,
@@ -291,8 +284,8 @@
     setupCapture();
     if (platform === 'scholarone') {
       const s1 = s1Info();
-      if ((s1.kind === 'menu' || s1.kind === 'dashboard') && s1.roleId && s1.site) {
-        send({ type: 'tracker:s1tokens', site: s1.site, roleId: s1.roleId, journal: textOf($('a.brand')), pairs: formPairs(document.forms[0]) });
+      if ((s1.kind === 'menu' || s1.kind === 'dashboard') && s1.roleId) {
+        send({ type: 'tracker:s1tokens', roleId: s1.roleId, journal: textOf($('a.brand')), pairs: formPairs(document.forms[0]) });
       }
     }
   });
