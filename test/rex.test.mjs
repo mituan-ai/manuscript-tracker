@@ -127,17 +127,17 @@ async function run(pages, known = []) {
     setState: async (patch) => { state = patch; },
     log: (msg, level) => logs.push({ msg, level }),
   });
-  for (const params of requests) assert.deepEqual(params.getAll('role'), ['author']);
+  for (const params of requests) assert.deepEqual(params.getAll('role'), ['all']);
   const visible = resolveItems(Object.fromEntries(snapshot(result.items).items.map((i) => [i.key, i])));
   return { ...result, visible, state, requests, journals, logs, summary: pair(logs.at(-1).msg)[0] };
 }
 
-test('ReX 只返回 4/4 时记录作者查询数，不补查其他身份', async () => {
+test('ReX 一次查询所有作者身份，返回 4/4 时记录总数', async () => {
   const r = await run([{ total: 4, hits: four }]);
   assert.equal(r.requests.length, 1);
   assert.equal(r.visible.length, 4);
   assert.equal(r.items[0].key, 'rex:DEMO-1');
-  assert.match(r.summary, /role=author.*4.*4 篇，在审 0 篇/);
+  assert.match(r.summary, /role=all.*4.*4 篇，在审 0 篇/);
   assert.deepEqual(r.warnings, []);
 });
 
@@ -184,7 +184,7 @@ test('ReX 缺标识或无法确认已提交时告警，日志不带题目、人�
   assert.equal(r.items.length, 0);
   assert.ok(r.warnings.length);
   const warn = r.logs.filter((l) => l.level === 'warn').map((l) => l.msg).join(' ');
-  for (const pattern of [/actualStage/, /substate/, /S1M/, /DEMO/]) assert.match(warn, pattern);
+  for (const pattern of [/role=all skipped/, /actualStage/, /substate/, /S1M/, /DEMO/]) assert.match(warn, pattern);
   assert.doesNotMatch(JSON.stringify([r.logs, r.warnings]), /Secret/);
 });
 

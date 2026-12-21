@@ -25,7 +25,7 @@ const searchUrl = (page) =>
     'fields=id',
     `size=${SIZE}`,
     `page=${page}`,
-    'role=author',
+    'role=all',
     'sort=actualStage.data.modified%2Cdesc',
   ].join('&');
 const DRAFT = /draft|awaiting[ _-]*submission|not[ _-]*(yet[ _-]*)?submitted|incomplete|unsubmitted|preview/i;
@@ -176,7 +176,7 @@ export default {
 
     if (skipped.length) {
       warnings.push(B(`${skipped.length} 条记录缺少编号或投稿信息，已跳过`, `Skipped ${skipped.length} records missing an identifier or submission details`));
-      for (const fields of [...new Set(skipped)].slice(0, 5)) await ctx.log(`role=author skipped ${fields}`, 'warn');
+      for (const fields of [...new Set(skipped)].slice(0, 5)) await ctx.log(`role=all skipped ${fields}`, 'warn');
     }
 
     // 在审数量覆盖整个作者看板，只有 S1M 稿件用于发现 ScholarOne 站点。
@@ -196,7 +196,7 @@ export default {
     const sites = [...new Set(s1.map((it) => siteOf[it.extra.journalId]?.site).filter(Boolean))];
     const siteNames = Object.fromEntries(Object.values(siteOf).map((x) => [x.site, x.name]));
     await ctx.setState({ siteOf, sites, siteNames });
-    const stats = `role=author total=${data.total ?? '?'} hits=${data.hits.length} drafts=${drafts} fallback=${fallback} skipped=${skipped.length}`;
+    const stats = `role=all total=${data.total ?? '?'} hits=${data.hits.length} drafts=${drafts} fallback=${fallback} skipped=${skipped.length}`;
     await ctx.log(B(`${stats}，${items.length} 篇，在审 ${active.length} 篇，ScholarOne 站点：${sites.join('、') || '无'}`, `${stats}, ${items.length} manuscripts, ${active.length} active, ScholarOne sites: ${sites.join(', ') || 'none'}`));
     return { items, warnings };
   },
