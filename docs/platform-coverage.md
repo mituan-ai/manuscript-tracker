@@ -23,6 +23,7 @@
 | MDPI | Sensors、Applied Sciences、Remote Sensing、IJMS、Energies 等全部 MDPI 期刊，包括你作为共同作者的稿件 | 登录后打开稿件列表自动连接，可记住账号并自动续登 | 🔶 自己的稿件：接口和扩展后台查询用真实账号跑通；⚠️ 共同作者的稿件：页面没有接口，没有稿件时的页面已核实，有稿件时没有样本，按稿件号（如 jcm-4360823）识别，认不出时提示用户反馈 |
 | Taylor & Francis 新投稿门户 | 使用 `rp.tandfonline.com` 的期刊 | 在投稿门户点扩展图标连接，一次允许访问投稿和登录网站。可以保存邮箱密码，也可用 ORCID 自动登录，授权由本人确认 | ⚠️ 依据用户提供的看板结构和公开登录页实现，卡片和登录流程用模拟数据测试，未用真实账号验证 |
 | ACS Publishing Center | 使用 `publish.acs.org` 的 ACS 期刊 | 点扩展图标连接，一次允许投稿和登录网站。可保存 ACS ID 和密码，人机验证由本人完成 | 🔶 测试账号已在 Edge 验证手动登录和扩展读取空列表。自动续登修正仅离线测试。卡片字段按接口结构和常见命名模拟，未用真实稿件验证 |
+| Science | Science、Science Advances、Science Immunology、Science Robotics、Science Signaling、Science Translational Medicine | 在 cts.sciencemag.org 点扩展图标连接 | 🔶 真实账号核实了登录表单、密码错误、用户接口和草稿列表。正式稿件、待作者处理和会话续登仅离线验证 |
 | Frontiers | Frontiers 期刊 | 在 My Frontiers 点扩展图标连接 | 🔶 真实账号核实了项目接口、登录表单，以及用身份字段排除草稿和审稿任务的依据。作者已投稿件未见实样，字段和阶段按接口结构与前端枚举模拟 |
 | A&A NESTOR | Astronomy & Astrophysics（A&A） | 在 nestor.aanda.org 点扩展图标连接，允许访问本站。可保存邮箱密码或用 ORCID，授权由本人确认 | ⚠️ 真实账号核实了邮箱登录、自动续登、空看板和未提交的草稿行。正式稿件按[作者指南](https://doc.nestor-edp.org/books/user-guide/page/what-is-the-status-of-my-article)和空看板结构模拟，ORCID 回跳地址待实测 |
 | Wiley 作者看板 | Advanced Science、Advanced Functional Materials、Laser & Photonics Reviews 等在 Wiley 投稿系统（Research Exchange）上的期刊，录用后的出版进度也在 | 登录一次、打开作者看板就自动连接，记住账号、过期自动登录 | 🔶 接口用真实账号和一份草稿核实，没有在审稿件 |
@@ -43,7 +44,6 @@
 
 | 平台 | 覆盖范围 | 对用户怎么说 | 原因与要做需要什么（自用） |
 | --- | --- | --- | --- |
-| Science CTS | Science、Science Advances 等 | 暂不支持 | 不清楚页面结构；需要真实账号 |
 | 知网腾云、玛格泰克、勤云 | 大量中文期刊 | 暂不支持；表格形式的稿件页可以试试点扩展图标 | 每本期刊一个子域名，登录常带验证码；需要一本有稿件的期刊账号 |
 | Editorial Manager 填账号自动登录 | — | 不对外提（EM 已支持，只是用浏览器登录） | 每本期刊账号独立、常带验证码，收益小 |
 | Microsoft CMT、EasyChair、HotCRP | 各类会议 | 不对外提 | 通用识别够用 |
@@ -78,6 +78,7 @@
 - Editorial Manager：`lib/scan.js` 的 `framesOf`（跟进同源 iframe）、`countAfter`（文件夹数字在旁边的 span 里）、`menuLike`（全是 0 篇的菜单不算登录过期）；弹窗读取所有同源框架。
 - Elsevier 新版投稿由 `adapters/emsubmit.js` 处理。打开 `/<期刊>/submissions` 时先查 `user/session/<期刊>`，登录后从 `user/submissions` 读取所有期刊的稿件，跳过 INIT 和未提交的草稿。连接时只请求投稿站、core 接口站和 id 登录站，现有 `*.editorialmanager.com` 权限已覆盖。过期后在最小化窗口打开上次的期刊，未知时以 FOODCHEM 为入口。仅在 EM Identity 指向该刊新版投稿回调的 Elsevier 登录表单使用保存的账号。同刊同稿号的追踪链接和旧版网页与新版合并显示。新旧 EM 有一边缺稿号时，只有同刊、完整标题、本地投稿日都相同且能双向唯一匹配才合并显示。升级或恢复备份时移除 submit 域名的通用网站配置，匹配到的旧记录合并历史和仍然有效的手动结束标记，同一状态任一来源已读就保留已读。暂时匹配不到的记录保留在面板，不再刷新，后续新版或旧版查到时再次匹配。
 - ACS Publishing Center 由 `adapters/acs.js` 处理。连接时申请 `publish.acs.org` 和 `login.acs.org` 两个可选权限。最小化窗口打开[作者看板](https://publish.acs.org/app/dashboard)，等网页刷新登录凭据。页面内用 `e-shop` 中的会话编号查询 `users/me`，再用 `platform_token` 查询 ChronosHub 的 `AuthorDashboard`，不读取审稿站 `acs.manuscriptcentral.com`。手动登录后用用户接口确认成功才保存账号。自动登录只点一次可见的提交按钮，隐藏的风险检测字段不算人机验证。出现可见的验证框才请用户处理，密码被拒则停止重试。分栏数量与返回的卡片数不符时提示该栏未查全，已读稿件保留。草稿跳过，已接收和已发表都算接收，处理中没有细分状态时按审稿中，其余按卡片状态判定。缺稿号、标题、期刊或决定栏状态时报错，诊断列出卡片键名，不带值。
+- Science 由 `adapters/science.js` 处理。只申请 `cts.sciencemag.org` 可选权限。用 `/scc` 下的 TOKEN 请求 `/scc/api/article/tasks/external`，只收 author，跳过未投出的草稿。修回、重投、校样和未完成转投标志都表示待作者处理，保留原状态。手动登录用 `/scc/api/security/user/info` 确认账号。密码被拒后停止重试。
 - Frontiers 由 `adapters/frontiers.js` 处理。连接时一起申请 `myfrontiers.frontiersin.org`、`ebhub-api.frontiersin.org` 和 `www.frontiersin.org`。后台读取 `GET /v2/projects`，只收 `authoring`，按 `status` 文字或 `stage` 枚举判断阶段。会话失效时打开最小化看板。登录接口返回 HTTP 412 且 Code 为 6 时停止使用该密码。
 - A&A NESTOR 由 `adapters/nestor.js` 处理。只申请 `https://nestor.aanda.org/*` 可选权限。期刊代码来自用户打开的登录页或稿件页，未知时从 `/dashboard` 进入。后台先读 `/<期刊代码>/dashboard`，收到登录页后在最小化窗口打开看板，直接读取窗口里的页面。遇到 DataDome 验证交给本人。To-do list 算待作者处理，In progress 按状态归类，Finished 保留明确的接收、拒稿等结果，否则标为已结束。未提交的草稿跳过。三栏都明确为空或只有草稿时返回零篇。正式稿件从详情链接编号或行内稿号、状态文字识别，缺稿号或状态会报错，日志记录所在栏和不含文字的标签结构。
 - Taylor & Francis 新投稿门户由 `adapters/tandf.js` 处理。连接时申请 `rp.tandfonline.com` 和 `accounts.taylorfrancis.com` 的可选权限。后台用最小化窗口打开 [投稿看板](https://rp.tandfonline.com/dashboard/)，登录过期时在投稿门户跳转到的统一登录页填表。手动登录后回到看板，等列表出现再确认门户账号。看板在浏览器里渲染后按每张卡的 SUBMISSION、TITLE、JOURNAL、STATUS 标签读取。只有出现明确的空列表提示才记为零篇，加载失败、等待超时或字段缺失都会报错。
@@ -94,7 +95,7 @@
 - Springer Nature Snapp：`adapters/snapp.js` 加 `lib/extract.js` 的 `snappPage`。列表页 `submission.springernature.com/your-submissions` 由服务器渲染，只靠 Cookie。登录在会话 Cookie `idp_session` 里：后台请求续不上，真实页面里能（2026-12 实测），所以过期时走 `signInWindow`；登录页先填邮箱（`#login-email`），下一页填密码（密码页结构还没实测）；没登录时经 `idp.springernature.com` 跳到 `idp-personal-authenticator.springernature.com` 的登录页（只有邮箱框，没有密码框，所以按最终域名判断）；没有稿件时 `.c-submissions-list` 里是「No records found」。草稿不在列表里，草稿的详情页返回 500，所以至今没见过有稿件时的列表。详情页 `/submission-details/<uuid>`（地址来自第三方扩展 doctorqing/manuscript-tracker）都按文字找、限定在各自那一节：状态取「Current status」之后、下一节之前的第一个标题，备选「Progress so far」后面列表里带 `aria-current` 的一步（这一节只列走过的步骤，没有标记时取最后一项）；Title、Type、Journal 在「Your submission」之后找。列表页既不是空列表、又找不到详情页链接时报改版，不当成 0 篇；有下一页时提示只查了第一页；单篇详情页出错不影响其他稿件。拿到第一份真实稿件后，核对列表页的链接和详情页。
 - Springer Nature 统一后台与 Snapp 在同一轮查询中读取。一边失败时保留另一边的结果。`link.springernature.com/home/submissions` 的卡片没有稿号，按入口域名、期刊和完整标题生成键，同刊同题有多篇时再用入口链接区分。只保存统一后台地址，不访问卡片中的投稿链接。页面标注的篇数和读到的篇数不符时，警告日志只记两个数量。入口指向 Snapp 或 Nature MTS 的卡片，分别与 Snapp 详情或 AIP 平台记录按同期刊、完整标题双向唯一匹配，匹配后显示原投稿系统的记录。
 - OpenReview 由 `adapters/openreview.js` 处理。连接时一次申请 openreview.net 和 api2.openreview.net。最小化窗口从网站页面带登录会话查询 `/notes`，按 `openreview.user` 中的 `profile.id` 筛作者，按全部作品数翻页，只保留 `invitations` 里有以 `/-/Submission` 结尾的投稿。状态取 `content.venue.value`，稿号用会议名加编号，内部按作品 id 跟踪。空列表允许没有 count，缺字段或分页不完整报错。账号在「学会与会议」里填写，也可在连接后手动登录让扩展记住。会话过期只自动提交一次，遇到验证留窗口给本人。
-- 弹窗里的「暂不支持」提示：`lib/hosts.js` 的 `UNSUPPORTED_SITES`（Science），和本文「暂不支持」表一致；中文期刊系统各用各的域名，不在里面。只在没识别到稿件、又不是已添加的网站时显示；邮件模板只带网站首页，期刊名留给用户填（页面上猜出来的可能是稿件标题）。
+- 弹窗里的「暂不支持」提示：`lib/hosts.js` 的 `UNSUPPORTED_SITES`（当前为空）；中文期刊系统各用各的域名，不在里面。只在没识别到稿件、又不是已添加的网站时显示；邮件模板只带网站首页，期刊名留给用户填（页面上猜出来的可能是稿件标题）。
 - 备份与恢复：`lib/backup.js`（PBKDF2-SHA256 60 万次派生 AES-GCM 密钥加密，格式 `mituan-backup` v1）和 `background.js` 的 `collectBackup`、`restoreBackup`。备份含凭证库、设置、已连接的平台（AIP 带期刊）、添加的网站和稿件记录，不含日志、会话和 ScholarOne 令牌。文件不可信：文件头（哈希、迭代次数 10 万到 200 万、各段编码和长度）严格校验，内容按白名单重建（`cleanVault`、`cleanSettings`、`newItems`）。恢复是合并：同一账号保留保存时间更晚的（一样新时保留本机的），链接和稿件号取并集，本机已有的稿件不被覆盖；恢复前作废正在进行的查询，设置、密文与稿件一次提交。本机已断开的平台保持断开，关闭的登录捕获不会被恢复操作开启。
 - 升级验证情况：用真实稿件跑一次，把页面样本放进 `test/fixtures.local/`（不入库），在测试里加用例。APS 尤其需要一份查到稿件时的结果页。
 

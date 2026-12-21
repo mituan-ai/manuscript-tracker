@@ -66,14 +66,15 @@ test('反馈页与失败页无关时，完整报告仍带平台诊断，二次�
   const failure = { at: 5, form: 'home', actual: 'home', reason: 'no-author-or-sign-in', outline, html: 'private' };
   const stored = {
     'state:aip': { sites: { 'demo.msubmit.net': { failure, connectHost: 'private' }, 'other.msubmit.net': {} } },
+    'state:science': { failure: { at: 7, outline, html: 'private' }, token: 'private' },
     'state:snapp': { dashboardFailure: { at: 6, count: 14, parsed: 13, missed: 1, outline: '',
       samples: [{ title: true, status: false, outline, target: 'private' }] }, rejected: 'private' },
   };
   globalThis.chrome = { runtime: { getManifest: () => ({ version: '9.9' }) },
     storage: { local: { get: async (keys) => Object.fromEntries(keys.map((k) => [k, stored[k]])) } } };
   const state = {
-    settings: {}, adapters: [{ id: 'aip' }, { id: 'snapp' }],
-    platforms: { aip: { status: 'parse-error' }, snapp: { status: 'partial' } },
+    settings: {}, adapters: [{ id: 'aip' }, { id: 'snapp' }, { id: 'science' }],
+    platforms: { aip: { status: 'parse-error' }, snapp: { status: 'partial' }, science: { status: 'parse-error' } },
     items: { x: { platform: 'snapp', title: 'Secret title', people: [{ name: 'Jane Doe' }], status: 'Under Review' } },
   };
   const r = await buildReport(state);
@@ -83,6 +84,7 @@ test('反馈页与失败页无关时，完整报告仍带平台诊断，二次�
   const { count, parsed, samples: [sample] } = r.platforms.snapp.dashboardFailure;
   assert.deepEqual([count, parsed, sample.title, sample.status], [14, 13, true, false]);
   assert.equal(sample.outline, ejp.outline);
+  assert.deepEqual(r.platforms.science.failure, { at: 7, outline: ejp.outline });
   assert.doesNotMatch(JSON.stringify(r), /secret title|jane|private|other\.msubmit/i);
   assert.deepEqual((await buildReport(state, [], { include: false })).platforms, {});
 });

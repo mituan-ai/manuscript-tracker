@@ -312,13 +312,11 @@ test('ScholarOne 站点名：有长度上限，不接受对象的保留名', () 
   assert.equal(parseS1Site('mc04/abc'), 'mc04/abc');
 });
 
-test('暂不支持的网站和支持的不重叠', () => {
-  const samples = ['cts.sciencemag.org'];
-  for (const h of samples) {
-    assert.ok(UNSUPPORTED_SITES.some((s) => s.host.test(h)), h);
-    assert.ok(!NATIVE_HOSTS.test(h), h);
-    assert.equal(sessionSiteOf(`https://${h}/`), null, h);
-  }
+test('Science 已接入，不再提示暂不支持', () => {
+  const host = 'cts.sciencemag.org';
+  assert.ok(!UNSUPPORTED_SITES.some((s) => s.host.test(host)));
+  assert.ok(NATIVE_HOSTS.test(host));
+  assert.equal(sessionSiteOf(`https://${host}/`), 'science');
 });
 
 test('Editorial Manager 页面识别出版社：只认出版社自己的网站，认不准就不猜', () => {

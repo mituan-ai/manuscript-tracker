@@ -402,6 +402,7 @@ function slotHtml(s) {
 const SESSION_CRED = {
   emsubmit: { user: L('邮箱', 'Email'), hint: L('填写 Elsevier 账号。', 'Use your Elsevier account.') },
   acs: { user: 'ACS ID', hint: '' },
+  science: { user: L('邮箱', 'Email'), hint: '' },
   frontiers: { user: L('邮箱', 'Email'), hint: '' },
   openreview: { user: L('邮箱', 'Email'), hint: '' },
   nestor: { user: L('邮箱', 'Email'), hint: L('用 ORCID 登录的不用填。', 'Not needed if you sign in with ORCID.') },
@@ -515,8 +516,8 @@ function buildFamilies() {
     </div>`;
   }).join('');
   $('#nosup').innerHTML = `<p><b>${L('暂不支持', 'Not yet supported')}</b>${L(
-    'Science，以及知网、玛格泰克等中文期刊系统。',
-    'Science and Chinese systems such as CNKI and Magtech.',
+    '知网、玛格泰克等中文期刊系统。',
+    'Chinese systems such as CNKI and Magtech.',
   )}</p><p>${askLine()}</p>`;
   const root = $('#view-accounts');
   root.addEventListener('submit', onSubmit);

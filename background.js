@@ -18,6 +18,7 @@ import snapp from './adapters/snapp.js';
 import acs, { acsInTab } from './adapters/acs.js';
 import tandf, { dashboardInTab } from './adapters/tandf.js';
 import openreview, { openreviewProfile } from './adapters/openreview.js';
+import science, { scienceSignedIn } from './adapters/science.js';
 import frontiers, { frontiersProjects } from './adapters/frontiers.js';
 import nestor from './adapters/nestor.js';
 import web, { toItems, originPattern, rekeyLegacy } from './adapters/web.js';
@@ -38,7 +39,7 @@ import { familyOf, familyOfS1, makeS1Clues, FAMILY_CHOICES, ACCOUNT_LABEL, PLATF
 import { L, B, loc, pair, mapB, setLang, resolveLang } from './lib/i18n.js';
 
 // 顺序有意义：ReX 先跑，ScholarOne 才知道要查哪些站点
-const ADAPTERS = [rex, scholarone, paperplaza, css, ras, tcct, elsevier, emsubmit, iop, aps, mdpi, wiley, aip, snapp, tandf, acs, openreview, nestor, frontiers, web];
+const ADAPTERS = [rex, scholarone, paperplaza, css, ras, tcct, elsevier, emsubmit, iop, aps, mdpi, wiley, aip, snapp, tandf, acs, openreview, nestor, frontiers, science, web];
 const byId = Object.fromEntries(ADAPTERS.map((a) => [a.id, a]));
 const TICK_MINUTES = 10;
 
@@ -468,6 +469,11 @@ async function onContentMessage(msg, sender) {
         return { ...base, username: cred.username, password: cred.password };
       }
       if (!w) {
+        if (msg.platform === 'science') {
+          if (!(await getPlatformState('science')).connected) return null;
+          // 仅标签页切换路由后，由当前用户接口确认登录。
+          return { role: 'normal', capture: (await getSettings()).captureLogins };
+        }
         if (msg.platform === 'nestor') {
           if (!(await getPlatformState('nestor')).connected) return null;
           // 验证页也可能沿用看板地址，只有看到作者列表才确认手动登录。
@@ -730,6 +736,19 @@ chrome.tabs.onUpdated.addListener(async (tabId, info, tab) => {
     }
     return;
   }
+  if ((info.status === 'complete' || info.url) && SESSION_SITES.science.pages.test(tab.url)) {
+    if (!(await getPlatformState('science')).connected) return;
+    const key = `capture:${tabId}`;
+    const pending = (await chrome.storage.session.get(key))[key];
+    if (pending?.platform !== 'science' && !await sessionStuck('science')) return;
+    if (await scienceSignedIn(request, pending?.username).catch(() => false)) {
+      // 接口返回前可能又提交了另一个账号。
+      if ((await chrome.storage.session.get(key))[key]?.at !== pending?.at) return;
+      await settleCapture(tabId, tab.url, false, false, 'science');
+      await retrySoonIfStuck('science', 1);
+    }
+    return;
+  }
   if ((info.status === 'complete' || (info.url && tab.status === 'complete')) && SESSION_SITES.frontiers.pages.test(tab.url)) {
     if (!(await getPlatformState('frontiers')).connected) return;
     // 官网也有普通文章页。只在本标签页有待确认的账号，或平台在等登录时查询。
@@ -927,10 +946,12 @@ async function syncWebScripts() {
 async function syncLoginScripts() {
   const { sites } = await getPlatformState('aip');
   const journals = Object.keys(sites || {}).filter((site) => PXP_SITE.test(site) && pxpNeedsGrant(site)).map(pxpPattern);
-  const origins = [...Object.values(LOGIN_PERMISSION), SITE_PERMISSION.nestor, ORCID_PERMISSION, SIAM_PERMISSION, MSUBMIT_PERMISSION, ...journals];
+  const origins = [...Object.values(LOGIN_PERMISSION), SITE_PERMISSION.nestor, SITE_PERMISSION.science, ORCID_PERMISSION, SIAM_PERMISSION, MSUBMIT_PERMISSION, ...journals];
   const matches = await granted([...new Set(origins)]);
   await syncScript({ id: LOGIN_SCRIPT, matches, js: ['content/login.js'], runAt: 'document_idle' });
   // 只有登录页能看到密码被拒的响应，在网站保存 fetch 引用前开始监听。
+  await syncScript({ id: 'science-response', matches: matches.includes(SITE_PERMISSION.science) ? [SITE_PERMISSION.science.slice(0, -1) + 'scc/*'] : [],
+    js: [SESSION_SITES.science.loginObserver], world: 'MAIN', runAt: 'document_start' });
   const login = LOGIN_PERMISSION.frontiers;
   await syncScript({ id: 'frontiers-response', matches: matches.includes(login) ? [login.slice(0, -1) + 'people/login*'] : [],
     js: [SESSION_SITES.frontiers.loginObserver], world: 'MAIN', runAt: 'document_start' });
@@ -1358,6 +1379,7 @@ async function onUiMessage(msg) {
       if (SESSION_SITES[id].journalOf) await patchPlatformState(id, { journal: null });
       await patchPlatformState(id, { connected: false, off: true,
         ...(id === 'aip' && { sites: null, expired: null, verify: null }),
+        ...(id === 'science' && { failure: null }),
         ...(id === 'snapp' && { dashboardFailure: null }) });
       invalidate(id);
       // 保存的账号一起删掉（AIP 还有各期刊的）：断开就是不再用它

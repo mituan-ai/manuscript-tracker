@@ -43,6 +43,7 @@
     : pageUrl.origin === 'https://id.editorialmanager.com' && pageUrl.pathname === '/' ? 'emsubmit'
     : location.origin === 'https://login.acs.org' && /^\/u\/login\/?$/.test(location.pathname) ? 'acs'
     : pageUrl.origin === 'https://www.frontiersin.org' && /^\/people\/login\/?$/.test(pageUrl.pathname) ? 'frontiers'
+    : pageUrl.origin === 'https://cts.sciencemag.org' && /^\/scc\/?$/.test(pageUrl.pathname) ? 'science'
     : pageUrl.origin === 'https://nestor.aanda.org' ? 'nestor'
     : host === 'auth.mdpi.com' ? 'mdpi'
     : isEjp ? 'aip'
@@ -189,6 +190,12 @@
       reactInput: true, once: true, verify: verification, requirePassword: true, loginPath: /^\/login\/?$/,
       user: '#email-input', pass: '#password-input', submit: 'button.btn-login', spa: true,
     },
+    science: {
+      user: 'input[name=email]', pass: 'input[name=password]', submit: 'button, input[type=submit], [role=button]',
+      spa: true, once: true, requirePassword: true, formWaitMs: 15000, valid: scienceForm, submitButton: scienceButton,
+      rejectedEvent: 'tracker:science-rejected', guardHash: /^#\/login\/?(?:\?|$)/,
+      verify: () => verification() || [...document.querySelectorAll('iframe[src*=captcha i], input[name*=captcha i], img[src*=captcha i], .g-recaptcha, .h-captcha')].some(shown),
+    },
     frontiers: {
       user: 'input[name=emailAddress]', pass: 'input[name=password]', submit: '#button-login',
       spa: true, once: true, reactInput: true, requirePassword: true, guardPath: /^\/people\/login\/?$/,
@@ -214,6 +221,16 @@
   function verification() {
     return /^Just a moment/i.test(document.title) ||
       [...document.querySelectorAll('input[autocomplete=one-time-code], input[id*="code" i], input[name*="code" i], input[maxlength="6"], input[inputmode=numeric], input[id*="otp" i], input[name*="otp" i], .cf-turnstile, #challenge-form, iframe[src*="challenges.cloudflare.com"]')].some(shown);
+  }
+  function scienceButton() {
+    return [...document.querySelectorAll(FORMS.science.submit)].find((el) => shown(el) && /^sign in$/i.test(textOf(el) || el.value));
+  }
+  function scienceForm() {
+    const f = FORMS.science;
+    const button = scienceButton();
+    if (!f.guardHash.test(location.hash) || !button || !shown($(f.user)) || !shown($(f.pass))) return false;
+    const action = button.hasAttribute('formaction') ? button.formAction : button.form?.action;
+    return !action || (URL.canParse(action) && new URL(action).origin === pageUrl.origin);
   }
   function frontiersForm() {
     const f = FORMS.frontiers;
@@ -242,6 +259,7 @@
   }
   const submitOf = (el, f) => el.form?.querySelector(f.submit) || $(f.submit);
   const loginErrorText = () =>
+    platform === 'science' ? /the email or password entered is incorrect/i.exec(document.body?.innerText || '')?.[0] || '' :
     platform === 'nestor' && /Email could not be found/i.test(textOf(document.body)) ? 'Email could not be found.' : textOf(
       [...document.querySelectorAll('[role=alert], .alert, .error, [class*=error], font[color=red], app-alert-message, #passwordError, #invalidMailError')].find(
         (e) => shown(e) && /incorrect|invalid|wrong|not match|not recogni|failed|locked|错误|不正确/i.test(textOf(e)),
@@ -316,7 +334,7 @@
     const f = FORMS[platform];
     const report = (kind) => send({ type: 'tracker:page', page: { kind, url: location.href } });
     // CONNECT 同一页面也可能从登录变成授权。每次填表、点击前重看路径，绝不代点 Confirm。
-    const leftLogin = () => f.guardPath && !f.guardPath.test(location.pathname);
+    const leftLogin = () => (f.guardPath && !f.guardPath.test(location.pathname)) || (f.guardHash && !f.guardHash.test(location.hash));
     if (f.worker) return f.worker(info, f);
     if (f.beforeLogin && !f.beforeLogin(info, report)) return;
     // 这次用 ORCID 登录：点一次「用 ORCID 登录」（每个窗口只点一次，绕回来时不再点，免得来回跳）
@@ -338,6 +356,7 @@
         if (f.spa) await wait(1000);
       }
     }
+    const formDeadline = f.formWaitMs && Date.now() + f.formWaitMs;
     let userAt = 0;
     let submitted = false;
     for (let i = 0; i < 120 && alive(); i++) {
@@ -358,10 +377,11 @@
         continue;
       }
       if (f.valid && !f.valid()) {
+        if (!submitted && formDeadline && Date.now() >= formDeadline) return report('missing-form');
         await wait(1000);
         continue;
       }
-      const submit = (pass || user) && submitOf(pass || user, f);
+      const submit = (pass || user) && (f.submitButton ? f.submitButton() : submitOf(pass || user, f));
       if (pass && submit) {
         // 找到了提交按钮才算一次尝试（被拒两次就停，免得账号被锁）
         const error = loginErrorText();
@@ -467,7 +487,8 @@
     };
     if (clickSelector)
       document.addEventListener('click', (e) => {
-        if (e.target.closest?.(clickSelector)) fire();
+        const button = e.target.closest?.(clickSelector);
+        if (button && (!f?.submitButton || button === f.submitButton())) fire();
       }, true);
     if (formSelector)
       document.addEventListener('submit', (e) => {
@@ -531,7 +552,7 @@
     : platform === 'scholarone' && ['dashboard', 'menu'].includes(s1Info().kind);
   send({ type: 'tracker:hello', platform, loginForm, loginError, authorPage }).then((info) => {
     if (!info) {
-      if (platform === 'nestor') delete window.__submissionTracker; // 断开后在当前页重新连接时允许补注入
+      if (platform === 'nestor' || platform === 'science') delete window.__submissionTracker; // 断开后在当前页重新连接时允许补注入
       return;
     }
     role = info.role;
