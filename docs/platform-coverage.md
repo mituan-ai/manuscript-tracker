@@ -17,7 +17,7 @@
 | IFAC PaperPlaza | Automatica、IFAC 世界大会等 | 填一次账号 | ✅ 真实稿件跑通 |
 | TCCT 会议系统 | CCDC、CCC | 填一次账号 | ✅ 真实稿件跑通 |
 | OpenReview | ICLR、NeurIPS、ICML、TMLR | 在 openreview.net 点扩展图标连接，允许访问网站和接口。可记住邮箱密码，验证码由本人填写 | 🔶 真实账号仅核实登录和空列表。稿件字段依据 [API v2 接口定义](https://api2.openreview.net/docs/api.yml)，分页、状态和续登用模拟数据测试 |
-| Elsevier 新版投稿（Submit your manuscript） | Food Chemistry 等使用 `submit.editorialmanager.com` 新版投稿的期刊 | 登录后打开 Submissions，自动连接并跨刊查询。可保存 Elsevier 账号，旧版稿件单独添加 | 🔶 Food Chemistry 草稿和接口已核实。正式稿字段及 EM Identity 自动登录仅用离线模拟数据验证 |
+| Elsevier 新版投稿（Submit your manuscript） | Food Chemistry 等使用 `submit.editorialmanager.com` 新版投稿的期刊 | 登录后打开 Submissions，自动连接并跨刊查询。可保存 Elsevier 账号，旧版稿件单独添加 | 🔶 Food Chemistry 草稿和接口已核实，会话过期后借 Elsevier 登录自动续登已在 Edge 实测。正式稿字段和保存账号登录仅用离线模拟数据验证 |
 | Elsevier Track your submission | Pattern Recognition、Neural Networks、Applied Energy、Water Research 等 | 粘贴投稿确认邮件里的追踪链接，不用登录 | 🔶 接口用官方示例稿件核实，没有真实在审稿件 |
 | Editorial Manager | 大部分 Elsevier 期刊、Springer、PLOS、Cell Press、Wolters Kluwer 等 | 登录后在作者主菜单点扩展图标 →「追踪这些稿件」 | 🔶 菜单和文件夹页用真实账号核对过，缺审稿中稿件的样本 |
 | MDPI | Sensors、Applied Sciences、Remote Sensing、IJMS、Energies 等全部 MDPI 期刊，包括你作为共同作者的稿件 | 登录一次、打开稿件列表就自动连接；账号页点一次「允许」（auth.mdpi.com）后记住账号、过期自动登录 | 🔶 自己的稿件：接口和扩展后台查询用真实账号跑通；⚠️ 共同作者的稿件：页面没有接口，没有稿件时的页面已核实，有稿件时没有样本，按稿件号（如 jcm-4360823）识别，认不出时提示用户反馈 |
@@ -31,7 +31,7 @@
 | APS | PRL、PRX、PRA–PRE、PR Applied 等 Physical Review 系列 | 填稿件号和作者姓，不用登录 | ⚠️ 查询表单和「查不到」页已核实，查到时的结果页没有样本 |
 | SIAM（eJournalPress） | SIAM 各期刊，每本期刊一个网站（simax.siam.org…），和 AIP 共用 `adapters/aip.js` | 登录期刊网站后点扩展图标（*.siam.org 从 1.0.0 起在清单的必需权限里），之后同 AIP | ⚠️ 主页、草稿详情页、登录页用真实账号核实；投出的稿件在「Live Manuscripts」文件夹里，只有 status_details 链接（依据用户截图） |
 | AGU GEMS（eJournalPress） | AGU 各期刊（`*-submit.agu.org`） | 在期刊网站点扩展图标连接，按期刊允许访问，可保存该刊账号并自动登录 | 详情页按用户提供的结构测试。旧版 AGU Advances 迁移、刷新及自动登录用模拟数据验证，未用真实账号 |
-| ASM、GSA 等 eJournalPress 期刊 | `*.msubmit.net` 及其他独立子域名的 `/cgi-bin/main.plex` | 在期刊网站点扩展图标连接，按期刊保存账号，登录过期时自动登录 | ASM 的 CONNECT 跳转和零稿件主页已在 Edge 观察到，自动续登仅做离线模拟，未用 GSA 真实账号 |
+| ASM、GSA 等 eJournalPress 期刊 | `*.msubmit.net` 及其他独立子域名的 `/cgi-bin/main.plex` | 在期刊网站点扩展图标连接，按期刊保存账号，登录过期时自动登录 | ASM 的零稿件主页和会话过期后经 CONNECT 自动续登已在 Edge 实测；PNAS（`www.pnascentral.org`）连接和读取已在 Edge 实测。未用 GSA 真实账号 |
 | 其他用表格列出稿件的网站 | OJS、部分中文期刊采编系统 | 在稿件列表页点扩展图标 →「追踪这些稿件」 | ⚠️ 通用识别，未逐一核对；识别不到时不显示 |
 
 图例：✅ 真实在审稿件跑通；🔶 接口或页面已核实，缺真实在审稿件；⚠️ 没用真实稿件跑过。
