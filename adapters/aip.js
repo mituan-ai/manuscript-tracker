@@ -1,4 +1,4 @@
-// AIP Publishing（jap.peerx-press.org…）和 SIAM（simax.siam.org…）都用 eJournalPress：每本期刊一个子域名，账号也按期刊分。
+// eJournalPress（AIP、SIAM、AGU、GSA 等）：每本期刊一个子域名，账号也按期刊分。
 // 2026-12 实测：作者主页 /cgi-bin/main.plex?form_type=home 只靠 Cookie，没登录时同一网址返回登录页；稿件在主页（view_ms 链接）
 // 或「Live Manuscripts」等文件夹里（SIAM 只给 status_details 链接）；详情页有 Manuscript #、Current Stage、Submission Date。
 // 草稿的详情页有「Continue Partial Submission」，不追踪。
@@ -11,7 +11,7 @@
 
 import { sleep } from '../lib/http.js';
 import { openWorker, waitWorker, closeWorker, readViaTab, isWorkerTab } from '../lib/worker.js';
-import { PERMISSION, pxpSite, pxpNeedsGrant, pxpPattern } from '../lib/hosts.js';
+import { PERMISSION, pxpSite, isSiam, isGems, pxpNeedsGrant, pxpPattern, PXP_SITE } from '../lib/hosts.js';
 import { TrackerError, needCredential, needHuman, parseError } from '../lib/errors.js';
 import { parseDate } from '../lib/normalize.js';
 import { B, prefixB } from '../lib/i18n.js';
@@ -20,64 +20,128 @@ import { orcidPlan } from '../lib/orcid.js';
 const MAX_FOLDERS = 6;
 const MAX_MANUSCRIPTS = 60; // 每本期刊
 
-const pxpHome = (site) => `https://${site}/cgi-bin/main.plex?form_type=home`;
+export const pxpHome = (site) => `https://${site}/cgi-bin/main.plex?form_type=home`;
 // SIAM 登录页上的 ORCID 登录链接（2026-12 实测，不带会话参数）
 const orcidLogin = (site) => `https://${site}/cgi-bin/main.plex?form_type=sso_site_redirect&site_nm=orcid`;
+
+// AIP 和 SIAM 沿用已发布版本的键。新增站点按期刊隔开，避免不同期刊的同号稿互相覆盖。
+const itemKey = (site, id) => !pxpNeedsGrant(site) || isSiam(site) ? `aip:${id}` : `aip:${site}:${id}`;
+
+// 老版通用识别保存的是页面地址（可能带会话参数）。升级、恢复旧备份共用，迁完即移除旧入口。
+export function migrateEjp(items, web, aip) {
+  let changed = false;
+  for (const [site, page] of Object.entries(web.pages || {})) {
+    if (!PXP_SITE.test(site) || (pxpSite(page.url) !== site && !isGems(site))) continue;
+    const sites = aip.sites ||= {};
+    sites[site] ||= { journal: page.journal || site, addedAt: page.addedAt, okAt: page.lastOkAt || 1, count: page.count };
+    if (!aip.off && aip.connected !== false) aip.connected = true;
+    const prefix = `web:${site}:`;
+    for (const [oldKey, old] of Object.entries(items)) {
+      if (old.platform !== 'web' || (old.site ? old.site !== site : !oldKey.startsWith(prefix))) continue;
+      const key = itemKey(site, old.manuscriptId || oldKey.slice(prefix.length));
+      const current = items[key];
+      const next = { ...old, ...current, key, platform: 'aip', site, url: pxpHome(site) };
+      if (current) {
+        if (old.unseen) next.unseen = true;
+        next.unlinked = [...new Set([...(old.unlinked || []), ...(current.unlinked || [])])];
+        const history = [...(old.history || []), ...(current.history || [])];
+        next.history = [...new Map(history.map((h) => [JSON.stringify(h), h])).values()].sort((a, b) => a.at - b.at);
+      }
+      items[key] = next;
+      delete items[oldKey];
+    }
+    delete web.pages[site];
+    changed = true;
+  }
+  return changed;
+}
 
 /** 稿件详情页解析结果 → 稿件；草稿返回 null。 */
 export function aipItem(d, site, journal) {
   if (d.draft) return null;
   if (!d.id) throw parseError(B('稿件详情页里没有稿件号，可能改版了', 'No manuscript number on the manuscript page; the site may have changed'));
   return {
-    key: `aip:${d.id}`,
+    key: itemKey(site, d.id),
+    site,
     platform: 'aip',
     venue: d.journal || journal || site,
     manuscriptId: d.id,
-    title: d.title || '',
+    // 所在页面没列出标题、日期时，刷新不抹掉旧记录里已有的值。
+    ...(d.title && { title: d.title }),
     status: d.status,
-    submittedAt: parseDate(d.submitted),
+    ...(d.submitted && { submittedAt: parseDate(d.submitted) }),
     extra: { site, revision: d.revision },
     url: pxpHome(site), // 详情页链接带一次性的会话参数，打开主页最稳
   };
 }
 
-class Cancelled extends Error {}
+class Cancelled extends Error {
+  constructor() { super('Check cancelled'); }
+}
 
 /** 读一本期刊的全部稿件；没登录时返回 null。get 默认是后台请求，窗口里读时换成页面代发。 */
-async function readSite(ctx, site, get = ctx.request) {
+export async function readSite(ctx, site, get = ctx.request) {
+  const gems = isGems(site);
+  const limit = gems ? 30 : MAX_MANUSCRIPTS;
+  const unknown = () => parseError(B('没有认出作者稿件，请在作者页发送诊断报告', 'Could not read submissions. Send a diagnostic report from the author page.'));
   const open = async (url) => {
     if (!ctx.alive()) throw new Cancelled();
     const r = await get(url);
-    if (new URL(r.url).origin !== `https://${site}`) throw new Error(B(`被转到了 ${new URL(r.url).origin}`, `redirected to ${new URL(r.url).origin}`));
+    const final = new URL(r.url);
+    if (final.origin !== `https://${site}` || r.status === 401) return { login: true };
+    const requested = new URL(url).searchParams;
+    const form = requested.get('form_type');
+    const actual = final.searchParams.get('form_type') || form;
+    const p = await ctx.extract('pxpPage', r.text || '<html></html>', final.searchParams.has('form_type') ? r.url : url);
+    if (p.login) return p;
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
-    const p = await ctx.extract('pxpPage', r.text, r.url);
-    if (!p.login && !p.signedIn) throw parseError(B('页面没有认出来，可能改版了', 'The page was not recognised; the site may have changed'));
+    if (final.pathname !== '/cgi-bin/main.plex') throw unknown();
+    if (['view_ms', 'status_details'].includes(form) &&
+        (actual !== form || (final.searchParams.has('ms_id') && final.searchParams.get('ms_id') !== requested.get('ms_id')))) throw unknown();
+    if (form === 'home' && (gems ? !p.author : !p.author && !p.signedIn)) throw unknown();
+    if (form !== 'home' && !gems && !p.signedIn && !p.author && !p.detail && !p.rows.length && !p.manuscripts.length) throw unknown();
     return p;
   };
   const home = await open(pxpHome(site));
   if (home.login) return null;
-  const links = new Map(home.manuscripts.map((m) => [m.msId, m.url]));
-  const forms = [home.forms];
-  let listed = 0; // 文件夹名里写着的篇数
+  const links = new Map();
+  const rows = new Map();
+  const forms = [];
+  let incomplete = false;
+  const collect = (p) => {
+    forms.push(p.forms);
+    incomplete ||= p.truncated;
+    for (const m of p.manuscripts) if (!links.has(m.msId)) links.set(m.msId, m.url);
+    for (const row of p.rows) rows.set(row.id, { ...rows.get(row.id), ...Object.fromEntries(Object.entries(row).filter(([, v]) => v)) });
+  };
+  collect(home);
+  let listed = 0;
   for (const f of home.folders.slice(0, MAX_FOLDERS)) {
     await sleep(400);
     const p = await open(f);
     if (p.login) return null;
     listed += home.folderCount[f];
-    forms.push(p.forms);
-    for (const m of p.manuscripts) if (!links.has(m.msId)) links.set(m.msId, m.url);
+    if (!p.rows.length && !p.manuscripts.length) incomplete = true;
+    collect(p);
   }
-  const items = [];
   let drafts = 0;
-  for (const url of [...links.values()].slice(0, MAX_MANUSCRIPTS)) {
+  for (const url of [...links.values()].slice(0, limit)) {
     await sleep(400);
     const p = await open(url);
     if (p.login) return null;
-    if (!p.detail) throw parseError(B('稿件详情页里没有找到 Current Stage，可能改版了', 'No Current Stage on the manuscript page; the site may have changed'));
-    const it = aipItem(p.detail, site, home.journal);
-    if (it) items.push(it);
-    else drafts++;
+    const d = p.detail;
+    if (p.draft) {
+      if (d?.id) rows.delete(d.id);
+      drafts++;
+      continue;
+    }
+    if (!d?.id || !d.status) throw unknown();
+    // 以详情为准，表格已有的标题和投稿日期不被空值抹掉。
+    const row = rows.get(d.id);
+    rows.set(d.id, { ...d, title: d.title || row?.title, submitted: d.submitted || row?.submitted, journal: d.journal || row?.journal });
   }
+  const items = [...rows.values()].map((d) => aipItem(d, site, home.journal));
+  if (gems && !items.length) throw unknown();
   // 文件夹写着有稿件却一篇也没认出来：报改版，不当成 0 篇；日志里记下链接种类（不含稿件号）
   if (listed && !items.length && !drafts) {
     ctx.log(`${site} ${JSON.stringify(forms)}`.slice(0, 1500), 'error');
@@ -85,7 +149,8 @@ async function readSite(ctx, site, get = ctx.request) {
   }
   const capped = [
     home.folders.length > MAX_FOLDERS && B(`稿件文件夹太多，只查了前 ${MAX_FOLDERS} 个`, `too many manuscript folders; only the first ${MAX_FOLDERS} were checked`),
-    links.size > MAX_MANUSCRIPTS && B(`稿件太多，只查了前 ${MAX_MANUSCRIPTS} 篇`, `too many manuscripts; only the first ${MAX_MANUSCRIPTS} were checked`),
+    links.size > limit && B(`稿件太多，只查了前 ${limit} 篇`, `too many manuscripts; only the first ${limit} were checked`),
+    incomplete && B('部分稿件可能未查全', 'Some manuscripts may be missing'),
   ].filter(Boolean);
   return { journal: home.journal, items, drafts, capped };
 }
@@ -135,7 +200,7 @@ async function readAny(ctx, site, name) {
  */
 async function signInSite(ctx, site, name) {
   const cred = await siteCred(ctx, site);
-  const plan = !cred && pxpNeedsGrant(site) ? await orcidPlan(ctx, `aip:${site}`, { always: true }) : null;
+  const plan = !cred && isSiam(site) ? await orcidPlan(ctx, `aip:${site}`, { always: true }) : null;
   if (!cred && !plan) return false;
   const ok = await ctx.signIn({
     ...(plan || { credId: cred.credId }),
@@ -153,7 +218,7 @@ async function signInSite(ctx, site, name) {
 
 export default {
   id: 'aip',
-  label: 'AIP / SIAM',
+  label: 'eJournalPress',
   credIds: ['aip'],
   rejectsPerSite: true, // 被拒的密码按期刊记在 rejected 里，见 signInSite
   /** 「去登录」先打开要验证的期刊，再是登录过期的，都没有时打开第一本。 */
@@ -186,8 +251,9 @@ export default {
         if (!r && (await signInSite(ctx, site, name))) r = await readAny(ctx, site, name);
         if (!ctx.alive()) return { items: [] }; // 最后一个请求途中作废：结果不会被采用
         if (r) {
+          for (const it of r.items) if (it.venue === site) it.venue = name;
           items.push(...r.items);
-          ok[site] = r.journal || name;
+          ok[site] = { journal: r.journal || name, count: r.items.length };
           warnings.push(...r.capped.map((c) => prefixB(name, c)));
           const n = r.items.length;
           ctx.log(B(`${name}：${n} 篇${r.drafts ? `（${r.drafts} 份草稿不计）` : ''}`, `${name}: ${n} manuscripts${r.drafts ? ` (${r.drafts} drafts not tracked)` : ''}`));
@@ -212,7 +278,7 @@ export default {
     }
     // 过期、验证标记只在读成功时清除（这次出错或没查到的期刊保留上次的）；只改还在的期刊
     await ctx.updateState((cur) => {
-      const sitesNow = Object.fromEntries(Object.entries(cur.sites || {}).map(([k, v]) => [k, ok[k] ? { ...v, journal: ok[k], okAt: Date.now() } : v]));
+      const sitesNow = Object.fromEntries(Object.entries(cur.sites || {}).map(([k, v]) => [k, ok[k] ? { ...v, ...ok[k], okAt: Date.now() } : v]));
       const keep = (old, now) => [...new Set([...(old || []).filter((k) => !ok[k]), ...now])].filter((k) => sitesNow[k]);
       return { ...cur, sites: sitesNow, expired: keep(cur.expired, expired), verify: keep(cur.verify, verify) };
     });

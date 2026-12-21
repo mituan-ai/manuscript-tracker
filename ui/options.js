@@ -750,7 +750,7 @@ function renderSession(blk, id) {
   setHtml($('[data-acts]', blk), acts.join(''));
   const form = $('form', blk);
   const pick = form && $('select[name=site]', form);
-  // AIP / SIAM：选通用账号或某一本期刊；SIAM 只能用自己期刊的账号，默认选还没有账号的那本
+  // eJournalPress：AIP 以外的站点只能用各期刊自己的账号，默认选还没有账号的那本
   if (pick && !form.dataset.open) {
     const sites = state.sessions?.aip?.sites || [];
     const first = sites.find(([x]) => pxpNeedsGrant(x) && !state.creds.creds[`aip:${x}`])?.[0] || '';

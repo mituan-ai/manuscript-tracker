@@ -1,8 +1,7 @@
-// 其他期刊和会议：你在稿件列表页点扩展图标添加的网站（Editorial Manager、eJournalPress 等），通用识别，未逐一实测。
+// 其他期刊和会议：你在稿件列表页点扩展图标添加的网站（Editorial Manager 等），通用识别，未逐一实测。
 // 后台带着浏览器里的登录状态重新打开这些页面并识别稿件；不保存这些网站的密码，登录过期时等你再打开一次。
 // 需要你允许扩展访问该网站，否则只在你打开页面、点扩展图标时更新。
 
-import { AGU_HOME, isAgu, readAgu } from '../lib/agu.js';
 import { sleep } from '../lib/http.js';
 import { parseDate } from '../lib/normalize.js';
 import { originPattern } from '../lib/scan.js';
@@ -45,7 +44,7 @@ export function toItems(page, rows) {
     status: r.status,
     submittedAt: parseDate(r.submitted),
     updatedAt: parseDate(r.updated),
-    url: isAgu(page.url) ? AGU_HOME : page.url,
+    url: page.url,
   }));
 }
 
@@ -55,10 +54,6 @@ export function toItems(page, rows) {
  */
 async function scan(ctx, url, done, depth = 0, findPublisher = false) {
   done.add(url);
-  if (isAgu(url)) {
-    const result = await readAgu(ctx);
-    return result.login ? { rows: [], tables: 0, login: true } : { ...result, tables: 1 };
-  }
   const r = await ctx.request(url);
   const p = await ctx.extract('webPage', r.text, r.url);
   if (p.notAuthor) return { rows: [], tables: 0, skipped: true };
@@ -126,7 +121,7 @@ export default {
         // Editorial Manager 期刊还没有归到哪家出版社：用首页识别一次
         const findPublisher = !page.family && isEditorialManager(page.url);
         let publisher = null;
-        const urls = isAgu(page.url) ? [AGU_HOME] : [page.url, ...(page.more || [])].slice(0, 6);
+        const urls = [page.url, ...(page.more || [])].slice(0, 6);
         for (const url of urls) {
           if (done.has(url)) continue;
           const r = await scan(ctx, url, done, 0, findPublisher && url === page.url);
@@ -151,8 +146,6 @@ export default {
         }
         items.push(...toItems(page, rows));
         status[page.site] = { status: 'ok', lastOkAt: Date.now(), count: new Set(rows.map((r) => r.id || r.title)).size };
-        // AGU 只用固定首页：0.9.2 用通用识别添加的记录可能还记着文件夹或带临时参数的地址
-        if (isAgu(page.url)) Object.assign(status[page.site], { url: AGU_HOME, more: [] });
         // 认不出的记为「其他出版社」，以后不再识别；写回时只补空的，你选过的不改
         if (findPublisher) status[page.site].family = publisher || 'other-publishers';
         ctx.log(B(`${page.journal}：${status[page.site].count} 篇`, `${page.journal}: ${status[page.site].count} manuscripts`));

@@ -2,11 +2,9 @@ import { openReport } from "./feedback.js";
 // 弹窗：一眼看到各期刊里进行中、以及 30 天内刚有结果的稿件。账号、全部稿件和设置在追踪面板里。
 import { watchUnread, send, esc, ago, prepareItems, isActive, isRecentResult, groupByJournal, problems, lastCheckedAt, msRow, journalHead, ICON, openPanel, BRAND, footerHtml, L, localizeAttrs, setHtml, onlyLogs, hasConnection, isEditorialManager, familyById, ACCOUNT_LABEL } from './common.js';
 import { trackRef } from '../adapters/elsevier.js';
-import { AGU_HOME, isAgu, readAgu } from '../lib/agu.js';
-import { aguPage } from '../lib/extract.js';
 import { pagesSummary } from '../lib/report.js';
 import { scanPage, siteOf, originPattern, NATIVE_HOSTS } from '../lib/scan.js';
-import { S1_HOST, s1SiteOf, s1NeedsGrant, s1Pattern, SESSION_SITES, UNSUPPORTED_SITES, publisherOfPage, platformOrigins, sessionSiteOf, pxpSite, pxpNeedsGrant, pxpPattern, ORCID_PERMISSION } from '../lib/hosts.js';
+import { S1_HOST, s1SiteOf, s1NeedsGrant, s1Pattern, SESSION_SITES, UNSUPPORTED_SITES, publisherOfPage, platformOrigins, sessionSiteOf, pxpSite, pxpNeedsGrant, pxpPattern, isSiam, ORCID_PERMISSION } from '../lib/hosts.js';
 
 const $ = (s) => document.querySelector(s);
 
@@ -163,12 +161,13 @@ async function detectHere(s) {
     const site = L(...SESSION_SITES[sid].site);
     const pxp = sid === 'aip' && pxpSite(tab.url);
     // SIAM 大多用 ORCID 登录：同一个确认框里一起允许 orcid.org（记下 ORCID 账号、过期时自动登录）
-    const origins = pxp && pxpNeedsGrant(pxp) ? [pxpPattern(pxp), ORCID_PERMISSION] : platformOrigins(sid);
+    const origins = pxp && pxpNeedsGrant(pxp) ? [pxpPattern(pxp), ...(isSiam(pxp) ? [ORCID_PERMISSION] : [])] : platformOrigins(sid);
     const allowed = await chrome.permissions.contains({ origins: [origins[0]] });
     if (s.sessions?.[sid] && allowed) {
       // AIP 按期刊加：这本期刊还没加进来（连接之前就打开的）就加上；在等你登录的，马上再查
       if (sid === 'aip') {
         const r = await send('ui:aipSite', { url: tab.url, journal: tab.title });
+        if (r?.added && pxpNeedsGrant(pxp)) await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['content/login.js'] }).catch(() => {});
         if (r?.added) return slim(L('已加入这本期刊，正在查询', 'Journal added; checking now'));
         if (r?.checking) return slim(L('正在重新查询这本期刊', 'Checking this journal again'));
       }
@@ -191,7 +190,7 @@ async function detectHere(s) {
           if (!ok && !(await chrome.permissions.contains({ origins: [origins[0]] }))) return slim(L(`没有允许访问，连接不上 ${name}`, `Access not allowed; ${name} is not connected`), '', '!');
           const r = await send('ui:session', { id: sid, connect: true, url: tab.url, journal: tab.title });
           if (!r?.ok) return saveFailed();
-          // SIAM：给这个页面补上页面脚本，你接着在这里登录就能记下账号
+          // eJournalPress：给这个页面补上页面脚本，你接着在这里登录就能记下账号
           if (pxp) await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['content/login.js'] }).catch(() => {});
           slim(L(`已连接 ${name}`, `${name} connected`), r?.checking ? L('正在查询', 'Checking now') : L(`登录 ${site} 后开始查询`, `Checking starts once you sign in at ${site}`));
         },
@@ -211,25 +210,6 @@ async function detectHere(s) {
       </div>`);
     }
     return;
-  }
-
-  if (isAgu(tab.url)) {
-    slim(L('正在查询 AGU Advances 作者稿件…', 'Checking AGU Advances submissions…'), '', 'i');
-    let result;
-    try {
-      result = await readAgu({
-        alive: () => true,
-        request: (url) => readTab(tab.id, async (url) => {
-          const r = await fetch(url, { mode: 'same-origin', cache: 'no-store', signal: AbortSignal.timeout(15000) });
-          return { url: r.url, ok: r.ok, status: r.status, text: await r.text() };
-        }, [url]),
-        extract: (_, html, url) => aguPage(new DOMParser().parseFromString(html, 'text/html'), url),
-      });
-    } catch {
-      return slim(L('未能读出 AGU Advances 稿件', 'Could not read AGU Advances submissions'), L(`请在 GEMS 作者主页重试。仍读不出时，${reportLink()}`, `Retry on the GEMS author desktop. If that fails, ${reportLink()}`), '!');
-    }
-    if (result.login) return slim(L('请先登录 AGU Advances', 'Sign in to AGU Advances first'), L('登录后再点扩展图标。', 'Click the extension again after signing in.'), 'i');
-    return offerWeb(s, { ...tab, url: AGU_HOME }, 'AGU Advances', result.rows, result.truncated);
   }
 
   const parse = (html, url = tab.url) => scanPage(new DOMParser().parseFromString(html || '', 'text/html'), url);

@@ -1,7 +1,7 @@
 // mituan 投稿追踪 · 页面脚本（运行在各平台的网页里）
 // 1. 工作窗口（扩展自己打开的最小化窗口）：自动填表登录，上报页面，代发同源请求。
 //    Wiley（wiley.scienceconnect.io）、MDPI（auth.mdpi.com，允许访问后动态注入）、Springer Nature（idp*.springernature.com）只填登录表单；
-//    AIP 和 SIAM 期刊网站还要上报页面、代发请求（SIAM 被 Cloudflare 拦后台请求时用）。
+//    eJournalPress 期刊网站还要上报页面、代发请求（SIAM 被 Cloudflare 拦后台请求时用）。
 //    用 ORCID 登录时（SIAM、MDPI、Springer Nature、Wiley）：在平台登录页点「用 ORCID 登录」，在 orcid.org（允许访问后动态注入）填 ORCID 账号。
 // 2. 你自己的标签页：你手动登录时记下账号（可在追踪面板的设置页关闭）；ScholarOne 页面上顺手记下表单令牌。
 // 账号密码只有在后台确认"这是扩展开的工作窗口、域名匹配"之后才会下发到这里。
@@ -21,6 +21,11 @@
   window.__submissionTracker = alive;
   const host = location.hostname;
   // 清单里按通配网址注入（*.manuscriptcentral.com、*.papercept.net 等），这里只认支持的站点
+  // 和 lib/hosts.js 的 pxpSite 保持一致，见 test/ejp.test.mjs。
+  const pageUrl = new URL(location.href);
+  const isEjp = pageUrl.protocol === 'https:' && !pageUrl.port && !pageUrl.username && !pageUrl.password &&
+    /^(?!www\.)(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.){2,}[a-z]{2,63}$/.test(host) &&
+    (/^[a-z0-9-]+\.peerx-press\.org$/.test(host) || location.pathname === '/cgi-bin/main.plex');
   const platform =
     /^mc\d*\.manuscriptcentral\.com$/.test(host) ? 'scholarone'
     : host === 'www.ieee.org' || host === 'services10.ieee.org' ? 'ieee'
@@ -31,7 +36,7 @@
     : host === 'cms.amss.ac.cn' ? 'tcct'
     : host === 'wiley.scienceconnect.io' ? 'wiley'
     : host === 'auth.mdpi.com' ? 'mdpi'
-    : /^[a-z0-9-]+\.peerx-press\.org$/i.test(host) || (/^[a-z0-9-]+\.siam\.org$/i.test(host) && location.pathname === '/cgi-bin/main.plex') ? 'aip'
+    : isEjp ? 'aip'
     : /^idp(-personal-authenticator)?\.springernature\.com$/.test(host) ? 'snapp'
     : host === 'orcid.org' ? 'orcid'
     : null;
@@ -182,8 +187,8 @@
     for (let i = 0; i < 120 && alive(); i++) {
       const user = shown($(f.user));
       const pass = shown($(f.pass));
-      // AIP、SIAM：有「Log Out」链接才算登录了；Cloudflare 验证页、ORCID 跳转页都没有登录框，不能当成已登录
-      const between = platform === 'aip' && !user && !pass && !$('a[href*="form_type=logout"]');
+      // eJournalPress：退出链接或作者区表明已登录；Cloudflare 验证页、ORCID 跳转页都没有登录框，不能当成已登录
+      const between = platform === 'aip' && !user && !pass && !$('a[href*="form_type=logout"], #author-contents, table.dump_ms_details');
       await send({ type: 'tracker:page', page: { kind: user || pass ? 'login' : between ? 'between' : 'other', url: location.href } });
       // 普通页面一次就渲染好了；单页应用（Wiley）的表单可能稍后才出现，接着看
       if (!user && !pass && !f.spa) return;

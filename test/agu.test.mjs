@@ -3,11 +3,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseHTML } from 'linkedom';
 import './fake.mjs';
-import web from '../adapters/web.js';
-import { AGU_HOME, AGU_ORIGIN, readAgu } from '../lib/agu.js';
+import aip, { readSite, migrateEjp, pxpHome } from '../adapters/aip.js';
 import { EXTRACTORS } from '../lib/extract.js';
 
 const site = 'advances-submit.agu.org';
+const AGU_HOME = pxpHome(site);
+const AGU_ORIGIN = 'https://' + site;
+const unrecognised = (e) => e.code === 'parse-error';
 const page = (body) => `<html><head><base href="/"><title>AGU Advances</title></head><body>${body}</body></html>`;
 const link = (form, text) => `<a href="cgi-bin/main.plex?form_type=${form}">${text}</a>`;
 const author = (html) => page(`<div id="author-contents">${html}</div>`);
@@ -20,14 +22,15 @@ const detail = (stage) => page(`<table>
   <tr><th>Current Stage</th><td>${stage}<b>Days in Folder: 3</b></td></tr>
   <tr><th>Title</th><td>Synthetic Example</td></tr>
   <tr><th>Submission Date</th><td>01-Dec-2026</td></tr></table>`);
-const parse = (html, url = AGU_HOME) => EXTRACTORS.aguPage(parseHTML(html).document, url);
+const parse = (html, url = AGU_HOME) => EXTRACTORS.pxpPage(parseHTML(html).document, url);
 
 function setup(pages) {
   const calls = [];
-  let state = { pages: { [site]: { site, journal: 'AGU Advances', url: AGU_HOME, more: [AGU_HOME + '&old=1'], count: 3, lastOkAt: 1 } } };
+  let state = { connected: true, sites: { [site]: { journal: 'AGU Advances', count: 3, okAt: 1 } } };
   const ctx = {
     alive: () => true,
     log: () => {},
+    getCred: async () => null,
     getState: async () => state,
     updateState: async (fn) => (state = fn(state)),
     request: async (url) => {
@@ -38,7 +41,7 @@ function setup(pages) {
     },
     extract: async (name, html, url) => EXTRACTORS[name](parseHTML(html).document, url),
   };
-  return { ctx, calls, state: () => state.pages[site] };
+  return { ctx, calls, state: () => state.sites[site], expired: () => state.expired };
 }
 
 test('GEMS 混合工作台只读作者区，不跟操作、空目录、跨站和其他角色链接', () => {
@@ -54,13 +57,13 @@ test('GEMS 混合工作台只读作者区，不跟操作、空目录、跨站和
 
 test('GEMS 后台从固定主页进入作者文件夹，详情去重并忽略动态天数', async () => {
   const { ctx, calls, state } = setup({ home: author(folder + view), dt_folder: page(view), view_ms: detail('Under Review') });
-  const result = await web.run(ctx);
+  const result = await aip.run(ctx);
   assert.deepEqual(result.warnings, []);
   assert.equal(calls.length, 3);
   assert.equal(calls[0], AGU_HOME);
   assert.equal(state().count, 1);
   const [it] = result.items;
-  assert.equal(it.key, 'web:advances-submit.agu.org:2026AV000001');
+  assert.equal(it.key, 'aip:advances-submit.agu.org:2026AV000001');
   assert.equal(it.title, 'Synthetic Example');
   assert.equal(it.status, 'Under Review');
   assert.equal(it.submittedAt, new Date(2026, 11, 1).getTime());
@@ -68,29 +71,29 @@ test('GEMS 后台从固定主页进入作者文件夹，详情去重并忽略动
 });
 
 test('GEMS 详情登录过期不覆盖已有计数和成功时间', async () => {
-  const { ctx, state } = setup({ home: author(view), view_ms: page('<input type="password">') });
-  assert.equal((await web.run(ctx)).checked, false);
-  assert.equal(state().status, 'expired');
-  assert.equal(state().lastOkAt, 1);
+  const { ctx, state, expired } = setup({ home: author(view), view_ms: page('<input type="password">') });
+  await assert.rejects(aip.run(ctx), (e) => e.code === 'need-human');
+  assert.deepEqual(expired(), [site]);
+  assert.equal(state().okAt, 1);
   assert.equal(state().count, 3);
 });
 
 test('GEMS 编辑工作台、结构不明、空文件夹都不能当成成功查询', async () => {
   for (const home of [page('<h1>Editor Tasks</h1>' + view), page(view), author(folder)]) {
     const { ctx } = setup({ home, dt_folder: page('maintenance') });
-    await assert.rejects(readAgu(ctx), /GEMS/);
+    await assert.rejects(readSite(ctx, site), unrecognised);
   }
 });
 
 test('GEMS 过滤未投出的草稿，保留作者区横向表格里的正式稿', async () => {
   const { ctx } = setup({ home: author(view + grid('A-2')), view_ms: detail('Preliminary') + link('continue_halted_submission', 'Continue Partial Submission') });
-  assert.deepEqual((await readAgu(ctx)).rows.map((r) => r.id), ['A-2']);
+  assert.deepEqual((await readSite(ctx, site)).items.map((r) => r.manuscriptId), ['A-2']);
 });
 
 test('GEMS 中途断开后不再打开详情', async () => {
   const { ctx, calls } = setup({ home: author(view) });
   ctx.alive = () => !calls.length;
-  await assert.rejects(readAgu(ctx), /cancelled/);
+  await assert.rejects(readSite(ctx, site), /cancelled/);
   assert.deepEqual(calls, [AGU_HOME]);
 });
 
@@ -120,7 +123,7 @@ test('GEMS 请求被同站跳到别的页面时不当作原页面', async () => 
   const { ctx } = setup({ home: author(view), view_ms: detail('Under Review') });
   const request = ctx.request;
   ctx.request = async (url) => ({ ...(await request(url)), url: url.includes('view_ms') ? AGU_HOME.replace('home', 'editor_home') : url });
-  await assert.rejects(readAgu(ctx), /GEMS/);
+  await assert.rejects(readSite(ctx, site), unrecognised);
 });
 
 test('GEMS 旧版作者分区本身就是稿件表格时照常读出', () => {
@@ -133,7 +136,7 @@ test('GEMS 空文件夹跳过，详情页没有的字段保留表格里的', asy
   const row = `<table><tr><th>Manuscript #</th><th>Title</th><th>Current Stage</th></tr><tr><td>2026AV000001</td><td>From Grid</td><td>Under Review</td></tr></table>`;
   const bare = page(`<table><tr><th>Manuscript #</th><td>2026AV000001</td></tr><tr><th>Current Stage</th><td>Accepted</td></tr></table>`);
   const { ctx } = setup({ home: author(folder + view + row), dt_folder: page(''), view_ms: bare });
-  const [r] = (await readAgu(ctx)).rows;
+  const [r] = (await readSite(ctx, site)).items;
   assert.equal(r.status, 'Accepted');
   assert.equal(r.title, 'From Grid');
 });
@@ -142,7 +145,7 @@ test('GEMS 403 页面带登录框按登录过期处理', async () => {
   const { ctx } = setup({ home: page('<input type="password">') });
   const request = ctx.request;
   ctx.request = async (url) => ({ ...(await request(url)), ok: false, status: 403 });
-  assert.equal((await readAgu(ctx)).login, true);
+  assert.equal(await readSite(ctx, site), null);
 });
 
 test('GEMS 详情页是 Reviewer Dashboard 时不导入，即使有作者导航', () => {
@@ -154,19 +157,19 @@ test('GEMS 详情跳到另一篇稿件、空正文的文件夹都不出错导入
   const { ctx } = setup({ home: author(view), view_ms: detail('Under Review') });
   const request = ctx.request;
   ctx.request = async (url) => ({ ...(await request(url)), url: url.replace('ms_id=123', 'ms_id=222') });
-  await assert.rejects(readAgu(ctx), /GEMS/);
+  await assert.rejects(readSite(ctx, site), unrecognised);
   const empty = setup({ home: author(folder + grid('A-1')), dt_folder: ' ' });
   const request2 = empty.ctx.request;
   empty.ctx.request = async (url) => ({ ...(await request2(url)), text: url.includes('dt_folder') ? '' : (await request2(url)).text });
-  const r = await readAgu(empty.ctx);
-  assert.deepEqual(r.rows.map((x) => x.id), ['A-1']);
-  assert.equal(r.truncated, true);
+  const r = await readSite(empty.ctx, site);
+  assert.deepEqual(r.items.map((x) => x.manuscriptId), ['A-1']);
+  assert.equal(r.capped.length, 1);
 });
 
 test('GEMS 详情确认是草稿时去掉表格里的同一篇，别篇的继续投稿链接不算', async () => {
   const draftDetail = detail('Preliminary') + link('continue_halted_submission&ms_id=123', 'Continue');
   const { ctx } = setup({ home: author(view + grid('2026AV000001')), view_ms: draftDetail });
-  await assert.rejects(readAgu(ctx), /GEMS/); // 只剩草稿，一篇都没有
+  await assert.rejects(readSite(ctx, site), unrecognised); // 只剩草稿，一篇都没有
   const other = parse(detail('Under Review') + link('continue_halted_submission&ms_id=456', 'Continue'), AGU_HOME.replace('home', 'view_ms&ms_id=123'));
   assert.equal(other.draft, false);
   assert.equal(other.detail.status, 'Under Review');
@@ -175,13 +178,34 @@ test('GEMS 详情确认是草稿时去掉表格里的同一篇，别篇的继续
 test('GEMS 多张表格逐项合并，空字段不覆盖', async () => {
   const full = `<table><tr><th>Manuscript #</th><th>Title</th><th>Current Stage</th></tr><tr><td>2026AV000001</td><td>From Home</td><td>Under Review</td></tr></table>`;
   const { ctx } = setup({ home: author(folder + full), dt_folder: page(grid('2026AV000001')) });
-  const [r] = (await readAgu(ctx)).rows;
+  const [r] = (await readSite(ctx, site)).items;
   assert.equal(r.title, 'From Home');
 });
 
-test('GEMS 后台刷新把旧记录的地址换成固定首页', async () => {
-  const { ctx, state } = setup({ home: author(grid('A-1')) });
-  await web.run(ctx);
-  assert.equal(state().url, AGU_HOME);
-  assert.deepEqual(state().more, []);
+test('GEMS 旧记录迁移两次再刷新仍保留同一条、历史、未读、手动选择和固定首页', async () => {
+  const oldKey = 'web:' + site + ':A-1', url = AGU_HOME + '&temporary=1';
+  const web = { pages: { [site]: { site, url, journal: 'AGU Advances', more: [url], lastOkAt: 4 } } };
+  const history = [{ status: 'Submitted', at: 1, initial: true }, { status: 'Under Review', at: 2 }];
+  const manualEnd = { stage: 'transferred', at: 3, status: 'Under Review' };
+  const items = { [oldKey]: { key: oldKey, site, platform: 'web', url, manuscriptId: 'A-1', status: 'Under Review',
+    history, manualEnd, unseen: true, unlinked: ['A-2'], firstSeenAt: 1 } };
+  const state = {};
+  assert.ok(migrateEjp(items, web, state));
+  assert.ok(!migrateEjp(items, web, state));
+  assert.deepEqual(web.pages, {});
+  assert.equal(state.connected, true);
+  assert.equal(state.sites[site].okAt, 4);
+  const { ctx } = setup({ home: author(grid('A-1')) });
+  ctx.getState = async () => state;
+  const [fresh] = (await aip.run(ctx)).items;
+  assert.deepEqual(Object.keys(items), [fresh.key]);
+  const saved = items[fresh.key];
+  assert.equal(saved.url, AGU_HOME);
+  assert.equal(fresh.url, AGU_HOME);
+  assert.equal(saved.firstSeenAt, 1);
+  assert.equal(saved.unseen, true);
+  assert.deepEqual(saved.unlinked, ['A-2']);
+  assert.deepEqual(saved.history, history);
+  assert.deepEqual(saved.manualEnd, manualEnd);
+  assert.doesNotMatch(JSON.stringify({ state, web, items }), /temporary/);
 });

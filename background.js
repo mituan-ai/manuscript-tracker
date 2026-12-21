@@ -10,19 +10,18 @@ import iop from './adapters/iop.js';
 import aps, { parseApsEntries } from './adapters/aps.js';
 import mdpi from './adapters/mdpi.js';
 import wiley from './adapters/wiley.js';
-import aip from './adapters/aip.js';
+import aip, { migrateEjp } from './adapters/aip.js';
 import snapp from './adapters/snapp.js';
 import web, { toItems, originPattern, rekeyLegacy } from './adapters/web.js';
-import { AGU_HOME, isAgu } from './lib/agu.js';
 import { siteOf, listUrl, NATIVE_HOSTS } from './lib/scan.js';
-import { s1SiteOf, parseS1Site, S1_SITE, s1Pattern, s1NeedsGrant, PERMISSION, SESSION_SITES, LOGIN_PERMISSION, platformOrigins, pxpSite, PXP_SITE, pxpNeedsGrant, pxpPattern, ORCID_PERMISSION, SIAM_PERMISSION, orcidKeyOf, orcidReturnOf } from './lib/hosts.js';
+import { s1SiteOf, parseS1Site, S1_SITE, s1Pattern, s1NeedsGrant, PERMISSION, SESSION_SITES, LOGIN_PERMISSION, platformOrigins, pxpSite, PXP_SITE, pxpNeedsGrant, pxpPattern, ORCID_PERMISSION, SIAM_PERMISSION, MSUBMIT_PERMISSION, orcidKeyOf, orcidReturnOf } from './lib/hosts.js';
 import { noteOrcidUse, orcidInfo } from './lib/orcid.js';
 import { extract } from './lib/dom.js';
 import { credentialOriginOk, sleep, request, formWith } from './lib/http.js';
 import { CRED_ID, getCredential, setCredential, removeCredential, credentialSummary, getTrackIds, readVault, updateVault, clearVault } from './lib/vault.js';
 import { saveTracking, trackingLines, trackingUrl, stripTrackingUrls } from './lib/tracking.js';
 import { sealBackup, openBackup, mergeVault, newItems, cleanVault, cleanSettings, strArr, isObj } from './lib/backup.js';
-import { getSettings, saveSettings, getPlatformState, patchPlatformState, updatePlatformState, setPlatformStatus, snapshot, applyResults, markSeen, setManualEnd, deleteItems, updateItems, clearLocal, log } from './lib/store.js';
+import { serial, getSettings, saveSettings, getPlatformState, patchPlatformState, updatePlatformState, setPlatformStatus, snapshot, applyResults, markSeen, setManualEnd, deleteItems, updateItems, clearLocal, log } from './lib/store.js';
 import { getWorker, isWorkerTab, onWorkerPage, onWorkerAttempt, closeAllWorkers, closeHandedWindow, signInWindow } from './lib/worker.js';
 import { stageOf, STAGES, resolveItems, workId, sameSubmission, canNotify } from './lib/normalize.js';
 import { familyOf, familyOfS1, makeS1Clues, FAMILY_CHOICES, ACCOUNT_LABEL, PLATFORM_NAME, needsYou } from './lib/view.js';
@@ -388,9 +387,13 @@ async function migrate() {
   if ((await getTrackIds('aps').catch(() => [])).length) await updateVault((v) => {
     if (v.track?.aps) v.track.aps = parseApsEntries(v.track.aps.join('\n'));
   });
-  await updateItems(async (items) => {
+  // 一次写回，避免旧网站和新期刊同时刷新同一篇。
+  await serial(async () => {
+    const { items = {}, 'state:web': web = {}, 'state:aip': aip = {} } = await chrome.storage.local.get(['items', 'state:web', 'state:aip']);
     rekeyLegacy(items);
     await stripTrackingUrls(items);
+    const moved = migrateEjp(items, web, aip);
+    await chrome.storage.local.set({ items, ...(moved && { 'state:web': web, 'state:aip': aip }) });
   });
   // 0.8.1 及以前断开的平台（connected 是 false，从没连接过的没有这一项）：打开它的页面时不再自动连上
   for (const id of Object.keys(SESSION_SITES)) await updatePlatformState(id, (st) => (st.connected === false && st.off === undefined ? { ...st, off: true } : st));
@@ -513,7 +516,9 @@ async function onContentMessage(msg, sender) {
  */
 async function captureCredential(msg, sender) {
   if (isWorkerTab(sender.tab?.id) || !(await getSettings()).captureLogins) return { ok: false };
-  if (!credentialOriginOk(msg.platform, sender.url)) return { ok: false };
+  // 页面上手动登录用该期刊的账号标识核对。通用 aip 账号只允许发往 Peer X-Press。
+  const credential = msg.platform === 'aip' ? `aip:${pxpSite(sender.url)}` : msg.platform;
+  if (!credentialOriginOk(credential, sender.url)) return { ok: false };
   if (SESSION_SITES[msg.platform] && (await getPlatformState(msg.platform)).off) return { ok: false };
   const key = `capture:${sender.tab.id}`;
   if (['wiley', 'snapp'].includes(msg.platform)) {
@@ -605,7 +610,7 @@ async function connectSession(id, tabs, reason, { manual = false } = {}) {
 /** 把网址所在的 AIP 期刊加进要查询的期刊。是新期刊时返回 true；没连接时不加（断开时可能正好有页面在加载）。 */
 async function addAipSite(url, journal) {
   const site = pxpSite(url);
-  if (!site) return false;
+  if (!site || !await chrome.permissions.contains({ origins: [pxpPattern(site)] })) return false;
   let added = false;
   await updatePlatformState('aip', (cur) => {
     if (!cur.connected || cur.sites?.[site]) return cur;
@@ -769,18 +774,16 @@ const granted = async (patterns) => (await Promise.all(patterns.map(async (o) =>
 async function syncWebScripts() {
   const { pages = {} } = await getPlatformState('web');
   // GEMS 同一页可能有多种身份，不能用只含表格的页面快照更新。
-  const matches = await granted([...new Set(Object.values(pages).filter((p) => !isAgu(p.url)).map((p) => originPattern(p.url)))]);
+  const matches = await granted([...new Set(Object.values(pages).filter((p) => !pxpSite(p.url)).map((p) => originPattern(p.url)))]);
   await syncScript({ id: WEB_SCRIPT, matches, js: ['content/capture.js'], runAt: 'document_idle', allFrames: true });
 }
 
-/**
- * 登录页（MDPI 的 auth.mdpi.com、SIAM 期刊、orcid.org）：允许访问时注入页面脚本，用于自动登录和记下手动登录的账号。
- * SIAM 按允许访问的网站注册，不等期刊加入：允许之后的第一次登录就能记下账号。
- */
+// eJournalPress 只给已授权的期刊注入。SIAM 和 msubmit 的通配权限来自清单，其他站点逐个申请。
 async function syncLoginScripts() {
-  const { origins = [] } = await chrome.permissions.getAll();
-  const siam = origins.filter((o) => { const site = /^https:\/\/([^/]+)\/\*$/.exec(o)?.[1]; return !!site && PXP_SITE.test(site) && pxpNeedsGrant(site); });
-  await syncScript({ id: LOGIN_SCRIPT, matches: await granted([...new Set([...Object.values(LOGIN_PERMISSION), ORCID_PERMISSION, SIAM_PERMISSION, ...siam])]), js: ['content/login.js'], runAt: 'document_idle' });
+  const { sites = {} } = await getPlatformState('aip');
+  const journals = Object.keys(sites).filter((site) => PXP_SITE.test(site) && pxpNeedsGrant(site)).map(pxpPattern);
+  const origins = [...Object.values(LOGIN_PERMISSION), ORCID_PERMISSION, SIAM_PERMISSION, MSUBMIT_PERMISSION, ...journals];
+  await syncScript({ id: LOGIN_SCRIPT, matches: await granted([...new Set(origins)]), js: ['content/login.js'], runAt: 'document_idle' });
 }
 
 chrome.permissions.onAdded.addListener(async (p) => {
@@ -831,8 +834,6 @@ async function mergeWebRows(site, rows, { url, journal, family, first = false, c
     if (journal) page.journal = journal;
     // 同一网站的其他列表页（例如另一个稿件文件夹）也记下，后台一起刷新
     if (prev && url && url !== page.url && !(page.more || []).includes(url)) page.more = [...(page.more || []), url].slice(-5);
-    // AGU 只用固定首页（0.9.2 用通用识别添加的可能记着文件夹或带临时参数的地址）
-    if (isAgu(page.url || url)) Object.assign(page, { url: AGU_HOME, more: [] });
     pages[site] = { ...page, status: 'ok', message: null, lastOkAt: Date.now(), count: prev?.count ?? clean.length };
     return { ...cur, pages };
   });
@@ -854,7 +855,7 @@ async function mergeWebRows(site, rows, { url, journal, family, first = false, c
 
 /** 你打开已添加网站的页面时，页面脚本把页面交过来识别。 */
 async function onWebPage(msg, sender) {
-  if (!sender.url || isAgu(sender.url) || isWorkerTab(sender.tab?.id)) return { ok: false };
+  if (!sender.url || pxpSite(sender.url) || isWorkerTab(sender.tab?.id)) return { ok: false };
   // 识别期间你移除了网站或全部清除：结果不再写回
   const gen = generation.web;
   const myEpoch = epoch;
@@ -963,10 +964,16 @@ async function restoreBackup(b, alive, replace) {
     patch.items = { ...items, ...add };
     await stripTrackingUrls(patch.items);
     rekeyLegacy(patch.items);
+    const ejp = patch['state:aip'] || await getPlatformState('aip');
+    const mergedWeb = patch['state:web'] || webState;
+    if (migrateEjp(patch.items, mergedWeb, ejp)) {
+      patch['state:web'] = mergedWeb;
+      patch['state:aip'] = ejp;
+    }
     return merged.vault;
   }, { alive, replace });
   if (!alive()) throw new Error('Cancelled');
-  await syncWebScripts().catch(() => { result.scriptError = true; });
+  await Promise.all([syncWebScripts(), syncLoginScripts()]).catch(() => { result.scriptError = true; });
   if (alive()) runAll('从备份恢复');
   return result;
 }
@@ -1157,7 +1164,9 @@ async function onUiMessage(msg) {
       if (!SESSION_SITES[id]) return { ok: false };
       const name = SESSION_SITES[id].name;
       if (msg.connect) {
-        if (!(await chrome.permissions.contains({ origins: [PERMISSION[id]] }))) return { ok: false };
+        const journal = id === 'aip' && pxpSite(msg.url);
+        const origin = journal ? pxpPattern(journal) : PERMISSION[id];
+        if (!(await chrome.permissions.contains({ origins: [origin] }))) return { ok: false };
         // AIP 按期刊加：在期刊网站上点的「连接」带着那个网址；在账号页点的，加上已经打开的 AIP 期刊
         const tabs = id === 'aip' ? [...(msg.url ? [{ url: msg.url, title: msg.journal }] : []), ...(await chrome.tabs.query({ url: PERMISSION.aip }))] : [];
         return { ok: true, checking: await connectSession(id, tabs, `连接 ${name}`, { manual: true }) };
@@ -1196,7 +1205,7 @@ async function onUiMessage(msg) {
     }
     case 'ui:webAdd': {
       const u = new URL(String(msg.url));
-      if (!/^https?:$/.test(u.protocol) || NATIVE_HOSTS.test(u.hostname)) return { ok: false, error: L('这个网站不需要这样添加', 'This site does not need to be added this way') };
+      if (!/^https?:$/.test(u.protocol) || NATIVE_HOSTS.test(u.hostname) || pxpSite(u.href)) return { ok: false, error: L('这个网站不需要这样添加', 'This site does not need to be added this way') };
       const site = siteOf(u.href);
       const first = !(await getPlatformState('web')).pages?.[site];
       const page = await mergeWebRows(site, Array.isArray(msg.rows) ? msg.rows : [], { url: u.href.split('#')[0], journal: cut(msg.journal, 120), family: msg.family, first, alive });
@@ -1293,7 +1302,8 @@ async function syncCapture(enabled) {
     const keys = Object.keys(await chrome.storage.session.get(null)).filter((k) => k.startsWith('capture:'));
     if (keys.length) await chrome.storage.session.remove(keys);
   }
-  const tabs = await chrome.tabs.query({ url: [...STATIC_MATCHES, ...Object.values(LOGIN_PERMISSION), ORCID_PERMISSION, SIAM_PERMISSION] });
+  const [dynamic] = await chrome.scripting.getRegisteredContentScripts({ ids: [LOGIN_SCRIPT] });
+  const tabs = await chrome.tabs.query({ url: [...STATIC_MATCHES, ...(dynamic?.matches || [])] });
   for (const tab of tabs) chrome.tabs.sendMessage(tab.id, { type: 'tracker:captureSetting', enabled }).catch(() => {});
 }
 

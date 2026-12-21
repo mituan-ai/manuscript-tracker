@@ -50,7 +50,7 @@ const PLATFORM_LABEL = {
   aps: 'APS',
   mdpi: 'MDPI',
   wiley: 'Wiley',
-  aip: 'AIP / SIAM',
+  aip: 'eJournalPress',
   snapp: 'Springer Nature Snapp',
   get web() {
     return L('其他投稿网站', 'Other sites');

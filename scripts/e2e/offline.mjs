@@ -30,7 +30,15 @@ try {
   p.on('pageerror', (e) => { errors.push(e.message); console.error(e.message); });
   p.setDefaultTimeout(6000);
   const send = (type, data = {}) => p.evaluate((m) => chrome.runtime.sendMessage(m), { type: 'ui:' + type, ...data });
-  const idle = async () => p.waitForFunction(async () => !(await chrome.runtime.sendMessage({ type: 'ui:state' })).running.length);
+  const idle = async () => {
+    const deadline = Date.now() + 6000;
+    for (;;) {
+      const { running } = await send('state');
+      if (!running.length) return;
+      if (Date.now() >= deadline) throw new Error(`查询未结束：${running.join(', ')}`);
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+  };
   const open = async (hash) => {
     await p.goto(base + 'options.html#' + hash);
     await p.waitForSelector('#tabs button.on');
@@ -197,55 +205,79 @@ try {
   await p.waitForSelector('#hereAdd');
   await p.waitForSelector('a.ms');
   assert.equal(await p.locator('.ms').first().evaluate((el) => el.tabIndex), 0);
-  // GEMS：模拟同源网页和授权，实际运行弹窗、存储、后台刷新和 offscreen 解析。
-  await p.reload();
-  const aguHome = 'https://advances-submit.agu.org/cgi-bin/main.plex?form_type=home';
-  const aguKey = 'web:advances-submit.agu.org:2026AV000001';
+  // 旧版 web 数据走恢复和升级共用的迁移。模拟期刊权限和响应，实际运行弹窗、存储、后台与 offscreen。
+  await open('settings');
+  const site = 'advances-submit.agu.org';
+  const aguHome = 'https://' + site + '/cgi-bin/main.plex?form_type=home';
+  const oldKey = 'web:' + site + ':2026AV000001';
+  const aguKey = 'aip:' + site + ':2026AV000001';
+  await sw.evaluate(async ({ site, aguHome, oldKey }) => {
+    globalThis.fetch = async () => new Response('{"stage":0}', { headers: { 'Content-Type': 'application/json' } });
+    const url = aguHome + '&temporary=1';
+    const page = { site, url, journal: 'AGU Advances', more: [url], lastOkAt: 10 };
+    const old = { key: oldKey, platform: 'web', site, url, venue: page.journal, manuscriptId: '2026AV000001', title: 'Synthetic title', submittedAt: 5,
+      status: 'Submitted', history: [{ status: 'Submitted', at: 10, initial: true }], unseen: true, unlinked: ['EX-2'] };
+    await chrome.storage.local.set({ items: { [oldKey]: old }, 'state:web': { pages: { [site]: page } } });
+  }, { site, aguHome, oldKey });
+  const legacy = await send('exportBackup', { password });
+  assert.ok(legacy.ok);
+  assert.ok((await send('importBackup', { password, text: legacy.text })).ok);
+  await idle();
+  const migrated = await send('state');
+  assert.ok(!migrated.web.some((w) => w.site === site));
+  assert.ok(!migrated.items[oldKey]);
+  assert.equal(migrated.items[aguKey].url, aguHome);
+  assert.deepEqual(migrated.items[aguKey].unlinked, ['EX-2']);
+  assert.equal(migrated.items[aguKey].unseen, true);
+  assert.deepEqual(migrated.sessions.aip.sites, [[site, 'AGU Advances']]);
+  assert.doesNotMatch(JSON.stringify(migrated.sessions.aip), /temporary/);
+  await p.goto(base + 'popup.html');
   const agu = {
     home: '<div id="author-contents"><a href="?form_type=view_ms&ms_id=123">Check Status</a></div>',
     view_ms: '<table><tr><th>Manuscript #</th><td>2026AV000001</td></tr><tr><th>Current Stage</th><td>Under Review</td></tr></table>',
   };
-  await p.evaluate(async ({ agu, aguHome }) => {
-    chrome.tabs.query = async () => [{ id: 1, url: aguHome + '&temporary=1' }];
-    chrome.scripting.executeScript = async ({ args: [url] }) => [{
-      result: { url, ok: true, status: 200, text: agu[new URL(url).searchParams.get('form_type')] },
-    }];
-    chrome.permissions.request = async () => false;
+  const icon = await p.evaluate(async () => [...new Uint8Array(await (await fetch(chrome.runtime.getURL('icons/128.png'))).arrayBuffer())]);
+  await sw.evaluate(({ agu, icon }) => {
+    chrome.permissions.contains = async () => true;
+    globalThis.aguCalls = [];
+    globalThis.fetch = async (url) => {
+      // 迁移后的第一次状态变化也会通知。Chrome 读取本地通知图标时不走期刊接口。
+      if (url === 'icons/128.png') return new Response(new Uint8Array(icon), { headers: { 'Content-Type': 'image/png' } });
+      globalThis.aguCalls.push(url);
+      const body = agu[new URL(url).searchParams.get('form_type')];
+      return Object.defineProperty(new Response(globalThis.accept ? body.replace('Under Review', 'Accepted') : body), 'url', { value: url });
+    };
+  }, { agu, icon });
+  await p.evaluate(async (aguHome) => {
+    chrome.tabs.query = async () => [{ id: 1, url: aguHome + '&temporary=1', title: 'AGU Advances' }];
+    chrome.permissions.contains = async () => false;
+    chrome.permissions.request = async ({ origins }) => { globalThis.requested = origins; return true; };
+    chrome.scripting.executeScript = async () => [];
     await import('./popup.js?mock-agu');
-  }, { agu, aguHome });
-  await p.waitForSelector('#hereAdd');
-  assert.equal(await p.inputValue('#hereJournal'), 'AGU Advances');
-  await p.click('#hereAdd');
+  }, aguHome);
+  await p.click('#hereSession');
   await p.waitForSelector('#here .slim');
+  await idle();
+  assert.deepEqual(await p.evaluate(() => globalThis.requested), ['https://' + site + '/*']);
   const added = await send('state');
   assert.equal(added.items[aguKey].status, 'Under Review');
-  const [saved] = added.web;
-  assert.equal(saved.url, aguHome);
-  assert.deepEqual(saved.more, []);
-  await sw.evaluate((agu) => {
-    chrome.permissions.contains = async () => true;
-    globalThis.fetch = async (url) => {
-      const body = agu[new URL(url).searchParams.get('form_type')].replace('Under Review', 'Accepted');
-      return Object.defineProperty(new Response(body), 'url', { value: url });
-    };
-  }, agu);
-  await p.evaluate(() => new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error('web refresh timed out')), 6000);
-    chrome.runtime.onMessage.addListener(function done(msg) {
-      if (msg.type !== 'checks-finished') return;
-      chrome.runtime.onMessage.removeListener(done);
-      clearTimeout(timer);
-      resolve();
-    });
-    chrome.runtime.sendMessage({ type: 'ui:refresh', id: 'web' }).catch(reject);
-  }));
+  assert.equal(added.items[aguKey].venue, 'AGU Advances');
+  assert.equal(added.items[aguKey].title, 'Synthetic title');
+  assert.equal(added.items[aguKey].submittedAt, 5);
+  assert.equal(added.items[aguKey].url, aguHome);
+  assert.equal(added.items[aguKey].history[0].status, 'Submitted');
+  assert.deepEqual(await sw.evaluate(() => globalThis.aguCalls), [aguHome, aguHome.replace('home', 'view_ms&ms_id=123')]);
+  await sw.evaluate(() => { globalThis.accept = true; });
+  await send('refresh', { id: 'aip' });
+  await idle();
   const after = await send('state');
-  assert.equal(after.web[0].status, 'ok');
+  assert.equal(after.platforms.aip.status, 'ok');
+  assert.deepEqual(Object.keys(after.items).filter((k) => k.includes(site)), [aguKey]);
   const changed = after.items[aguKey];
   assert.equal(changed.status, 'Accepted');
   assert.equal(changed.url, aguHome);
   assert.ok(changed.history.some((e) => e.from === 'Under Review' && e.status === 'Accepted'));
-  console.log('✓ AGU Advances 模拟添加和后台状态变化');
+  console.log('✓ AGU Advances 旧记录迁移、按期刊允许、固定首页、后台状态变化和历史');
   assert.deepEqual(errors.filter((e) => e !== 'e2e-crash'), []); // 上面故意触发的异常
   console.log('✓ 设置页、可见版本已读、稿件定位和弹窗键盘访问');
 } finally {
