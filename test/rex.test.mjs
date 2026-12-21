@@ -85,8 +85,16 @@ test('ReX 无账号时识别稍后显示的 IEEE 登录表单，首次轮询即�
   assert.deepEqual(events, ['search', 'open', ieee, 'close']);
 });
 
-test('ReX 无账号遇到人机验证时留窗，不提交登录表单', async (t) => {
-  const { ctx, events } = expiredSession(t, [{ url: ieee, html: form + '<input name="captcha">' }]);
+test('ReX 无账号遇到带验证码的登录表单或注册页时按未登录关窗', async (t) => {
+  for (const html of [form + '<input name="captcha">', '<a class="ca-signin-link" href="#">Sign In</a><iframe src="https://www.google.com/recaptcha/api2/anchor"></iframe>']) {
+    const { ctx, events } = expiredSession(t, [{ url: ieee, html }]);
+    await assert.rejects(rex.run(ctx), { code: 'need-credential', message: /请登录一次 IEEE/ });
+    assert.deepEqual(events, ['search', 'open', ieee, 'close']);
+  }
+});
+
+test('ReX 无账号遇到单独的人机验证页时留窗', async (t) => {
+  const { ctx, events } = expiredSession(t, [{ url: ieee, html: '<input name="captcha">' }]);
   await assert.rejects(rex.run(ctx), { code: 'need-human', keep: true, windowId: 10 });
   assert.deepEqual(events, ['search', 'open', ieee]);
 });

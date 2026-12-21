@@ -135,9 +135,10 @@
       const report = (kind) => send({ type: 'tracker:page', page: { kind, url: location.href } });
       const challenge = 'input[name*=captcha i], iframe[src*=captcha i], #captcha-container, #challenge-form, .cf-turnstile, input[autocomplete=one-time-code]';
       for (let i = 0; i < 60 && alive(); i++) {
+        // 注册页和登录表单常带 reCAPTCHA：先认登录页，没登录就不留窗口
+        if ($('a.ca-signin-link') || (shown($(IEEE_USER)) && shown($(IEEE_PASS)))) return report('login');
         if ([...document.querySelectorAll(challenge)].some(shown)) return report('verification');
         if (platform === 'rex') return report('other');
-        if (shown($(IEEE_USER)) && shown($(IEEE_PASS))) return report('login');
         await wait(1000); // 等稍后才显示的表单
       }
       return;
