@@ -82,20 +82,20 @@ class Feedback(unittest.TestCase):
         out = issue('20261218-abcdef', r)
         body = out['body']
         self.assertEqual(out['labels'], ['P2', 'bug'])
-        self.assertTrue(out['title'].startswith('查询返回空列表 · snapp：查不到 ＠someone'))
-        self.assertIn('````text\n查不到 @someone ```x```\n````', body)  # 说明放进代码块，@ 不会提及
+        self.assertTrue(out['title'].startswith('空列表 · snapp · v0.11.0（旧） · 查不到 ＠someone'))
+        self.assertTrue(body.startswith('> 查不到 ＠someone'))
         self.assertIn('ok 2 → ok 0', body)
-        self.assertIn('HTTP 500 \\| ＠bot', body)
+        self.assertIn('| mdpi | error |', body)
         self.assertIn('at parse (adapters/snapp.js:10)', body)
         self.assertNotIn('quiet', body)
         self.assertIn('联系邮箱', body)
         for leak in ('me@x.org', 'secret'):
             self.assertNotIn(leak, body)
-        self.assertIn('（用户选择：查不到稿件）', body)
+        for removed in ('排查起点', '**提交**', '**类型**', '提示', '@someone'):
+            self.assertNotIn(removed, body)
         bare = dict(platforms={}, category='stale')
-        self.assertIn('用户未附带诊断信息', issue('x', bare)['body'])
-        self.assertNotIn('用户选择', issue('x', bare)['body'])
-        self.assertNotIn('v', issue('x', bare)['body'].split('环境')[1].split('\n')[0])
+        self.assertIn('无诊断', issue('x', bare)['title'])
+        self.assertNotIn('平台状态', issue('x', bare)['body'])
         self.assertEqual(public(bare)['body'], '来自扩展内反馈。')
         r['_public'] = 3
         self.assertIn('https://github.com/mituan-ai/manuscript-tracker/issues/3', issue('x', r)['body'])
@@ -105,6 +105,48 @@ class Feedback(unittest.TestCase):
         self.assertEqual(pub['body'], '来自扩展内反馈，版本 0.11.0。')
         for leak in ('查不到', 'someone', 'me@x.org', 'HTTP 500', 'boom', 'snapp.js', 'Edg'):
             self.assertNotIn(leak, pub['title'] + pub['body'])
+
+    def test_page_before_guess(self):
+        old = dict(platform='wiley', category='support', platforms={'wiley': dict(status='error')},
+                   pages=[dict(url='https://rp.tandfonline.com/dashboard?private=1')])
+        self.assertEqual(public(old)['title'], 'Taylor & Francis：申请支持新网站')
+        self.assertIn('tandf/rp.tandfonline.com', issue('x', old)['title'])
+        for host, expected in [('advances-submit.agu.org', 'aip'), ('mc03.manuscriptcentral.com', 'scholarone'),
+                               ('openreview.net', 'openreview'), ('private.example.org', 'web')]:
+            current = report.clean(dict(old, schema=2, here=host, shown={'reviewing': 2}, **{'from': 'popup'}))
+            self.assertEqual(classify(current)['site'], expected)
+            self.assertIn('弹窗显示 reviewing 2', issue('x', current)['body'])
+            self.assertNotIn(host, str(public(current)))
+        request = report.clean(dict(schema=2, platforms={}, siteUrl='https://nestor.aanda.org/dashboard'))
+        self.assertIn(request['siteUrl'], issue('x', request)['body'])
+        self.assertEqual(classify(request)['site'], 'nestor')
+
+    def test_focus_findings_and_deduplication(self):
+        m = dict(id='abcdef12', idShape='AA-999', venue='Journal', platform='scholarone', site='demo',
+                 status='Unknown status', stage='unknown', history=[{}, {}], firstSeenAt=1766000000000,
+                 candidates=[dict(id='ff123456', score=0.812)], manualEnd=dict(stage='expired', at=1766000000000))
+        log = dict(level='error', source='ScholarOne', msg='demo：请打开一次该期刊的作者中心')
+        r = report.clean(dict(schema=2, version='1.0.0', category='stale', note='状态不一致\n请查看 test@example.com',
+                              platforms=dict(scholarone=dict(status='ok'), mdpi=dict(status='ok'), aps=dict(status='error')),
+                              focus=m['id'], manuscripts=[m, dict(m, platform='rex'), dict(m, hidden=True, stage='revised')],
+                              logs=[log, dict(log, stack='at check (file.js:1)'), dict(level='info', msg='quiet')], **{'from': 'item'}))
+        result = issue('test', r)
+        self.assertEqual(result['title'], '状态 · scholarone/demo · v1.0.0 · 重复1 · 未识别2 · 状态不一致 请查看 [邮箱已隐藏]')
+        body = result['body']
+        for part in ['> 状态不一致\n> 请查看', 'v1.0.0 · item', 'abcdef12', 'AA-999', 'Unknown status → unknown',
+                     '历史 2 条', 'ff123456 (0.812)', '手动结束 expired', '未打开作者中心的子站 demo',
+                     'adapters/scholarone.js', '未识别状态 Unknown status × 2', 'ScholarOne × 2', '| aps | error |']:
+            self.assertIn(part, body)
+        self.assertEqual(body.count(log['msg']), 1)
+        self.assertNotIn('mdpi', body)
+        self.assertNotIn('example.com', body)
+        self.assertNotIn('abcdef12', str(public(r)))
+        markers = ['涉及稿件', '自动发现', '平台状态', '最近的警告和错误', '完整报告']
+        self.assertEqual([body.index(k) for k in markers], sorted(body.index(k) for k in markers))
+        minimal = dict(platforms={}, focus=m['id'], manuscripts=[{k: m[k] for k in ('platform','id','venue','status')}])
+        self.assertIn('无诊断', issue('x', minimal)['title'])
+        self.assertIn('Journal', issue('x', minimal)['body'])
+        self.assertNotIn('历史', issue('x', minimal)['body'])
 
 
 if __name__ == '__main__':

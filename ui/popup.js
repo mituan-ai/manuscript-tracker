@@ -2,7 +2,7 @@ import { openReport } from "./feedback.js";
 // 弹窗：一眼看到各期刊里进行中的稿件和未读结果。账号、全部稿件和设置在追踪面板里。
 import { watchUnread, send, esc, ago, prepareItems, isActive, showInPopup, groupByJournal, problems, lastCheckedAt, msRow, journalHead, ICON, openPanel, BRAND, footerHtml, L, localizeAttrs, setHtml, onlyLogs, hasConnection, isEditorialManager, familyById, ACCOUNT_LABEL } from './common.js';
 import { trackRef } from '../adapters/elsevier.js';
-import { pagesSummary } from '../lib/report.js';
+import { pagesSummary, pagePlatform } from '../lib/report.js';
 import { scanPage, siteOf, originPattern, NATIVE_HOSTS } from '../lib/scan.js';
 import { S1_HOST, s1SiteOf, s1NeedsGrant, s1Pattern, SESSION_SITES, UNSUPPORTED_SITES, publisherOfPage, platformOrigins, connectionOrigins, sessionSiteOf, pxpSite, pxpNeedsGrant, pxpPattern, isSiam, ORCID_PERMISSION } from '../lib/hosts.js';
 
@@ -21,6 +21,7 @@ function alertHtml(p, s) {
 }
 
 const observeList = watchUnread($('#list'));
+let displayed;
 
 async function render() {
   const s = await send('ui:state');
@@ -35,6 +36,9 @@ async function render() {
   if (s.vaultError) setHtml($('#alerts'), `<button data-panel="#settings">${L('账号库无法读取，请到设置恢复备份', 'Cannot read accounts. Restore a backup in Settings.')}</button>`);
   const all = prepareItems(s.items);
   const shown = all.filter(showInPopup);
+  const counts = {};
+  for (const { stage } of shown) counts[stage] = (counts[stage] || 0) + 1;
+  displayed = { state: s, counts };
   const active = all.filter(isActive).length;
   const groups = groupByJournal(shown);
   // 摘要只数进行中的：未读结果也列在下面，但不算进「几本期刊」
@@ -98,9 +102,11 @@ function bindReport(s, tab, platform) {
     const link = e.target.closest('[data-report]');
     if (!link) return;
     e.preventDefault();
+    const snapshot = displayed;
     const frames = await readFrames(tab).catch(() => []);
     const pages = pagesSummary(frames, (html) => new DOMParser().parseFromString(html, 'text/html'));
-    openReport(s, pages, link.dataset.report || 'missing', platform);
+    openReport(snapshot?.state || s, pages, link.dataset.report || 'missing', platform,
+      { from: 'popup', shown: snapshot?.counts || {}, url: tab.url });
   });
 }
 
@@ -122,8 +128,8 @@ async function detectHere(s) {
   if (!tab?.url || !/^https?:/.test(tab.url)) return; // 没有 activeTab 时看不到网址
   const host = new URL(tab.url).hostname;
   const sid = sessionSiteOf(tab.url);
-  const platform = sid || (S1_HOST.test(host) ? 'scholarone' : ACCOUNT_HOSTS.find(([re]) => re.test(host))?.[1])
-    || ({ 'ieee.submission.researchexchange.com': 'rex', 'cms.amss.ac.cn': 'tcct' })[host];
+  const matched = pagePlatform(tab.url);
+  const platform = matched === 'web' ? '' : matched;
   bindReport(s, tab, platform);
   if (platform && s.platforms[platform]?.status === 'parse-error')
     return slim(L('没能读出稿件列表', "Couldn't read the manuscript list"), L(`打开稿件列表后，${reportLink()}`, `Open the manuscript list, then ${reportLink()}`), '!');

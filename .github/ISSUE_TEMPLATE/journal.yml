@@ -6,6 +6,8 @@ body:
   - type: markdown
     attributes:
       value: |
+        在扩展里点「反馈」会自动附上诊断。 / Click Feedback in the extension to include diagnostics automatically.
+
         先试试：登录投稿网站，打开列出你稿件的页面，点工具栏上的 mituan 图标，选「追踪这些稿件」。
         **这里的内容所有人可见**，截图里请遮住稿件标题、姓名和稿件编号。不想公开请发邮件到 mituan@eonmaze.com。
 

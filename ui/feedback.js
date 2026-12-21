@@ -1,5 +1,5 @@
-import { L, esc, BRAND, FAMILIES, PLATFORM_NAME } from './common.js';
-import { buildReport, sendReport, REPORT_URL } from '../lib/report.js';
+import { L, esc, BRAND, FAMILIES, PLATFORM_NAME, prepareItems, isActive, cleanStatus, STAGES } from './common.js';
+import { buildReport, sendReport, REPORT_URL, pagePlatform, submissionUrl, reportRedactor, scrub } from '../lib/report.js';
 
 const categories = {
   auto: ['选择问题类型（选填）', 'Issue type (optional)'],
@@ -165,12 +165,15 @@ function platformOptions(adapters, selected) {
   }).join('');
 }
 
-export async function openReport(state, pages = [], category = 'auto', platform = '') {
+export async function openReport(state, pages = [], category = 'auto', platform = '', context = {}) {
   if (document.querySelector('dialog.report')) return;
-  const report = await buildReport(state, pages).catch(() => null);
+  const items = prepareItems(state.items).sort((a, b) => isActive(b) - isActive(a));
+  const redact = reportRedactor(state.items);
+  const url = submissionUrl(context.url || pages[0]?.url);
+  const report = await buildReport(state, pages, context).catch(() => null);
+  if (document.querySelector('dialog.report')) return;
   const connected = Object.keys(report?.platforms || {});
-  const failures = connected.filter((id) => !['ok', 'skipped', undefined].includes(report.platforms[id].status));
-  if (!platform && failures.length === 1) platform = failures[0];
+  platform = pagePlatform(pages[0]?.url || url) || platform || state.items?.[context.focus]?.platform;
   if (!platform && connected.length === 1) platform = connected[0];
   if (category === 'auto' && state.vaultError) category = 'login';
   const d = dialog(L('反馈问题', 'Report a problem'), `
@@ -182,6 +185,12 @@ export async function openReport(state, pages = [], category = 'auto', platform 
         ${platformOptions(state.adapters, platform)}
       </select>
     </div>
+    <select name="focus" aria-label="${L('涉及稿件','Manuscript')}">
+      <option value="">${L('不针对某篇','No specific manuscript')}</option>
+      ${items.map((it, i) => `<option value="${i}" ${it.key === context.focus ? 'selected' : ''}>${esc(redact(it.venue || PLATFORM_NAME[it.platform]))} · ${esc(redact(cleanStatus(it.status) || STAGES[it.stage].label))}</option>`).join('')}
+    </select>
+    <input type="url" name="siteUrl" maxlength="2048" autocomplete="off" hidden
+      aria-label="${L('投稿网址','Submission URL')}" placeholder="${L('投稿网址','Submission URL')}" value="${esc(url)}">
     <textarea autofocus aria-label="${L('问题描述','Description')}" rows="3" maxlength="1000"></textarea>
     <button type="button" class="screenshot-drop">
       <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -218,9 +227,12 @@ export async function openReport(state, pages = [], category = 'auto', platform 
   const error = q('[role=alert]');
   const image = screenshot(d, error);
   const kind = q('[name=category]');
+  const site = q('[name=siteUrl]');
+  const focus = q('[name=focus]');
   const note = q('textarea');
   kind.onchange = () => {
-    note.placeholder = kind.value === 'support' ? L('期刊名称或投稿网站首页','Journal or submission site') :
+    site.hidden = kind.value !== 'support';
+    note.placeholder = kind.value === 'support' ? L('期刊名称或补充说明','Journal or additional details') :
       kind.value === 'other' ? L('请描述问题或建议','Describe the issue or suggestion') :
       L('问题描述（选填）','Description (optional)');
   };
@@ -230,24 +242,47 @@ export async function openReport(state, pages = [], category = 'auto', platform 
     q('pre').hidden = true;
   };
   const preview = q('pre');
-  q('[data-preview]').onclick = () => { preview.textContent = JSON.stringify(report, null, 2); preview.hidden = !preview.hidden; };
+  let diagnostics = Promise.resolve(report);
+  const selected = () => items[focus.value];
+  const platformField = q('[name=platform]');
+  let platformChosen = false;
+  platformField.onchange = () => { platformChosen = true; };
+  focus.onchange = () => {
+    preview.hidden = true;
+    if (!platformChosen && !url) platformField.value = selected()?.platform || platform || '';
+    diagnostics = buildReport(state, pages, { ...context, focus: selected()?.key }).catch(() => null);
+  };
+  q('[data-preview]').onclick = async () => {
+    const current = diagnostics;
+    const snapshot = await current;
+    if (current !== diagnostics || !q('[type=checkbox]')?.checked) return;
+    preview.textContent = snapshot ? JSON.stringify(snapshot, null, 2) : L('诊断信息不可用','Diagnostics unavailable');
+    preview.hidden = !preview.hidden;
+  };
   const btn = q('[data-send]');
   btn.onclick = async () => {
     const mail = q('[type=email]');
     const include = q('[type=checkbox]').checked;
     if (!mail.validity.valid) return mail.reportValidity();
-    if (!note.value.trim() && ((kind.value === 'support' && (!include || !pages.length)) || kind.value === 'other' || (!include && kind.value === 'auto'))) {
+    const siteUrl = !site.hidden && site.value ? submissionUrl(site.value) : '';
+    if (!site.hidden && site.value && !siteUrl) {
+      error.textContent = L('请输入 http 或 https 投稿网址。','Enter an HTTP or HTTPS submission URL.');
+      return site.focus();
+    }
+    if (!note.value.trim() && ((kind.value === 'support' && !siteUrl && (!include || !pages.length)) || kind.value === 'other' || (!include && kind.value === 'auto'))) {
       error.textContent = L('请简要描述问题或填写期刊名称。','Describe the issue or name the journal.');
       return note.focus();
     }
-    const payload = { ...(include ? report : { schema: 2, version: chrome.runtime.getManifest().version, platforms: {} }),
-      category: kind.value, platform: q('[name=platform]').value,
-      note: note.value.trim(), email: mail.value.trim() };
-    payload.image = image(1024 * 1024 - new Blob([JSON.stringify(payload)]).size - 32);
+    const fields = { category: kind.value, platform: platformField.value, siteUrl: siteUrl ? redact(scrub(siteUrl)) : undefined,
+      note: redact(note.value.trim()), email: mail.value.trim() || undefined };
     btn.disabled = true;
     q('[data-close]').disabled = true;
     d.oncancel = (e) => e.preventDefault();
     try {
+      const snapshot = await (include ? diagnostics : buildReport(state, [], { from: context.from, focus: selected()?.key, include }));
+      if (!snapshot) throw Error('Diagnostics unavailable');
+      const payload = { ...snapshot, ...fields };
+      payload.image = image(1024 * 1024 - new Blob([JSON.stringify(payload)]).size - 32);
       if (new Blob([JSON.stringify(payload)]).size > 1024 * 1024) throw { status: 413 };
       const { id, key } = await sendReport(payload);
       let saved = false;

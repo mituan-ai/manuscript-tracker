@@ -26,7 +26,7 @@
 
 1. 把原文、截图、邮箱存到 DMIT 的 `/var/lib/mt-report/<编号>.json`，90 天后清理；
 2. 在公开仓库建一条 Issue（标签「用户反馈」），只写类型、平台和版本；
-3. 在私有仓库 [manuscript-tracker-feedback](https://github.com/mituan-ai/manuscript-tracker-feedback/issues) 建一条 Issue：用户说明、类型、平台、版本、附件、平台状态、最近的警告和错误、公开 Issue 和完整报告的链接。截图和邮箱只在完整报告里；
+3. 在私有仓库 [manuscript-tracker-feedback](https://github.com/mituan-ai/manuscript-tracker-feedback/issues) 建一条 Issue，列出说明、环境、投稿网址、指定稿件的脱敏摘要、自动发现、异常及涉及的平台、去重日志和相关链接。截图和回复邮箱只在完整报告里。
 4. 推一条手机通知，点开就是私有 Issue。
 
 GitHub 或 ntfy 暂时不通时，服务器五分钟后重试。用户在扩展里看进度时，服务器才去查公开 Issue：打开的显示「已收到」，关闭的显示「已处理」（结果缓存 10 分钟）。处理完在公开 Issue 写一句结果并关闭，私有 Issue 一并关闭，不需要打标签。
@@ -39,6 +39,8 @@ GitHub 或 ntfy 暂时不通时，服务器五分钟后重试。用户在扩展�
 2. 推送地址和 GitHub 令牌写在 `/etc/systemd/system/mt-report.service.d/` 下（root，0600）：`notify.conf` 里是 `Environment=NOTIFY_URL=...`，`github.conf` 里是 `Environment=GITHUB_TOKEN=...`。令牌用 fine-grained token，只授权 manuscript-tracker 和 manuscript-tracker-feedback 两个仓库，权限只开 Issues 读写，本机副本在 `~/.config/mituan/github-feedback-token`；到期前在 GitHub 设置里续期并替换；
 3. `openssl passwd -6 -stdin` 生成 mituan 的密码哈希，写入 `/etc/nginx/mt-report.htpasswd`（root:www-data，0640）。安装 `report.nginx.conf`，`nginx -t` 后重载。未登录访问详情页必须返回 401；
 4. `systemctl daemon-reload && systemctl restart mt-report`。本地验证用 `python3 -B deploy/test_feedback.py`。
+
+工单的旧版本标记以环境变量 `MT_EXTENSION_VERSION` 为准，默认值为 `1.0.0`。扩展发布后将它更新为商店当前版本，例如 `1.1.0`，重启报告服务后生效。
 
 删除请求：按编号删掉服务器上的 `<编号>.*`，再删除对应的两条 Issue。
 
