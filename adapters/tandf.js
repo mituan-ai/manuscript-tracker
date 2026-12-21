@@ -1,8 +1,9 @@
 // Taylor & Francis Submission Portal 是单页应用。沿用登录窗口，在原标签页等卡片渲染，
 // 只取稿件字段，不取登录令牌，也不把整页 HTML 传给后台。
-import { SESSION_SITES, platformOrigins, tandfLogin } from '../lib/hosts.js';
-import { orcidPlan } from '../lib/orcid.js';
-import { needCredential, needHuman, parseError } from '../lib/errors.js';
+import { SESSION_SITES, requireAccess, tandfLogin } from '../lib/hosts.js';
+import { loginPlan } from '../lib/orcid.js';
+import { readDashboardTab } from '../lib/worker.js';
+import { needHuman, parseError } from '../lib/errors.js';
 import { B } from '../lib/i18n.js';
 
 const DASHBOARD = 'https://rp.tandfonline.com/dashboard/';
@@ -55,29 +56,17 @@ export default {
     return !!(await ctx.getState()).connected;
   },
   async run(ctx) {
-    if (!(await chrome.permissions.contains({ origins: platformOrigins('tandf') })))
-      throw needCredential(B('请允许访问 Taylor & Francis 投稿和登录网站', 'Allow access to the Taylor & Francis submission and login sites'));
-    const plan = (await ctx.getCred('tandf')) ? null : await orcidPlan(ctx, 'tandf');
-    let login = false;
+    await requireAccess('tandf', B('请允许访问 Taylor & Francis 投稿和登录网站', 'Allow access to the Taylor & Francis submission and login sites'));
     const result = await ctx.signIn({
-      credId: 'tandf', ...plan, url: DASHBOARD, label: 'Taylor & Francis',
+      ...(await loginPlan(ctx, 'tandf')), url: DASHBOARD, label: 'Taylor & Francis',
       opening: B('在最小化窗口里打开投稿看板', 'Opening the submission dashboard in a minimized window'),
-      ready: (_, tab) => {
-        if (!login && tandfLogin(tab.url)) {
-          login = true;
-          ctx.log(B('已到达投稿门户登录页', 'Reached the Submission Portal login page'));
-        }
-        return SESSION_SITES.tandf.pages.test(tab.url || '');
-      },
+      loginMessage: B('已到达投稿门户登录页', 'Reached the Submission Portal login page'),
+      ready: (_, tab) => SESSION_SITES.tandf.pages.test(tab.url || ''),
       atLogin: (tab) => tandfLogin(tab.url),
       check: async (w) => {
         // 未登录时看板外壳会跳到账号站点，原页面的脚本随跳转结束，继续等登录。
-        const page = await dashboardInTab(w.tabId).catch(() => null);
-        if (!page) {
-          const tab = await chrome.tabs.get(w.tabId);
-          if (tab.status !== 'complete' || !SESSION_SITES.tandf.pages.test(tab.url || '')) return null;
-          throw parseError(B('未能读取投稿看板', 'Could not read the submission dashboard'));
-        }
+        const page = await readDashboardTab(w.tabId, dashboardInTab, SESSION_SITES.tandf.pages, B('未能读取投稿看板', 'Could not read the submission dashboard'));
+        if (!page) return null;
         if (page.kind === 'fields') {
           const names = page.missing.join(', ');
           throw parseError(B(`稿件卡片缺少字段：${names}`, `Missing submission card fields: ${names}`));

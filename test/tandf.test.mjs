@@ -6,6 +6,7 @@ import { parseHTML } from 'linkedom';
 import './fake.mjs';
 import tandf, { readDashboard } from '../adapters/tandf.js';
 import { connectionOrigins, orcidKeyOf, orcidReturnOf, platformOrigins, sessionSiteOf, tandfLogin, UNSUPPORTED_SITES } from '../lib/hosts.js';
+import { signInWindow } from '../lib/worker.js';
 import { credentialOriginOk } from '../lib/http.js';
 import { NATIVE_HOSTS } from '../lib/scan.js';
 import { stageOf } from '../lib/normalize.js';
@@ -142,12 +143,27 @@ test('T&F 账号可恢复，仅在投稿门户的统一登录页填表，ORCID �
   assert.equal(orcidReturnOf(orcid.replace('api.', 'other.')), null);
 });
 
-test('T&F 区分未登录、登录页、等卡片超时和字段缺失，优先本站账号，其次用过的 ORCID', async () => {
+test('T&F 看板跳转时等待，连续看到登录页只记一次日志', async (t) => {
+  t.mock.method(globalThis, 'setTimeout', (fn) => fn());
+  const tabs = [dashboard, login, login, login, dashboard];
+  chrome.windows = { create: async () => ({ id: 1, tabs: [{ id: 7 }] }), remove: async () => {} };
+  chrome.tabs = { get: async () => ({ status: 'complete', url: tabs.shift() }) };
+  let reads = 0;
+  chrome.scripting = { executeScript: async () => reads++ ? [{ result: { kind: 'empty', rows: [] } }] : [] };
+  t.after(() => { delete chrome.windows; delete chrome.tabs; delete chrome.scripting; });
   const logs = [];
+  const ctx = { log: (s) => logs.push(s), getCred: async () => account, signIn: (opts) => signInWindow(ctx, opts) };
+  assert.deepEqual(await tandf.run(ctx), { items: [] });
+  assert.equal(reads, 2);
+  assert.equal(logs.filter((s) => s.includes('登录页')).length, 1);
+});
+
+test('T&F 区分未登录、登录页、等卡片超时和字段缺失，优先本站账号，其次用过的 ORCID', async () => {
   const ctx = {
-    log: (s) => logs.push(s), getCred: async () => account, getState: async () => ({ usedBy: { tandf: 1 } }),
+    log() {}, getCred: async () => account, getState: async () => ({ usedBy: { tandf: 1 } }),
     signIn: async (opts) => {
       assert.equal(opts.credId, 'tandf');
+      assert.match(opts.loginMessage, /登录页/);
       assert.equal(opts.ready({}, { url: login }), false);
       assert.equal(opts.atLogin({ url: login }), true);
       assert.equal(opts.ready({}, { url: dashboard }), true);
@@ -155,7 +171,6 @@ test('T&F 区分未登录、登录页、等卡片超时和字段缺失，优先�
     },
   };
   await assert.rejects(tandf.run(ctx), { code: 'need-human', message: /未登录/ });
-  assert.match(logs.join(' '), /登录页/);
   ctx.getCred = async (id) => id === 'orcid' ? account : null;
   ctx.signIn = async (opts) => {
     assert.equal(opts.credId, 'orcid');

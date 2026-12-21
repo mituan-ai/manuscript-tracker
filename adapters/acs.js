@@ -1,6 +1,7 @@
 // ACS Publishing Center 由 ChronosHub 提供作者看板。ACS 的 ScholarOne 站只供审稿人使用。
-import { acsLogin, platformOrigins, SESSION_SITES } from '../lib/hosts.js';
-import { needCredential, needHuman, parseError } from '../lib/errors.js';
+import { acsLogin, requireAccess, SESSION_SITES } from '../lib/hosts.js';
+import { readDashboardTab } from '../lib/worker.js';
+import { needHuman, parseError } from '../lib/errors.js';
 import { parseDate, stageOf } from '../lib/normalize.js';
 import { B } from '../lib/i18n.js';
 
@@ -108,34 +109,23 @@ export default {
     return !!(await ctx.getState()).connected;
   },
   async run(ctx) {
-    if (!(await chrome.permissions.contains({ origins: platformOrigins('acs') })))
-      throw needCredential(B('请允许访问 ACS 投稿和登录网站', 'Allow access to the ACS submission and login sites'));
-    let login = false;
+    await requireAccess('acs', B('请允许访问 ACS 投稿和登录网站', 'Allow access to the ACS submission and login sites'));
     const result = await ctx.signIn({
       credId: 'acs', url: DASHBOARD, label: 'ACS', maxAttempts: 1,
       verificationMessage: B('ACS：请在登录窗口里完成验证', 'ACS: finish verification in the sign-in window'),
       timeoutError: (w) => !w.page && parseError(B('等待 ACS 作者看板或登录页超时', 'Timed out waiting for the ACS dashboard or sign-in page')),
       opening: B('在最小化窗口里打开 ACS 作者看板', 'Opening the ACS author dashboard in a minimized window'),
       atLogin: (tab) => acsLogin(tab.url),
-      ready: (_, tab) => {
-        if (!login && acsLogin(tab.url)) {
-          login = true;
-          ctx.log(B('已到达 ACS ID 登录页', 'Reached the ACS ID sign-in page'));
-        }
-        return SESSION_SITES.acs.pages.test(tab.url || '');
-      },
+      loginMessage: B('已到达 ACS ID 登录页', 'Reached the ACS ID sign-in page'),
+      ready: (_, tab) => SESSION_SITES.acs.pages.test(tab.url || ''),
       check: async (w) => {
-        const page = await acsInTab(w.tabId).catch(() => null);
-        if (!page) {
-          const tab = await chrome.tabs.get(w.tabId);
-          if (tab.status !== 'complete' || !SESSION_SITES.acs.pages.test(tab.url || '')) return null;
-          throw parseError(B('未能读取 ACS 投稿页', 'Could not read the ACS submission page'));
-        }
+        const page = await readDashboardTab(w.tabId, acsInTab, SESSION_SITES.acs.pages, B('未能读取 ACS 投稿页', 'Could not read the ACS submission page'));
+        if (!page) return null;
         const { step, kind } = page;
         if (kind === 'ready' || kind === 'verification') return page;
         if (kind === 'login') {
-          if (login || w.attempts || !w.credId) return page;
-          login = true;
+          if (w.loginReached || w.attempts || !w.credId) return page;
+          w.loginReached = true;
           ctx.log(B('ACS 会话已过期，打开登录页（' + step + '）', 'Opening ACS sign-in after session expiry (' + step + ')'));
           if (ctx.alive && !ctx.alive()) throw new Error('Cancelled');
           await chrome.tabs.update(w.tabId, { url: LOGIN });

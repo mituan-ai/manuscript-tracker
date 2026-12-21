@@ -1,6 +1,6 @@
 // Submit your manuscript 的列表接口跨期刊，期刊代码只决定登录和打开哪个入口。
-import { EM_CORE, EM_SUBMIT, EM_ID, emJournal, emJournalCode, SESSION_SITES, platformOrigins } from '../lib/hosts.js';
-import { needCredential, needHuman } from '../lib/errors.js';
+import { EM_CORE, EM_SUBMIT, EM_ID, emJournal, emJournalCode, SESSION_SITES, requireAccess } from '../lib/hosts.js';
+import { needHuman } from '../lib/errors.js';
 import { parseDate } from '../lib/normalize.js';
 import { B } from '../lib/i18n.js';
 
@@ -92,8 +92,7 @@ export default {
     return !!(await ctx.getState()).connected;
   },
   async run(ctx) {
-    if (!(await chrome.permissions.contains({ origins: platformOrigins('emsubmit') })))
-      throw needCredential(B('请允许访问 Elsevier 新版投稿和登录网站', 'Allow access to the Elsevier submission and sign-in sites'));
+    await requireAccess('emsubmit', B('请允许访问 Elsevier 新版投稿和登录网站', 'Allow access to the Elsevier submission and sign-in sites'));
     const result = await read(ctx);
     if (result) return result;
 

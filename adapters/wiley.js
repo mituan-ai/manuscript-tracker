@@ -10,11 +10,11 @@
 // （先填邮箱点继续，再填密码，见 content/login.js）。
 // 只读：只调用列表接口，不打开、不修改任何稿件。
 
-import { PERMISSION, SESSION_SITES } from '../lib/hosts.js';
-import { needCredential, needHuman, parseError } from '../lib/errors.js';
+import { requireAccess, SESSION_SITES } from '../lib/hosts.js';
+import { needHuman, parseError } from '../lib/errors.js';
 import { parseDate } from '../lib/normalize.js';
 import { B } from '../lib/i18n.js';
-import { orcidPlan } from '../lib/orcid.js';
+import { loginPlan } from '../lib/orcid.js';
 
 const ORIGIN = 'https://authors.wiley.com';
 const DASHBOARD = `${ORIGIN}/dashboard`;
@@ -85,16 +85,13 @@ export default {
   },
 
   async run(ctx) {
-    if (!(await chrome.permissions.contains({ origins: [PERMISSION.wiley] })))
-      throw needCredential(B('请允许访问 authors.wiley.com', 'Allow access to authors.wiley.com'));
+    await requireAccess('wiley', B('请允许访问 authors.wiley.com', 'Allow access to authors.wiley.com'));
 
     // 没有 Wiley 密码、你用 ORCID 登录 Wiley 的：登录页上点「ORCID」（页面脚本），在 orcid.org 填 ORCID 账号（Wiley 每次都要求重新输 ORCID 密码）
-    const plan = async () => ((await ctx.getCred('wiley')) ? null : orcidPlan(ctx, 'wiley'));
     const got =
       (await cards(ctx)) ||
       (await ctx.signIn({
-        credId: 'wiley',
-        ...(await plan()),
+        ...(await loginPlan(ctx, 'wiley')),
         url: LOGIN,
         label: 'Wiley',
         ready: (_w, tab) => SESSION_SITES.wiley.pages.test(tab.url || ''), // 回到看板（不是错误页）

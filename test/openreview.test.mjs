@@ -137,6 +137,7 @@ test('OpenReview 过期后打开登录页，重新登录再查询，接口要求
   ctx.signIn = async (opts) => {
     assert.equal(opts.credId, 'openreview');
     assert.equal(opts.url, login);
+    assert.match(opts.loginMessage, /登录页/);
     assert.equal(opts.ready({}, { url: login }), false);
     chrome.cookies.get = async () => cookie;
     assert.equal(opts.ready({}, { url: home }), true);
@@ -145,7 +146,7 @@ test('OpenReview 过期后打开登录页，重新登录再查询，接口要求
   await assert.rejects(openreview.run(ctx), { code: 'need-human', keep: true, message: /验证/ });
   assert.equal(calls.length, 1);
   assert.equal(ctx.requests[0].status, 403);
-  assert.match(logs.join(' '), /登录页.*投稿列表/);
+  assert.match(logs.join(' '), /投稿列表/);
   assert.ok(!logs.join(' ').includes(profile));
 });
 
