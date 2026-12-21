@@ -56,6 +56,7 @@
 | **ACS Publishing Center** | 使用 publish.acs.org 的 ACS 期刊 | 在作者看板点扩展图标连接 |
 | **Science** | Science、Science Advances 等 | 在 cts.sciencemag.org 点扩展图标连接 |
 | **Frontiers** | Frontiers 期刊 | 在 My Frontiers 点扩展图标连接 |
+| **Inderscience Submissions** | Inderscience 期刊 | 在投稿网站点扩展图标连接 |
 | **A&A NESTOR** | Astronomy & Astrophysics | 在 nestor.aanda.org 点扩展图标连接 |
 | **AIP Publishing** | Journal of Applied Physics、Applied Physics Letters 等 | 登录一次期刊网站，自动加入 |
 | **SIAM** | SIAM 各期刊（如 SIMAX） | 登录期刊网站后点扩展图标连接 |
