@@ -85,7 +85,7 @@ async function read(ctx) {
 
 export default {
   id: 'emsubmit',
-  label: 'Elsevier Submit your manuscript',
+  label: B('Elsevier 新版投稿', 'Elsevier Submit your manuscript'),
   credIds: ['emsubmit'],
   openUrlFor: dashboard,
   async enabled(ctx) {
