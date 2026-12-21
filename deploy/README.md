@@ -40,7 +40,7 @@ GitHub 或 ntfy 暂时不通时，服务器五分钟后重试。用户在扩展�
 3. `openssl passwd -6 -stdin` 生成 mituan 的密码哈希，写入 `/etc/nginx/mt-report.htpasswd`（root:www-data，0640）。安装 `report.nginx.conf`，`nginx -t` 后重载。未登录访问详情页必须返回 401；
 4. `systemctl daemon-reload && systemctl restart mt-report`。本地验证用 `python3 -B deploy/test_feedback.py`。
 
-工单的旧版本标记以环境变量 `MT_EXTENSION_VERSION` 为准，默认值为 `1.0.0`。扩展发布后将它更新为商店当前版本，例如 `1.1.0`，重启报告服务后生效。
+工单的旧版本标记以环境变量 `MT_EXTENSION_VERSION` 为准，默认值为当前发布版本（代码里随版本更新）。需要临时覆盖时设置它，重启报告服务后生效。
 
 删除请求：按编号删掉服务器上的 `<编号>.*`，再删除对应的两条 Issue。
 
