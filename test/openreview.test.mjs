@@ -10,6 +10,9 @@ import { credentialOriginOk } from '../lib/http.js';
 import { NATIVE_HOSTS } from '../lib/scan.js';
 import { stageOf } from '../lib/normalize.js';
 import { cleanVault } from '../lib/backup.js';
+import { waitWorker } from '../lib/worker.js';
+import { problems } from '../lib/view.js';
+import { setLang } from '../lib/i18n.js';
 
 const home = 'https://openreview.net/';
 const login = home + 'login';
@@ -148,7 +151,12 @@ test('OpenReview 过期后打开登录页，重新登录再查询，接口要求
 
 const loginScript = readFileSync(new URL('../content/login.js', import.meta.url), 'utf8');
 async function loginPage(info, extra = '') {
-  const { document, Event, HTMLInputElement } = parseHTML('<html><body><form><input id="email-input"><input type="password" id="password-input"><button type="submit">Login</button>' + extra + '</form></body></html>');
+  // Edge 实测的登录按钮在表单外，导航和对话框里也有普通按钮。
+  const { document, Event, HTMLInputElement } = parseHTML(`<html><body>
+    <button type="button">Menu</button><button type="button">×</button>
+    <input id="email-input"><input type="password" id="password-input">
+    <button type="button" class="btn btn-sm btn-login">Login to OpenReview</button>
+    <button type="button">Done</button>${extra}</body></html>`);
   for (const el of document.querySelectorAll('*')) el.getClientRects = () => [{}];
   const messages = [], window = {};
   window.top = window;
@@ -156,8 +164,8 @@ async function loginPage(info, extra = '') {
     messages.push(msg);
     return msg.type === 'tracker:hello' ? info : { ok: true };
   } };
-  let clicks = 0;
-  document.addEventListener('click', () => clicks++);
+  const clicks = [];
+  document.addEventListener('click', (e) => clicks.push(e.target.textContent));
   runInNewContext(loginScript, {
     chrome: { runtime }, window, document, Event, HTMLInputElement, location: new URL(login), URL,
     addEventListener() {}, setTimeout: (fn, ms) => { if (ms === 400) fn(); },
@@ -166,11 +174,13 @@ async function loginPage(info, extra = '') {
   return { document, messages, clicks };
 }
 
-test('OpenReview 手动登录记下邮箱密码，工作窗口自动填表，出现验证码或 Turnstile 不提交', async () => {
+test('OpenReview 点导航和对话框按钮不记账号，工作窗口只点表单外的 btn-login', async () => {
   const manual = await loginPage({ role: 'normal', capture: true });
   manual.document.querySelector('#email-input').value = account.username;
   manual.document.querySelector('#password-input').value = account.password;
-  manual.document.querySelector('button').click();
+  for (const other of manual.document.querySelectorAll('button:not(.btn-login)')) other.click();
+  assert.ok(!manual.messages.some((m) => m.type === 'tracker:capture'));
+  manual.document.querySelector('button.btn-login').click();
   const capture = manual.messages.find((m) => m.type === 'tracker:capture');
   assert.equal(capture.platform, 'openreview');
   assert.equal(capture.username, account.username);
@@ -179,10 +189,31 @@ test('OpenReview 手动登录记下邮箱密码，工作窗口自动填表，出
   const auto = await loginPage(worker);
   assert.equal(auto.document.querySelector('#email-input').value, account.username);
   assert.equal(auto.document.querySelector('#password-input').value, account.password);
-  assert.equal(auto.clicks, 1);
+  assert.deepEqual(auto.clicks, ['Login to OpenReview']);
+});
+
+test('OpenReview 出现验证码或 Turnstile 不提交，交给用户验证', async () => {
+  const worker = { role: 'worker', platform: 'openreview', ...account };
   for (const html of ['<input id="verification-code">', '<div class="cf-turnstile"></div>']) {
     const verify = await loginPage(worker, html);
-    assert.equal(verify.clicks, 0);
+    assert.deepEqual(verify.clicks, []);
     assert.ok(verify.messages.some((m) => m.page?.kind === 'verification'));
   }
+});
+
+test('OpenReview 普通登录超时保留窗口，中英文提示都不误报验证', async () => {
+  const w = { platform: 'openreview', label: 'OpenReview', windowId: 42, page: { kind: 'login' } };
+  await assert.rejects(waitWorker(w, () => null, 0), (error) => {
+    assert.equal(error.code, 'need-human');
+    assert.equal(error.windowId, 42);
+    const state = { adapters: [openreview], running: [], platforms: { openreview: { status: error.code, message: error.message, windowId: error.windowId } } };
+    for (const [lang, expected] of [['zh', /没能自动登录/], ['en', /Could not sign in/]]) {
+      setLang(lang);
+      const [problem] = problems(state);
+      assert.equal(problem.windowId, 42);
+      assert.match(problem.detail, expected);
+      assert.doesNotMatch(problem.title + problem.detail, /验证|verif/i);
+    }
+    return true;
+  });
 });

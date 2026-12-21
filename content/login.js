@@ -155,7 +155,7 @@
   // （Wiley 是单页应用，同一页面里变；Springer Nature 跳到下一页）。spa：表单可能稍后才出现，要轮询。
   // orcid：登录页上「用 ORCID 登录」的入口（2026-12 实测；SIAM 的在期刊登录页上）。ORCID 自己的登录页（orcid.org）也是单页应用。
   const FORMS = {
-    openreview: { user: '#email-input', pass: '#password-input', submit: 'button[type=submit], input[type=submit], form button:not([type])', spa: true },
+    openreview: { user: '#email-input', pass: '#password-input', submit: 'button.btn-login', spa: true },
     tandf: { user: '#inputEmail', pass: '#inputPassword', submit: '#loginBtn', spa: true, orcid: '#orcidBtn' },
     wiley: { user: '#email-input, input[name=email]', pass: 'input[type=password]', submit: '#sign-in-btn, button[type=submit]', spa: true, orcid: 'button[aria-label="ORCID button"]' },
     mdpi: { user: 'input[name=_username]', pass: 'input[name=_password]', submit: 'input[type=submit], button[type=submit]', orcid: 'a[href^="https://orcid.org/oauth/authorize"]' },
