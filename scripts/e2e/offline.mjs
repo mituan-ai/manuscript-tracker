@@ -1,12 +1,12 @@
 // 使用一次性配置，不读开发浏览器的账号。外部域名不可解析，投稿接口用虚构数据。
 import assert from 'node:assert/strict';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
 import { readNotes } from '../../adapters/openreview.js';
 import { readDashboard } from '../../adapters/tandf.js';
-import { readAcsDashboard } from '../../adapters/acs.js';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 // 与 browser.sh 一样，优先使用当前版本，缺失时可复用已安装的 Chrome for Testing。
@@ -21,11 +21,19 @@ function browserPath() {
   }
   throw new Error('请安装 Chrome for Testing 或设置 CHROME_BIN');
 }
-const ctx = await chromium.launchPersistentContext('', {
-  headless: true, executablePath: browserPath(),
-  args: ['--disable-extensions-except=' + root, '--load-extension=' + root, '--host-resolver-rules=MAP * ~NOTFOUND', '--no-proxy-server'],
-});
+// 在一次性副本里预授 ACS 两站权限，让浏览器实际注入登录脚本、分发带网址的标签页事件。
+const extension = mkdtempSync(join(tmpdir(), 'tracker-offline-'));
+let ctx;
 try {
+  for (const name of ['_locales', 'adapters', 'background.js', 'content', 'icons', 'lib', 'offscreen.html', 'offscreen.js', 'ui'])
+    cpSync(join(root, name), join(extension, name), { recursive: true });
+  const manifest = JSON.parse(readFileSync(join(root, 'manifest.json'), 'utf8'));
+  manifest.host_permissions.push('https://publish.acs.org/*', 'https://login.acs.org/*');
+  writeFileSync(join(extension, 'manifest.json'), JSON.stringify(manifest));
+  ctx = await chromium.launchPersistentContext('', {
+    headless: true, executablePath: browserPath(),
+    args: ['--disable-extensions-except=' + extension, '--load-extension=' + extension, '--host-resolver-rules=MAP * ~NOTFOUND', '--no-proxy-server'],
+  });
   const sw = ctx.serviceWorkers()[0] || await ctx.waitForEvent('serviceworker');
   const base = new URL('ui/', sw.url()).href;
   const p = await ctx.newPage();
@@ -382,7 +390,9 @@ try {
   const acsLogin = 'https://login.acs.org/u/login?state=offline';
   await ctx.route(acsLogin, (route) => route.fulfill({ contentType: 'text/html', body: `<form>
     <input id="username"><input type="password" id="password">
-    <div data-captcha-provider="auth0_v2"><input type="hidden" name="captcha"><input name="captcha-code" style="display:none"></div>
+    <div data-captcha-provider="auth0_v2"><input type="hidden" name="captcha"><input name="captcha-code" style="display:none">
+      <div id="ulp-auth0-v2-captcha"><iframe style="opacity:0"></iframe></div>
+    </div>
     <button name="action" type="submit" value="default" aria-hidden="true" tabindex="-1" id="decoy">Hidden</button>
     <button name="action" type="submit" value="default" id="signin">Sign in</button>
   </form>` }));
@@ -409,7 +419,7 @@ try {
   assert.deepEqual(await loginPage.evaluate(() => events), ['login', 'signin', 'verification']);
   await loginPage.close();
   console.log('✓ ACS 跳过诱饵按钮，带隐藏风险标记提交 1 次，验证框显示后交给用户');
-  // ACS：模拟授权和注入，作者看板在离线浏览器中发出两次请求，检查会话号和令牌没有混用。
+  // ACS：模拟弹窗授权，作者看板在离线浏览器中发出两次请求，检查会话号和令牌没有混用。
   const acsDashboard = 'https://publish.acs.org/app/dashboard';
   const acsCalls = [];
   await ctx.route(acsDashboard, (route) => route.fulfill({ contentType: 'text/html', body: `<script>
@@ -417,9 +427,18 @@ try {
     document.cookie = 'platform_token=expired; path=/';
     document.cookie = 'token_expires_at=1; path=/';
     localStorage.id_token = 'wrong-token';
+    setTimeout(() => {
+      document.cookie = 'platform_token=fresh-token; path=/';
+      document.cookie = 'token_expires_at=' + (Date.now() + 60000) + '; path=/';
+    }, 1700);
   </script>` }));
-  await ctx.route('https://publish.acs.org/handlers/api/platform/users/me*', (route) => {
+  await ctx.route('https://publish.acs.org/handlers/api/platform/users/me*', async (route) => {
     acsCalls.push([route.request().url(), route.request().headers().authorization]);
+    if (route.request().url().endsWith('=pending')) {
+      // 首次确认登录时会话还未生效。之后只更新 cookie，不再导航。
+      await route.request().frame().evaluate(() => { document.cookie = 'e-shop=CHRONOSPRODUCTION=test-sid; path=/'; });
+      return route.fulfill({ status: 401 });
+    }
     return route.fulfill({ json: { value: 'demo-user' } });
   });
   const acsApi = 'https://api-platform-prod.chronoshub.io/Core/Author/AuthorDashboard/dashboard/acs/demo-user';
@@ -431,43 +450,15 @@ try {
     return route.fulfill({ headers, json: { cardCount: 1, swimlanes: [{ key: 'inProcess', count: 1, cards: [card] }] } });
   });
   await p.goto(base + 'popup.html');
-  await p.exposeFunction('mockAcs', async () => {
-    const tab = ctx.pages().find((t) => t.url() === acsDashboard);
-    await tab.evaluate(() => {
-      setTimeout(() => {
-        document.cookie = 'platform_token=fresh-token; path=/';
-        document.cookie = 'token_expires_at=' + (Date.now() + 60000) + '; path=/';
-      }, 100);
-    });
-    return tab.evaluate(readAcsDashboard);
-  });
   await sw.evaluate((url) => {
     const create = chrome.windows.create;
-    const get = chrome.tabs.get;
-    const execute = chrome.scripting.executeScript;
     chrome.windows.create = async (opts) => {
       const win = await create(opts);
-      if (opts.url === url) {
-        globalThis.acsTab = win.tabs[0].id;
-        globalThis.acsState = opts.state;
-      }
+      if (opts.url === url) globalThis.acsState = opts.state;
       return win;
-    };
-    chrome.tabs.get = async (id) => {
-      const tab = await get(id);
-      return id === globalThis.acsTab ? { ...tab, url } : tab;
-    };
-    chrome.scripting.executeScript = async (opts) => {
-      if (opts.target.tabId !== globalThis.acsTab) return execute(opts);
-      return [{ result: await chrome.runtime.sendMessage({ type: 'mock:' + opts.func.name }) }];
     };
   }, acsDashboard);
   await p.evaluate(async (url) => {
-    chrome.runtime.onMessage.addListener((msg, sender, reply) => {
-      if (msg.type !== 'mock:readAcsDashboard') return false;
-      globalThis.mockAcs().then(reply);
-      return true;
-    });
     chrome.tabs.query = async () => [{ id: 1, url }];
     chrome.permissions.contains = async () => false;
     globalThis.requests = [];
@@ -489,6 +480,70 @@ try {
   assert.doesNotMatch(JSON.stringify(acs), /fresh-token|test-sid|demo-user/);
   assert.ok(!ctx.pages().some((tab) => tab.url() === acsDashboard));
   console.log('✓ ACS 弹窗一次申请两站权限、最小化窗口等页面刷新令牌、查用户和看板、保存 1 篇并关窗');
+  // 两种交接都走真实登录脚本、工作窗口、标签页事件和查询队列。
+  const callback = 'https://publish.acs.org/app/callback';
+  await ctx.route(callback, (route) => route.fulfill({ contentType: 'text/html', body: `<script>
+    document.cookie = 'e-shop=CHRONOSPRODUCTION=pending; path=/';
+    document.cookie = 'platform_token=fresh-token; path=/';
+    document.cookie = 'token_expires_at=' + (Date.now() + 60000) + '; path=/';
+    setTimeout(() => history.replaceState({}, '', '/app/dashboard'), 300);
+    setTimeout(() => history.replaceState({}, '', '/app/dashboard?ready'), 600);
+  </script>` }));
+  const loginWithChallenge = (id) => `<form>
+    <input id="username"><input type="password" id="password">
+    <div data-captcha-provider="auth0_v2"><input type="hidden" name="captcha"><div id="${id}"></div></div>
+    <button name="action" type="submit">Log In</button>
+  </form><script>
+    const box = document.querySelector('#${id}');
+    const frame = document.createElement('iframe');
+    frame.srcdoc = '<label><input type="checkbox">Verify you are human</label>';
+    box.attachShadow({ mode: 'closed' }).append(frame);
+    box.hidden = true;
+    document.querySelector('form').onsubmit = (e) => {
+      e.preventDefault();
+      if (!frame.contentDocument.querySelector('input').checked) box.hidden = false;
+      else location.href = '${callback}';
+    };
+  </script>`;
+  for (const timeout of [true, false]) {
+    acsCalls.length = 0;
+    await ctx.clearCookies();
+    // 不认识的控件仍走 waitWorker 超时兜底。标准 Auth0 控件应在 6 秒内直接交接。
+    const id = timeout ? 'unknown-widget' : 'ulp-auth0-v2-captcha';
+    await ctx.route(acsLogin, (route) => route.fulfill({ contentType: 'text/html', body: loginWithChallenge(id) }), { times: 1 });
+    await ctx.route(acsDashboard, (route) => route.fulfill({ contentType: 'text/html', body: `<script>location.replace('${acsLogin}')</script>` }), { times: 1 });
+    assert.ok((await send('saveCred', { id: 'acs', username: 'demo', password: 'test-only' })).ok);
+    await waitUntil(() => ctx.pages().some((t) => t.url() === acsLogin), () => '未打开 ACS 登录页');
+    const tab = ctx.pages().find((t) => t.url() === acsLogin);
+    tab.setDefaultTimeout(6000);
+    await tab.locator('#' + id).waitFor();
+    assert.equal(await tab.locator('#username').inputValue(), 'demo');
+    assert.equal(await tab.locator('#password').inputValue(), 'test-only');
+    if (timeout) {
+      // 只加速后台的 120 秒截止时间。
+      await sw.evaluate(() => { globalThis.now = Date.now; Date.now = () => now() + 121000; });
+    }
+    await idle();
+    if (timeout) await sw.evaluate(() => { Date.now = now; });
+    const handed = (await send('state')).platforms.acs;
+    assert.equal(handed.status, 'need-human');
+    assert.equal(handed.ms >= 120000, timeout);
+    assert.ok(handed.windowId);
+    await send('focusWindow', { windowId: handed.windowId });
+    await tab.frames()[1].getByRole('checkbox').check();
+    await tab.getByText('Log In').click();
+    await tab.waitForURL(acsDashboard + '?ready');
+    await waitUntil(async () => (await send('state')).platforms.acs.status === 'ok', () => 'ACS 人工登录后未自动恢复');
+    await idle();
+    assert.equal((await send('state')).platforms.acs.windowId, null);
+    assert.equal(await sw.evaluate(() => chrome.alarms.get('soon:acs')), undefined);
+    assert.deepEqual(acsCalls.filter(([url]) => url !== acsApi).map(([url]) => new URL(url).searchParams.get('sessionid')),
+      ['pending', 'test-sid', 'test-sid']);
+    assert.equal(acsCalls.filter(([url]) => url === acsApi).length, 1);
+    assert.ok(!tab.isClosed());
+    await tab.close();
+  }
+  console.log('✓ ACS 超时和可见 Turnstile 均留窗，人工登录后等待会话生效、自动查一次并保留已打开的窗口');
   // OpenReview：与上面一样模拟权限和脚本注入。由工作窗口带会话发请求，接口完全在本地响应。
   const orHome = 'https://openreview.net/';
   const orProfile = '~Demo_Author1';
@@ -632,5 +687,6 @@ try {
   assert.deepEqual(errors.filter((e) => e !== 'e2e-crash'), []); // 上面故意触发的异常
   console.log('✓ 设置页、可见版本已读、稿件定位和弹窗键盘访问');
 } finally {
-  await ctx.close();
+  await ctx?.close();
+  rmSync(extension, { recursive: true, force: true });
 }

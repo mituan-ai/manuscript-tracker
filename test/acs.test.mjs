@@ -237,6 +237,15 @@ test('ACS ID 提交后才出现可见验证码或 Turnstile 时交给用户', as
   }
 });
 
+test('ACS ID 填表时已有可见的 Auth0 验证控件，填好后直接交给用户提交', async () => {
+  for (const control of ['<iframe></iframe>', '<input type="checkbox">']) {
+    const { document, messages } = await form(worker, `<div data-captcha-provider="auth0_v2"><div id="ulp-auth0-v2-captcha">${control}</div></div>`);
+    assert.equal(document.querySelector('#password').value, account.password);
+    assert.ok(!messages.some((m) => m.type === 'click'));
+    assert.equal(messages.at(-1).page.kind, 'verification');
+  }
+});
+
 test('ACS ID 提交后页面提示账号密码不正确，走密码被拒流程且不重复提交', async (t) => {
   let closed = false;
   chrome.windows = { create: async () => ({ id: 12, tabs: [{ id: 13 }] }), remove: async () => { closed = true; } };
@@ -262,6 +271,6 @@ test('ACS 人机验证把窗口留给用户，不重复提交', async (t) => {
   } };
   t.after(() => { delete chrome.windows; delete chrome.tabs; });
   const ctx = { platform: 'acs', getCred: async () => account, log() {} };
-  await assert.rejects(acs.run({ ...ctx, signIn: (opts) => signInWindow(ctx, opts) }), { code: 'need-human', windowId: 10, message: /完成验证/ });
+  await assert.rejects(acs.run({ ...ctx, signIn: (opts) => signInWindow(ctx, opts) }), { code: 'need-human', windowId: 10, keep: true, message: /完成验证/ });
   assert.ok(!isWorkerTab(11));
 });
