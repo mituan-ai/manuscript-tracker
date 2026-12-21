@@ -2,6 +2,7 @@ import { openReport } from "./feedback.js";
 // 弹窗：一眼看到各期刊里进行中的稿件和未读结果。账号、全部稿件和设置在追踪面板里。
 import { watchUnread, send, esc, ago, prepareItems, isActive, showInPopup, groupByJournal, problems, lastCheckedAt, msRow, journalHead, ICON, openPanel, BRAND, footerHtml, L, localizeAttrs, setHtml, onlyLogs, hasConnection, isEditorialManager, familyById, ACCOUNT_LABEL } from './common.js';
 import { trackRef } from '../adapters/elsevier.js';
+import { isNatureSpd } from '../lib/nature.js';
 import { pagesSummary, pagePlatform } from '../lib/report.js';
 import { scanPage, siteOf, originPattern, NATIVE_HOSTS } from '../lib/scan.js';
 import { S1_HOST, s1SiteOf, s1NeedsGrant, s1Pattern, SESSION_SITES, UNSUPPORTED_SITES, publisherOfPage, platformOrigins, connectionOrigins, sessionSiteOf, pxpSite, pxpNeedsGrant, pxpPattern, isSiam, ORCID_PERMISSION } from '../lib/hosts.js';
@@ -131,6 +132,25 @@ async function detectHere(s) {
   const matched = pagePlatform(tab.url);
   const platform = matched === 'web' ? '' : matched;
   bindReport(s, tab, platform);
+  if (isNatureSpd(tab.url)) {
+    // 网站访问被限制时，点图标才有 activeTab 权限读取总页。只申请缺少的站点。
+    const result = await send('ui:natureSpd', { tabId: tab.id });
+    if (!result?.origins) return;
+    const { origins, off } = result;
+    const tracked = () => slim(L('已追踪 Nature 期刊', 'Tracking Nature journals'));
+    if (!origins.length && !off) return tracked();
+    here(`<div class="card here">
+      <div class="here-head"><span class="ico">${ICON.search}</span><b>${L('追踪你的 Nature 稿件', 'Track your Nature manuscripts')}</b></div>
+      <button class="primary" id="hereSession" type="button">${origins.length ? L('允许并追踪', 'Allow and track') : L('重新连接', 'Reconnect')}</button>
+    </div>`);
+    $('#hereSession').addEventListener('click', async () => {
+      if (origins.length && !await chrome.permissions.request({ origins }).catch(() => false))
+        return slim(L('未授权，暂时无法添加期刊', 'Access denied. No journals added.'), '', '!');
+      const r = await send('ui:natureSpd', { tabId: tab.id, connect: true });
+      return r?.origins?.length === 0 ? tracked() : saveFailed();
+    });
+    return;
+  }
   if (platform && s.platforms[platform]?.status === 'parse-error')
     return slim(L('没能读出稿件列表', "Couldn't read the manuscript list"), L(`打开稿件列表后，${reportLink()}`, `Open the manuscript list, then ${reportLink()}`), '!');
   if (host === 'track.authorhub.elsevier.com') return elsevierHere(s, tab.url);

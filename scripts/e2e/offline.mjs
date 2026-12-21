@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
 import { readNotes } from '../../adapters/openreview.js';
 import { readDashboard } from '../../adapters/tandf.js';
+import { naturePage } from '../../test/nature-page.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 // 与 browser.sh 一样，优先使用当前版本，缺失时可复用已安装的 Chrome for Testing。
@@ -343,6 +344,64 @@ try {
   assert.equal(popup.here, 'track.authorhub.elsevier.com');
   assert.equal(popup.shown.reviewing, 7);
   await p.keyboard.press('Escape');
+  // Nature 总页由真实的标签页加载事件触发，只有分刊请求用合成的 eJP 响应。
+  await open('settings');
+  const spd = 'https://mts-spd.nature.com/apps/spd.plex?example=1';
+  const journal = 'mts-demo.nature.com';
+  const journalUrl = 'https://' + journal + '/cgi-bin/main.plex';
+  const spdTab = await ctx.newPage();
+  const spdBody = naturePage([journalUrl + '?el=private1', journalUrl + '?el=private2']);
+  await spdTab.route(spd, (route) => route.fulfill({ contentType: 'text/html', body: spdBody }));
+  await sw.evaluate(() => {
+    globalThis.natureCalls = [];
+    globalThis.fetch = async (url) => {
+      globalThis.natureCalls.push(url);
+      const body = url.endsWith('form_type=home')
+        ? '<title>Demo Journal</title><div id="author-contents"><a href="?form_type=view_ms&ms_id=5">Details</a></div>'
+        : '<table><tr><th>Manuscript #</th><td>DEMO-005</td></tr><tr><th>Current Stage</th><td>Under Review</td></tr></table>';
+      return Object.defineProperty(new Response(body), 'url', { value: url });
+    };
+  });
+  await spdTab.goto(spd);
+  await waitUntil(async () => (await send('state')).sessions.aip?.sites.length, () => '打开 Nature 总页没有自动加入期刊');
+  await idle();
+  const nature = await send('state');
+  assert.deepEqual(nature.sessions.aip.sites, [[journal, 'Demo Journal']]);
+  assert.equal(nature.items['aip:' + journal + ':DEMO-005'].status, 'Under Review');
+  assert.doesNotMatch(JSON.stringify(nature.items), /SPD-001|el=private/);
+  const spdId = await sw.evaluate(async (url) => (await chrome.tabs.query({})).find((tab) => tab.url === url).id, spd);
+  await send('natureSpd', { tabId: spdId });
+  await idle();
+  assert.deepEqual(await sw.evaluate(() => globalThis.natureCalls), [journalUrl + '?form_type=home', journalUrl + '?form_type=view_ms&ms_id=5']);
+  assert.ok((await send('session', { id: 'aip', connect: false })).ok);
+  await spdTab.reload();
+  assert.ok((await send('natureSpd', { tabId: spdId })).off);
+  assert.equal((await send('state')).sessions.aip, null);
+  // 模拟浏览器只允许总页，直到用户点一次授权；仍用真实标签页和注入脚本。
+  await sw.evaluate((origin) => {
+    const contains = chrome.permissions.contains.bind(chrome.permissions);
+    chrome.permissions.contains = async (opts) => opts.origins?.includes(origin)
+      ? !!(await chrome.storage.session.get('natureAllowed')).natureAllowed : contains(opts);
+  }, 'https://' + journal + '/*');
+  await p.goto(base + 'popup.html');
+  await p.evaluate(async (tab) => {
+    chrome.tabs.query = async () => [tab];
+    chrome.permissions.request = async ({ origins }) => {
+      globalThis.natureGrant = origins;
+      await chrome.storage.session.set({ natureAllowed: true });
+      return true;
+    };
+    await import('./popup.js?mock-nature');
+  }, { id: spdId, url: spd });
+  await p.click('#hereSession');
+  await p.waitForSelector('#here .slim');
+  await idle();
+  assert.deepEqual(await p.evaluate(() => globalThis.natureGrant), ['https://' + journal + '/*']);
+  assert.deepEqual((await send('state')).sessions.aip.sites, [[journal, 'Demo Journal']]);
+  await spdTab.close();
+  await send('session', { id: 'aip', connect: false });
+  await sw.evaluate(() => chrome.storage.local.remove('state:aip'));
+  console.log('✓ Nature 跨刊页自动发现分刊、去重查询、断开后不自动重连、弹窗按刊授权');
   // 旧版 web 数据走恢复和升级共用的迁移。模拟期刊权限和响应，实际运行弹窗、存储、后台与 offscreen。
   await open('settings');
   const site = 'advances-submit.agu.org';

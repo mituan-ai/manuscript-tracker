@@ -10,7 +10,8 @@ import iop from './adapters/iop.js';
 import aps, { parseApsEntries } from './adapters/aps.js';
 import mdpi from './adapters/mdpi.js';
 import wiley from './adapters/wiley.js';
-import aip, { migrateEjp } from './adapters/aip.js';
+import aip, { migrateEjp, pxpHome } from './adapters/aip.js';
+import { NATURE_SPD, isNatureSpd, readNatureSites } from './lib/nature.js';
 import snapp from './adapters/snapp.js';
 import acs, { acsInTab } from './adapters/acs.js';
 import tandf, { dashboardInTab } from './adapters/tandf.js';
@@ -648,6 +649,27 @@ async function addAipSite(url, journal) {
   return added;
 }
 
+// 总页不是期刊登录页。按分刊检查权限，一批新期刊只排一次查询，未授权的留给弹窗一次申请。
+async function noticeNatureSpd(tabId, manual = false) {
+  const started = epoch;
+  if (isWorkerTab(tabId)) return null;
+  const [frame] = await chrome.scripting.executeScript({ target: { tabId }, func: readNatureSites, args: [NATURE_SPD] }).catch(() => []);
+  const sites = frame?.result;
+  if (!sites?.length) return null;
+  const st = await getPlatformState('aip');
+  const patterns = [new URL(NATURE_SPD).origin + '/*', ...sites.map(pxpPattern)];
+  const allowed = await granted(patterns);
+  const origins = patterns.filter((o) => !allowed.includes(o));
+  const journals = sites.filter((site) => allowed.includes(pxpPattern(site)));
+  if (clearing || started !== epoch) return null;
+  if (!manual && st.off) return { off: true, origins };
+  if (journals.length && (manual || !st.connected || journals.some((site) => !st.sites?.[site]))) {
+    const tabs = journals.map((site) => ({ url: pxpHome(site) }));
+    await connectSession('aip', tabs, '打开了 Nature 跨刊账户页', { manual });
+  } else if (journals.some((site) => aipWaiting(st, pxpHome(site)))) retrySoon('aip', 1);
+  return { origins };
+}
+
 // ACS 回跳时可能先显示看板，随后才换好会话。手动接管的窗口短暂重试 users/me，
 // 成功才确认登录并直接排队。SPA 路由和加载完成事件可能指向同一次登录。
 const checkingAcs = new Set();
@@ -700,6 +722,7 @@ chrome.tabs.onUpdated.addListener(async (tabId, info, tab) => {
     return;
   }
   if (info.status !== 'complete') return;
+  if (isNatureSpd(tab.url)) return noticeNatureSpd(tabId);
   // 未登录也会先到看板外壳。等本人标签页出现列表后再确认这次手动登录。
   if (SESSION_SITES.tandf.pages.test(tab.url || '')) {
     if (!(await getPlatformState('tandf')).connected) return;
@@ -866,8 +889,8 @@ async function syncWebScripts() {
 
 // eJournalPress 只给已授权的期刊注入。SIAM 和 msubmit 的通配权限来自清单，其他站点逐个申请。
 async function syncLoginScripts() {
-  const { sites = {} } = await getPlatformState('aip');
-  const journals = Object.keys(sites).filter((site) => PXP_SITE.test(site) && pxpNeedsGrant(site)).map(pxpPattern);
+  const { sites } = await getPlatformState('aip');
+  const journals = Object.keys(sites || {}).filter((site) => PXP_SITE.test(site) && pxpNeedsGrant(site)).map(pxpPattern);
   const origins = [...Object.values(LOGIN_PERMISSION), SITE_PERMISSION.nestor, ORCID_PERMISSION, SIAM_PERMISSION, MSUBMIT_PERMISSION, ...journals];
   await syncScript({ id: LOGIN_SCRIPT, matches: await granted([...new Set(origins)]), js: ['content/login.js'], runAt: 'document_idle' });
 }
@@ -1284,6 +1307,8 @@ async function onUiMessage(msg) {
       await updateBadge();
       return { ok: true };
     }
+    case 'ui:natureSpd':
+      return noticeNatureSpd(msg.tabId, !!msg.connect);
     case 'ui:aipSite': {
       // 在 AIP 期刊网站上点扩展图标（已连接 AIP）：这本期刊还没加进来就加上；在等你登录的，马上再查
       const url = String(msg.url || '');
