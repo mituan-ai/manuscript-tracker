@@ -18,7 +18,7 @@ TYPES = {
     'failure': ('P2', '查询异常'),
     'other': ('P3', '其他问题或建议'),
 }
-NAMES = {'aip': 'eJournalPress（AIP、SIAM、AGU 等）', 'aps': 'APS Physical Review', 'elsevier': 'Elsevier',
+NAMES = {'ams': 'AMS 美国数学会', 'aip': 'eJournalPress（AIP、SIAM、AGU 等）', 'aps': 'APS Physical Review', 'elsevier': 'Elsevier',
          'emsubmit': 'Elsevier 新版投稿', 'iop': 'IOP Publishing',
          'mdpi': 'MDPI', 'paperplaza': 'IFAC PaperPlaza', 'css': 'IEEE CSS PaperPlaza', 'ras': 'IEEE RAS PaperCept',
          'rex': 'IEEE Author Portal', 'scholarone': 'ScholarOne', 'snapp': 'Springer Nature Snapp',
@@ -28,6 +28,7 @@ NAMES = {'aip': 'eJournalPress（AIP、SIAM、AGU 等）', 'aps': 'APS Physical 
 SHORT = dict(vault='账号库', empty='空列表', missing='缺稿', stale='状态', login='登录',
              notify='通知', support='申请支持', failure='查询异常', other='建议或其他')
 HOSTS = {
+    'ams.msp.org': 'ams', 'www.ams.org': 'ams',
     'easychair.org': 'easychair',
     'cts.sciencemag.org': 'science',
     'myfrontiers.frontiersin.org': 'frontiers', 'review.frontiersin.org': 'frontiers',

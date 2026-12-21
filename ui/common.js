@@ -49,6 +49,7 @@ const PLATFORM_LABEL = {
   get emsubmit() { return PLATFORM_NAME.emsubmit; },
   iop: 'IOP Publishing',
   aps: 'APS',
+  ams: 'AMS',
   mdpi: 'MDPI',
   wiley: 'Wiley',
   tandf: 'Taylor & Francis',
