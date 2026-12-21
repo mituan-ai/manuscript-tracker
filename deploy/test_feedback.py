@@ -106,6 +106,13 @@ class Feedback(unittest.TestCase):
         for leak in ('查不到', 'someone', 'me@x.org', 'HTTP 500', 'boom', 'snapp.js', 'Edg'):
             self.assertNotIn(leak, pub['title'] + pub['body'])
 
+    def test_public_platform_names(self):
+        for platform, host, name in [('aip', 'advances-submit.agu.org', 'eJournalPress（AIP、SIAM、AGU 等）'),
+                                     ('emsubmit', 'submit.editorialmanager.com', 'Elsevier 新版投稿')]:
+            for source in [dict(platform=platform), dict(here=host)]:
+                r = dict(platforms={}, category='missing', **source)
+                self.assertEqual(public(r)['title'], name + '：查不到稿件')
+
     def test_page_before_guess(self):
         old = dict(platform='wiley', category='support', platforms={'wiley': dict(status='error')},
                    pages=[dict(url='https://rp.tandfonline.com/dashboard?private=1')])
