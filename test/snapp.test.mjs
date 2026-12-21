@@ -76,7 +76,8 @@ test('Snapp：列表页认不出来（既不是空列表也没有稿件链接）
 
 // 2026-12 用户报告：自动登录用的是记住的账号，列表是「No records found」，却报「0 篇」查询成功，旧状态一直挂着没人发现
 test('Snapp：列表空了、之前查到的稿件还没结束 → 提示可能登录了另一个账号，不当成静默的 0 篇', async () => {
-  mock({ '/your-submissions': [`${ORIGIN}/your-submissions`, 200, EMPTY] });
+  mock({ '/your-submissions': [`${ORIGIN}/your-submissions`, 200, EMPTY],
+    '/home/submissions': ['https://link.springernature.com/home/submissions', 200, page('<div class="rp-c-research-content-empty-state--submissions"></div>')] });
   const open = { key: `snapp:${ID}`, platform: 'snapp', status: 'Editorial assignment - in progress' };
   const res = await snapp.run({ ...ctx, known: async () => [open] });
   assert.deepEqual(res.items, []);
