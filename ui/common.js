@@ -52,6 +52,7 @@ const PLATFORM_LABEL = {
   wiley: 'Wiley',
   tandf: 'Taylor & Francis',
   acs: 'ACS Publishing Center',
+  openreview: 'OpenReview',
   aip: PLATFORM_NAME.aip,
   snapp: 'Springer Nature Snapp',
   get web() {

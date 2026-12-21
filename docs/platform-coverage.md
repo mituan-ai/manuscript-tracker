@@ -16,6 +16,7 @@
 | IEEE PaperCept | TAC、TCST、L-CSS、CDC、ACC（控制系统学会）；RA-L、T-RL、ICRA、IROS、CASE（机器人与自动化学会） | 填一次 PaperCept 账号（PIN 和 IFAC 的不通用） | ⚠️ 和 IFAC PaperPlaza 同一套，入口页已核实，没用真实稿件跑过 |
 | IFAC PaperPlaza | Automatica、IFAC 世界大会等 | 填一次账号 | ✅ 真实稿件跑通 |
 | TCCT 会议系统 | CCDC、CCC | 填一次账号 | ✅ 真实稿件跑通 |
+| OpenReview | ICLR、NeurIPS、ICML、TMLR | 在 openreview.net 点扩展图标连接，允许访问网站和接口。可记住邮箱密码，验证码由本人填写 | 🔶 真实账号仅核实登录和空列表。稿件字段依据 [API v2 接口定义](https://api2.openreview.net/docs/api.yml)，分页、状态和续登用模拟数据测试 |
 | Elsevier Track your submission | Pattern Recognition、Neural Networks、Applied Energy、Water Research 等 | 粘贴投稿确认邮件里的追踪链接，不用登录 | 🔶 接口用官方示例稿件核实，没有真实在审稿件 |
 | Editorial Manager | 大部分 Elsevier 期刊、Springer、PLOS、Cell Press、Wolters Kluwer 等 | 登录后在作者主菜单点扩展图标 →「追踪这些稿件」 | 🔶 菜单和文件夹页用真实账号核对过，缺审稿中稿件的样本 |
 | MDPI | Sensors、Applied Sciences、Remote Sensing、IJMS、Energies 等全部 MDPI 期刊，包括你作为共同作者的稿件 | 登录一次、打开稿件列表就自动连接；账号页点一次「允许」（auth.mdpi.com）后记住账号、过期自动登录 | 🔶 自己的稿件：接口和扩展后台查询用真实账号跑通；⚠️ 共同作者的稿件：页面没有接口，没有稿件时的页面已核实，有稿件时没有样本，按稿件号（如 jcm-4360823）识别，认不出时提示用户反馈 |
@@ -41,7 +42,6 @@
 | --- | --- | --- | --- |
 | Frontiers | Frontiers 全部期刊 | 暂不支持 | 单页应用；需要真实账号抓 My Submissions 的接口 |
 | Science CTS | Science、Science Advances 等 | 暂不支持 | 不清楚页面结构；需要真实账号 |
-| OpenReview | ICLR、NeurIPS、ICML、TMLR | 暂不支持 | 有官方 API，但不登录会被人机验证拦下；需要有投稿的账号核对字段 |
 | 知网腾云、玛格泰克、勤云 | 大量中文期刊 | 暂不支持；表格形式的稿件页可以试试点扩展图标 | 每本期刊一个子域名，登录常带验证码；需要一本有稿件的期刊账号 |
 | Editorial Manager 填账号自动登录 | — | 不对外提（EM 已支持，只是用浏览器登录） | 每本期刊账号独立、常带验证码，收益小 |
 | Microsoft CMT、EasyChair、HotCRP | 各类会议 | 不对外提 | 通用识别够用 |
@@ -103,6 +103,7 @@
   - ORCID 密码被拒、要两步验证：记在 `state:orcid`（`rejected`、`twoFactor`，按账号指纹），不算平台的密码被拒；平台这次按登录过期处理；账号页的 ORCID 一行标红，更新账号后恢复。
   - 权限：1.0.0 起 orcid.org、auth.mdpi.com、*.siam.org 都在清单的必需权限里（更新时浏览器会停用一次扩展，用户批准）。界面仍先 `permissions.contains` 确认，你在浏览器里限制了网站访问时才出现「允许」。`syncLoginScripts` 按已允许的网站注入页面脚本，权限恢复后用 ORCID 的平台卡在登录过期时一分钟后再查。
   - 记下 ORCID 账号：你在给支持的投稿网站登录的 orcid.org 页面上手动登录时，同一标签页到了授权页或回到那个平台，才算登录成功、加密保存。
-- 弹窗里的「暂不支持」提示：`lib/hosts.js` 的 `UNSUPPORTED_SITES`（Frontiers、Science、OpenReview），和本文「暂不支持」表一致；中文期刊系统各用各的域名，不在里面。只在没识别到稿件、又不是已添加的网站时显示；邮件模板只带网站首页，期刊名留给用户填（页面上猜出来的可能是稿件标题）。
+- OpenReview 由 `adapters/openreview.js` 处理。连接时一次申请 openreview.net 和 api2.openreview.net。最小化窗口从网站页面带登录会话查询 `/notes`，按 `openreview.user` 中的 `profile.id` 筛作者，按全部作品数翻页，只保留 `invitations` 里有以 `/-/Submission` 结尾的投稿。状态取 `content.venue.value`，稿号用会议名加编号，内部按作品 id 跟踪。空列表允许没有 count，缺字段或分页不完整报错。账号在「学会与会议」里填写，也可在连接后手动登录让扩展记住。会话过期只自动提交一次，遇到验证留窗口给本人。
+- 弹窗里的「暂不支持」提示：`lib/hosts.js` 的 `UNSUPPORTED_SITES`（Frontiers、Science），和本文「暂不支持」表一致；中文期刊系统各用各的域名，不在里面。只在没识别到稿件、又不是已添加的网站时显示；邮件模板只带网站首页，期刊名留给用户填（页面上猜出来的可能是稿件标题）。
 - 备份与恢复：`lib/backup.js`（PBKDF2-SHA256 60 万次派生 AES-GCM 密钥加密，格式 `mituan-backup` v1）和 `background.js` 的 `collectBackup`、`restoreBackup`。备份含凭证库、设置、已连接的平台（AIP 带期刊）、添加的网站和稿件记录，不含日志、会话和 ScholarOne 令牌。文件不可信：文件头（哈希、迭代次数 10 万到 200 万、各段编码和长度）严格校验，内容按白名单重建（`cleanVault`、`cleanSettings`、`newItems`）。恢复是合并：同一账号保留保存时间更晚的（一样新时保留本机的），链接和稿件号取并集，本机已有的稿件不被覆盖；恢复前作废正在进行的查询，设置、密文与稿件一次提交。本机已断开的平台保持断开，关闭的登录捕获不会被恢复操作开启。
 - 升级验证情况：用真实稿件跑一次，把页面样本放进 `test/fixtures.local/`（不入库），在测试里加用例。APS 尤其需要一份查到稿件时的结果页。

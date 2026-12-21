@@ -18,7 +18,6 @@
       return false;
     }
   };
-  window.__submissionTracker = alive;
   const host = location.hostname;
   // 清单里按通配网址注入（*.manuscriptcentral.com、*.papercept.net 等），这里只认支持的站点
   // 和 lib/hosts.js 的 pxpSite 保持一致，见 test/ejp.test.mjs。
@@ -35,6 +34,7 @@
     : host === 'ras.papercept.net' ? 'ras'
     : host === 'cms.amss.ac.cn' ? 'tcct'
     : host === 'wiley.scienceconnect.io' ? 'wiley'
+    : pageUrl.origin === 'https://openreview.net' && /^\/login\/?$/.test(pageUrl.pathname) ? 'openreview'
     : host === 'accounts.taylorfrancis.com' && location.pathname === '/identity/' ? 'tandf'
     : location.origin === 'https://login.acs.org' && /^\/u\/login\/?$/.test(location.pathname) ? 'acs'
     : host === 'auth.mdpi.com' ? 'mdpi'
@@ -43,6 +43,7 @@
     : host === 'orcid.org' ? 'orcid'
     : null;
   if (!platform) return;
+  window.__submissionTracker = alive;
   const send = (msg) => chrome.runtime.sendMessage(msg).catch(() => null);
   const $ = (sel) => document.querySelector(sel);
   const textOf = (el) => (el?.textContent || '').replace(/\s+/g, ' ').trim();
@@ -74,7 +75,9 @@
   // ───────── 工具 ─────────
   function setValue(el, value) {
     el.focus();
-    el.value = value;
+    // OpenReview 的 React 受控输入框要通过原生 setter 触发状态更新。
+    if (platform === 'openreview') Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, value);
+    else el.value = value;
     el.dispatchEvent(new Event('input', { bubbles: true }));
     el.dispatchEvent(new Event('change', { bubbles: true }));
   }
@@ -154,6 +157,7 @@
   // orcid：登录页上「用 ORCID 登录」的入口（2026-12 实测；SIAM 的在期刊登录页上）。ORCID 自己的登录页（orcid.org）也是单页应用。
   const FORMS = {
     acs: { user: '#username', pass: '#password', submit: 'button[type=submit][name=action]:not([aria-hidden=true])' },
+    openreview: { user: '#email-input', pass: '#password-input', submit: 'button.btn-login', spa: true },
     tandf: { user: '#inputEmail', pass: '#inputPassword', submit: '#loginBtn', spa: true, orcid: '#orcidBtn' },
     wiley: { user: '#email-input, input[name=email]', pass: 'input[type=password]', submit: '#sign-in-btn, button[type=submit]', spa: true, orcid: 'button[aria-label="ORCID button"]' },
     mdpi: { user: 'input[name=_username]', pass: 'input[name=_password]', submit: 'input[type=submit], button[type=submit]', orcid: 'a[href^="https://orcid.org/oauth/authorize"]' },
@@ -163,6 +167,11 @@
   };
   const shown = (el) => (el && (el.offsetParent || el.getClientRects().length) ? el : null);
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  function verification() {
+    if (platform !== 'openreview') return false;
+    return /^Just a moment/i.test(document.title) ||
+      [...document.querySelectorAll('input[autocomplete=one-time-code], input[id*="code" i], input[name*="code" i], input[maxlength="6"], input[inputmode=numeric], input[id*="otp" i], input[name*="otp" i], .cf-turnstile, #challenge-form, iframe[src*="challenges.cloudflare.com"]')].some(shown);
+  }
   const submitOf = (el, f) => el.form?.querySelector(f.submit) || $(f.submit);
   const loginErrorText = () =>
     textOf(
@@ -222,7 +231,10 @@
       }
     }
     let userAt = 0;
+    let submitted = false;
     for (let i = 0; i < 120 && alive(); i++) {
+      if (verification()) return send({ type: 'tracker:page', page: { kind: 'verification', url: location.href } });
+      if (platform === 'openreview' && !/^\/login\/?$/.test(location.pathname)) return;
       const user = shown($(f.user));
       const pass = shown($(f.pass));
       // eJournalPress：退出链接或作者区表明已登录；Cloudflare 验证页、ORCID 跳转页都没有登录框，不能当成已登录
@@ -239,20 +251,27 @@
       if (pass && submit) {
         // 找到了提交按钮才算一次尝试（被拒两次就停，免得账号被锁）
         const err = loginErrorText();
+        // OpenReview 只提交一次，继续观察随后才出现的验证码或密码错误。
+        if (submitted && !err) {
+          await wait(1000);
+          continue;
+        }
         const ok = await send({ type: 'tracker:attempt', error: err || undefined });
         if (!ok?.ok) return;
         if (user && user.value !== info.username) setValue(user, info.username);
         setValue(pass, info.password);
         await wait(400);
+        if (verification()) return send({ type: 'tracker:page', page: { kind: 'verification', url: location.href } });
+        submitted = platform === 'openreview';
         submit.click();
         // 普通页面会跳走（跳回登录页时脚本重新开始）；没跳走多半是要验证，留给你。单页应用还在这里时（多半密码错了）再看一轮
         if (!f.spa) return;
-        await wait(8000);
+        await wait(platform === 'openreview' ? 1000 : 8000);
         continue;
       }
       // 两步登录的第一步（只有邮箱）：邮箱被拒就停，留给你
       if (user && !pass && loginErrorText()) return;
-      if (user && !pass && submit && Date.now() - userAt > 10000) {
+      if (platform !== 'openreview' && user && !pass && submit && Date.now() - userAt > 10000) {
         setValue(user, info.username);
         await wait(400);
         submit.click();
