@@ -30,14 +30,16 @@ const itemKey = (site, id) => !pxpNeedsGrant(site) || isSiam(site) ? `aip:${id}`
 // 老版通用识别保存的是页面地址（可能带会话参数）。升级、恢复旧备份共用，迁完即移除旧入口。
 export function migrateEjp(items, web, aip) {
   let changed = false;
-  for (const [site, page] of Object.entries(web.pages || {})) {
-    if (!PXP_SITE.test(site) || (pxpSite(page.url) !== site && !isGems(site))) continue;
+  for (const [oldSite, page] of Object.entries(web.pages || {})) {
+    // 通用识别的站点键去掉了 www，按刊授权和登录则需要完整域名。
+    const site = pxpSite(page.url) || (isGems(oldSite) && PXP_SITE.test(oldSite) ? oldSite : null);
+    if (!site || (site !== oldSite && site !== 'www.' + oldSite)) continue;
     const sites = aip.sites ||= {};
     sites[site] ||= { journal: page.journal || site, addedAt: page.addedAt, okAt: page.lastOkAt || 1, count: page.count };
     if (!aip.off && aip.connected !== false) aip.connected = true;
-    const prefix = `web:${site}:`;
+    const prefix = `web:${oldSite}:`;
     for (const [oldKey, old] of Object.entries(items)) {
-      if (old.platform !== 'web' || (old.site ? old.site !== site : !oldKey.startsWith(prefix))) continue;
+      if (old.platform !== 'web' || (old.site ? old.site !== oldSite : !oldKey.startsWith(prefix))) continue;
       const key = itemKey(site, old.manuscriptId || oldKey.slice(prefix.length));
       const current = items[key];
       const next = { ...old, ...current, key, platform: 'aip', site, url: pxpHome(site) };
@@ -50,7 +52,7 @@ export function migrateEjp(items, web, aip) {
       items[key] = next;
       delete items[oldKey];
     }
-    delete web.pages[site];
+    delete web.pages[oldSite];
     changed = true;
   }
   return changed;
