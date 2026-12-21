@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { abbrOf, journalKey, groupByJournal, prepareItems, problems, FILTERS, FAMILIES, ACCOUNT_LABEL, isRecentResult, showInPopup, familyOf, familyOfItem, familyById, familyOfPage, familyOfS1, PLATFORM_NAME, FAMILY_CHOICES, makeS1Clues, needsYou } from '../lib/view.js';
+import { abbrOf, journalKey, groupByJournal, prepareItems, problems, FILTERS, ENDED_FILTERS, FAMILIES, ACCOUNT_LABEL, isRecentResult, showInPopup, familyOf, familyOfItem, familyById, familyOfPage, familyOfS1, PLATFORM_NAME, FAMILY_CHOICES, makeS1Clues, needsYou } from '../lib/view.js';
 import { STAGES } from '../lib/normalize.js';
 import { setLang, L, B, loc, pair, mapB, prefixB } from '../lib/i18n.js';
 
@@ -59,6 +59,23 @@ test('筛选：需修改、已结束', () => {
   assert.equal(isRecentResult(items.find((i) => i.key === 'c')), false);
 });
 
+test('已结束子筛选只按阶段区分录用和拒稿，撤稿、转投等留在全部', () => {
+  assert.deepEqual(Object.keys(FILTERS), ['active', 'revision', 'ended', 'all']);
+  const items = prepareItems({
+    a: { status: 'English correction done' },
+    b: { status: 'To transfer - action needed' },
+    c: { status: 'Withdrawn' },
+    d: { status: 'Transfer completed - done' },
+    e: { status: 'Major Revision', decidedAt: now - 100 * D },
+    f: { status: 'Referee accepted' },
+    g: { status: 'Resubmitted as new submission' },
+  });
+  const pick = (key) => items.filter(ENDED_FILTERS[key].test).map((it) => it.key).sort();
+  assert.deepEqual(pick('all'), ['a', 'b', 'c', 'd', 'e', 'g']);
+  assert.deepEqual(pick('accepted'), ['a']);
+  assert.deepEqual(pick('rejected'), ['b']);
+});
+
 test('弹窗始终显示进行中，结果按未读筛选，排除手动结束和已被取代的稿件', () => {
   const items = prepareItems({
     active: { status: 'Under Review' },
@@ -112,6 +129,7 @@ test('界面语言：L 立即取当前语言，B 存两种、loc 显示时再取
   assert.equal(STAGES.expired.label, '已结束');
   assert.equal(FAMILIES[5].name, '其他出版社');
   assert.equal(FILTERS.active.label, '进行中');
+  assert.deepEqual(Object.values(ENDED_FILTERS).map((f) => f.label), ['全部', '录用', '拒稿']);
   assert.equal(ACCOUNT_LABEL.scholarone, 'ScholarOne 账号');
   setLang('en');
   assert.equal(L('中', 'en'), 'en');
@@ -121,6 +139,7 @@ test('界面语言：L 立即取当前语言，B 存两种、loc 显示时再取
   assert.equal(STAGES.expired.label, 'Ended');
   assert.equal(FAMILIES[5].name, 'Other publishers');
   assert.equal(FILTERS.active.label, 'In progress');
+  assert.deepEqual(Object.values(ENDED_FILTERS).map((f) => f.label), ['All', 'Accepted', 'Rejected']);
   assert.equal(ACCOUNT_LABEL.scholarone, 'ScholarOne account');
   assert.deepEqual(Object.keys(ACCOUNT_LABEL), ['scholarone', 'rex', 'paperplaza', 'css', 'ras', 'tcct', 'elsevier', 'emsubmit', 'iop', 'aps', 'mdpi', 'wiley', 'aip', 'snapp', 'tandf', 'acs', 'openreview', 'nestor', 'web']);
 });

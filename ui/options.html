@@ -43,6 +43,8 @@
     .filters [data-filter="revision"].has b { color: var(--warn); }
     .filters .search { position: relative; margin-left: auto; align-self: center; flex: 0 1 300px; }
     .filters .search[hidden] { display: none; }
+    #endedFilters { display: flex; gap: 4px; padding: 12px 2px 0; }
+    #endedFilters button[aria-pressed="true"] { background: var(--pri-bg); border-color: var(--pri-line); color: var(--accent-text); font-weight: 600; }
     .search svg { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); width: 16px; height: 16px; color: var(--faint); pointer-events: none; }
     .search input { padding-left: 36px; background: var(--card-solid); }
     .journals { display: grid; gap: 14px; }
@@ -223,6 +225,12 @@
       .ms .t { grid-row: 2; white-space: normal; overflow-wrap: anywhere; }
       .ms[aria-expanded="false"] .t { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
     }
+    /* 英文筛选较长，窄屏排成两列，避免顶层 All 单独换到子筛选的 All 上方。 */
+    @media (max-width: 480px) {
+      html[data-lang="en"] .filters { display: grid; grid-template-columns: auto auto; }
+      html[data-lang="en"] .filters .search { grid-column: 1 / -1; }
+      html[data-lang="en"] .filters [data-filter] { justify-self: start; }
+    }
     @media (max-width: 420px) {
       .bar .tabs button { padding: 7px 12px; }
       .bar .tabs button::after { left: 12px; right: 12px; }
@@ -270,9 +278,12 @@
       <p class="small picks-more"><span data-l="zh">另有：</span><span data-l="en">Also:&nbsp;</span><span id="picksMore"></span></p>
       <p class="small" id="onboardAsk"></p>
     </div>
-    <div class="filters" id="dash" role="group" aria-label="筛选稿件" data-en-aria-label="Filter manuscripts">
-      <span id="filterBtns" style="display:contents"></span>
-      <label class="search" id="searchBox" hidden><span id="searchIcon"></span><input type="search" id="search" placeholder="搜索期刊、稿件号或标题" aria-label="搜索稿件" data-en-placeholder="Search journals, IDs or titles" data-en-aria-label="Search manuscripts"></label>
+    <div id="dash" role="group" aria-label="筛选稿件" data-en-aria-label="Filter manuscripts">
+      <div class="filters">
+        <span id="filterBtns" style="display:contents"></span>
+        <label class="search" id="searchBox" hidden><span id="searchIcon"></span><input type="search" id="search" placeholder="搜索期刊、稿件号或标题" aria-label="搜索稿件" data-en-placeholder="Search journals, IDs or titles" data-en-aria-label="Search manuscripts"></label>
+      </div>
+      <div id="endedFilters" role="group" aria-label="已结束" data-en-aria-label="Ended" hidden></div>
     </div>
     <div class="journals" id="journals"></div>
     <p class="rate small muted" id="rate" hidden></p>
