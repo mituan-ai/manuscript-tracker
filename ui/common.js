@@ -55,6 +55,7 @@ const PLATFORM_LABEL = {
   acs: 'ACS Publishing Center',
   openreview: 'OpenReview',
   nestor: 'A&A NESTOR',
+  frontiers: 'Frontiers',
   aip: PLATFORM_NAME.aip,
   snapp: 'Springer Nature Snapp',
   get web() {

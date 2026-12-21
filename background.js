@@ -18,6 +18,7 @@ import snapp from './adapters/snapp.js';
 import acs, { acsInTab } from './adapters/acs.js';
 import tandf, { dashboardInTab } from './adapters/tandf.js';
 import openreview, { openreviewProfile } from './adapters/openreview.js';
+import frontiers, { frontiersProjects } from './adapters/frontiers.js';
 import nestor from './adapters/nestor.js';
 import web, { toItems, originPattern, rekeyLegacy } from './adapters/web.js';
 import { siteOf, listUrl, NATIVE_HOSTS } from './lib/scan.js';
@@ -37,7 +38,7 @@ import { familyOf, familyOfS1, makeS1Clues, FAMILY_CHOICES, ACCOUNT_LABEL, PLATF
 import { L, B, loc, pair, mapB, setLang, resolveLang } from './lib/i18n.js';
 
 // 顺序有意义：ReX 先跑，ScholarOne 才知道要查哪些站点
-const ADAPTERS = [rex, scholarone, paperplaza, css, ras, tcct, elsevier, emsubmit, iop, aps, mdpi, wiley, aip, snapp, tandf, acs, openreview, nestor, web];
+const ADAPTERS = [rex, scholarone, paperplaza, css, ras, tcct, elsevier, emsubmit, iop, aps, mdpi, wiley, aip, snapp, tandf, acs, openreview, nestor, frontiers, web];
 const byId = Object.fromEntries(ADAPTERS.map((a) => [a.id, a]));
 const TICK_MINUTES = 10;
 
@@ -729,6 +730,14 @@ chrome.tabs.onUpdated.addListener(async (tabId, info, tab) => {
     }
     return;
   }
+  if ((info.status === 'complete' || (info.url && tab.status === 'complete')) && SESSION_SITES.frontiers.pages.test(tab.url)) {
+    if (!(await getPlatformState('frontiers')).connected) return;
+    if (await frontiersProjects(request).catch(() => null)) {
+      await settleCapture(tabId, tab.url, false, false, 'frontiers');
+      await retrySoonIfStuck('frontiers', 1);
+    }
+    return;
+  }
   if (info.status !== 'complete') return;
   if (isNatureSpd(tab.url)) return noticeNatureSpd(tabId);
   // 未登录也会先到看板外壳。等本人标签页出现列表后再确认这次手动登录。
@@ -912,7 +921,12 @@ async function syncLoginScripts() {
   const { sites } = await getPlatformState('aip');
   const journals = Object.keys(sites || {}).filter((site) => PXP_SITE.test(site) && pxpNeedsGrant(site)).map(pxpPattern);
   const origins = [...Object.values(LOGIN_PERMISSION), SITE_PERMISSION.nestor, ORCID_PERMISSION, SIAM_PERMISSION, MSUBMIT_PERMISSION, ...journals];
-  await syncScript({ id: LOGIN_SCRIPT, matches: await granted([...new Set(origins)]), js: ['content/login.js'], runAt: 'document_idle' });
+  const matches = await granted([...new Set(origins)]);
+  await syncScript({ id: LOGIN_SCRIPT, matches, js: ['content/login.js'], runAt: 'document_idle' });
+  // 只有登录页能看到密码被拒的响应，在网站保存 fetch 引用前开始监听。
+  const login = LOGIN_PERMISSION.frontiers;
+  await syncScript({ id: 'frontiers-response', matches: matches.includes(login) ? [login.slice(0, -1) + 'people/login*'] : [],
+    js: [SESSION_SITES.frontiers.loginObserver], world: 'MAIN', runAt: 'document_start' });
 }
 
 chrome.permissions.onAdded.addListener(async (p) => {

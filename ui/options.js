@@ -138,16 +138,18 @@ function timelineHtml(it) {
   if (it.submittedAt) ev.push({ at: it.submittedAt, text: esc(L('投稿', 'Submitted')), stage: 'submitted' });
   for (const h of it.history || []) {
     // 第一次看到时还是「已投稿」：和上面的「投稿」是一回事，不重复；第一次看到时已经在审稿等阶段，标明从这里开始记录
-    if (h.initial && it.submittedAt && stageOf(h.status) === 'submitted') continue;
+    const stage = stageOf(h.status, undefined, it.platform);
+    if (h.initial && it.submittedAt && stage === 'submitted') continue;
     // 状态没变的记录是审稿进度变了（Elsevier）
     const reviewOnly = !h.initial && h.from === h.status && !!h.review;
     const text = h.initial
       ? `${esc(cleanStatus(h.status))}<span class="from">${L('（开始追踪）', ' (tracking started)')}</span>`
       : reviewOnly ? esc(reviewChange(h.reviewFrom, h.review))
       : h.from ? `${esc(cleanStatus(h.from))} → ${esc(cleanStatus(h.status))}` : esc(cleanStatus(h.status));
-    ev.push({ at: h.at, text, stage: stageOf(h.status) });
+    ev.push({ at: h.at, text, stage });
   }
   if (it.decidedAt && !ev.some((e) => fmtDate(e.at) === fmtDate(it.decidedAt))) ev.push({ at: it.decidedAt, text: esc(L(`作出决定：${cleanStatus(it.status)}`, `Decision: ${cleanStatus(it.status)}`)), stage: it.stage });
+  if (it.publishedAt) ev.push({ at: it.publishedAt, text: esc(L('出版', 'Published')), stage: 'accepted' });
   ev.sort((a, b) => b.at - a.at);
   return `<ol class="timeline">${ev
     .map((e) => `<li style="--c:${STAGES[e.stage]?.color || 'var(--line-strong)'}"><time>${fmtDate(e.at)}</time>${e.text}</li>`)
@@ -400,6 +402,7 @@ function slotHtml(s) {
 const SESSION_CRED = {
   emsubmit: { user: L('邮箱', 'Email'), hint: L('填写 Elsevier 账号。', 'Use your Elsevier account.') },
   acs: { user: 'ACS ID', hint: '' },
+  frontiers: { user: L('邮箱', 'Email'), hint: '' },
   openreview: { user: L('邮箱', 'Email'), hint: '' },
   nestor: { user: L('邮箱', 'Email'), hint: L('用 ORCID 登录的不用填。', 'Not needed if you sign in with ORCID.') },
   tandf: { user: L('邮箱', 'Email'), hint: L('用 ORCID 登录的不用填。', 'Not needed if you sign in with ORCID.') },
@@ -512,8 +515,8 @@ function buildFamilies() {
     </div>`;
   }).join('');
   $('#nosup').innerHTML = `<p><b>${L('暂不支持', 'Not yet supported')}</b>${L(
-    'Frontiers、Science，以及知网、玛格泰克等中文期刊系统。',
-    'Frontiers, Science, and Chinese systems such as CNKI and Magtech.',
+    'Science，以及知网、玛格泰克等中文期刊系统。',
+    'Science and Chinese systems such as CNKI and Magtech.',
   )}</p><p>${askLine()}</p>`;
   const root = $('#view-accounts');
   root.addEventListener('submit', onSubmit);

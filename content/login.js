@@ -42,6 +42,7 @@
     : host === 'accounts.taylorfrancis.com' && location.pathname === '/identity/' ? 'tandf'
     : pageUrl.origin === 'https://id.editorialmanager.com' && pageUrl.pathname === '/' ? 'emsubmit'
     : location.origin === 'https://login.acs.org' && /^\/u\/login\/?$/.test(location.pathname) ? 'acs'
+    : pageUrl.origin === 'https://www.frontiersin.org' && /^\/people\/login\/?$/.test(pageUrl.pathname) ? 'frontiers'
     : pageUrl.origin === 'https://nestor.aanda.org' ? 'nestor'
     : host === 'auth.mdpi.com' ? 'mdpi'
     : isEjp ? 'aip'
@@ -188,6 +189,13 @@
       reactInput: true, once: true, verify: verification, requirePassword: true, loginPath: /^\/login\/?$/,
       user: '#email-input', pass: '#password-input', submit: 'button.btn-login', spa: true,
     },
+    frontiers: {
+      user: 'input[name=emailAddress]', pass: 'input[name=password]', submit: '#button-login',
+      spa: true, once: true, reactInput: true, requirePassword: true, guardPath: /^\/people\/login\/?$/,
+      valid: frontiersForm, beforeSubmit: rememberMe, rejectedEvent: 'tracker:frontiers-rejected',
+      verify: () => verification() || [...document.querySelectorAll('iframe[src*=captcha i], input[name*=captcha i], .g-recaptcha, .h-captcha')].some(shown),
+      orcid: 'button, a, [role=button]', orcidText: /^(?:Continue with )?ORCID$/i,
+    },
     nestor: {
       orcidPath: '/redirect/orcid/auth', beforeLogin: beforeNestorLogin,
       user: '#inputEmail', pass: '#inputPassword', submit: 'button[type=submit], input[type=submit]',
@@ -206,6 +214,21 @@
   function verification() {
     return /^Just a moment/i.test(document.title) ||
       [...document.querySelectorAll('input[autocomplete=one-time-code], input[id*="code" i], input[name*="code" i], input[maxlength="6"], input[inputmode=numeric], input[id*="otp" i], input[name*="otp" i], .cf-turnstile, #challenge-form, iframe[src*="challenges.cloudflare.com"]')].some(shown);
+  }
+  function frontiersForm() {
+    const f = FORMS.frontiers;
+    const submit = $(f.submit);
+    if (!f.guardPath.test(location.pathname) || !submit || !$(f.user) || !$(f.pass)) return false;
+    const action = submit.hasAttribute('formaction') ? submit.formAction : submit.form?.action;
+    return !action || (URL.canParse(action) && new URL(action).origin === pageUrl.origin);
+  }
+  function rememberMe() {
+    const box = [...document.querySelectorAll('input[type=checkbox]')].find((el) =>
+      /remember/i.test([el.name, el.id, el.getAttribute('aria-label'), ...Array.from(el.labels || [], textOf), textOf(el.nextElementSibling)].join(' ')));
+    if (box && !box.checked) box.click();
+  }
+  function matchesOrcid(f, el) {
+    return !f.orcidText || f.orcidText.test(textOf(el)) || f.orcidText.test(el.getAttribute('aria-label') || '');
   }
   function emSignInForm() {
     if (location.href !== pageUrl.href || $('input[autocomplete=new-password]')) return false;
@@ -301,7 +324,10 @@
       // 单页应用（Wiley、T&F）的入口稍后才出现，要等；普通页面看一次（已登录的页面上没有入口，马上往下报告）
       for (let i = 0; i < (f.spa ? 30 : 1) && alive(); i++) {
         // NESTOR 的入口可能在登录弹框里，沿本站固定链接进入，授权仍由本人确认。
-        const entry = f.orcidPath ? $(f.orcid) : shown($(f.orcid));
+        if (leftLogin()) return;
+        if (f.verify?.()) return report('verification');
+        const entry = f.orcidText ? [...document.querySelectorAll(f.orcid)].find((el) => shown(el) && matchesOrcid(f, el))
+          : f.orcidPath ? $(f.orcid) : shown($(f.orcid));
         if (entry) {
           sessionStorage.setItem('tracker-orcid-entry', '1');
           await report('other');
@@ -353,6 +379,7 @@
         if (leftLogin()) return;
         if (f.verify?.()) return report('verification');
         if (f.valid && !f.valid()) return;
+        f.beforeSubmit?.();
         submitted = f.once;
         submit.click();
         // 普通页面会跳走（跳回登录页时脚本重新开始）；没跳走多半是要验证，留给你。单页应用还在这里时（多半密码错了）再看一轮
@@ -375,7 +402,7 @@
   }
 
   // ───────── 工作窗口：orcid.org ─────────
-  // 登录页填 ORCID 账号。T&F 和 NESTOR 的授权由用户确认，其他平台只在这个窗口里是扩展刚用你的 ORCID 账号登上的时候点：
+  // 登录页填 ORCID 账号。T&F、Frontiers 和 NESTOR 的授权由用户确认，其他平台只在这个窗口里是扩展刚用你的 ORCID 账号登上的时候点：
   // 借浏览器里现成的登录时，登着的可能是别人的 ORCID，留给你。要两步验证、要你授权时报告后停下，由后台处理。
   async function workerOrcid(info) {
     const f = FORMS.orcid;
@@ -385,8 +412,8 @@
       const user = shown($(f.user));
       const pass = shown($(f.pass));
       const allow = shown($('#authorize-button'));
-      // T&F 和 NESTOR 的授权始终交给用户，即使本次已用保存的 ORCID 账号填过表。
-      const kind = shown($('#totp')) ? 'two-factor' : allow && (info.platform === 'tandf' || info.platform === 'nestor' || !sessionStorage.getItem(FILLED)) ? 'consent' : user || pass ? 'login' : 'other';
+      // T&F、Frontiers 和 NESTOR 的授权始终交给用户，即使本次已用保存的 ORCID 账号填过表。
+      const kind = shown($('#totp')) ? 'two-factor' : allow && (['tandf', 'nestor', 'frontiers'].includes(info.platform) || !sessionStorage.getItem(FILLED)) ? 'consent' : user || pass ? 'login' : 'other';
       await send({ type: 'tracker:page', page: { kind, url: location.href } });
       if (kind === 'two-factor' || kind === 'consent') return;
       if (allow) {
@@ -508,6 +535,11 @@
       return;
     }
     role = info.role;
+    const rejected = FORMS[platform]?.rejectedEvent;
+    if (rejected) document.addEventListener(rejected, () => {
+      if (role === 'worker' && info.username) send({ type: 'tracker:attempt', error: 'Invalid credentials' });
+      else if (capture) send({ type: 'tracker:loginError', platform });
+    });
     if (role === 'worker') {
       if (platform === 'scholarone') workerScholarOne(info);
       else if (platform === 'ieee' || platform === 'rex') workerIeee(info);
@@ -522,7 +554,9 @@
     if (platform === 'orcid') send({ type: 'tracker:orcidUse', platform });
     else if (FORMS[platform]?.orcid)
       document.addEventListener('click', (e) => {
-        if (e.target.closest?.(FORMS[platform].orcid)) send({ type: 'tracker:orcidUse', platform });
+        const f = FORMS[platform];
+        const entry = e.target.closest?.(f.orcid);
+        if (entry && matchesOrcid(f, entry)) send({ type: 'tracker:orcidUse', platform });
       }, true);
     if (platform === 'scholarone') {
       const s1 = s1Info();
