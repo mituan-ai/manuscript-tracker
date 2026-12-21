@@ -1,6 +1,6 @@
 import { openReport } from "./feedback.js";
-// 弹窗：一眼看到各期刊里进行中、以及 30 天内刚有结果的稿件。账号、全部稿件和设置在追踪面板里。
-import { watchUnread, send, esc, ago, prepareItems, isActive, isRecentResult, groupByJournal, problems, lastCheckedAt, msRow, journalHead, ICON, openPanel, BRAND, footerHtml, L, localizeAttrs, setHtml, onlyLogs, hasConnection, isEditorialManager, familyById, ACCOUNT_LABEL } from './common.js';
+// 弹窗：一眼看到各期刊里进行中的稿件和未读结果。账号、全部稿件和设置在追踪面板里。
+import { watchUnread, send, esc, ago, prepareItems, isActive, showInPopup, groupByJournal, problems, lastCheckedAt, msRow, journalHead, ICON, openPanel, BRAND, footerHtml, L, localizeAttrs, setHtml, onlyLogs, hasConnection, isEditorialManager, familyById, ACCOUNT_LABEL } from './common.js';
 import { trackRef } from '../adapters/elsevier.js';
 import { pagesSummary } from '../lib/report.js';
 import { scanPage, siteOf, originPattern, NATIVE_HOSTS } from '../lib/scan.js';
@@ -34,10 +34,10 @@ async function render() {
 
   if (s.vaultError) setHtml($('#alerts'), `<button data-panel="#settings">${L('账号库无法读取，请到设置恢复备份', 'Cannot read accounts. Restore a backup in Settings.')}</button>`);
   const all = prepareItems(s.items);
-  const shown = all.filter((it) => isActive(it) || isRecentResult(it));
+  const shown = all.filter(showInPopup);
   const active = all.filter(isActive).length;
   const groups = groupByJournal(shown);
-  // 摘要只数进行中的：近期有结果的稿件也列在下面，但不算进「几本期刊」
+  // 摘要只数进行中的：未读结果也列在下面，但不算进「几本期刊」
   const journals = groupByJournal(all.filter(isActive)).length;
   const checked = lastCheckedAt(s);
   setHtml(

@@ -173,6 +173,7 @@ function endActions(it) {
     <button class="sm ghost" data-end="show" aria-expanded="false">${L('已结束', 'Mark as ended')}</button>
     <span class="row" hidden>
       <button class="sm ghost" data-end="transferred">${L('已转投', 'Transferred')}</button>
+      <button class="sm ghost" data-end="resubmitted">${STAGES.resubmitted.label}</button>
       <button class="sm ghost" data-end="expired">${L('不再修改', 'No further revisions')}</button>
     </span>
   </span>`;

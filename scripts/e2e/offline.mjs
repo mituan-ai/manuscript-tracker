@@ -130,6 +130,32 @@ try {
   assert.ok((await add('FF-12345')).ok);
   assert.equal((await send('state')).creds.trackCounts.iop, 1);
   console.log('✓ 并发追加、快照冲突、损坏库、密钥丢失、恢复和清空');
+  await sw.evaluate(async () => {
+    const row = (id, status) => ({ key: 'web:demo:' + id, platform: 'web', venue: 'Demo Journal', manuscriptId: id, status, lastChangedAt: Date.now() });
+    const old = row('OLD-1', 'Major Revision');
+    const result = row('NEW-2', 'Accepted');
+    await chrome.storage.local.set({ items: { [old.key]: old, [result.key]: { ...result, unseen: true } } });
+  });
+  await p.goto(base + 'popup.html');
+  await p.waitForSelector('a.ms.done.unseen');
+  assert.equal(await p.locator('a.ms').count(), 2);
+  assert.equal(await p.locator('[data-end]').count(), 0);
+  await p.waitForSelector('a.ms.done', { state: 'detached' });
+  assert.equal((await send('state')).items['web:demo:NEW-2'].unseen, undefined);
+  assert.equal(await p.locator('a.ms').count(), 1);
+  await open('all');
+  await p.waitForSelector('.ms.done');
+  assert.equal(await p.locator('.ms').count(), 2);
+  await p.click('.ms[data-key="web:demo:OLD-1"]');
+  await p.click('[data-end=show]');
+  await p.click('[data-end=resubmitted]');
+  await p.waitForSelector('[data-end=undo]');
+  assert.equal((await send('state')).items['web:demo:OLD-1'].manualEnd.stage, 'resubmitted');
+  assert.equal(await p.locator('.ms.done').count(), 2);
+  await p.click('[data-end=undo]');
+  await p.waitForSelector('.ms:not(.done)');
+  assert.equal((await send('state')).items['web:demo:OLD-1'].manualEnd, undefined);
+  console.log('✓ 弹窗已读后 2 → 1，面板保留 2 篇，手动已重投及撤销后进行中 1 → 0 → 1');
   await open('settings');
   await sw.evaluate(async () => {
     const items = {};

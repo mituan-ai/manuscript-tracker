@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { abbrOf, journalKey, groupByJournal, prepareItems, problems, FILTERS, FAMILIES, ACCOUNT_LABEL, isRecentResult, familyOf, familyOfItem, familyById, familyOfPage, familyOfS1, PLATFORM_NAME, FAMILY_CHOICES, makeS1Clues, needsYou } from '../lib/view.js';
+import { abbrOf, journalKey, groupByJournal, prepareItems, problems, FILTERS, FAMILIES, ACCOUNT_LABEL, isRecentResult, showInPopup, familyOf, familyOfItem, familyById, familyOfPage, familyOfS1, PLATFORM_NAME, FAMILY_CHOICES, makeS1Clues, needsYou } from '../lib/view.js';
 import { STAGES } from '../lib/normalize.js';
 import { setLang, L, B, loc, pair, mapB, prefixB } from '../lib/i18n.js';
 
@@ -54,9 +54,21 @@ test('筛选：需修改、已结束', () => {
   assert.deepEqual(pick('active'), ['a', 'd']);
   assert.deepEqual(pick('revision'), ['a']);
   assert.deepEqual(pick('ended'), ['b', 'c']);
-  // 弹窗只显示 30 天内有结果的
+  // 近期结果按日期判断，与是否已读无关
   assert.equal(isRecentResult(items.find((i) => i.key === 'b')), true);
   assert.equal(isRecentResult(items.find((i) => i.key === 'c')), false);
+});
+
+test('弹窗始终显示进行中，结果按未读筛选，排除手动结束和已被取代的稿件', () => {
+  const items = prepareItems({
+    active: { status: 'Under Review' },
+    read: { status: 'Accepted', lastChangedAt: now },
+    unread: { status: 'Rejected', lastChangedAt: now - 31 * D, unseen: true },
+    manual: { status: 'Submitted', manualEnd: { stage: 'resubmitted', status: 'Submitted', at: now }, unseen: true },
+    old: { status: 'Major Revision', supersededBy: 'active', unseen: true },
+  });
+  assert.deepEqual(items.filter(showInPopup).map((i) => i.key), ['active', 'unread']);
+  assert.equal(items.filter(FILTERS.all.test).length, 5);
 });
 
 test('问题提示按账号描述，不出现投稿系统内部名称', () => {
