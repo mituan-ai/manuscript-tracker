@@ -57,11 +57,12 @@ export async function readAcsDashboard(verifyOnly = false, timeout = 15000) {
   const keys = ['draft', 'inProcess', 'decisioned', 'accepted', 'published'];
   if (!Array.isArray(lanes) || !lanes.length) return { kind: 'fields', step: 'AuthorDashboard.swimlanes' };
   const rows = [];
+  const truncated = [];
   const text = (...values) => values.find((v) => typeof v === 'string' && v.trim())?.trim() || '';
   let total = 0;
   for (const lane of lanes) {
     if (!keys.includes(lane?.key) || !Array.isArray(lane.cards)) return { kind: 'fields', step: 'swimlanes.key/cards' };
-    if (lane.count != null && lane.count !== lane.cards.length) return { kind: 'incomplete', step: 'swimlanes.count' };
+    if (lane.count != null && lane.count !== lane.cards.length) truncated.push(lane.key);
     total += lane.cards.length;
     if (lane.key === 'draft') continue;
     for (const card of lane.cards) {
@@ -77,6 +78,8 @@ export async function readAcsDashboard(verifyOnly = false, timeout = 15000) {
       rows.push({ lane: lane.key, manuscriptId, title, venue, status, date: typeof date === 'number' ? date : text(date) });
     }
   }
+  // 分页可能同时影响分栏数和总数。保留已读卡片，不能把不完整的空响应当成零篇。
+  if (truncated.length) return { kind: 'ready', rows, truncated };
   if (data.cardCount != null && data.cardCount !== total) return { kind: 'incomplete', step: 'AuthorDashboard.cardCount' };
   if (!rows.length && (data.cardCount !== total || !keys.every((key) => lanes.some((lane) => lane.key === key))))
     return { kind: 'fields', step: 'AuthorDashboard.cardCount/swimlanes' };
@@ -150,6 +153,9 @@ export default {
     if (!result) throw needHuman(B('未登录，请使用 ACS ID 登录投稿中心', 'Sign in to the Publishing Center with your ACS ID'));
     if (result.kind === 'login') throw needHuman(B(`ACS 登录已过期，请重新登录（${result.step}）`, `Sign in to ACS again (${result.step})`));
     if (result.kind === 'verification') throw needHuman(B(`请在 ACS 投稿中心完成验证（${result.step}）`, `Complete verification at ACS Publishing Center (${result.step})`));
-    return { items: result.rows.map(toItem) };
+    const items = result.rows.map(toItem);
+    if (!result.truncated) return { items };
+    const warnings = result.truncated.map((key) => B(`ACS 的 ${key} 栏未查全`, `ACS returned an incomplete ${key} list`));
+    return { items, warnings, checked: items.length > 0 };
   },
 };

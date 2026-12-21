@@ -63,12 +63,27 @@ test('ACS 作者看板按分栏读稿，草稿跳过，决定和审理细分状�
   assert.equal(items[2].manuscriptId, 'DEMO-3');
 });
 
-test('ACS 五栏明确为空或只有草稿可返回零篇，缺栏、缺卡片或数量不符报错', async () => {
+test('ACS 五栏明确为空或只有草稿可返回零篇，缺栏、缺卡片或总数异常报错', async () => {
   for (const data of [board(), board({ draft: [{}] })]) assert.deepEqual(await run(await read(data)), { items: [] });
   for (const data of [{}, { swimlanes: [] }, { cardCount: 0, swimlanes: [{ key: 'draft', cards: [] }] },
-    { swimlanes: [{ key: 'inProcess' }] }, { ...board(), cardCount: 2 }, { swimlanes: [{ key: 'accepted', count: 1, cards: [] }] }]) {
+    { swimlanes: [{ key: 'inProcess' }] }, { ...board(), cardCount: 2 }]) {
     assert.match((await read(data)).kind, /^(fields|incomplete)$/);
   }
+});
+
+test('ACS 已发表栏未查全，保留该栏和其他栏已读稿件；没有读到卡片时不记成功', async () => {
+  const data = board({ inProcess: [card], published: [{ ...card, manuscriptId: 'DEMO-2' }] });
+  data.swimlanes.find((s) => s.key === 'published').count = 20;
+  data.cardCount = 21;
+  const result = await run(await read(data));
+  assert.deepEqual(result.items.map((it) => it.status), ['Under Review', 'Published']);
+  assert.equal(result.checked, true);
+  assert.equal(result.warnings.length, 1);
+  assert.match(result.warnings[0], /published.*未查全/);
+  assert.doesNotMatch(result.warnings[0], /inProcess/);
+  const empty = await run(await read({ swimlanes: [{ key: 'accepted', count: 1, cards: [] }] }));
+  assert.equal(empty.checked, false);
+  assert.match(empty.warnings[0], /accepted/);
 });
 
 test('ACS 部分卡片缺关键字段也整次报错，诊断只含键名', async () => {
@@ -153,24 +168,38 @@ test('ACS 区分登录页、会话失效、超时和接口失败，同一窗口�
 });
 
 const loginScript = readFileSync(new URL('../content/login.js', import.meta.url), 'utf8');
-async function form(info, captcha = '') {
+async function form(info, extra = '', afterClick = '', attempt = () => true) {
   const { document, Event } = parseHTML('<html><body><form><input id="username"><input id="password" type="password">' +
-    captcha + '<button type="submit">Sign in</button></form></body></html>');
+    extra + '<button type="submit" name="action" id="signin" value="default">Sign in</button></form></body></html>');
   const window = {};
   window.top = window;
   const messages = [];
   const runtime = { id: 'demo', onMessage: { addListener() {} }, sendMessage: async (msg) => {
     messages.push(msg);
+    if (msg.type === 'tracker:attempt') return { ok: attempt(msg) };
     return msg.type === 'tracker:hello' ? info : { ok: true };
   } };
-  for (const el of document.querySelectorAll('*')) el.getClientRects = () => [{}];
-  document.addEventListener('click', () => messages.push({ type: 'click' }));
+  const show = () => {
+    for (const el of document.querySelectorAll('*')) {
+      el.getClientRects = () => [{}];
+      el.checkVisibility = () => true;
+      el.offsetWidth = el.offsetHeight = 100;
+    }
+  };
+  show();
+  document.addEventListener('click', (e) => {
+    messages.push({ type: 'click', id: e.target.id });
+    if (afterClick) {
+      document.body.insertAdjacentHTML('beforeend', afterClick);
+      show();
+    }
+  });
   runInNewContext(loginScript, { chrome: { runtime }, window, document, location: new URL(login), URL, Event, setTimeout: (fn) => fn() });
   await new Promise(setImmediate);
   return { document, messages };
 }
 
-test('ACS ID 可记住手动提交，自动填表只提交一次，遇到 Turnstile 不点提交', async () => {
+test('ACS ID 可记住手动提交', async () => {
   const manual = await form({ role: 'normal', capture: true });
   manual.document.querySelector('#username').value = account.username;
   manual.document.querySelector('#password').value = account.password;
@@ -179,14 +208,48 @@ test('ACS ID 可记住手动提交，自动填表只提交一次，遇到 Turnst
   assert.equal(capture.platform, 'acs');
   assert.equal(capture.username, account.username);
   assert.equal(capture.password, account.password);
-  const info = { role: 'worker', platform: 'acs', ...account };
-  const auto = await form(info);
-  assert.equal(auto.messages.filter((m) => m.type === 'click').length, 1);
-  const blocked = await form(info, '<input name="captcha" type="hidden"><div class="cf-turnstile"></div>');
-  assert.equal(blocked.document.querySelector('#username').value, account.username);
-  assert.equal(blocked.document.querySelector('#password').value, account.password);
-  assert.ok(!blocked.messages.some((m) => m.type === 'click'));
-  assert.equal(blocked.messages.at(-1).page.kind, 'verification');
+});
+
+const worker = { role: 'worker', platform: 'acs', ...account };
+const risk = '<div data-captcha-provider="auth0_v2"><input name="captcha" type="hidden"><div class="cf-turnstile"></div></div>';
+const decoy = '<button type="submit" name="action" value="default" aria-hidden="true" tabindex="-1" id="decoy"></button>';
+
+test('ACS ID 的 auth0_v2 隐藏字段不阻止提交，跳过第一个诱饵按钮', async () => {
+  const { document, messages } = await form(worker, risk + decoy);
+  assert.equal(document.querySelector('#username').value, account.username);
+  assert.equal(document.querySelector('#password').value, account.password);
+  assert.deepEqual(messages.filter((m) => m.type === 'click').map((m) => m.id), ['signin']);
+  assert.ok(!messages.some((m) => m.page?.kind === 'verification'));
+});
+
+test('ACS ID 提交后跳回登录页，能识别普通段落里的密码错误，不再点提交', async () => {
+  const { messages } = await form(worker, risk + decoy + '<p>Incorrect user name or password</p>');
+  assert.ok(!messages.some((m) => m.type === 'click'));
+  assert.equal(messages.at(-1).type, 'tracker:attempt');
+  assert.equal(messages.at(-1).error, 'Incorrect user name or password');
+});
+
+test('ACS ID 提交后才出现可见验证码或 Turnstile 时交给用户', async () => {
+  for (const challenge of ['<input name="captcha">', '<img alt="captcha">', '<div class="cf-turnstile"><iframe></iframe></div>']) {
+    const { messages } = await form(worker, risk, challenge);
+    assert.equal(messages.filter((m) => m.type === 'click').length, 1);
+    assert.equal(messages.at(-1).page.kind, 'verification');
+  }
+});
+
+test('ACS ID 提交后页面提示账号密码不正确，走密码被拒流程且不重复提交', async (t) => {
+  let closed = false;
+  chrome.windows = { create: async () => ({ id: 12, tabs: [{ id: 13 }] }), remove: async () => { closed = true; } };
+  chrome.tabs = { get: async () => {
+    const { messages } = await form(worker, risk + decoy, '<p>Incorrect user name or password</p>', (msg) => onWorkerAttempt(13, msg));
+    assert.equal(messages.filter((m) => m.type === 'click').length, 1);
+    return { url: login, status: 'complete' };
+  } };
+  t.after(() => { delete chrome.windows; delete chrome.tabs; });
+  const ctx = { platform: 'acs', getCred: async () => account, log() {} };
+  await assert.rejects(acs.run({ ...ctx, signIn: (opts) => signInWindow(ctx, opts) }), { code: 'auth-rejected', message: /Incorrect user name or password/ });
+  assert.ok(closed);
+  assert.ok(!isWorkerTab(13));
 });
 
 test('ACS 人机验证把窗口留给用户，不重复提交', async (t) => {

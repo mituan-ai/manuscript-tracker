@@ -153,7 +153,7 @@
   // （Wiley 是单页应用，同一页面里变；Springer Nature 跳到下一页）。spa：表单可能稍后才出现，要轮询。
   // orcid：登录页上「用 ORCID 登录」的入口（2026-12 实测；SIAM 的在期刊登录页上）。ORCID 自己的登录页（orcid.org）也是单页应用。
   const FORMS = {
-    acs: { user: '#username', pass: '#password', submit: 'button[type=submit], input[type=submit]' },
+    acs: { user: '#username', pass: '#password', submit: 'button[type=submit][name=action]:not([aria-hidden=true])' },
     tandf: { user: '#inputEmail', pass: '#inputPassword', submit: '#loginBtn', spa: true, orcid: '#orcidBtn' },
     wiley: { user: '#email-input, input[name=email]', pass: 'input[type=password]', submit: '#sign-in-btn, button[type=submit]', spa: true, orcid: 'button[aria-label="ORCID button"]' },
     mdpi: { user: 'input[name=_username]', pass: 'input[name=_password]', submit: 'input[type=submit], button[type=submit]', orcid: 'a[href^="https://orcid.org/oauth/authorize"]' },
@@ -171,25 +171,37 @@
       ),
     ).slice(0, 160);
 
-  // ACS ID 带 Turnstile。可以填表，未完成人机验证时不点提交，也不重复尝试。
+  // ACS ID 的 auth0_v2 隐藏字段用于风险检测。只认实际显示的验证码或验证框。
+  function acsChallenge() {
+    const selector = 'input[name*=captcha i]:not([type=hidden]), [data-captcha-provider] img, img[src*=captcha i], img[alt*=captcha i], .cf-turnstile iframe, iframe[src*="challenges.cloudflare.com"]';
+    return [...document.querySelectorAll(selector)].some((el) => shown(el) && !el.closest('[hidden], [aria-hidden=true]') &&
+      el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }) && el.offsetWidth > 0 && el.offsetHeight > 0);
+  }
+
   async function workerAcs(info, f) {
     const report = (kind) => send({ type: 'tracker:page', page: { kind } });
     await report('login');
     if (!info.username) return;
     const user = $(f.user);
     const pass = $(f.pass);
-    const submit = pass && (pass.form?.querySelector('button[name=action][value=default]') || submitOf(pass, f));
-    if (!user || !pass) return report('verification');
-    const ok = await send({ type: 'tracker:attempt', error: loginErrorText() || undefined });
-    if (!ok?.ok) return report('verification');
-    setValue(user, info.username);
-    setValue(pass, info.password);
-    await wait(400);
-    const pending = () => !$('input[name=captcha]')?.value && !$('input[name="cf-turnstile-response"]')?.value &&
-      !!$('input[name=captcha], input[name="cf-turnstile-response"], .cf-turnstile, iframe[src*="challenges.cloudflare.com"]');
-    if (pending()) await wait(3000);
-    if (!submit || pending() || submit.disabled) return report('verification');
-    submit.click();
+    const submit = pass && shown(submitOf(pass, f));
+    const rejected = () => /incorrect user name or password/i.exec(document.body?.innerText || '')?.[0];
+    // 先提交一次。跳回同一登录页时，后台拒绝重复提交，仍需检查新页面上的验证框。
+    if (user && pass && submit && !rejected()) {
+      const ok = await send({ type: 'tracker:attempt', error: loginErrorText() || undefined });
+      if (ok?.ok) {
+        setValue(user, info.username);
+        setValue(pass, info.password);
+        await wait(400);
+        submit.click();
+      }
+    }
+    for (let i = 0; i < 120 && alive(); i++) {
+      const error = rejected();
+      if (error) return send({ type: 'tracker:attempt', error });
+      if (acsChallenge()) return report('verification');
+      await wait(1000);
+    }
   }
 
   async function workerForm(info) {

@@ -1,6 +1,6 @@
 // 使用一次性配置，不读开发浏览器的账号。外部域名不可解析，投稿接口用虚构数据。
 import assert from 'node:assert/strict';
-import { existsSync, readdirSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
@@ -377,6 +377,37 @@ try {
   assert.equal(paper.url, dashboard);
   assert.ok(!ctx.pages().some((tab) => tab.url() === dashboard));
   console.log('✓ T&F 弹窗连接、同时申请两站权限、最小化窗口等卡片渲染、保存稿件并关窗');
+  // 用浏览器实际布局区分隐藏的风险检测和提交后才显示的验证框。只模拟后台消息。
+  const acsLogin = 'https://login.acs.org/u/login?state=offline';
+  await ctx.route(acsLogin, (route) => route.fulfill({ contentType: 'text/html', body: `<form>
+    <input id="username"><input type="password" id="password">
+    <div data-captcha-provider="auth0_v2"><input type="hidden" name="captcha"><input name="captcha-code" style="display:none"></div>
+    <button name="action" type="submit" value="default" aria-hidden="true" tabindex="-1" id="decoy">Hidden</button>
+    <button name="action" type="submit" value="default" id="signin">Sign in</button>
+  </form>` }));
+  const loginPage = await ctx.newPage();
+  await loginPage.goto(acsLogin);
+  await loginPage.evaluate(() => {
+    globalThis.events = [];
+    globalThis.mockChrome = { runtime: { id: 'demo', onMessage: { addListener() {} }, async sendMessage(msg) {
+      if (msg.type === 'tracker:hello') return { role: 'worker', platform: 'acs', username: 'demo', password: 'test-only' };
+      if (msg.page) events.push(msg.page.kind);
+      return { ok: true };
+    } } };
+    document.querySelector('form').onsubmit = (e) => {
+      e.preventDefault();
+      events.push(e.submitter.id);
+    };
+  });
+  const loginSource = readFileSync(join(root, 'content/login.js'), 'utf8');
+  await loginPage.addScriptTag({ content: `((chrome) => {\n${loginSource}\n})(globalThis.mockChrome)` });
+  await loginPage.waitForFunction(() => events.includes('signin'), null, { timeout: 6000 });
+  assert.deepEqual(await loginPage.evaluate(() => events), ['login', 'signin']);
+  await loginPage.evaluate(() => { document.querySelector('[name=captcha-code]').style.display = 'block'; });
+  await loginPage.waitForFunction(() => events.includes('verification'), null, { timeout: 6000 });
+  assert.deepEqual(await loginPage.evaluate(() => events), ['login', 'signin', 'verification']);
+  await loginPage.close();
+  console.log('✓ ACS 跳过诱饵按钮，带隐藏风险标记提交 1 次，验证框显示后交给用户');
   // ACS：模拟授权和注入，作者看板在离线浏览器中发出两次请求，检查会话号和令牌没有混用。
   const acsDashboard = 'https://publish.acs.org/app/dashboard';
   const acsCalls = [];
