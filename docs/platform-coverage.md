@@ -31,7 +31,7 @@
 | APS | PRL、PRX、PRA–PRE、PR Applied 等 Physical Review 系列 | 填稿件号和作者姓，不用登录 | ⚠️ 查询表单和「查不到」页已核实，查到时的结果页没有样本 |
 | SIAM（eJournalPress） | SIAM 各期刊，每本期刊一个网站（simax.siam.org…），和 AIP 共用 `adapters/aip.js` | 登录期刊网站后点扩展图标（*.siam.org 从 1.0.0 起在清单的必需权限里），之后同 AIP | ⚠️ 主页、草稿详情页、登录页用真实账号核实；投出的稿件在「Live Manuscripts」文件夹里，只有 status_details 链接（依据用户截图） |
 | AGU GEMS（eJournalPress） | AGU 各期刊（`*-submit.agu.org`） | 在期刊网站点扩展图标连接，按期刊允许访问，可保存该刊账号并自动登录 | 详情页按用户提供的结构测试。旧版 AGU Advances 迁移、刷新及自动登录用模拟数据验证，未用真实账号 |
-| GSA 等 eJournalPress 期刊 | `*.msubmit.net` 及其他独立子域名的 `/cgi-bin/main.plex` | 在期刊网站点扩展图标连接，按期刊保存账号，登录过期时自动登录 | 仅做同系统模拟测试，未用 GSA 真实账号 |
+| ASM、GSA 等 eJournalPress 期刊 | `*.msubmit.net` 及其他独立子域名的 `/cgi-bin/main.plex` | 在期刊网站点扩展图标连接，按期刊保存账号，登录过期时自动登录 | ASM 的 CONNECT 跳转和零稿件主页已在 Edge 观察到，自动续登仅做离线模拟，未用 GSA 真实账号 |
 | 其他用表格列出稿件的网站 | OJS、部分中文期刊采编系统 | 在稿件列表页点扩展图标 →「追踪这些稿件」 | ⚠️ 通用识别，未逐一核对；识别不到时不显示 |
 
 图例：✅ 真实在审稿件跑通；🔶 接口或页面已核实，缺真实在审稿件；⚠️ 没用真实稿件跑过。
@@ -95,6 +95,7 @@
 - eJournalPress（AIP、SIAM、AGU、GSA 等）由 `adapters/aip.js` 和 `lib/extract.js` 的 `pxpPage` 统一处理。
   - AGU 主页只读作者任务区。横向表格能补充详情缺失的标题和日期。每刊最多打开 6 个文件夹，AGU 最多 30 个详情，其他期刊最多 60 个。旧版通用识别添加的 AGU Advances 在升级和恢复备份时移入期刊列表，去掉临时链接。
   - 除 Peer X-Press 专用域名外，按 HTTPS 子域名及 `/cgi-bin/main.plex` 路径识别。`*.msubmit.net` 已有清单权限，AGU 等站点仅申请该刊域名。页面登录脚本按已授权站点动态注册。
+  - ASM 等期刊通过 CONNECT 登录。msubmit 或已检测到 CONNECT 跳转的期刊过期时，最小化窗口打开该刊主页，等浏览器跳回作者页。若需要填表，在账号页允许访问登录子域并为该刊填写账号。能识别登录主机时只申请该主机，msubmit 跳转目标不可见时可允许 `https://*.scienceconnect.io/*`。仅在本刊工作窗口使用该刊的账号，不借用 Wiley 密码，不采集普通 CONNECT 标签页的账号。`/login/join` 的授权由本人确认。
   - 读取：主页 `/cgi-bin/main.plex?form_type=home`（只靠 Cookie，登录页和主页同一个网址）→ 文字里带 Manuscripts 的文件夹（只跟一层）→ 稿件的 `view_ms` 或 `status_details` 页里的 Current Stage。只跟同一网站 `/cgi-bin/main.plex` 下的链接，`form_type` 像操作的不跟。有「Continue Partial Submission」的是草稿。文件夹名写着有稿件、却一篇也没认出来时报改版，日志里记下各页的链接种类。
   - 期刊列表：记在平台状态 `sites` 里，页面脚本看到已登录的期刊页面时由 `noticeSession` → `addAipSite` 加入。`okAt` 是最近一次读成功的时间；读成功过、后来遇到登录页的记进 `expired`，被人机验证拦下的记进 `verify`。
   - 登录：和其他平台共用 `signInWindow`。账号按期刊记在 `aip:<网站>`（登录时自动记下，或在账号页按期刊填写）；通用的 `aip` 账号只用于 AIP 期刊。密码被拒记在 `rejected[网站]`，换密码前不再试。SIAM 没有密码时打开登录页的 ORCID 链接，借浏览器里的 ORCID 登录；ORCID 也过期时按登录过期处理（2026-12 实测 ORCID 登录几小时后也会过期）。

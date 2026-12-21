@@ -22,6 +22,9 @@
   // 清单里按通配网址注入（*.manuscriptcentral.com、*.papercept.net 等），这里只认支持的站点
   // 和 lib/hosts.js 的 pxpSite 保持一致，见 test/ejp.test.mjs。
   const pageUrl = new URL(location.href);
+  // 与 lib/hosts.js 的 ejpConnectHost 保持一致。CONNECT 只在 eJP 工作窗口中按需注入。
+  const isConnect = pageUrl.protocol === 'https:' && !pageUrl.port && !pageUrl.username && !pageUrl.password &&
+    /^(?!(?:wiley|ieee-rex)\.)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.scienceconnect\.io$/.test(host) && /^\/login(?:\/|$)/.test(pageUrl.pathname);
   const isEjp = pageUrl.protocol === 'https:' && !pageUrl.port && !pageUrl.username && !pageUrl.password &&
     /^www\.pnascentral\.org$|^(?!www\.)(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.){2,}[a-z]{2,63}$/.test(host) &&
     (/^[a-z0-9-]+\.peerx-press\.org$/.test(host) || location.pathname === '/cgi-bin/main.plex');
@@ -34,6 +37,7 @@
     : host === 'ras.papercept.net' ? 'ras'
     : host === 'cms.amss.ac.cn' ? 'tcct'
     : host === 'wiley.scienceconnect.io' ? 'wiley'
+    : isConnect ? 'connect'
     : pageUrl.origin === 'https://openreview.net' && /^\/login\/?$/.test(pageUrl.pathname) ? 'openreview'
     : host === 'accounts.taylorfrancis.com' && location.pathname === '/identity/' ? 'tandf'
     : pageUrl.origin === 'https://id.editorialmanager.com' && pageUrl.pathname === '/' ? 'emsubmit'
@@ -157,6 +161,7 @@
   // 工作窗口里自动填，你自己的标签页里记下你填的。Wiley、Springer Nature 是两步：先填邮箱点「继续」，再出现密码框
   // （Wiley 是单页应用，同一页面里变；Springer Nature 跳到下一页）。spa：表单可能稍后才出现，要轮询。
   // orcid：登录页上「用 ORCID 登录」的入口（2026-12 实测；SIAM 的在期刊登录页上）。ORCID 自己的登录页（orcid.org）也是单页应用。
+  const connectForm = { user: '#email-input, input[name=email]', pass: 'input[type=password]', submit: '#sign-in-btn, button[type=submit]', spa: true };
   const FORMS = {
     // EM Identity 的入口由后台核对 provider、期刊和回跳地址。兼容同页和分步登录。
     emsubmit: {
@@ -168,7 +173,8 @@
     openreview: { user: '#email-input', pass: '#password-input', submit: 'button.btn-login', spa: true },
     nestor: { user: '#inputEmail', pass: '#inputPassword', submit: 'button[type=submit], input[type=submit]', orcid: 'a[href="/redirect/orcid/auth"], a[href="https://nestor.aanda.org/redirect/orcid/auth"]' },
     tandf: { user: '#inputEmail', pass: '#inputPassword', submit: '#loginBtn', spa: true, orcid: '#orcidBtn' },
-    wiley: { user: '#email-input, input[name=email]', pass: 'input[type=password]', submit: '#sign-in-btn, button[type=submit]', spa: true, orcid: 'button[aria-label="ORCID button"]' },
+    wiley: { ...connectForm, orcid: 'button[aria-label="ORCID button"]' },
+    connect: connectForm,
     mdpi: { user: 'input[name=_username]', pass: 'input[name=_password]', submit: 'input[type=submit], button[type=submit]', orcid: 'a[href^="https://orcid.org/oauth/authorize"]' },
     aip: { user: '#login', pass: '#password', submit: '#submit_login', orcid: 'a[href*="site_nm=orcid"]' },
     snapp: { user: '#login-email, input[type=email]', pass: 'input[type=password]', submit: 'button[type=submit], input[type=submit]', orcid: '#login-via-orcid-url' },
@@ -256,6 +262,8 @@
 
   async function workerForm(info) {
     const f = FORMS[platform];
+    // CONNECT 同一页面也可能从登录变成授权。每次填表、点击前重看路径，绝不代点 Confirm。
+    const leftLogin = () => platform === 'connect' && !/^\/login\/?$/.test(location.pathname);
     if (platform === 'acs') return workerAcs(info, f);
     if (platform === 'nestor') {
       // DataDome 可能保留登录页或看板的网址。不要在验证页填表或重试。
@@ -282,6 +290,7 @@
     let userAt = 0;
     let submitted = false;
     for (let i = 0; i < 120 && alive(); i++) {
+      if (leftLogin()) return;
       if (verification()) return send({ type: 'tracker:page', page: { kind: platform === 'emsubmit' ? 'challenge' : 'verification', url: location.href } });
       if (platform === 'openreview' && !/^\/login\/?$/.test(location.pathname)) return;
       const user = shown($(f.user));
@@ -289,6 +298,7 @@
       // eJournalPress：退出链接或作者区表明已登录；Cloudflare 验证页、ORCID 跳转页都没有登录框，不能当成已登录
       const between = platform === 'aip' && !user && !pass && !$('a[href*="form_type=logout"], #author-contents, table.dump_ms_details');
       await send({ type: 'tracker:page', page: { kind: user || pass ? 'login' : between ? 'between' : 'other', url: location.href } });
+      if (leftLogin()) return;
       // 普通页面一次就渲染好了；单页应用（Wiley、T&F）的表单可能稍后才出现，接着看
       if (!user && !pass && !f.spa) return;
       if (!info.username) {
@@ -311,10 +321,11 @@
           continue;
         }
         const ok = await send({ type: 'tracker:attempt', error: err || undefined });
-        if (!ok?.ok) return;
+        if (!ok?.ok || leftLogin()) return;
         if (user && user.value !== info.username) setValue(user, info.username);
         setValue(pass, info.password);
         await wait(400);
+        if (leftLogin()) return;
         if (verification()) return send({ type: 'tracker:page', page: { kind: platform === 'emsubmit' ? 'challenge' : 'verification', url: location.href } });
         if (platform === 'emsubmit' && !emSignInForm()) return;
         submitted = platform === 'openreview' || platform === 'emsubmit';
@@ -329,6 +340,7 @@
       if (platform !== 'openreview' && user && !pass && submit && Date.now() - userAt > 10000) {
         setValue(user, info.username);
         await wait(400);
+        if (leftLogin()) return;
         if (platform === 'emsubmit' && !emSignInForm()) return;
         submit.click();
         userAt = platform === 'emsubmit' ? Infinity : Date.now();

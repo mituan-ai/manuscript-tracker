@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { parseHTML } from 'linkedom';
 import './fake.mjs';
-import { pxpSite, sessionSiteOf, orcidKeyOf, pxpPattern, SESSION_SITES } from '../lib/hosts.js';
+import { pxpSite, sessionSiteOf, orcidKeyOf, pxpPattern, SESSION_SITES, ejpConnectHost, ejpConnectPermission } from '../lib/hosts.js';
 import { credentialOriginOk } from '../lib/http.js';
 import { cleanVault } from '../lib/backup.js';
 import { pxpPage } from '../lib/extract.js';
@@ -39,6 +39,52 @@ test('eJournalPress：登录脚本和网站识别对同一组网址判断一致�
   }
   assert.ok(SESSION_SITES.aip.pages.test(pxpHome(ms)));
   assert.ok(!SESSION_SITES.aip.pages.test(pxpHome(ag).replace('home', 'logout')));
+});
+
+test('CONNECT 只接受单层 HTTPS 登录子域，和 Wiley、IEEE、普通期刊登录分开', () => {
+  const host = 'asmj.scienceconnect.io';
+  const url = 'https://' + host + '/login';
+  for (const valid of [url, url + '?next=1', url + '/join', 'https://journal-2.scienceconnect.io/login/']) {
+    assert.equal(ejpConnectHost(valid), new URL(valid).hostname);
+    assert.equal(loginPlatform(valid), 'connect');
+    assert.ok(!credentialOriginOk('wiley', valid));
+    assert.ok(!credentialOriginOk('aip:' + ms, valid)); // 普通标签页和通用凭证发送路径不放行
+  }
+  for (const invalid of ['http://' + host + '/login', 'https://example@' + host + '/login', 'https://' + host + ':8443/login',
+    'https://scienceconnect.io/login', 'https://sub.' + host + '/login', 'https://' + host + '.example/login',
+    'https://a-scienceconnect.io/login', 'https://-a.scienceconnect.io/login', 'https://ieee-rex.scienceconnect.io/login',
+    'https://wiley.scienceconnect.io/login', url + 'extra', 'https://' + host + '/register']) {
+    assert.equal(ejpConnectHost(invalid), null, invalid);
+    assert.notEqual(loginPlatform(invalid), 'connect', invalid);
+  }
+  assert.equal(loginPlatform('https://wiley.scienceconnect.io/login'), 'wiley');
+  assert.equal(ejpConnectPermission(ms, host), 'https://' + host + '/*');
+  assert.equal(ejpConnectPermission(ms), 'https://*.scienceconnect.io/*');
+  assert.equal(ejpConnectPermission(ag, 'evil.example'), null);
+});
+
+test('msubmit 无密码仍尝试续登，只接受本刊作者页，授权页交给本人', async () => {
+  let state = { sites: { [ms]: { journal: 'Demo', okAt: 1, count: 0 } } };
+  const ctx = {
+    alive: () => true, log() {}, getState: async () => state, updateState: async (fn) => { state = fn(state); },
+    request: async (url) => ({ url, status: 401 }),
+    getCred: async (id) => { assert.equal(id, 'aip:' + ms); return null; },
+    signIn: async ({ credId, url, ready }) => {
+      assert.equal(credId, null);
+      assert.equal(url, pxpHome(ms));
+      const author = { url: url.replace('=home', '=display_home_dt') };
+      const page = { kind: 'other', url: 'https://asmj.scienceconnect.io/login' };
+      assert.ok(!ready({ page }, author));
+      assert.ok(!ready({ page: { ...page, ...author } }, { url: pxpHome(ag) }));
+      assert.ok(ready({ page: { ...page, ...author } }, author));
+      assert.throws(() => ready({ page }, { url: page.url + '/join?x=1' }), (e) => e.code === 'need-human' && e.keep);
+      return null;
+    },
+  };
+  await assert.rejects(aip.run(ctx), (e) => e.code === 'need-human');
+  assert.deepEqual(state.expired, [ms]);
+  assert.equal(state.sites[ms].okAt, 1);
+  assert.equal(aip.openUrlFor(state), pxpHome(ms));
 });
 
 test('PNAS Central：旧通用网站迁到完整域名，只在该刊投稿页使用专属账号', () => {
