@@ -134,6 +134,8 @@ button.primary, .button.primary { background: var(--pri-bg); border-color: var(-
        box-shadow: var(--btn-hi), 0 1px 2px rgba(var(--accent-rgb), .14); }
 button.primary:hover, .button.primary:hover { background: var(--pri-bg-hover); border-color: var(--pri-line-hover); }
 button.primary:active, .button.primary:active { background: var(--pri-bg-active); }
+/* 设置页每行右侧的按钮字重一致，主按钮不加粗，免得和同列按钮宽度不齐 */
+.set .acts button.primary { font-weight: inherit; letter-spacing: normal; }
 button.ghost { background: none; border-color: transparent; box-shadow: none; color: var(--muted); }
 button.ghost:hover { color: var(--text); background: var(--hover); border-color: transparent; }
 button.danger { color: var(--bad); }
@@ -298,10 +300,9 @@ dialog.report .report-options > .row { justify-content: space-between; row-gap: 
 dialog.report label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
 dialog.report input[type=checkbox] { margin: 0; }
 dialog.report [data-preview] { padding: 2px 6px; color: var(--accent-text); }
-dialog.report input[type=email] { margin-top: 8px; }
 dialog.report [role=alert] { color: var(--bad); font-weight: 600; }
 dialog.report [role=alert]:empty { display: none; }
 dialog.report .report-links { border-top: 1px solid var(--line); padding-top: 12px; color: var(--muted); font-size: 13px; }
 dialog.report .report-links::selection, dialog.report .report-links a::selection { background: transparent; }
-dialog.report [data-send] { min-width: 112px; padding: 9px 20px; background: var(--brand); color: white; border-color: transparent; box-shadow: var(--btn-drop); }
+dialog.report [data-send] { font-weight: inherit; letter-spacing: normal; min-width: 112px; padding: 9px 20px; background: var(--brand); color: white; border-color: transparent; box-shadow: var(--btn-drop); }
 dialog.report [data-send]:enabled:hover { background: color-mix(in srgb, var(--brand) 90%, black); }

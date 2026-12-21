@@ -188,6 +188,7 @@ export async function openReport(state, pages = [], category = 'auto', platform 
         <button class="sm ghost" data-remove>${L('移除','Remove')}</button>
       </div>
     </div>
+    <input type="email" maxlength="254" autocomplete="off" aria-label="${L('联系邮箱','Contact email')}" placeholder="${L('回复邮箱（选填）', 'Email for replies (optional)')}">
     <div class="report-options">
       <div class="row">
         <div class="row">
@@ -197,9 +198,6 @@ export async function openReport(state, pages = [], category = 'auto', platform 
         <span class="small">${L('请勿填写密码。','Do not include passwords.')}</span>
       </div>
       <pre hidden></pre>
-      <details><summary>${L('回复邮箱（选填）', 'Email for replies (optional)')}</summary>
-        <input type="email" maxlength="254" autocomplete="off" aria-label="${L('联系邮箱','Contact email')}" placeholder="${L('回复邮箱', 'Email for replies')}">
-      </details>
     </div>
     <div role="alert"></div>
     <div class="row report-links">
@@ -228,7 +226,7 @@ export async function openReport(state, pages = [], category = 'auto', platform 
   btn.onclick = async () => {
     const mail = q('[type=email]');
     const include = q('[type=checkbox]').checked;
-    if (!mail.validity.valid) { mail.closest('details').open = true; return mail.reportValidity(); }
+    if (!mail.validity.valid) return mail.reportValidity();
     if (!note.value.trim() && ((kind.value === 'support' && (!include || !pages.length)) || kind.value === 'other' || (!include && kind.value === 'auto'))) {
       error.textContent = L('请简要描述问题或填写期刊名称。','Describe the issue or name the journal.');
       return note.focus();

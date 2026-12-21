@@ -189,7 +189,6 @@ try {
   await p.evaluate(() => { globalThis.sent = null; globalThis.fetch = async (_, o) => { globalThis.sent = JSON.parse(o.body); return new Response('{"id":"20261212-abcdef","key":"fake","20261212-abcdef":{"state":"received","issue":7}}'); }; });
   await p.click('#sendReport');
   await p.fill('dialog textarea', 'e2e note');
-  await p.click('dialog summary');
   await p.setInputFiles('dialog [type=file]', join(root, 'icons/128.png'));
   const canvas = p.locator('dialog canvas');
   await canvas.waitFor();
@@ -203,7 +202,6 @@ try {
   assert.notEqual(await pixels(), original);
   await p.click('dialog [data-undo]');
   assert.equal(await pixels(), original);
-  await p.click('dialog summary');
   await p.click('dialog [data-send]');
   await p.waitForSelector('dialog [data-status]');
   const sent = await p.evaluate(() => globalThis.sent);
