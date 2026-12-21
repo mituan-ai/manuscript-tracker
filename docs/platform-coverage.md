@@ -20,6 +20,7 @@
 | Editorial Manager | 大部分 Elsevier 期刊、Springer、PLOS、Cell Press、Wolters Kluwer 等 | 登录后在作者主菜单点扩展图标 →「追踪这些稿件」 | 🔶 菜单和文件夹页用真实账号核对过，缺审稿中稿件的样本 |
 | MDPI | Sensors、Applied Sciences、Remote Sensing、IJMS、Energies 等全部 MDPI 期刊，包括你作为共同作者的稿件 | 登录一次、打开稿件列表就自动连接；账号页点一次「允许」（auth.mdpi.com）后记住账号、过期自动登录 | 🔶 自己的稿件：接口和扩展后台查询用真实账号跑通；⚠️ 共同作者的稿件：页面没有接口，没有稿件时的页面已核实，有稿件时没有样本，按稿件号（如 jcm-4360823）识别，认不出时提示用户反馈 |
 | Taylor & Francis 新投稿门户 | 使用 `rp.tandfonline.com` 的期刊 | 在投稿门户点扩展图标连接，一次允许访问投稿和登录网站。可以保存邮箱密码，也可用 ORCID 自动登录，授权由本人确认 | 依据用户提供的看板结构和公开登录页实现，卡片和登录流程用模拟数据测试，未用真实账号验证 |
+| ACS Publishing Center | 使用 `publish.acs.org` 的 ACS 期刊 | 点扩展图标连接，一次允许投稿和登录网站。可保存 ACS ID 和密码，人机验证由本人完成 | 🔶 测试账号在 Edge 只验证了登录和空列表。稿件卡片字段按接口结构和常见命名模拟，未用真实稿件验证 |
 | Wiley 作者看板 | Advanced Science、Advanced Functional Materials、Laser & Photonics Reviews 等在 Wiley 投稿系统（Research Exchange）上的期刊，录用后的出版进度也在 | 登录一次、打开作者看板就自动连接，记住账号、过期自动登录 | 🔶 接口用真实账号和一份草稿核实，没有在审稿件 |
 | Springer Nature Snapp | BMC 全系、Nature 系列、Scientific Reports、迁过去的 Springer 期刊 | 登录一次、打开 Your submissions 就自动连接，记住账号、过期自动登录 | ⚠️ 空列表、登录跳转用真实账号核实；有稿件时的列表页没见过，详情页按用户截图和第三方扩展的结构处理 |
 | AIP Publishing（Peer X-Press） | Journal of Applied Physics、Applied Physics Letters 等，每本期刊一个网站（jap.peerx-press.org…） | 登录一次你投稿的期刊网站，这本期刊就自动加入，记住账号、过期自动登录 | ⚠️ 主页、草稿详情页、登录页用真实账号核实；投出后的「Live Manuscripts」文件夹没见过，按 APL 作者说明处理 |
@@ -39,7 +40,6 @@
 | 平台 | 覆盖范围 | 对用户怎么说 | 原因与要做需要什么（自用） |
 | --- | --- | --- | --- |
 | Frontiers | Frontiers 全部期刊 | 暂不支持 | 单页应用；需要真实账号抓 My Submissions 的接口 |
-| ACS Paragon Plus | ACS 全部期刊 | 暂不支持 | 底层是 ScholarOne，但用 ACS ID 登录，还在迁新门户；需要真实账号 |
 | Science CTS | Science、Science Advances 等 | 暂不支持 | 不清楚页面结构；需要真实账号 |
 | OpenReview | ICLR、NeurIPS、ICML、TMLR | 暂不支持 | 有官方 API，但不登录会被人机验证拦下；需要有投稿的账号核对字段 |
 | 知网腾云、玛格泰克、勤云 | 大量中文期刊 | 暂不支持；表格形式的稿件页可以试试点扩展图标 | 每本期刊一个子域名，登录常带验证码；需要一本有稿件的期刊账号 |
@@ -85,6 +85,7 @@
 - PaperCept 三个站点共用 `adapters/paperplaza.js` 的 `makePaperPlaza`，账号 id 分别是 `paperplaza`、`css`、`ras`。
 - MDPI：`adapters/mdpi.js`。没登录时稿件页经 `/user/login` 跳到 `auth.mdpi.com`（清单里没有这个网站，请求直接失败）；`listPage` 遇到跳走、`/user/login` 或密码框都返回 null，交给 `signInWindow` 在最小化窗口里打开稿件页：auth.mdpi.com 的会话（`MDPILOGINSESSIDXY`）还在时直接跳回，否则用保存的 `mdpi` 账号填表。auth.mdpi.com 是可选权限（`LOGIN_PERMISSION`）：连接 MDPI、保存账号时和 susy.mdpi.com 一起申请（`platformOrigins`），允许后动态注入页面脚本，手动登录也能记下账号。0.8.1 及以前连接的没有这个权限，账号页的 MDPI 一格显示「允许」；保存了账号却没允许时提示去允许，不开窗口。先打开 `/user/my_manuscripts/status` 取页面里的 `susy_csrf_token`，再从 `/user/ajax/get_api_jwt` 取令牌，然后带 `susy-auth-token: Bearer …` 和 `susy-csrf-token` 请求头调 `/restapi/my_manuscript/list?status_type=…`，少了这两个头会返回 403。MDPI 的 CDN 会拦无头浏览器（403「Access Denied」），扩展里提示「被拦截」，在 MDPI 页面上点扩展图标会马上重试。
 - Editorial Manager：`lib/scan.js` 的 `framesOf`（跟进同源 iframe）、`countAfter`（文件夹数字在旁边的 span 里）、`menuLike`（全是 0 篇的菜单不算登录过期）；弹窗读取所有同源框架。
+- ACS Publishing Center 由 `adapters/acs.js` 处理。连接时申请 `publish.acs.org` 和 `login.acs.org` 两个可选权限。最小化窗口打开[作者看板](https://publish.acs.org/app/dashboard)，等网页刷新登录凭据。页面内用 `e-shop` 中的会话编号查询 `users/me`，再用 `platform_token` 查询 ChronosHub 的 `AuthorDashboard`，不读取审稿站 `acs.manuscriptcentral.com`。手动登录后用用户接口确认成功才保存账号。草稿跳过，已接收和已发表都算接收，处理中没有细分状态时按审稿中，其余按卡片状态判定。缺稿号、标题、期刊或决定栏状态时报错，诊断列出卡片键名，不带值。
 - Taylor & Francis 新投稿门户由 `adapters/tandf.js` 处理。连接时申请 `rp.tandfonline.com` 和 `accounts.taylorfrancis.com` 的可选权限。后台用最小化窗口打开 [投稿看板](https://rp.tandfonline.com/dashboard/)，登录过期时在投稿门户跳转到的统一登录页填表。手动登录后回到看板，等列表出现再确认门户账号。看板在浏览器里渲染后按每张卡的 SUBMISSION、TITLE、JOURNAL、STATUS 标签读取。只有出现明确的空列表提示才记为零篇，加载失败、等待超时或字段缺失都会报错。
 - Wiley：`adapters/wiley.js`。读 `authors.wiley.com/dashboard/api/v2/cards`（带 Cookie，一次返回全部），草稿不追踪，稿件的键用不变的 `submissionId`；206 或带 `affectedSystem`/`errorMessage` 时结果不全，拿到的照常更新并提示部分没查到。没登录时 cards 302 到 `/dashboard/error`。`UAXD_SESSION` 是会话 Cookie，几个小时就失效。过期时 `lib/worker.js` 的 `signInWindow` 在最小化窗口里打开 `/dashboard/api/v1/auth/login?returnUrl=…`：`wiley.scienceconnect.io` 还记得你时直接跳回看板（2026-12 实测 7 秒，不用密码），停在登录页时 `content/login.js` 用保存的 Wiley 账号先填邮箱、再填密码。投稿系统本身是 `submission.wiley.com`（ReX 租户 1，`api/dashboard/1/submissions/_search`，和 IEEE 同一套），没有用，因为它不含录用后的出版阶段。MDPI、Wiley、AIP、Springer Nature 共用 `lib/hosts.js` 的 `SESSION_SITES`：你打开登录后的稿件页（`pages`）时自动连接（`connectSession`，ScholarOne 打开作者中心自动加入的同一思路），你断开过的记 `off`、不再自动连上；账号在登录页手动登录时自动记下（`content/login.js` 的 `FORMS` 统一填表和记账号，两步登录先记邮箱），账号页的同一格只是备用的手动填写（`wiley`、`mdpi`、`aip`、`snapp`）；会话过期时用 `signInWindow` 自动登录；登录途中后台不去请求（会拿到新的匿名会话 Cookie，冲掉正在进行的登录），窗口回到已登录的页面才确认。MDPI 的登录页在 `auth.mdpi.com`，不在清单里，见上面 MDPI 一条。
 - eJournalPress（AIP、SIAM、AGU、GSA 等）由 `adapters/aip.js` 和 `lib/extract.js` 的 `pxpPage` 统一处理。
@@ -102,6 +103,6 @@
   - ORCID 密码被拒、要两步验证：记在 `state:orcid`（`rejected`、`twoFactor`，按账号指纹），不算平台的密码被拒；平台这次按登录过期处理；账号页的 ORCID 一行标红，更新账号后恢复。
   - 权限：1.0.0 起 orcid.org、auth.mdpi.com、*.siam.org 都在清单的必需权限里（更新时浏览器会停用一次扩展，用户批准）。界面仍先 `permissions.contains` 确认，你在浏览器里限制了网站访问时才出现「允许」。`syncLoginScripts` 按已允许的网站注入页面脚本，权限恢复后用 ORCID 的平台卡在登录过期时一分钟后再查。
   - 记下 ORCID 账号：你在给支持的投稿网站登录的 orcid.org 页面上手动登录时，同一标签页到了授权页或回到那个平台，才算登录成功、加密保存。
-- 弹窗里的「暂不支持」提示：`lib/hosts.js` 的 `UNSUPPORTED_SITES`（Frontiers、ACS、Science、OpenReview），和本文「暂不支持」表一致；中文期刊系统各用各的域名，不在里面。只在没识别到稿件、又不是已添加的网站时显示；邮件模板只带网站首页，期刊名留给用户填（页面上猜出来的可能是稿件标题）。
+- 弹窗里的「暂不支持」提示：`lib/hosts.js` 的 `UNSUPPORTED_SITES`（Frontiers、Science、OpenReview），和本文「暂不支持」表一致；中文期刊系统各用各的域名，不在里面。只在没识别到稿件、又不是已添加的网站时显示；邮件模板只带网站首页，期刊名留给用户填（页面上猜出来的可能是稿件标题）。
 - 备份与恢复：`lib/backup.js`（PBKDF2-SHA256 60 万次派生 AES-GCM 密钥加密，格式 `mituan-backup` v1）和 `background.js` 的 `collectBackup`、`restoreBackup`。备份含凭证库、设置、已连接的平台（AIP 带期刊）、添加的网站和稿件记录，不含日志、会话和 ScholarOne 令牌。文件不可信：文件头（哈希、迭代次数 10 万到 200 万、各段编码和长度）严格校验，内容按白名单重建（`cleanVault`、`cleanSettings`、`newItems`）。恢复是合并：同一账号保留保存时间更晚的（一样新时保留本机的），链接和稿件号取并集，本机已有的稿件不被覆盖；恢复前作废正在进行的查询，设置、密文与稿件一次提交。本机已断开的平台保持断开，关闭的登录捕获不会被恢复操作开启。
 - 升级验证情况：用真实稿件跑一次，把页面样本放进 `test/fixtures.local/`（不入库），在测试里加用例。APS 尤其需要一份查到稿件时的结果页。

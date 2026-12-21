@@ -12,6 +12,7 @@ import mdpi from './adapters/mdpi.js';
 import wiley from './adapters/wiley.js';
 import aip, { migrateEjp } from './adapters/aip.js';
 import snapp from './adapters/snapp.js';
+import acs, { acsInTab } from './adapters/acs.js';
 import tandf, { dashboardInTab } from './adapters/tandf.js';
 import web, { toItems, originPattern, rekeyLegacy } from './adapters/web.js';
 import { siteOf, listUrl, NATIVE_HOSTS } from './lib/scan.js';
@@ -29,7 +30,7 @@ import { familyOf, familyOfS1, makeS1Clues, FAMILY_CHOICES, ACCOUNT_LABEL, PLATF
 import { L, B, loc, pair, mapB, setLang, resolveLang } from './lib/i18n.js';
 
 // 顺序有意义：ReX 先跑，ScholarOne 才知道要查哪些站点
-const ADAPTERS = [rex, scholarone, paperplaza, css, ras, tcct, elsevier, iop, aps, mdpi, wiley, aip, snapp, tandf, web];
+const ADAPTERS = [rex, scholarone, paperplaza, css, ras, tcct, elsevier, iop, aps, mdpi, wiley, aip, snapp, tandf, acs, web];
 const byId = Object.fromEntries(ADAPTERS.map((a) => [a.id, a]));
 const TICK_MINUTES = 10;
 
@@ -457,6 +458,7 @@ async function onContentMessage(msg, sender) {
   const tabId = sender.tab?.id;
   switch (msg.type) {
     case 'tracker:hello': {
+      if (msg.platform === 'acs' && !credentialOriginOk('acs', sender.url)) return null;
       if (msg.platform === 'tandf' && !tandfLogin(sender.url)) return null;
       const w = getWorker(tabId);
       if (!w) {
@@ -541,6 +543,7 @@ async function captureCredential(msg, sender) {
   // ORCID 账号：只在你用 ORCID 登录支持的投稿网站时记下（为别的事登录 ORCID 不记）
   const orcid = msg.platform === 'orcid' ? orcidReturnOf(sender.url) : null;
   if (msg.platform === 'orcid' && !orcid) return { ok: false };
+  if (msg.platform === 'acs' && !(await getPlatformState('acs')).connected) return { ok: false };
   if ((msg.platform === 'tandf' || orcid === 'tandf') && !(await getPlatformState('tandf')).connected) return { ok: false };
   const site = msg.platform === 'scholarone' ? s1SiteOf(sender.url) : msg.platform === 'aip' ? pxpSite(sender.url) : undefined;
   if (site === null) return { ok: false };
@@ -631,6 +634,16 @@ async function addAipSite(url, journal) {
 // 你打开了 Wiley、MDPI、Springer Nature 登录后的稿件页（这些页面没有页面脚本）；AIP 由页面脚本报告（见 noticeSession）
 chrome.tabs.onUpdated.addListener(async (tabId, info, tab) => {
   if (clearing || info.status !== 'complete' || isWorkerTab(tabId)) return;
+  // ACS 投稿页可能还在跳转，确认 users/me 已有用户，再保存这次手动登录。
+  if (SESSION_SITES.acs.pages.test(tab.url || '')) {
+    if (!(await getPlatformState('acs')).connected) return;
+    const page = await acsInTab(tabId, true).catch(() => null);
+    if (page?.kind === 'signed-in') {
+      await settleCapture(tabId, tab.url, false, false, 'acs');
+      await retrySoonIfStuck('acs', 1);
+    }
+    return;
+  }
   // 未登录也会先到看板外壳。等本人标签页出现列表后再确认这次手动登录。
   if (SESSION_SITES.tandf.pages.test(tab.url || '')) {
     if (!(await getPlatformState('tandf')).connected) return;
@@ -649,7 +662,7 @@ chrome.tabs.onUpdated.addListener(async (tabId, info, tab) => {
 });
 
 /** Wiley、MDPI、Springer Nature 登录后的稿件页（这些页面没有页面脚本）是哪个平台的；AIP 由页面脚本报告。 */
-const sessionPageOf = (url = '') => Object.keys(SESSION_SITES).find((k) => k !== 'aip' && k !== 'tandf' && SESSION_SITES[k].pages.test(url));
+const sessionPageOf = (url = '') => Object.keys(SESSION_SITES).find((k) => k !== 'aip' && k !== 'tandf' && k !== 'acs' && SESSION_SITES[k].pages.test(url));
 
 // 打开了登录后的页面，说明你在用它：没连接的自动连上（你断开过的除外），新的 AIP、SIAM 期刊加进来，马上查询；
 // 已连接、而平台还停在「登录已过期」或「被拦截」时（AIP：打开的正是登录过期的那本期刊），一分钟后再查一次
@@ -1184,7 +1197,7 @@ async function onUiMessage(msg) {
         const journal = id === 'aip' && pxpSite(msg.url);
         const origins = connectionOrigins(id, journal ? pxpPattern(journal) : undefined);
         if (!(await chrome.permissions.contains({ origins }))) return { ok: false };
-        if (id === 'tandf') await syncLoginScripts();
+        if (id === 'tandf' || id === 'acs') await syncLoginScripts();
         // AIP 按期刊加：在期刊网站上点的「连接」带着那个网址；在账号页点的，加上已经打开的 AIP 期刊
         const tabs = id === 'aip' ? [...(msg.url ? [{ url: msg.url, title: msg.journal }] : []), ...(await chrome.tabs.query({ url: PERMISSION.aip }))] : [];
         return { ok: true, checking: await connectSession(id, tabs, `连接 ${name}`, { manual: true }) };

@@ -5,6 +5,7 @@ import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
 import { readDashboard } from '../../adapters/tandf.js';
+import { readAcsDashboard } from '../../adapters/acs.js';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 // 与 browser.sh 一样，优先使用当前版本，缺失时可复用已安装的 Chrome for Testing。
@@ -376,6 +377,86 @@ try {
   assert.equal(paper.url, dashboard);
   assert.ok(!ctx.pages().some((tab) => tab.url() === dashboard));
   console.log('✓ T&F 弹窗连接、同时申请两站权限、最小化窗口等卡片渲染、保存稿件并关窗');
+  // ACS：模拟授权和注入，作者看板在离线浏览器中发出两次请求，检查会话号和令牌没有混用。
+  const acsDashboard = 'https://publish.acs.org/app/dashboard';
+  const acsCalls = [];
+  await ctx.route(acsDashboard, (route) => route.fulfill({ contentType: 'text/html', body: `<script>
+    document.cookie = 'e-shop=CHRONOSPRODUCTION=test-sid; path=/';
+    document.cookie = 'platform_token=expired; path=/';
+    document.cookie = 'token_expires_at=1; path=/';
+    localStorage.id_token = 'wrong-token';
+  </script>` }));
+  await ctx.route('https://publish.acs.org/handlers/api/platform/users/me*', (route) => {
+    acsCalls.push([route.request().url(), route.request().headers().authorization]);
+    return route.fulfill({ json: { value: 'demo-user' } });
+  });
+  const acsApi = 'https://api-platform-prod.chronoshub.io/Core/Author/AuthorDashboard/dashboard/acs/demo-user';
+  await ctx.route(acsApi, (route) => {
+    const headers = { 'Access-Control-Allow-Origin': 'https://publish.acs.org', 'Access-Control-Allow-Headers': 'authorization' };
+    if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
+    acsCalls.push([route.request().url(), route.request().headers().authorization]);
+    const card = { manuscriptId: 'ACS-27', title: 'Example paper', journalName: 'Demo Journal', status: 'Under Review' };
+    return route.fulfill({ headers, json: { cardCount: 1, swimlanes: [{ key: 'inProcess', count: 1, cards: [card] }] } });
+  });
+  await p.goto(base + 'popup.html');
+  await p.exposeFunction('mockAcs', async () => {
+    const tab = ctx.pages().find((t) => t.url() === acsDashboard);
+    await tab.evaluate(() => {
+      setTimeout(() => {
+        document.cookie = 'platform_token=fresh-token; path=/';
+        document.cookie = 'token_expires_at=' + (Date.now() + 60000) + '; path=/';
+      }, 100);
+    });
+    return tab.evaluate(readAcsDashboard);
+  });
+  await sw.evaluate((url) => {
+    const create = chrome.windows.create;
+    const get = chrome.tabs.get;
+    const execute = chrome.scripting.executeScript;
+    chrome.windows.create = async (opts) => {
+      const win = await create(opts);
+      if (opts.url === url) {
+        globalThis.acsTab = win.tabs[0].id;
+        globalThis.acsState = opts.state;
+      }
+      return win;
+    };
+    chrome.tabs.get = async (id) => {
+      const tab = await get(id);
+      return id === globalThis.acsTab ? { ...tab, url } : tab;
+    };
+    chrome.scripting.executeScript = async (opts) => {
+      if (opts.target.tabId !== globalThis.acsTab) return execute(opts);
+      return [{ result: await chrome.runtime.sendMessage({ type: 'mock:' + opts.func.name }) }];
+    };
+  }, acsDashboard);
+  await p.evaluate(async (url) => {
+    chrome.runtime.onMessage.addListener((msg, sender, reply) => {
+      if (msg.type !== 'mock:readAcsDashboard') return false;
+      globalThis.mockAcs().then(reply);
+      return true;
+    });
+    chrome.tabs.query = async () => [{ id: 1, url }];
+    chrome.permissions.contains = async () => false;
+    globalThis.requests = [];
+    chrome.permissions.request = async ({ origins }) => { globalThis.requests.push(origins); return true; };
+    await import('./popup.js?mock-acs');
+  }, acsDashboard);
+  await p.click('#hereSession');
+  await p.waitForSelector('#here .slim');
+  await idle();
+  assert.deepEqual(await p.evaluate(() => globalThis.requests), [['https://publish.acs.org/*', 'https://login.acs.org/*']]);
+  assert.equal(await sw.evaluate(() => globalThis.acsState), 'minimized');
+  const acsScripts = await sw.evaluate(() => chrome.scripting.getRegisteredContentScripts());
+  assert.ok(acsScripts.some((s) => s.js.includes('content/login.js') && s.matches.includes('https://login.acs.org/*')));
+  const acs = await send('state');
+  assert.equal(acs.platforms.acs.status, 'ok', acs.platforms.acs.message);
+  assert.deepEqual(acsCalls, [['https://publish.acs.org/handlers/api/platform/users/me?sessionid=test-sid', undefined], [acsApi, 'Bearer fresh-token']]);
+  assert.equal(acs.items['acs:ACS-27'].status, 'Under Review');
+  assert.equal(acs.items['acs:ACS-27'].venue, 'Demo Journal');
+  assert.doesNotMatch(JSON.stringify(acs), /fresh-token|test-sid|demo-user/);
+  assert.ok(!ctx.pages().some((tab) => tab.url() === acsDashboard));
+  console.log('✓ ACS 弹窗一次申请两站权限、最小化窗口等页面刷新令牌、查用户和看板、保存 1 篇并关窗');
   assert.deepEqual(errors.filter((e) => e !== 'e2e-crash'), []); // 上面故意触发的异常
   console.log('✓ 设置页、可见版本已读、稿件定位和弹窗键盘访问');
 } finally {

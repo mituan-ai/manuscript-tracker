@@ -387,8 +387,9 @@ function slotHtml(s) {
   </div>`;
 }
 
-/** Wiley、MDPI、AIP、Springer Nature、T&F 的账号：你登录这些网站时会自动记下，这里只是备用的手动填写。 */
+/** Wiley、MDPI、AIP、Springer Nature、T&F、ACS 的账号：你登录这些网站时会自动记下，这里只是备用的手动填写。 */
 const SESSION_CRED = {
+  acs: { user: 'ACS ID', hint: '' },
   tandf: { user: L('邮箱', 'Email'), hint: L('用 ORCID 登录的不用填。', 'Not needed if you sign in with ORCID.') },
   wiley: { user: L('邮箱', 'Email'), hint: L('用 Google、ORCID 登录的不用填。', 'Not needed if you sign in with Google or ORCID.') },
   mdpi: { user: L('邮箱', 'Email'), hint: '' },
@@ -499,8 +500,8 @@ function buildFamilies() {
     </div>`;
   }).join('');
   $('#nosup').innerHTML = `<p><b>${L('暂不支持', 'Not yet supported')}</b>${L(
-    'Frontiers、ACS、Science、OpenReview，以及知网、玛格泰克等中文期刊系统。',
-    'Frontiers, ACS, Science, OpenReview, and Chinese systems such as CNKI and Magtech.',
+    'Frontiers、Science、OpenReview，以及知网、玛格泰克等中文期刊系统。',
+    'Frontiers, Science, OpenReview, and Chinese systems such as CNKI and Magtech.',
   )}</p><p>${askLine()}</p>`;
   const root = $('#view-accounts');
   root.addEventListener('submit', onSubmit);
@@ -730,7 +731,7 @@ function renderSession(blk, id) {
   // 一行说清现状；有问题时说怎么办（红字）。不讲原理
   const conn = !sessionOn
     ? state.sessionOff?.includes(id) ? L('已断开', 'Disconnected')
-      : id === 'tandf' ? L('连接投稿门户', 'Connect to the Submission Portal')
+      : id === 'tandf' || id === 'acs' ? L('连接投稿门户', 'Connect to the Submission Portal')
       : id === 'aip' ? L('登录期刊网站后点扩展图标连接', 'Sign in to your journal site, then click the extension icon')
       : L(`登录 ${site} 后自动连接`, `Connects automatically once you sign in at ${site}`)
     : !granted ? L(`浏览器收回了访问 ${site} 的权限`, `The browser has withdrawn access to ${site}`)
