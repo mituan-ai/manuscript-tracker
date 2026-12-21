@@ -21,6 +21,7 @@ import tandf, { dashboardInTab } from './adapters/tandf.js';
 import openreview, { openreviewProfile } from './adapters/openreview.js';
 import frontiers, { frontiersProjects } from './adapters/frontiers.js';
 import easychair from './adapters/easychair.js';
+import inderscience from './adapters/inderscience.js';
 import nestor from './adapters/nestor.js';
 import web, { toItems, originPattern, rekeyLegacy } from './adapters/web.js';
 import { siteOf, listUrl, NATIVE_HOSTS } from './lib/scan.js';
@@ -40,7 +41,7 @@ import { familyOf, familyOfS1, makeS1Clues, FAMILY_CHOICES, ACCOUNT_LABEL, PLATF
 import { L, B, loc, pair, mapB, setLang, resolveLang } from './lib/i18n.js';
 
 // 顺序有意义：ReX 先跑，ScholarOne 才知道要查哪些站点
-const ADAPTERS = [rex, scholarone, paperplaza, css, ras, tcct, elsevier, emsubmit, iop, aps, ams, mdpi, wiley, aip, snapp, tandf, acs, openreview, nestor, frontiers, easychair, web];
+const ADAPTERS = [rex, scholarone, paperplaza, css, ras, tcct, elsevier, emsubmit, iop, aps, ams, mdpi, wiley, aip, snapp, tandf, acs, openreview, nestor, frontiers, easychair, inderscience, web];
 const byId = Object.fromEntries(ADAPTERS.map((a) => [a.id, a]));
 const TICK_MINUTES = 10;
 
@@ -476,6 +477,12 @@ async function onContentMessage(msg, sender) {
           if (msg.signedIn && !msg.loginForm && !msg.loginError) await retrySoonIfStuck('easychair', 1);
           else if (!msg.loginForm && !msg.loginError) return null;
         }
+        if (msg.platform === 'inderscience') {
+          if (!site.pages.test(sender.url) || !(await getPlatformState(msg.platform)).connected) return null;
+          // 登录后仍可能有隐藏的登录表单。只在页面确认登录后才保存并重查。
+          if (msg.authorPage) await retrySoonIfStuck(msg.platform, 1);
+          else if (!msg.loginForm && !msg.loginError) return null;
+        }
         if (msg.platform === 'nestor') {
           if (!(await getPlatformState('nestor')).connected) return null;
           // 验证页也可能沿用看板地址，只有看到作者列表才确认手动登录。
@@ -494,7 +501,7 @@ async function onContentMessage(msg, sender) {
       const credId = w.platform === 'scholarone' ? `scholarone:${w.site}` : w.credId || (w.platform === 'rex' ? 'ieee' : w.platform);
       const base = { role: 'worker', platform: w.platform, via: w.orcid ? 'orcid' : undefined };
       // ORCID 账号：还要这个 orcid.org 页面是在给本次登录的平台登录（redirect_uri 对得上）
-      const allowed = credentialOriginOk(credId, sender.url) && (credId !== 'orcid' || (!!w.orcid && orcidReturnOf(sender.url) === w.orcid));
+      const allowed = (credId !== 'inderscience' || msg.loginForm) && credentialOriginOk(credId, sender.url) && (credId !== 'orcid' || (!!w.orcid && orcidReturnOf(sender.url) === w.orcid));
       if ((w.alive && !w.alive()) || !allowed) return base;
       const cred = w.credId ? await getCredential(w.credId) : null;
       if (w.alive && !w.alive()) return base;
@@ -935,7 +942,7 @@ async function syncWebScripts() {
 async function syncLoginScripts() {
   const { sites } = await getPlatformState('aip');
   const journals = Object.keys(sites || {}).filter((site) => PXP_SITE.test(site) && pxpNeedsGrant(site)).map(pxpPattern);
-  const origins = [...Object.values(LOGIN_PERMISSION), SITE_PERMISSION.nestor, SITE_PERMISSION.easychair, ORCID_PERMISSION, SIAM_PERMISSION, MSUBMIT_PERMISSION, ...journals];
+  const origins = [...Object.values(LOGIN_PERMISSION), SITE_PERMISSION.nestor, SITE_PERMISSION.easychair, SITE_PERMISSION.inderscience, ORCID_PERMISSION, SIAM_PERMISSION, MSUBMIT_PERMISSION, ...journals];
   const matches = await granted([...new Set(origins)]);
   await syncScript({ id: LOGIN_SCRIPT, matches, js: ['content/login.js'], runAt: 'document_idle' });
   // 只有登录页能看到密码被拒的响应，在网站保存 fetch 引用前开始监听。
@@ -1368,6 +1375,7 @@ async function onUiMessage(msg) {
       await patchPlatformState(id, { connected: false, off: true,
         ...(id === 'aip' && { sites: null, expired: null, verify: null }),
         ...(id === 'easychair' && { failure: null }),
+        ...(id === 'inderscience' && { failure: null }),
         ...(id === 'snapp' && { dashboardFailure: null }) });
       invalidate(id);
       // 保存的账号一起删掉（AIP 还有各期刊的）：断开就是不再用它

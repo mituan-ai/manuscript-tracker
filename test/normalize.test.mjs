@@ -79,6 +79,19 @@ test('状态归类：各平台真实出现过的状态', () => {
   for (const [s, want] of Object.entries(cases)) assert.equal(stageOf(s), want, s);
 });
 
+test('通用规则只认完整状态，平台枚举和有歧义的词不跨平台生效', () => {
+  assert.equal(stageOf('Final Review', undefined, 'web'), 'deciding');
+  assert.equal(stageOf('Awaiting Final Review'), 'reviewing');
+  assert.equal(stageOf('Final Review in progress'), 'reviewing');
+  assert.equal(stageOf('Quality Assurance pending'), 'unknown');
+  assert.equal(stageOf('Not yet admitted into Production'), 'unknown');
+  assert.equal(stageOf('Removed', undefined, 'frontiers'), 'unknown');
+  assert.equal(stageOf('rejectionRecommended', undefined, 'frontiers'), 'deciding');
+  assert.equal(stageOf('rejectionRecommended', undefined, 'inderscience'), 'rejected');
+  assert.equal(stageOf('DELETED', undefined, 'frontiers'), 'unknown');
+  assert.equal(stageOf('constructor', undefined, 'frontiers'), 'unknown');
+});
+
 test('否定录用决定、审稿邀请和允许重投分别判断', () => {
   const cases = {
     'Do not accept (12-Jan-2026)': 'rejected',

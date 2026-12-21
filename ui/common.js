@@ -58,6 +58,7 @@ const PLATFORM_LABEL = {
   nestor: 'A&A NESTOR',
   frontiers: 'Frontiers',
   easychair: 'EasyChair',
+  inderscience: 'Inderscience',
   aip: PLATFORM_NAME.aip,
   snapp: 'Springer Nature Snapp',
   get web() {

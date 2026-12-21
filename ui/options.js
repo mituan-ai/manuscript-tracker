@@ -410,6 +410,7 @@ function slotHtml(s) {
 const SESSION_CRED = {
   emsubmit: { user: L('邮箱', 'Email'), hint: L('填写 Elsevier 账号。', 'Use your Elsevier account.') },
   acs: { user: 'ACS ID', hint: '' },
+  inderscience: { user: L('用户名', 'Username'), hint: '' },
   frontiers: { user: L('邮箱', 'Email'), hint: '' },
   easychair: { user: L('邮箱或用户名', 'Email or username'), hint: '' },
   openreview: { user: L('邮箱', 'Email'), hint: '' },
