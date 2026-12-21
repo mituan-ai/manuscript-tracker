@@ -1,6 +1,7 @@
 // 用内存版 chrome.storage 测试结果合并：首次入库不提醒、状态变化提醒、旧稿件补录不提醒。
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { prepareItems, isActive, isRecentResult, needsYou, canNotify, FILTERS } from '../lib/view.js';
 
 const mem = {};
 globalThis.chrome = {
@@ -16,7 +17,7 @@ globalThis.chrome = {
     },
   },
 };
-const { applyResults, migrateInterval, INTERVALS } = await import('../lib/store.js');
+const { applyResults, migrateInterval, INTERVALS, setManualEnd } = await import('../lib/store.js');
 
 const DAY = 86400000;
 const item = (id, status, extra = {}) => ({ key: `scholarone:tii:${id}`, platform: 'scholarone', manuscriptId: id, status, ...extra });
@@ -26,6 +27,71 @@ test('首次查询只入库，不提醒', async () => {
   assert.equal(ch.length, 0);
   assert.equal(mem.items['scholarone:tii:A'].unseen, undefined);
   assert.ok(mem.items['scholarone:tii:B'].lastChangedAt < Date.now() - 99 * DAY, '首次记录用平台给的日期');
+});
+
+test('手动结束与撤销：保留原文、历史和日期，退出进行中和弹窗，撤销后恢复', async () => {
+  const row = item('EX-401', 'Reject (Resubmission Allowed)', { submittedAt: Date.now() - DAY });
+  const { key, status } = row;
+  await applyResults([row], { firstRun: true });
+  const before = structuredClone(mem.items[key]);
+  const records = () => ({ [key]: mem.items[key] });
+  const need = () => needsYou('scholarone', { status: 'need-human' }, records());
+  assert.ok(need());
+  for (const stage of ['transferred', 'expired']) {
+    assert.ok(await setManualEnd({ key, status, stage }));
+    const { at } = mem.items[key].manualEnd;
+    assert.ok(Number.isFinite(at));
+    assert.deepEqual(mem.items[key], { ...before, manualEnd: { stage, status, at } });
+    const [ended] = prepareItems(records());
+    assert.equal(ended.stage, stage);
+    assert.ok(FILTERS.all.test(ended) && FILTERS.ended.test(ended));
+    assert.ok(!isActive(ended) && !FILTERS.revision.test(ended) && !isRecentResult(ended));
+    assert.ok(!canNotify(ended) && !need());
+    assert.equal(await setManualEnd({ key, status, at: at - 1, stage: null }), false);
+    assert.ok(await setManualEnd({ key, status, at, stage: null }));
+    assert.deepEqual(mem.items[key], before);
+    assert.ok(FILTERS.revision.test(prepareItems(records())[0]) && need());
+  }
+});
+
+test('手动结束后审稿人数变化仍保留标记，原始状态一变就失效，变回原文也不复用', async () => {
+  const key = 'elsevier:demo-402', status = 'Under Review';
+  const row = { key, platform: 'elsevier', status, extra: { reviewSummary: { ReviewsCompleted: 0 } } };
+  const refresh = (it) => applyResults([it], { firstRun: false });
+  const current = () => prepareItems({ [key]: mem.items[key] })[0];
+  await refresh(row);
+  assert.ok(await setManualEnd({ key, status, stage: 'expired' }));
+  const mark = structuredClone(mem.items[key].manualEnd);
+  await refresh({ ...row, manualEnd: null, extra: { reviewSummary: { ReviewsCompleted: 1 } } });
+  assert.deepEqual(mem.items[key].manualEnd, mark);
+  assert.equal(current().stage, 'expired');
+  assert.ok(!canNotify(current()));
+  await refresh({ ...row, status: 'With Editor' });
+  assert.equal(current().stage, 'editor');
+  assert.ok(isActive(current()) && canNotify(current()) && current().unseen);
+  assert.deepEqual(mem.items[key].manualEnd, { ...mark, invalidated: true });
+  assert.equal(await setManualEnd({ key, status, stage: 'transferred' }), false);
+  await refresh(row);
+  assert.equal(current().stage, 'reviewing');
+  assert.ok(await setManualEnd({ key, status, stage: 'transferred' }));
+  await refresh({ ...row, status: 'Accepted' });
+  assert.equal(current().stage, 'accepted');
+  assert.ok(canNotify(current()) && isRecentResult(current()));
+  assert.equal(await setManualEnd({ key, status: 'Accepted', stage: 'expired' }), false);
+});
+
+test('手动结束后同版同状态切换期刊站可撤销，不影响另一修订版', async () => {
+  const status = 'Submitted';
+  const broker = item('EX-403.R1', status, { key: 'scholarone:broker:EX-403.R1', site: 'broker', venue: 'Journal A' });
+  const journal = item('EX-403.R1', status, { site: 'tii', venue: 'Journal A' });
+  const revision = item('EX-403.R2', status, { site: 'tii', venue: 'Journal A' });
+  await applyResults([broker, revision], { firstRun: true });
+  assert.ok(await setManualEnd({ key: broker.key, status, stage: 'expired' }));
+  await applyResults([journal], { firstRun: false });
+  assert.deepEqual(mem.items[journal.key].manualEnd, mem.items[broker.key].manualEnd);
+  assert.ok(!mem.items[revision.key].manualEnd);
+  assert.ok(await setManualEnd({ key: journal.key, status, stage: null, at: mem.items[journal.key].manualEnd.at }));
+  assert.ok(!mem.items[broker.key].manualEnd && !mem.items[journal.key].manualEnd);
 });
 
 test('状态变化会提醒并记入历史', async () => {

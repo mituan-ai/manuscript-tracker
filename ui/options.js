@@ -2,7 +2,7 @@ import { openReport, showReceipts } from "./feedback.js";
 // 追踪面板：稿件（按期刊）、账号（按期刊类型）、设置。
 import {
   watchUnread, send, esc, ago, fmtDate, STAGES, stageOf, prepareItems, isActive, groupByJournal, FILTERS, FAMILIES, problems, lastCheckedAt,
-  msRow, rateUrl, journalHead, cleanStatus, peopleText, reviewText, reviewChange, toMarkdown, ICON, BRAND, footerHtml, toast,
+  msRow, endActions, bindEndActions, canNotify, rateUrl, journalHead, cleanStatus, peopleText, reviewText, reviewChange, toMarkdown, ICON, BRAND, footerHtml, toast,
   L, loc, currentLangPref, setLangPref, currentTheme, setTheme, THEME_TITLE, localizeAttrs, setHtml, onlyLogs, hasConnection,
   workId, familyOfItem, familyOfPage, familyOfS1, familyById, s1Clues, FAMILY_CHOICES,
 } from './common.js';
@@ -160,7 +160,7 @@ function detailHtml(it) {
     ${facts.length ? `<div class="facts">${facts.map(([k, v]) => `<div><span>${k}</span>${esc(v)}</div>`).join('')}</div>` : ''}
     ${it.lastSeenAt ? `<div class="small muted">${L('上次确认', 'Last seen')} ${fmtDate(it.lastSeenAt)}</div>` : ''}
     ${timelineHtml(it)}
-    <div class="row">${['elsevier', 'aps'].includes(it.platform) ? `<button class="sm" data-tracked="${esc(it.key)}">${ICON.external}${L('去投稿网站查看', 'View on website')}</button>` : it.url ? `<a class="button sm" href="${esc(it.url)}" target="_blank">${ICON.external}${L('去投稿网站查看', 'View on website')}</a>` : ''}${it.manuscriptId ? `<button class="sm ghost" data-copy="${esc(it.manuscriptId)}">${L('复制稿件号', 'Copy ID')}</button>` : ''}${it.relation === 'resubmission' ? unlinkButton(it) : ''}</div>
+    <div class="row">${['elsevier', 'aps'].includes(it.platform) ? `<button class="sm" data-tracked="${esc(it.key)}">${ICON.external}${L('去投稿网站查看', 'View on website')}</button>` : it.url ? `<a class="button sm" href="${esc(it.url)}" target="_blank">${ICON.external}${L('去投稿网站查看', 'View on website')}</a>` : ''}${it.manuscriptId ? `<button class="sm ghost" data-copy="${esc(it.manuscriptId)}">${L('复制稿件号', 'Copy ID')}</button>` : ''}${it.relation === 'resubmission' ? unlinkButton(it) : ''}${endActions(it)}</div>
   </div>`;
 }
 
@@ -175,8 +175,7 @@ const observeList = watchUnread($('#journals'));
 
 function renderManuscripts() {
   for (const i of Object.values(state.items)) if (i.unseen) seenThisVisit.add(i.key);
-  // 已经重投、交了修改稿的旧记录不标「新」（角标也不算它）
-  const all = prepareItems(state.items).map((it) => ({ ...it, unseen: !it.supersededBy && (it.unseen || seenThisVisit.has(it.key)) }));
+  const all = prepareItems(state.items).map((it) => ({ ...it, unseen: canNotify(it) && (it.unseen || seenThisVisit.has(it.key)) }));
   const fresh = !state.vaultError && !all.length && !hasConnection(state) && !state.running.length;
   $('#onboard').hidden = !fresh;
   $('#installed').hidden = location.hash !== '#welcome';
@@ -1086,6 +1085,7 @@ $('#filterBtns').addEventListener('click', (e) => {
   renderManuscripts();
 });
 $('#search').addEventListener('input', renderManuscripts);
+bindEndActions($('#journals'), render);
 $('#journals').addEventListener('click', (e) => {
   if (e.target.closest('a, button')) return;
   const row = e.target.closest('.ms[data-key]');

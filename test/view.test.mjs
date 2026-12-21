@@ -97,6 +97,7 @@ test('界面语言：L 立即取当前语言，B 存两种、loc 显示时再取
   assert.equal(loc(mapB('x', (t, l) => `${l}:${t}`)), 'zh:x');
   // 标签是 getter：换语言后读到的就是新语言
   assert.equal(STAGES.reviewing.label, '审稿中');
+  assert.equal(STAGES.expired.label, '已结束');
   assert.equal(FAMILIES[5].name, '其他出版社');
   assert.equal(FILTERS.active.label, '进行中');
   assert.equal(ACCOUNT_LABEL.scholarone, 'ScholarOne 账号');
@@ -105,6 +106,7 @@ test('界面语言：L 立即取当前语言，B 存两种、loc 显示时再取
   assert.equal(loc(msg), 'Account rejected');
   assert.equal(loc(prefixB('tii', msg)), 'tii: Account rejected');
   assert.equal(STAGES.reviewing.label, 'In review');
+  assert.equal(STAGES.expired.label, 'Ended');
   assert.equal(FAMILIES[5].name, 'Other publishers');
   assert.equal(FILTERS.active.label, 'In progress');
   assert.equal(ACCOUNT_LABEL.scholarone, 'ScholarOne account');

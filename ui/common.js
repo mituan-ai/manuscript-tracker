@@ -115,6 +115,44 @@ export function msRow(it, { interactive = false, compact = false } = {}) {
   </${tag}>`;
 }
 
+/** 面板和弹窗共用同一组行内操作。只有手动结束的稿件可以撤销。 */
+export function endActions(it) {
+  const attrs = `data-end-key="${esc(it.key)}" data-status="${esc(it.status)}"`;
+  if (it.manualEnd) return `<span ${attrs} data-at="${esc(it.manualEnd.at)}"><button class="sm ghost" data-end="undo">${L('撤销', 'Undo')}</button></span>`;
+  if (!isActive(it)) return '';
+  return `<span class="row end-actions" ${attrs}>
+    <button class="sm ghost" data-end="show" aria-expanded="false">${L('已结束', 'Mark as ended')}</button>
+    <span class="row" hidden>
+      <button class="sm ghost" data-end="transferred">${L('已转投', 'Transferred')}</button>
+      <button class="sm ghost" data-end="expired">${L('不再修改', 'No further revisions')}</button>
+    </span>
+  </span>`;
+}
+
+export function bindEndActions(root, render) {
+  root.addEventListener('click', async (e) => {
+    const button = e.target.closest('[data-end]');
+    if (!button) return;
+    const choice = button.dataset.end;
+    if (choice === 'show') {
+      const options = button.nextElementSibling;
+      options.hidden = !options.hidden;
+      button.setAttribute('aria-expanded', String(!options.hidden));
+      return;
+    }
+    const group = button.closest('[data-end-key]');
+    const { endKey: key, status, at } = group.dataset;
+    const controls = group.querySelectorAll('button');
+    for (const b of controls) b.disabled = true;
+    try {
+      await send('ui:manualEnd', { key, status, stage: choice === 'undo' ? null : choice, at: at && Number(at) });
+      await render();
+    } finally {
+      for (const b of controls) b.disabled = false;
+    }
+  });
+}
+
 // 只确认持续出现在可见视口内的版本。切换页面、筛选或切到后台即取消计时。
 export function watchUnread(root) {
   const visible = new Map();

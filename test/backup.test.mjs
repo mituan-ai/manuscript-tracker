@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { sealBackup, openBackup, cleanVault, cleanSettings, mergeVault, newItems } from '../lib/backup.js';
+import { resolveItems } from '../lib/normalize.js';
 
 const data = { vault: { creds: { ieee: { username: 'a@x.org', password: 'p', savedAt: 1 } } }, items: { 'mdpi:x-1': { platform: 'mdpi' } } };
 
@@ -71,6 +72,21 @@ test('恢复：稿件记录按白名单重建，坏字段进不来，本机已�
   assert.deepEqual(it.people, [{ role: 'ED', name: 'A' }]);
   assert.equal(it.history.length, 1);
   assert.equal(it.submittedAt, 5);
+});
+
+test('手动结束标记随加密备份恢复，已失效和不合法的标记不能改变阶段', async () => {
+  const status = 'Under Review';
+  const mark = { status, stage: 'transferred', at: 100 };
+  const items = Object.fromEntries([mark, { ...mark, stage: 'expired' }, { ...mark, invalidated: true },
+    { ...mark, status: 'Submitted' }, { ...mark, stage: 'accepted' }, { ...mark, at: -1 },
+  ].map((manualEnd, i) => ['mdpi:' + i, { platform: 'mdpi', status, manualEnd }]));
+  const text = await sealBackup({ items }, 'test-password');
+  const restored = newItems({}, (await openBackup(text, 'test-password')).items, new Set(['mdpi']));
+  assert.deepEqual(restored['mdpi:0'].manualEnd, mark);
+  assert.deepEqual(restored['mdpi:1'].manualEnd, items['mdpi:1'].manualEnd);
+  assert.equal(restored['mdpi:4'].manualEnd, undefined);
+  assert.equal(restored['mdpi:5'].manualEnd, undefined);
+  assert.deepEqual(resolveItems(restored).map((i) => i.stage), ['transferred', 'expired', 'reviewing', 'reviewing', 'reviewing', 'reviewing']);
 });
 
 test('恢复：设置逐项检查', () => {
