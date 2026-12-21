@@ -403,6 +403,7 @@ const SESSION_CRED = {
   emsubmit: { user: L('邮箱', 'Email'), hint: L('填写 Elsevier 账号。', 'Use your Elsevier account.') },
   acs: { user: 'ACS ID', hint: '' },
   frontiers: { user: L('邮箱', 'Email'), hint: '' },
+  easychair: { user: L('邮箱或用户名', 'Email or username'), hint: '' },
   openreview: { user: L('邮箱', 'Email'), hint: '' },
   nestor: { user: L('邮箱', 'Email'), hint: L('用 ORCID 登录的不用填。', 'Not needed if you sign in with ORCID.') },
   tandf: { user: L('邮箱', 'Email'), hint: L('用 ORCID 登录的不用填。', 'Not needed if you sign in with ORCID.') },

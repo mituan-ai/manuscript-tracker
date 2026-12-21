@@ -23,10 +23,11 @@ NAMES = {'aip': 'eJournalPress（AIP、SIAM、AGU 等）', 'aps': 'APS Physical 
          'mdpi': 'MDPI', 'paperplaza': 'IFAC PaperPlaza', 'css': 'IEEE CSS PaperPlaza', 'ras': 'IEEE RAS PaperCept',
          'rex': 'IEEE Author Portal', 'scholarone': 'ScholarOne', 'snapp': 'Springer Nature Snapp',
          'tcct': 'TCCT CMS', 'web': '其他投稿网站', 'wiley': 'Wiley', 'acs': 'ACS', 'nestor': 'A&A NESTOR',
-         'frontiers': 'Frontiers', 'tandf': 'Taylor & Francis', 'openreview': 'OpenReview'}
+         'frontiers': 'Frontiers', 'tandf': 'Taylor & Francis', 'openreview': 'OpenReview', 'easychair': 'EasyChair'}
 SHORT = dict(vault='账号库', empty='空列表', missing='缺稿', stale='状态', login='登录',
              notify='通知', support='申请支持', failure='查询异常', other='建议或其他')
 HOSTS = {
+    'easychair.org': 'easychair',
     'myfrontiers.frontiersin.org': 'frontiers', 'review.frontiersin.org': 'frontiers',
     'www.frontiersin.org': 'frontiers', 'frontiersin.org': 'frontiers', 'ebhub-api.frontiersin.org': 'frontiers',
     'rp.tandfonline.com': 'tandf', 'accounts.taylorfrancis.com': 'tandf', 'openreview.net': 'openreview',
