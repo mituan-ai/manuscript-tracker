@@ -67,6 +67,7 @@ The extension works per submission system, so every journal on a supported syste
 | IFAC PaperPlaza | Automatica, IFAC World Congress and more | Enter your account once; signs in automatically |
 | TCCT CMS | CCDC, CCC | Enter your account once; signs in automatically |
 | OpenReview | ICLR, NeurIPS, ICML, TMLR | Click the extension icon on openreview.net to connect. Enter any verification code yourself. |
+| EasyChair | Conferences on EasyChair | Click the extension icon on easychair.org to connect |
 | Other submission sites | OJS and other systems that list manuscripts in a table | Click the extension icon on the manuscript list |
 
 **Not yet supported**: Science and Chinese systems such as CNKI and Magtech.
