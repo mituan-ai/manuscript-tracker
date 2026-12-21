@@ -11,6 +11,7 @@ import aps, { parseApsEntries } from './adapters/aps.js';
 import mdpi from './adapters/mdpi.js';
 import wiley from './adapters/wiley.js';
 import aip, { migrateEjp, pxpHome } from './adapters/aip.js';
+import { ejpConnectHost, ejpConnectPermission, isMsubmit } from './lib/hosts.js';
 import { NATURE_SPD, isNatureSpd, readNatureSites } from './lib/nature.js';
 import snapp from './adapters/snapp.js';
 import acs, { acsInTab } from './adapters/acs.js';
@@ -467,6 +468,17 @@ async function onContentMessage(msg, sender) {
       if (msg.platform === 'openreview' && !credentialOriginOk('openreview', sender.url)) return null;
       if (msg.platform === 'tandf' && !tandfLogin(sender.url)) return null;
       const w = getWorker(tabId);
+      // CONNECT 只在这本期刊发起的工作窗口里填表。不在普通标签页记账号，也不放宽通用凭据来源检查。
+      if (msg.platform === 'connect') {
+        const host = ejpConnectHost(sender.url);
+        if (!host || w?.platform !== 'aip' || (!isMsubmit(w.site) && !w.connectHost) || (w.connectHost && host !== w.connectHost)) return null;
+        w.connectHost = host;
+        const base = { role: 'worker', platform: 'aip' };
+        if (w.credId !== 'aip:' + w.site || !/^\/login\/?$/.test(new URL(sender.url).pathname) || !w.alive?.()) return base;
+        const cred = await getCredential(w.credId, false);
+        if (!w.alive() || getWorker(tabId) !== w || cred?.id !== w.credId) return base;
+        return { ...base, username: cred.username, password: cred.password };
+      }
       if (!w) {
         if (msg.platform === 'nestor') {
           if (!(await getPlatformState('nestor')).connected) return null;
@@ -709,7 +721,13 @@ async function noticeAcsDashboard(tabId, tab) {
 
 // 你打开了 Wiley、MDPI、Springer Nature 登录后的稿件页（这些页面没有页面脚本）；AIP 由页面脚本报告（见 noticeSession）
 chrome.tabs.onUpdated.addListener(async (tabId, info, tab) => {
-  if (clearing || isWorkerTab(tabId)) return;
+  if (clearing) return;
+  const worker = getWorker(tabId);
+  if (worker) {
+    // 没有可选权限时浏览器不提供 tab.url。已授权时也只注入当前工作窗口。
+    if (info.status === 'complete' && worker.platform === 'aip' && ejpConnectHost(tab.url)) await injectInto(tabId);
+    return;
+  }
   if ((info.status === 'complete' || info.url) && SESSION_SITES.acs.pages.test(tab.url || '')) return noticeAcsDashboard(tabId, tab);
   // OpenReview 也会在同一页切换路由。首页允许匿名打开，必须确认已拿到登录档案才记账号。
   if ((info.status === 'complete' || (info.url && tab.status === 'complete')) && /^https:\/\/openreview\.net\//.test(tab.url || '')) {
@@ -1162,8 +1180,26 @@ async function uiState() {
     sessions: Object.fromEntries(await Promise.all(Object.keys(SESSION_SITES).map(async (k) => {
       const st = await getPlatformState(k);
       const sites = st.sites || {};
+      const connect = {};
+      let loginPermission;
+      if (k === 'aip' && st.connected) {
+        for (const [site, s] of Object.entries(sites)) {
+          if (!s.connectHost && !st.expired?.includes(site)) continue;
+          const origin = ejpConnectPermission(site, s.connectHost);
+          if (!origin) continue;
+          connect[site] = origin;
+          if (!loginPermission && (st.expired?.includes(site) || creds.creds['aip:' + site]) &&
+              !await chrome.permissions.contains({ origins: [origin] })) loginPermission = origin;
+        }
+      }
       // 只列登录成功过的期刊（只打开过登录页的不算）
-      return [k, st.connected ? { journals: Object.values(sites).filter((x) => x.okAt).map((x) => x.journal), sites: Object.entries(sites).map(([site, x]) => [site, x.journal || site]), expired: (st.expired || []).map((x) => sites[x]?.journal || x), rejected: rejectedSites(k, st.rejected, creds.creds) } : null];
+      return [k, st.connected ? {
+        journals: Object.values(sites).filter((x) => x.okAt).map((x) => x.journal),
+        sites: Object.entries(sites).map(([site, x]) => [site, x.journal || site]),
+        expired: (st.expired || []).map((x) => sites[x]?.journal || x),
+        rejected: rejectedSites(k, st.rejected, creds.creds),
+        ...(k === 'aip' && { connect, loginPermission }),
+      } : null];
     }))),
     // 你断开过的（打开它的页面时不会自动连上）
     sessionOff: (await Promise.all(Object.keys(SESSION_SITES).map(async (k) => (await getPlatformState(k)).off && k))).filter(Boolean),

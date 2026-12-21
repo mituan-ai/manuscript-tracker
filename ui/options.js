@@ -731,7 +731,8 @@ function renderSession(blk, id) {
   const rejectedSites = state.sessions?.[id]?.rejected || [];
   const rejected = !!c && !state.running.includes(id) && (id === 'aip' ? rejectedSites.some((x) => !state.creds.creds[`aip:${x}`]) : p.status === 'auth-rejected');
   // 没允许访问登录页（MDPI 的 auth.mdpi.com，0.8.1 及以前连接时没申请）：没法自动填表，也记不下你的手动登录
-  const loginBlocked = (sessionOn || !!c) && id in LOGIN_PERMISSION && !state.loginGranted?.[id];
+  const loginPermission = state.sessions?.[id]?.loginPermission || LOGIN_PERMISSION[id];
+  const loginBlocked = (sessionOn || !!c) && loginPermission && !state.loginGranted?.[id];
   // 一行说清现状；有问题时说怎么办（红字）。不讲原理
   const conn = !sessionOn
     ? state.sessionOff?.includes(id) ? L('已断开', 'Disconnected')
@@ -750,7 +751,7 @@ function renderSession(blk, id) {
   const ownLine = own.length
     ? `${L('各期刊的账号：', 'Per-journal accounts: ')}${own.map(([k, x]) => `<code>${esc(k.slice(id.length + 1))}</code> ${esc(x.username)}${rejectedSites.includes(k.slice(id.length + 1)) ? ` ${badText(L('密码被拒绝，在该期刊网站登录一次即可更新', 'Password rejected; sign in on the journal site once to update it'))}` : ''} <button class="link danger" type="button" data-delete="${esc(k)}">${L('删除', 'Delete')}</button>`).join('；')}`
     : '';
-  const loginHost = loginBlocked && new URL(LOGIN_PERMISSION[id]).host;
+  const loginHost = loginBlocked && new URL(loginPermission).host;
   const blockedLine = loginBlocked ? badText(L(`允许访问 ${loginHost}，才能自动登录 ${name}`, `Allow access to ${loginHost} for automatic ${name} sign-in`)) : '';
   $('[data-who]', blk).innerHTML = [sessionOn && !granted ? badText(conn) : esc(conn), account, ownLine, blockedLine].filter(Boolean).join('<br>');
   const acts = [];
@@ -889,6 +890,8 @@ async function onSubmit(e) {
     const site = id === 'aip' && String(fd.get('site') || '');
     if (site) id = `aip:${site}`;
     origins = site && pxpNeedsGrant(site) ? [pxpPattern(site)] : platformOrigins(site ? 'aip' : id);
+    const connect = site && state.sessions.aip?.connect?.[site];
+    if (connect) origins.push(connect);
   } else if (id === 'orcid') {
     origins = [ORCID_PERMISSION];
   } else {
@@ -1011,7 +1014,9 @@ async function onAccountClick(e) {
   } else if (t.matches('[data-login-grant]')) {
     const id = t.dataset.loginGrant;
     // 允许后由后台的 permissions.onAdded 注入页面脚本并查询
-    if (!(await askAccess([LOGIN_PERMISSION[id]]))) return;
+    const origin = state.sessions[id]?.loginPermission || LOGIN_PERMISSION[id];
+    if (!origin || !(await askAccess([origin]))) return;
+    if (id === 'aip') await send('ui:refresh', { id });
     pillRunning(card);
     toast(L('已允许', 'Allowed'));
   } else if (t.matches('[data-session-off]')) {

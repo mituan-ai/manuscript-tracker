@@ -11,7 +11,7 @@
 
 import { sleep } from '../lib/http.js';
 import { openWorker, waitWorker, closeWorker, readViaTab, isWorkerTab } from '../lib/worker.js';
-import { PERMISSION, SESSION_SITES, pxpSite, isSiam, isGems, pxpNeedsGrant, pxpPattern, PXP_SITE } from '../lib/hosts.js';
+import { PERMISSION, SESSION_SITES, pxpSite, isSiam, isGems, isMsubmit, ejpConnectHost, pxpNeedsGrant, pxpPattern, PXP_SITE } from '../lib/hosts.js';
 import { TrackerError, needCredential, needHuman, parseError } from '../lib/errors.js';
 import { parseDate } from '../lib/normalize.js';
 import { B, prefixB } from '../lib/i18n.js';
@@ -82,7 +82,7 @@ class Cancelled extends Error {
 }
 
 /** 读一本期刊的全部稿件；没登录时返回 null。get 默认是后台请求，窗口里读时换成页面代发。 */
-export async function readSite(ctx, site, get = ctx.request) {
+export async function readSite(ctx, site, get = ctx.request, login = {}) {
   const gems = isGems(site);
   const limit = gems ? 30 : MAX_MANUSCRIPTS;
   const unknown = () => parseError(B('没有认出作者稿件，请在作者页发送诊断报告', 'Could not read submissions. Send a diagnostic report from the author page.'));
@@ -90,7 +90,11 @@ export async function readSite(ctx, site, get = ctx.request) {
     if (!ctx.alive()) throw new Cancelled();
     const r = await get(url);
     const final = new URL(r.url);
-    if (final.origin !== `https://${site}` || r.status === 401) return { login: true };
+    if (final.origin !== `https://${site}` || r.status === 401) {
+      // 只记本刊跳转的登录主机，不保存带会话参数的地址。
+      login.host = ejpConnectHost(r.url) || login.host;
+      return { login: true };
+    }
     const requested = new URL(url).searchParams;
     const form = requested.get('form_type');
     const actual = final.searchParams.get('form_type') || form;
@@ -187,9 +191,9 @@ async function readSiteInWindow(ctx, site, name) {
 }
 
 /** 读一本期刊：后台请求，被人机验证拦下时改由窗口里的页面代发。没登录时返回 null。 */
-async function readAny(ctx, site, name) {
+async function readAny(ctx, site, name, login) {
   try {
-    return await readSite(ctx, site);
+    return await readSite(ctx, site, ctx.request, login);
   } catch (e) {
     if (e.code !== 'blocked') throw e;
     return readSiteInWindow(ctx, site, name);
@@ -200,16 +204,33 @@ async function readAny(ctx, site, name) {
  * 期刊返回登录页：在最小化窗口里登录，和其他平台共用 signInWindow。有密码时页面脚本填表；
  * SIAM 没有密码（或密码被拒）时打开 ORCID 登录链接：ORCID 还登着就直接回来，否则用 ORCID 账号填表。登上了返回 true，否则 false。
  */
-async function signInSite(ctx, site, name) {
+async function signInSite(ctx, site, name, login) {
   const cred = await siteCred(ctx, site);
-  const plan = !cred && isSiam(site) ? await orcidPlan(ctx, `aip:${site}`, { always: true }) : null;
-  if (!cred && !plan) return false;
+  // ASM 等期刊的 CONNECT 会话可能仍然有效，即使没有保存账号也让浏览器走一次跳转。
+  const connect = isMsubmit(site) || !!login.host;
+  const plan = !connect && !cred && isSiam(site) ? await orcidPlan(ctx, `aip:${site}`, { always: true }) : null;
+  if (!cred && !plan && !connect) return false;
+  let hiddenSince;
   const ok = await ctx.signIn({
-    ...(plan || { credId: cred.credId }),
-    url: cred ? pxpHome(site) : orcidLogin(site),
+    ...(plan || { credId: cred?.credId || null }),
+    site, connectHost: login.host,
+    url: plan ? orcidLogin(site) : pxpHome(site),
     label: name,
     // 回到这本期刊、页面脚本报告不是登录页，就是登上了（SIAM 的后台请求常被拦，不再用后台请求确认）
-    ready: (w, tab) => pxpSite(tab.url || '') === site && w.page?.kind === 'other',
+    ready: (w, tab) => {
+      if (connect) {
+        // 未允许访问 CONNECT 时，浏览器隐藏中转页网址。给现有会话时间跳回，仍停在那里就交给本人。
+        if (!tab.url) {
+          hiddenSince ??= Date.now();
+          if (Date.now() - hiddenSince > 12000) throw needHuman(B('请在登录窗口里完成登录', 'Finish signing in in the open window'), { keep: true });
+          return false;
+        }
+        hiddenSince = null;
+        if (ejpConnectHost(tab.url) && /^\/login\/join(?:\/|$)/.test(new URL(tab.url).pathname))
+          throw needHuman(B('请在登录窗口里确认授权', 'Confirm access in the sign-in window'), { keep: true });
+      }
+      return pxpSite(tab.url || '') === site && w.page?.kind === 'other' && (!connect || pxpSite(w.page.url) === site);
+    },
     check: () => true,
   }).catch(async (e) => {
     if (cred && e.code === 'auth-rejected') await ctx.updateState((st) => ({ ...st, rejected: { ...st.rejected, [site]: cred.stamp } }));
@@ -243,14 +264,21 @@ export default {
     const items = [];
     const ok = {}; // 读成功的期刊 → 期刊名
     const expired = []; // 登录成功过、这次是登录页
+    const connectHosts = {};
     const verify = []; // 返回了人机验证页
     let firstError = null;
     let attention = null; // 留给你验证的窗口
     for (const [site, s] of sites) {
       const name = s.journal || site;
+      const login = { host: s.connectHost };
+      let renewing = false;
       try {
-        let r = await readAny(ctx, site, name);
-        if (!r && (await signInSite(ctx, site, name))) r = await readAny(ctx, site, name);
+        let r = await readAny(ctx, site, name, login);
+        if (!r) {
+          if (login.host) connectHosts[site] = login.host;
+          renewing = !!s.okAt && (isMsubmit(site) || !!login.host);
+          if (await signInSite(ctx, site, name, login)) r = await readAny(ctx, site, name, login);
+        }
         if (!ctx.alive()) return { items: [] }; // 最后一个请求途中作废：结果不会被采用
         if (r) {
           for (const it of r.items) if (it.venue === site) it.venue = name;
@@ -260,13 +288,16 @@ export default {
           const n = r.items.length;
           ctx.log(B(`${name}：${n} 篇${r.drafts ? `（${r.drafts} 份草稿不计）` : ''}`, `${name}: ${n} manuscripts${r.drafts ? ` (${r.drafts} drafts not tracked)` : ''}`));
         } else if (s.okAt) {
-          // 登录过期不算故障：账号页和稿件页单独提示，打开一次那个网站就会恢复（同「其他网站」）
+          // CONNECT 已经尝试续登仍过期：其他期刊成功时也要让平台显示部分没查到。
           expired.push(site);
-          ctx.log(B(`${name}：登录已过期`, `${name}: sign-in expired`));
+          const message = B(`${name}：登录已过期`, `${name}: sign-in expired`);
+          if (renewing) warnings.push(message);
+          ctx.log(message);
         } else ctx.log(B(`${name}：还没有登录过`, `${name}: not signed in yet`)); // 只打开过登录页：不提示，等你登录
       } catch (e) {
         if (e instanceof Cancelled) return { items: [] }; // 结果不会被采用
-        if (e.code === 'blocked' || e.code === 'need-human') verify.push(site);
+        if (renewing && ['need-human', 'auth-rejected'].includes(e.code)) expired.push(site);
+        else if (e.code === 'blocked' || e.code === 'need-human') verify.push(site);
         const text = e.code === 'blocked' ? B('需要人机验证，打开一次期刊网站即可', 'Needs a CAPTCHA check; open the journal site once') : e.message;
         const msg = text.startsWith(name) ? text : prefixB(name, text); // 窗口的提示已经带着期刊名
         const err = new TrackerError(e.code || 'error', msg, { windowId: e.windowId }); // 保留错误类型（被拦截、改版……）和留给你的窗口
@@ -280,7 +311,9 @@ export default {
     }
     // 过期、验证标记只在读成功时清除（这次出错或没查到的期刊保留上次的）；只改还在的期刊
     await ctx.updateState((cur) => {
-      const sitesNow = Object.fromEntries(Object.entries(cur.sites || {}).map(([k, v]) => [k, ok[k] ? { ...v, ...ok[k], okAt: Date.now() } : v]));
+      const sitesNow = Object.fromEntries(Object.entries(cur.sites || {}).map(([k, v]) => [k, {
+        ...v, ...(connectHosts[k] && { connectHost: connectHosts[k] }), ...(ok[k] && { ...ok[k], okAt: Date.now() }),
+      }]));
       const keep = (old, now) => [...new Set([...(old || []).filter((k) => !ok[k]), ...now])].filter((k) => sitesNow[k]);
       return { ...cur, sites: sitesNow, expired: keep(cur.expired, expired), verify: keep(cur.verify, verify) };
     });

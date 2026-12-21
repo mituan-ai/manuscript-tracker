@@ -22,14 +22,14 @@ function browserPath() {
   }
   throw new Error('请安装 Chrome for Testing 或设置 CHROME_BIN');
 }
-// 在一次性副本里预授 ACS 两站权限，让浏览器实际注入登录脚本、分发带网址的标签页事件。
+// 在一次性副本里预授 ACS 和 CONNECT 权限，让浏览器实际注入登录脚本、分发带网址的标签页事件。
 const extension = mkdtempSync(join(tmpdir(), 'tracker-offline-'));
 let ctx;
 try {
   for (const name of ['_locales', 'adapters', 'background.js', 'content', 'icons', 'lib', 'offscreen.html', 'offscreen.js', 'ui'])
     cpSync(join(root, name), join(extension, name), { recursive: true });
   const manifest = JSON.parse(readFileSync(join(root, 'manifest.json'), 'utf8'));
-  manifest.host_permissions.push('https://publish.acs.org/*', 'https://login.acs.org/*');
+  manifest.host_permissions.push('https://publish.acs.org/*', 'https://login.acs.org/*', 'https://asmj.scienceconnect.io/*');
   writeFileSync(join(extension, 'manifest.json'), JSON.stringify(manifest));
   ctx = await chromium.launchPersistentContext('', {
     headless: true, executablePath: browserPath(),
@@ -140,6 +140,7 @@ try {
   assert.equal(await links.inputValue(), '');
   // 密钥被清理：丢掉解不开的密文，不再卡在「账号库无法读取」，之后能重新保存
   assert.ok((await add('EE-12345')).ok);
+  await idle(); // 等保存后触发的查询和面板刷新结束，再强制停止后台，避免切断消息通道。
   await sw.evaluate(() => new Promise((resolve) => {
     indexedDB.open('submission-tracker-vault').onsuccess = (e) => {
       const tx = e.target.result.transaction('keys', 'readwrite');
@@ -494,6 +495,117 @@ try {
   assert.equal(changed.url, aguHome);
   assert.ok(changed.history.some((e) => e.from === 'Under Review' && e.status === 'Accepted'));
   console.log('✓ AGU Advances 旧记录迁移、按期刊允许、固定首页、后台状态变化和历史');
+  // 同时追踪一本正常的 AGU 和上次查到 0 篇的 ASM。真实窗口跳到 CONNECT，后台请求只在回刊后恢复。
+  {
+    const asm = 'spectrum.msubmit.net';
+    const home = 'https://' + asm + '/cgi-bin/main.plex?form_type=home';
+    const author = home.replace('=home', '=display_home_dt');
+    const login = 'https://asmj.scienceconnect.io/login';
+    const grant = 'https://asmj.scienceconnect.io/*';
+    const body = '<title>Microbiology Spectrum</title><div id="author-contents"></div>';
+    let mode = 'session', visits = 0;
+    const submissions = [];
+    await open('settings');
+    await p.evaluate(async () => {
+      const { setCredential } = await import('../lib/vault.js');
+      await setCredential('wiley', 'wiley@example.test', 'wiley-only');
+      await setCredential('aip', 'shared@example.test', 'aip-only');
+    });
+    await sw.evaluate(async ({ asm, home, login, body, grant }) => {
+      const { 'state:aip': state } = await chrome.storage.local.get('state:aip');
+      state.sites[asm] = { journal: 'Microbiology Spectrum', okAt: 1, count: 0 };
+      await chrome.storage.local.set({ 'state:aip': state });
+      const fetch = globalThis.fetch;
+      globalThis.fetch = async (url) => url !== home ? fetch(url) :
+        Object.defineProperty(new Response(globalThis.asmOk ? body : ''), 'url', { value: globalThis.asmOk ? home : login + '?private=1' });
+      const create = chrome.windows.create.bind(chrome.windows);
+      chrome.windows.create = async (opts) => {
+        if (opts.url === home) globalThis.asmWindow = opts.state;
+        return create(opts);
+      };
+      chrome.permissions.contains = async ({ origins }) => !origins.includes(grant) || !!(await chrome.storage.session.get('asmGrant')).asmGrant;
+    }, { asm, home, login, body, grant });
+    const page = (route, body) => route.fulfill({ contentType: 'text/html', body });
+    await ctx.route(home, (route) => page(route, `<script>location.replace('${login}${mode === 'join' ? '/join' : ''}')</script>`));
+    await ctx.route(author, async (route) => {
+      await sw.evaluate(() => { globalThis.asmOk = true; });
+      await page(route, body);
+    });
+    await ctx.route(login, (route) => {
+      visits++;
+      return page(route, mode === 'session' ? `<script>setTimeout(() => location.replace('${author}'), 300)</script>` :
+        `<form><input id="email-input"><button type="submit" id="sign-in-btn">Continue</button></form>
+        <script>
+          const form = document.querySelector('form');
+          form.onsubmit = e => {
+            e.preventDefault();
+            const input = form.querySelector('input');
+            if (input.type !== 'password') {
+              if (input.value === 'asm@example.test') form.innerHTML = '<input type="password"><button type="submit">Sign in</button>';
+              else location.replace('/wrong-account');
+            } else location.replace(input.value === 'asm-only' ? '/success' : '/wrong-account');
+          };
+        </script>`);
+    });
+    await ctx.route('https://asmj.scienceconnect.io/**', (route) => {
+      const path = new URL(route.request().url()).pathname;
+      if (path === '/login/join') return page(route, '<h1>Authorization Required</h1><form><input name="email"><button type="submit" onclick="window.clicked=true;return false">Confirm</button></form>');
+      if (!['/success', '/wrong-account'].includes(path)) return route.fallback();
+      submissions.push(path);
+      return page(route, `<script>location.replace('${author}')</script>`);
+    });
+    const renew = async (next, save = false) => {
+      mode = next;
+      await sw.evaluate(() => { globalThis.asmOk = false; });
+      const result = save ? await send('saveCred', { id: 'aip:' + asm, username: 'asm@example.test', password: 'asm-only' }) : await send('refresh', { id: 'aip' });
+      assert.ok(result.ok);
+      await idle(16000);
+      return send('state');
+    };
+    const renewed = await renew('session');
+    assert.equal(await sw.evaluate(() => globalThis.asmWindow), 'minimized');
+    assert.equal(visits, 1);
+    assert.equal(renewed.platforms.aip.status, 'ok', renewed.platforms.aip.message);
+    assert.deepEqual(renewed.sessions.aip.expired, []);
+    assert.doesNotMatch(JSON.stringify(renewed.sessions.aip), /private/);
+    const missing = await renew('form');
+    assert.equal(missing.platforms.aip.status, 'partial');
+    assert.deepEqual(missing.sessions.aip.expired, ['Microbiology Spectrum']);
+    assert.deepEqual(submissions, []);
+    await open('all');
+    await p.locator('#alerts').getByText(/Microbiology Spectrum/).waitFor();
+    await open('accounts/other-publishers');
+    await p.evaluate(() => {
+      chrome.permissions.contains = async () => false;
+      chrome.permissions.request = async ({ origins }) => {
+        globalThis.asmOrigins = origins;
+        await chrome.storage.session.set({ asmGrant: true });
+        return true;
+      };
+    });
+    mode = 'session';
+    await p.click('[data-login-grant=aip]');
+    await waitUntil(() => visits === 3, () => '允许 CONNECT 后没有尝试续登');
+    await idle(12000);
+    assert.deepEqual(await p.evaluate(() => globalThis.asmOrigins), [grant]);
+    assert.deepEqual((await send('state')).sessions.aip.expired, []);
+    const signed = await renew('form', true);
+    assert.equal(signed.platforms.aip.status, 'ok', signed.platforms.aip.message);
+    assert.deepEqual(submissions, ['/success']);
+    assert.deepEqual(signed.sessions.aip.expired, []);
+    assert.ok(!ctx.pages().some((t) => t.url() === author));
+    const consent = await renew('join');
+    assert.ok(consent.platforms.aip.windowId);
+    assert.deepEqual(consent.sessions.aip.expired, ['Microbiology Spectrum']);
+    const join = ctx.pages().find((t) => t.url() === login + '/join');
+    assert.ok(join);
+    assert.equal(await join.locator('input').inputValue(), '');
+    assert.ok(!await join.evaluate(() => window.clicked));
+    await join.close();
+    await send('session', { id: 'aip', connect: false });
+    await sw.evaluate(() => { chrome.permissions.contains = async () => true; });
+    console.log('✓ ASM 通过 CONNECT 续登、无账号提示过期、按域授权、用本刊账号两步登录、授权页交给本人');
+  }
   // T&F：模拟两个站点的可选权限和看板响应。实际创建工作窗口，借 Playwright 把读取函数送入模拟页。
   const dashboard = 'https://rp.tandfonline.com/dashboard/';
   await ctx.route(dashboard, (route) => route.fulfill({ contentType: 'text/html', body: '<app-submission-list></app-submission-list>' }));
