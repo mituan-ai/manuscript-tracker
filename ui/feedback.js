@@ -180,19 +180,33 @@ export async function openReport(state, pages = [], category = 'auto', platform 
       <span><strong>${L('建议附截图，可打码', 'Screenshot recommended, you can mask it')}</strong> · ${L('拖入、粘贴或点击选择', 'Drop, paste or click')}</span>
     </button>
     <input type="file" hidden accept="image/jpeg,image/png,image/webp" aria-label="${L('截图','Screenshot')}">
-    <div hidden><canvas></canvas><span class="small">${L('拖动遮住姓名、标题和稿号，提交前请检查。','Drag to cover names, titles and IDs. Check before sending.')}</span>
-      <button class="sm ghost" data-undo disabled>${L('撤销','Undo')}</button>
-      <button class="sm ghost" data-remove>${L('移除','Remove')}</button></div>
-    <details><summary>${L('回复邮箱（选填）', 'Email for replies (optional)')}</summary>
-      <input type="email" maxlength="254" autocomplete="off" aria-label="${L('联系邮箱','Contact email')}" placeholder="${L('回复邮箱', 'Email for replies')}">
-    </details>
-    <div class="row"><label><input type="checkbox" ${report ? 'checked' : 'disabled'}> ${pages.length ? L('附带诊断信息和当前页面结构', 'Include diagnostics and this page’s structure') : L('附带诊断信息', 'Include diagnostics')}</label>
-      <button class="sm ghost" data-preview ${report ? '' : 'hidden'}>${L('预览','Preview')}</button></div>
-    <pre hidden></pre>
-    <div class="small">${L('请勿填写密码。','Do not include passwords.')}</div>
+    <div hidden>
+      <canvas></canvas>
+      <div class="row">
+        <span class="small grow">${L('拖动遮住姓名、标题和稿号，提交前请检查。','Drag to cover names, titles and IDs. Check before sending.')}</span>
+        <button class="sm ghost" data-undo disabled>${L('撤销','Undo')}</button>
+        <button class="sm ghost" data-remove>${L('移除','Remove')}</button>
+      </div>
+    </div>
+    <div class="report-options">
+      <div class="row">
+        <div class="row">
+          <label><input type="checkbox" ${report ? 'checked' : 'disabled'}> ${pages.length ? L('附带诊断信息和当前页面结构', 'Include diagnostics and this page’s structure') : L('附带诊断信息', 'Include diagnostics')}</label>
+          <button class="sm ghost" data-preview ${report ? '' : 'hidden'}>${L('预览','Preview')}</button>
+        </div>
+        <span class="small">${L('请勿填写密码。','Do not include passwords.')}</span>
+      </div>
+      <pre hidden></pre>
+      <details><summary>${L('回复邮箱（选填）', 'Email for replies (optional)')}</summary>
+        <input type="email" maxlength="254" autocomplete="off" aria-label="${L('联系邮箱','Contact email')}" placeholder="${L('回复邮箱', 'Email for replies')}">
+      </details>
+    </div>
     <div role="alert"></div>
-    <div class="row"><button class="primary sm" data-send>${L('提交反馈', 'Submit')}</button><button class="sm ghost" data-close>${L('取消','Cancel')}</button></div>
-    <div class="small"><a href="mailto:mituan@eonmaze.com">mituan@eonmaze.com</a> · <a target="_blank" rel="noopener" href="${BRAND.github}/issues/new/choose">${L('公开提问','Public GitHub')}</a></div>`);
+    <div class="row report-links">
+      <a href="mailto:mituan@eonmaze.com">${L('邮件反馈','Email')}</a> ·
+      <a target="_blank" rel="noopener" href="${BRAND.github}/issues/new/choose">${L('Issue 反馈','GitHub issue')}</a>
+    </div>
+    <div class="row"><button class="primary" data-send>${L('提交反馈', 'Submit')}</button><button class="ghost" data-close>${L('取消','Cancel')}</button></div>`);
   const q = (selector) => d.querySelector(selector);
   const error = q('[role=alert]');
   const image = screenshot(d, error);

@@ -12,7 +12,7 @@
   --line: rgba(84, 66, 38, .14); --line-strong: rgba(84, 66, 38, .28);
   --text: #1c2330; --muted: #596070; --faint: #8b8d94;
   --accent-rgb: 43, 80, 192; --accent-text: #2b50c0;
-  /* 品牌色（logo、开关、复选框）：靛蓝，暗色下略提亮。按钮不用它填色 */
+  /* 品牌色（logo、开关、复选框、反馈提交按钮）：靛蓝，暗色下略提亮 */
   --brand: #2b50c0; --brand-rgb: 43, 80, 192;
   /* 主按钮（扩展的 button.primary、官网的 .btn.primary）：按钮底色里调进一点品牌色，配品牌色文字和细边。
      由 --accent-* 和 --raise 算出，暗色主题只要改这几个基础色，这里不用重写；直接叠半透明会在米色底上发灰 */
@@ -271,7 +271,7 @@ html[data-lang="en"] [data-l="zh"], html[data-lang="zh"] [data-l="en"] { display
 }
 
 /* 诊断报告：发送前的预览（弹窗和追踪面板共用） */
-dialog.report[open] { display: grid; gap: 10px; width: min(560px, calc(100vw - 24px)); max-height: calc(100vh - 24px); background: var(--card-solid); color: var(--text); }
+dialog.report[open] { display: grid; gap: 12px; width: min(560px, calc(100vw - 24px)); max-height: calc(100vh - 24px); background: var(--card-solid); color: var(--text); }
 dialog.report::backdrop { background: rgba(0, 0, 0, .35); }
 body:has(dialog.report[open]) { min-height: 540px; } /* 弹窗按内容定高，预览要撑开它 */
 dialog.report .small { color: var(--muted); font-size: 12px; }
@@ -279,7 +279,9 @@ dialog.report pre { margin: 0; max-height: 45vh; overflow: auto; padding: 10px; 
 dialog.report { overflow: auto; font-size: 14px; }
 dialog.report > * { min-width: 0; }
 dialog.report select { min-width: 0; flex: 1; }
-dialog.report summary { cursor: pointer; }
+dialog.report #reportTitle { font-size: 16px; }
+dialog.report textarea { resize: vertical; }
+dialog.report textarea::placeholder { color: var(--muted); }
 dialog.report .screenshot-drop {
   min-height: 80px; gap: 8px; padding: 6px 8px; font-size: 13px; white-space: normal; text-wrap: balance;
   border: 1px dashed var(--pri-line-hover); border-radius: var(--radius); box-shadow: none;
@@ -290,7 +292,16 @@ dialog.report .screenshot-drop svg { width: 20px; height: 20px; color: var(--acc
 dialog.report .screenshot-drop strong { color: var(--accent-text); font-weight: 600; }
 dialog.report .screenshot-drop:is(:hover, :focus-visible) { border-color: var(--accent-text); background: var(--pri-bg-hover); }
 dialog.report .screenshot-drop.dragging { border-color: var(--accent-text); background: var(--pri-bg-active); box-shadow: 0 0 0 3px var(--pri-line); }
-dialog.report canvas { display: block; width: 100%; cursor: crosshair; touch-action: none; }
-dialog.report [role=alert] { color: var(--text); font-weight: 600; }
-dialog.report [role=alert]:empty { display: none; }
+dialog.report canvas { display: block; width: 100%; margin-bottom: 8px; cursor: crosshair; touch-action: none; }
+dialog.report .report-options { display: grid; gap: 6px; font-size: 12.5px; color: var(--muted); }
+dialog.report .report-options > .row { justify-content: space-between; row-gap: 6px; }
+dialog.report label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+dialog.report input[type=checkbox] { margin: 0; }
+dialog.report [data-preview] { padding: 2px 6px; color: var(--accent-text); }
 dialog.report input[type=email] { margin-top: 8px; }
+dialog.report [role=alert] { color: var(--bad); font-weight: 600; }
+dialog.report [role=alert]:empty { display: none; }
+dialog.report .report-links { border-top: 1px solid var(--line); padding-top: 12px; color: var(--muted); font-size: 13px; }
+dialog.report .report-links::selection, dialog.report .report-links a::selection { background: transparent; }
+dialog.report [data-send] { min-width: 112px; padding: 9px 20px; background: var(--brand); color: white; border-color: transparent; box-shadow: var(--btn-drop); }
+dialog.report [data-send]:enabled:hover { background: color-mix(in srgb, var(--brand) 90%, black); }
