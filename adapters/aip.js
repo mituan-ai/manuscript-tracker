@@ -85,7 +85,22 @@ class Cancelled extends Error {
 export async function readSite(ctx, site, get = ctx.request, login = {}) {
   const gems = isGems(site);
   const limit = gems ? 30 : MAX_MANUSCRIPTS;
-  const unknown = () => parseError(B('没有认出作者稿件，请在作者页发送诊断报告', 'Could not read submissions. Send a diagnostic report from the author page.'));
+  // 只在失败时用刚才的响应生成骨架，不重发请求，也不保存原文或会话参数。
+  let current;
+  const formName = (s) => /^[a-z][a-z_]{0,29}$/.test(s) ? s : 'other';
+  const unknown = async (reason, message = B('没有认出作者稿件', 'Could not read author submissions'), page = current) => {
+    const { form, actual, html } = page;
+    const failure = { at: Date.now(), form: formName(form), actual: formName(actual), reason };
+    ctx.log(`${site} form_type=${failure.form} actual=${failure.actual} reason=${reason}`, 'error');
+    try {
+      failure.outline = await ctx.extract('failureOutline', html);
+      await ctx.updateState((st) => st.sites?.[site]
+        ? { ...st, sites: { ...st.sites, [site]: { ...st.sites[site], failure } } } : st);
+    } catch {
+      ctx.log(B('未能保存稿件页面诊断', 'Could not save submission page diagnostics'), 'warn');
+    }
+    throw parseError(message);
+  };
   const open = async (url) => {
     if (!ctx.alive()) throw new Cancelled();
     const r = await get(url);
@@ -98,17 +113,20 @@ export async function readSite(ctx, site, get = ctx.request, login = {}) {
     const requested = new URL(url).searchParams;
     const form = requested.get('form_type');
     const actual = final.searchParams.get('form_type') || form;
-    const p = await ctx.extract('pxpPage', r.text || '<html></html>', final.searchParams.has('form_type') ? r.url : url);
+    current = { form, actual, html: r.text || '<html></html>' };
+    const p = await ctx.extract('pxpPage', current.html, final.searchParams.has('form_type') ? r.url : url);
     if (p.login) {
       login.connect = p.connect;
       return p;
     }
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
-    if (final.pathname !== '/cgi-bin/main.plex') throw unknown();
-    if (['view_ms', 'status_details'].includes(form) &&
-        (actual !== form || (final.searchParams.has('ms_id') && final.searchParams.get('ms_id') !== requested.get('ms_id')))) throw unknown();
-    if (form === 'home' && (gems ? !p.author : !p.author && !p.signedIn)) throw unknown();
-    if (form !== 'home' && !gems && !p.signedIn && !p.author && !p.detail && !p.rows.length && !p.manuscripts.length) throw unknown();
+    if (final.pathname !== '/cgi-bin/main.plex') return unknown('unexpected-path');
+    if (['view_ms', 'status_details'].includes(form)) {
+      if (actual !== form) return unknown('detail-form-changed');
+      if (final.searchParams.has('ms_id') && final.searchParams.get('ms_id') !== requested.get('ms_id')) return unknown('detail-id-changed');
+    }
+    if (form === 'home' && !p.author && (gems || !p.signedIn)) return unknown(gems ? 'missing-author-area' : 'no-author-or-sign-in');
+    if (form !== 'home' && !gems && !p.signedIn && !p.author && !p.detail && !p.rows.length && !p.manuscripts.length) return unknown('no-submission-markers');
     return p;
   };
   const home = await open(pxpHome(site));
@@ -125,12 +143,16 @@ export async function readSite(ctx, site, get = ctx.request, login = {}) {
   };
   collect(home);
   let listed = 0;
+  let missingFolder;
   for (const f of home.folders.slice(0, MAX_FOLDERS)) {
     await sleep(400);
     const p = await open(f);
     if (p.login) return null;
     listed += home.folderCount[f];
-    if (!p.rows.length && !p.manuscripts.length) incomplete = true;
+    if (!p.rows.length && !p.manuscripts.length) {
+      incomplete = true;
+      if (home.folderCount[f]) missingFolder = current;
+    }
     collect(p);
   }
   let drafts = 0;
@@ -144,17 +166,18 @@ export async function readSite(ctx, site, get = ctx.request, login = {}) {
       drafts++;
       continue;
     }
-    if (!d?.id || !d.status) throw unknown();
+    if (!d?.status) return unknown('missing-detail-status');
+    if (!d.id) return unknown('missing-detail-id');
     // 以详情为准，表格已有的标题和投稿日期不被空值抹掉。
     const row = rows.get(d.id);
     rows.set(d.id, { ...d, title: d.title || row?.title, submitted: d.submitted || row?.submitted, journal: d.journal || row?.journal });
   }
   const items = [...rows.values()].map((d) => aipItem(d, site, home.journal));
-  if (gems && !items.length) throw unknown();
+  if (gems && !items.length) return unknown('gems-no-items', undefined, missingFolder);
   // 文件夹写着有稿件却一篇也没认出来：报改版，不当成 0 篇；日志里记下链接种类（不含稿件号）
   if (listed && !items.length && !drafts) {
     ctx.log(`${site} ${JSON.stringify(forms)}`.slice(0, 1500), 'error');
-    throw parseError(B(`稿件文件夹里有 ${listed} 篇，但没认出来，可能改版了`, `The manuscript folder lists ${listed}, but none were recognised; the site may have changed`));
+    return unknown('listed-but-empty', B(`稿件文件夹里有 ${listed} 篇，但没认出来，可能改版了`, `The manuscript folder lists ${listed}, but none were recognised; the site may have changed`), missingFolder);
   }
   const capped = [
     home.folders.length > MAX_FOLDERS && B(`稿件文件夹太多，只查了前 ${MAX_FOLDERS} 个`, `too many manuscript folders; only the first ${MAX_FOLDERS} were checked`),

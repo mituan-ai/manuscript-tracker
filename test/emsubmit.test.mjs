@@ -23,6 +23,7 @@ const paper = {
 const response = (status, data) => ({ ok: status === 200, status, text: JSON.stringify(data) });
 
 test('新版 EM 跨刊列表跳过 INIT 和缺投稿时间的草稿，按稿件所属期刊打开', async () => {
+  const logs = [];
   const rows = [
     { id: 'draft', status: 'INIT', submittedTime: null, metadata: null },
     { ...paper, status: 'INIT' }, { ...paper, submittedTime: null }, { ...paper, submittedTime: ' ' },
@@ -32,7 +33,8 @@ test('新版 EM 跨刊列表跳过 INIT 和缺投稿时间的草稿，按稿件�
   const { items } = await emsubmit.run({ request: async (url) => {
     assert.equal(url, core + '/core/v1/user/submissions');
     return response(200, rows);
-  }, log: assert.fail });
+  }, log: (msg, level) => { assert.equal(level, undefined); logs.push(msg); } });
+  assert.deepEqual(logs, ['Submit your manuscript total=6 drafts=4 skipped=0 parsed=2 init=2 emptySubmittedTime=2']);
   assert.equal(items.length, 2);
   assert.deepEqual(items[0], { platform: 'emsubmit', key: 'emsubmit:fake-id', venue: 'Demo Journal', status: 'With Editor',
     title: 'Example paper', manuscriptId: 'DEMO-D-26-00012', submittedAt: Date.parse(paper.submittedTime), updatedAt: Date.parse(paper.emUpdatedTime), url: board });
@@ -42,6 +44,22 @@ test('新版 EM 跨刊列表跳过 INIT 和缺投稿时间的草稿，按稿件�
   assert.equal(items[1].manuscriptId, 'B-D-26-00001');
   assert.equal(items[1].url, site + '/B/submissions');
   assert.deepEqual(parseSubmissions([], assert.fail), []);
+});
+
+test('新版 EM 查到 0 篇时区分空列表、草稿、缺字段和非列表响应，只记类别与条数', async () => {
+  const stats = async (data) => {
+    const lines = [];
+    const { items } = await emsubmit.run({ request: async () => response(200, data),
+      log: (msg, level) => { if (level !== 'warn') lines.push(msg); } });
+    assert.deepEqual(items, []);
+    assert.equal(lines.length, 1);
+    return lines[0];
+  };
+  assert.equal(await stats([]), 'Submit your manuscript total=0 drafts=0 skipped=0 parsed=0');
+  assert.equal(await stats({ secret: 'test' }), 'Submit your manuscript total=? drafts=0 skipped=? parsed=0 invalidList=1');
+  const rows = [{ status: 'INIT' }, { submittedTime: null }, null, {}, { submittedTime: paper.submittedTime },
+    { ...paper, journal: '' }, { ...paper, status: '', emStatus: '' }, { ...paper, submittedTime: 'invalid' }];
+  assert.equal(await stats(rows), 'Submit your manuscript total=8 drafts=2 skipped=6 parsed=0 init=1 emptySubmittedTime=1 missingSubmittedTime=2 missingId=1 invalidJournal=1 missingStatus=1 invalidSubmittedTime=1');
 });
 
 test('新版 EM 未知字段只警告字段名，标题留空，无稿号时保留稳定 ID', () => {
@@ -101,7 +119,7 @@ test('新版 EM 401 和匿名页面不能自动连接，续登仅在返回看板
       return response(status, body);
     }, 'DEMO'), expected);
   }
-  const expired = { getState: async () => ({ journal: 'DEMO' }), request: async () => response(401, {}) };
+  const expired = { getState: async () => ({ journal: 'DEMO' }), request: async () => response(401, {}), log() {} };
   await assert.rejects(emsubmit.run({ ...expired, signIn: async () => null }), { code: 'need-human' });
   let calls = 0;
   const result = await emsubmit.run({ ...expired, request: async () => calls++ ? response(200, [paper]) : response(401, {}),

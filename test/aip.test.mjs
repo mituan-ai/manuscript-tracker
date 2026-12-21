@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseHTML } from 'linkedom';
-import { pxpPage } from '../lib/extract.js';
+import { EXTRACTORS } from '../lib/extract.js';
 import { response } from './fake.mjs';
 import { request } from '../lib/http.js';
 import { needHuman } from '../lib/errors.js';
@@ -32,7 +32,7 @@ function setup(pages, sites, { alive = () => true } = {}) {
     getCred: async () => null,
     getState: async () => state,
     updateState: async (fn) => (state = fn(state)),
-    extract: async (_name, html, url) => pxpPage(parseHTML(html).document, url),
+    extract: async (name, html, url) => EXTRACTORS[name](parseHTML(html).document, url),
   };
   return { ctx, state: () => state };
 }
@@ -68,6 +68,34 @@ test('AIP：全部过期 → 需要登录；出错的期刊保留上次的过期
 test('AIP：页面认不出来 → 保留「改版」类型', async () => {
   const { ctx } = setup({ [A]: { home: page('<p>maintenance</p>') } }, { [A]: { journal: 'JAP', okAt: 1 } });
   await assert.rejects(aip.run(ctx), (e) => e.code === 'parse-error' && /JAP/.test(e.message));
+});
+
+test('eJournalPress：不同期刊各记最近一次失败的页面和判断，不存文字、属性或会话参数', async () => {
+  const site = 'demo.msubmit.net';
+  const hidden = '<button id="Jane" name="jane@example.org"><jane-doe>Secret title under review</jane-doe></button>';
+  const pages = {
+    [site]: { home: page(hidden + Array.from({ length: 900 }, (_, i) => `<div class="c${i}"><b>Jane</b></div>`).join('')) },
+    [A]: { home: page('<main>Closed</main>') },
+  };
+  const { ctx, state } = setup(pages, { [site]: { journal: 'Demo' }, [A]: { journal: 'JAP' } });
+  const logs = [];
+  ctx.log = (msg) => logs.push(msg);
+  await assert.rejects(aip.run(ctx), { code: 'parse-error', message: /^Demo：没有认出作者稿件␞Demo: Could not read author submissions$/ });
+  const first = state().sites[site].failure;
+  assert.equal(first.form, 'home');
+  assert.equal(first.reason, 'no-author-or-sign-in');
+  assert.match(first.outline, /^body\n  button/);
+  assert.ok(first.outline.length <= 8000);
+  assert.doesNotMatch(JSON.stringify(first), /Jane|Secret|example|review|c123/i);
+  pages[site] = { home: HOME, detail: page(LOGOUT + '<section>' + hidden + '</section>') };
+  await assert.rejects(aip.run(ctx), { code: 'parse-error' });
+  const last = state().sites[site].failure;
+  assert.equal(last.form, 'view_ms');
+  assert.equal(last.reason, 'missing-detail-status');
+  assert.match(last.outline, /section/);
+  assert.match(state().sites[A].failure.outline, /main/);
+  assert.match(logs.join(' '), /form_type=view_ms .*reason=missing-detail-status/);
+  assert.doesNotMatch(JSON.stringify([state(), logs]), /Jane|Secret|example|review|c123|ms_id|form_type=logout|请在作者页/i);
 });
 
 test('AIP：查询中途作废（断开）→ 不再请求，也不改状态', async () => {
@@ -305,7 +333,7 @@ function siam(folderBody, { base = '<base href="https://simax.siam.org/">' } = {
   const ctx = {
     request, alive: () => true, log: (m, level) => logs.push([level, m]), getCred: async () => null,
     getState: async () => state, updateState: async (fn) => (state = fn(state)),
-    extract: async (_name, html, url) => pxpPage(parseHTML(html).document, url),
+    extract: async (name, html, url) => EXTRACTORS[name](parseHTML(html).document, url),
   };
   globalThis.chrome = { permissions: { contains: async () => true } };
   return { ctx, seen, logs };

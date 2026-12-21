@@ -1356,7 +1356,9 @@ async function onUiMessage(msg) {
       // off：你断开的，打开它的页面时不再自动连回去；还在暂存、没确认的登录也丢掉
       for (const [k, c] of Object.entries(await chrome.storage.session.get(null))) if (k.startsWith('capture:') && c?.platform === id) await chrome.storage.session.remove(k);
       if (SESSION_SITES[id].journalOf) await patchPlatformState(id, { journal: null });
-      await patchPlatformState(id, id === 'aip' ? { connected: false, off: true, sites: null, expired: null, verify: null } : { connected: false, off: true });
+      await patchPlatformState(id, { connected: false, off: true,
+        ...(id === 'aip' && { sites: null, expired: null, verify: null }),
+        ...(id === 'snapp' && { dashboardFailure: null }) });
       invalidate(id);
       // 保存的账号一起删掉（AIP 还有各期刊的）：断开就是不再用它
       for (const k of Object.keys((await credentialSummary()).creds)) if (k === id || k.startsWith(`${id}:`)) await removeCredential(k);

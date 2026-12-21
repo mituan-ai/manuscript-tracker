@@ -109,14 +109,32 @@ test('统一后台：两个入口共用一次续登，仅在投稿列表自动�
   }
 });
 
-test('统一后台：数量不符只记录预期数和读取数，部分卡片坏了仍保留其余结果', async () => {
+test('统一后台：数量不符时日志只记录预期数和读取数，部分卡片坏了仍保留其余结果', async () => {
   const logs = [];
+  let failure;
   const result = await run({ [list]: snappEmpty, [dashboard]: board([mts, direct.replace('Submission rejected', '')], 11) },
-    { log: (msg, level) => { if (level === 'warn') logs.push(msg); } });
+    { setState: (s) => { failure = s.dashboardFailure; }, log: (msg, level) => { if (level === 'warn') logs.push(msg); } });
   assert.equal(result.items.length, 1);
   assert.equal(logs.length, 1);
   assert.match(logs[0], /11 篇.*1 篇/);
   assert.doesNotMatch(logs[0], /secret|Violet|Blue|nature\.com|Flight|Journal/i);
+  assert.deepEqual([failure.count, failure.parsed, failure.missed, failure.samples.length], [11, 1, 1, 1]);
+  assert.match(failure.outline, /ul/); // 列出的数量连页面上的卡片数也对不上
+  const [{ outline, ...fields }] = failure.samples;
+  assert.deepEqual(fields, { article: true, title: true, journal: true, status: false, href: true, validUrl: true, time: true });
+  assert.match(outline, /article[\s\S]*h2[\s\S]*time/);
+  assert.doesNotMatch(JSON.stringify(failure), /secret|Violet|Blue|nature\.com|Flight|Lanterns|12345678/i);
+});
+
+test('统一后台：入口不安全或卡片外层改版时先存限长骨架，即使全部漏读也不带内容', async () => {
+  const invalid = mts.replace('https:', 'http:').replace('Peer review', '<button id="Jane">Jane jane@example.org</button>');
+  const changed = direct.replace('rp-c-research-content-card', 'new-card');
+  let failure;
+  await assert.rejects(run({ [list]: login, [dashboard]: board([changed, ...Array(6).fill(invalid)]) },
+    { setState: (s) => { failure = s.dashboardFailure; } }), { code: 'need-credential' });
+  assert.deepEqual([failure.parsed, failure.missed, failure.samples.length], [0, 7, 5]);
+  assert.ok(failure.samples.every((s) => !s.validUrl && s.outline.length <= 1200));
+  assert.doesNotMatch(JSON.stringify(failure), /secret|Jane|example|Violet|Blue|nature\.com/i);
 });
 
 test('统一后台：按入口分别匹配 Snapp 和 AIP，同刊完整标题双向唯一才合并', async () => {

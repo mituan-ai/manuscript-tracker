@@ -33,9 +33,10 @@ export async function emSignedIn(request, journal) {
 const fields = (obj) => obj && typeof obj === 'object'
   ? Object.keys(obj).filter((k) => /^[a-z][a-z0-9_]{0,39}$/i.test(k)).slice(0, 32).join(',') : '';
 
-export function parseSubmissions(data, log) {
+export function parseSubmissions(data, log, stats = {}) {
   const items = [];
   const warned = new Set();
+  const count = (reason) => { stats[reason] = (stats[reason] || 0) + 1; };
   function warn(row) {
     const shape = '[' + fields(row) + '] metadata=[' + fields(row?.metadata) + ']';
     if (warned.has(shape)) return;
@@ -43,16 +44,24 @@ export function parseSubmissions(data, log) {
     log('Submit your manuscript ' + shape, 'warn');
   }
   if (!Array.isArray(data)) {
+    count('invalidList');
     warn(data);
     return items;
   }
   for (const row of data) {
-    if (text(row?.status).toUpperCase() === 'INIT') continue;
+    if (text(row?.status).toUpperCase() === 'INIT') {
+      count('init');
+      continue;
+    }
     if (!row || !Object.hasOwn(row, 'submittedTime')) {
+      count('missingSubmittedTime');
       warn(row);
       continue;
     }
-    if (!row.submittedTime || typeof row.submittedTime === 'string' && !row.submittedTime.trim()) continue;
+    if (!row.submittedTime || typeof row.submittedTime === 'string' && !row.submittedTime.trim()) {
+      count('emptySubmittedTime');
+      continue;
+    }
     const meta = row.metadata;
     const title = [meta?.title, meta?.manuscriptTitle, meta?.articleTitle, meta?.fullTitle, meta?.article?.title, meta?.manuscript?.title]
       .map(value).find(Boolean) || '';
@@ -66,6 +75,8 @@ export function parseSubmissions(data, log) {
     const submittedAt = date(row.submittedTime);
     const updatedAt = date(row.emUpdatedTime) || date(row.updatedTime);
     if (!id || !journal || !status || !submittedAt) {
+      // 同一行有多处问题时只记第一处，跳过原因的条数之和与跳过数相等。
+      count(!id ? 'missingId' : !journal ? 'invalidJournal' : !status ? 'missingStatus' : 'invalidSubmittedTime');
       warn(row);
       continue;
     }
@@ -81,7 +92,16 @@ async function read(ctx) {
   const r = await ctx.request(API + 'submissions', { headers });
   if (r.status === 401 || r.status === 403 || r.url?.startsWith(EM_ID + '/')) return null;
   if (!r.ok) throw new Error('Submit your manuscript HTTP ' + r.status);
-  return { items: parseSubmissions(json(r.text), ctx.log) };
+  const data = json(r.text);
+  const reasons = {};
+  const items = parseSubmissions(data, ctx.log, reasons);
+  const drafts = (reasons.init || 0) + (reasons.emptySubmittedTime || 0);
+  const total = Array.isArray(data) ? data.length : null;
+  const skipped = total === null ? '?' : total - drafts - items.length;
+  const stats = `total=${total ?? '?'} drafts=${drafts} skipped=${skipped} parsed=${items.length}`;
+  const details = Object.entries(reasons).map(([reason, n]) => `${reason}=${n}`).join(' ');
+  await ctx.log(`Submit your manuscript ${stats} ${details}`.trim());
+  return { items };
 }
 
 export default {

@@ -120,10 +120,14 @@ test('GEMS 文件夹跳到 h4 标题的审稿页不导入', () => {
 });
 
 test('GEMS 请求被同站跳到别的页面时不当作原页面', async () => {
-  const { ctx } = setup({ home: author(view), view_ms: detail('Under Review') });
+  const { ctx, state } = setup({ home: author(view), view_ms: detail('Under Review') });
   const request = ctx.request;
   ctx.request = async (url) => ({ ...(await request(url)), url: url.includes('view_ms') ? AGU_HOME.replace('home', 'editor_home') : url });
   await assert.rejects(readSite(ctx, site), unrecognised);
+  const { form, actual, reason, outline } = state().failure;
+  assert.deepEqual([form, actual, reason], ['view_ms', 'editor_home', 'detail-form-changed']);
+  assert.match(outline, /table/);
+  assert.doesNotMatch(outline, /2026AV|Synthetic|Review|Stage/);
 });
 
 test('GEMS 旧版作者分区本身就是稿件表格时照常读出', () => {
