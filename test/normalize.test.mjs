@@ -317,6 +317,47 @@ const OLD = { status: 'Reject with the Option to Resubmit', submittedAt: ago(100
 const NEW = { status: 'Assigning Reviewers', submittedAt: ago(10) };
 const byId = (items) => Object.fromEntries(prepareItems(items).map((i) => [i.key, i]));
 
+test('旧稿仍显示已投稿、编辑处理或审稿中时，同刊同题的后投新稿使旧稿退出进行中', () => {
+  for (const make of [rex, s1]) {
+    for (const status of ['Submitted', 'With Editor', 'Under Review']) {
+      const o = make('TII-26-1000', { status, submittedAt: ago(60) });
+      const n = make('TII-26-2000', NEW);
+      const by = byId({ n, o });
+      assert.equal(by.o.stage, 'resubmitted');
+      assert.equal(by.o.relation, 'resubmission');
+      assert.equal(by.o.supersededBy, 'n');
+      assert.equal(by.o.resubmittedAs, n.manuscriptId);
+      assert.equal(by.o.status, status);
+      assert.equal(isActive(by.o), false);
+      assert.equal(isActive(by.n), true);
+    }
+  }
+});
+
+test('审稿中的旧稿不关联更早投稿、改题、跨刊、同号修改稿或已排除的记录', () => {
+  const o = rex('TII-26-1000', { status: 'Under Review', submittedAt: ago(60) });
+  const n = rex('TII-26-2000', NEW);
+  for (const other of [
+    { ...n, submittedAt: ago(90) },
+    { ...n, title: T + ' and Prognosis' },
+    { ...n, venue: 'Journal of Examples' },
+    { ...n, manuscriptId: o.manuscriptId + '.R1' },
+  ]) assert.equal(byId({ o, n: other }).o.stage, 'reviewing');
+  assert.equal(byId({ o: { ...o, unlinked: [n.manuscriptId] }, n }).o.stage, 'reviewing');
+  assert.equal(byId({ o: { ...o, status: 'Rejected' }, n }).o.stage, 'rejected');
+});
+
+test('审稿中的旧稿有两个同题候选时，即使后两篇能串成连续重投也不关联旧稿', () => {
+  const by = byId({
+    a: rex('TII-26-1000', { status: 'Under Review', submittedAt: ago(150) }),
+    b: rex('TII-26-2000', OLD),
+    c: rex('TII-26-3000', NEW),
+  });
+  assert.equal(by.a.stage, 'reviewing');
+  assert.equal(by.a.supersededBy, undefined);
+  assert.equal(by.b.supersededBy, 'c');
+});
+
 test('TII：新稿同时来自 IEEE Author Portal 和 ScholarOne，旧稿仍认成已重投，只剩一篇进行中', () => {
   const by = byId({
     'scholarone:tii-ieee:TII-26-1000': s1('TII-26-1000', OLD),
