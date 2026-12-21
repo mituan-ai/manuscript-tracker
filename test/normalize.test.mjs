@@ -79,6 +79,38 @@ test('状态归类：各平台真实出现过的状态', () => {
   for (const [s, want] of Object.entries(cases)) assert.equal(stageOf(s), want, s);
 });
 
+test('否定录用决定、审稿邀请和允许重投分别判断', () => {
+  const cases = {
+    'Do not accept (12-Jan-2026)': 'rejected',
+    'Do not accept': 'rejected',
+    'Not accept': 'rejected',
+    'Cannot be accepted': 'rejected',
+    'Unable to accept': 'rejected',
+    'Accept (12-Jan-2026)': 'accepted',
+    'Accepted for review': 'reviewing',
+    'Reviewer unable to accept invitation': 'reviewing',
+    'Reject with Possibility for Resubmission': 'rejected',
+    'Reject with the Option to Resubmit': 'revision',
+  };
+  for (const [s, want] of Object.entries(cases)) assert.equal(stageOf(s), want, s);
+});
+
+test('区分单独结束、明确决定、分派审稿人和建议转投', () => {
+  const cases = {
+    Completed: 'expired',
+    'Not completed': 'unknown',
+    'Completed - Accept': 'accepted',
+    'Completed - Reject': 'rejected',
+    'Reviews completed': 'deciding',
+    'Awaiting Referee Assignment': 'editor',
+    'Awaiting Referee Reports': 'reviewing',
+    'Recommended for transfer: The corresponding author needs to choose another journal.': 'rejected',
+    'Recommended for transfer': 'unknown',
+    'Transfer completed': 'transferred',
+  };
+  for (const [s, want] of Object.entries(cases)) assert.equal(stageOf(s), want, s);
+});
+
 test('平台明确标注已重投时，单独的旧稿也退出进行中，保留原文', () => {
   const status = 'Resubmitted as new submission';
   const [it] = prepareItems({ a: { platform: 'ras', status } });
@@ -331,6 +363,28 @@ test('旧稿仍显示已投稿、编辑处理或审稿中时，同刊同题的�
       assert.equal(isActive(by.o), false);
       assert.equal(isActive(by.n), true);
     }
+  }
+});
+
+test('同题重投后又修回两次，旧稿指向新稿初版；另有同题作品时不关联', () => {
+  const revised = 'Minor Revision / a revision has been submitted';
+  const b = s1('TII-26-2000', { status: revised, submittedAt: ago(30) });
+  const r1 = s1('TII-26-2000.R1', { status: revised, submittedAt: ago(20) });
+  const r2 = s1('TII-26-2000.R2', { status: 'Accept', submittedAt: ago(10) });
+  const c = s1('TII-26-3000', { status: 'Under Review', submittedAt: ago(5) });
+  for (const old of [OLD, { status: 'Under Review', submittedAt: ago(100) }]) {
+    const a = s1('TII-26-1000', old);
+    const by = byId({ a, r2, r1, b });
+    assert.equal(by.a.stage, 'resubmitted');
+    assert.equal(by.a.relation, 'resubmission');
+    assert.equal(by.a.supersededBy, 'b');
+    assert.equal(by.a.resubmittedAs, b.manuscriptId);
+    assert.deepEqual([by.b.stage, by.r1.stage, by.r2.stage], ['revised', 'revised', 'accepted']);
+    assert.equal(isActive(by.a), false);
+
+    const competing = byId({ a, r2, r1, b, c });
+    assert.equal(competing.a.stage, stageOf(a.status));
+    assert.equal(competing.a.supersededBy, undefined);
   }
 });
 
