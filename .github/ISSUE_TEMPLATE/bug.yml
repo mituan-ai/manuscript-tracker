@@ -6,6 +6,8 @@ body:
   - type: markdown
     attributes:
       value: |
+        在扩展里点「反馈」会自动附上诊断。 / Click Feedback in the extension to include diagnostics automatically.
+
         **这里的内容所有人可见**：不要贴账号、密码、稿件标题、姓名和稿件编号，截图里也请遮住。不想公开请发邮件到 mituan@eonmaze.com。
 
         **Everything here is public**: don't post accounts, passwords, manuscript titles, names or manuscript IDs, and cover them in screenshots. To report privately, email mituan@eonmaze.com.
@@ -18,12 +20,17 @@ body:
     validations:
       required: true
   - type: textarea
-    id: what
+    id: extension_status
     attributes:
-      label: 发生了什么 / What happened
-      description: 你看到了什么？本来应该是什么？如果有提示或报错，请照抄原文。/ What did you see, and what did you expect? Copy any message word for word.
-      placeholder: |
-        例如：投稿网站上「Co-Authored Manuscripts」里有 2 篇稿件，扩展里一篇都没有；账号页 MDPI 卡片显示「已连接」，没有报错。
+      label: 扩展里显示的状态 / Status in the extension
+      placeholder: 扩展没有列出这篇稿件 / The manuscript is missing
+    validations:
+      required: true
+  - type: textarea
+    id: website_status
+    attributes:
+      label: 网站上显示的状态（照抄原文） / Status on the submission site (copy exactly)
+      placeholder: Awaiting Reviewer Scores
     validations:
       required: true
   - type: textarea
@@ -51,8 +58,17 @@ body:
   - type: input
     id: browser
     attributes:
-      label: 浏览器和系统 / Browser and OS
-      placeholder: Edge 142 / Windows 11
+      label: 浏览器 / Browser
+      placeholder: Edge 142
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: 操作系统 / Operating system
+      placeholder: Windows 11
+    validations:
+      required: true
   - type: input
     id: report
     attributes:

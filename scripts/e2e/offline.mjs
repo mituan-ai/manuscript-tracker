@@ -219,6 +219,8 @@ try {
   await p.click('dialog [data-send]');
   await p.waitForSelector('dialog [data-status]');
   const sent = await p.evaluate(() => globalThis.sent);
+  assert.equal(sent.from, 'settings');
+  assert.ok(!sent.focus && !sent.siteUrl);
   assert.equal(sent.note, 'e2e note');
   assert.match(sent.image, /^data:image\/jpeg;base64,/);
   assert.equal(sent.manuscripts.length, 8);
@@ -235,9 +237,45 @@ try {
   await p.click('dialog [data-send]');
   await p.waitForSelector('dialog [data-status]');
   const limited = await p.evaluate(() => globalThis.sent);
+  assert.ok(limited.version && limited.browser && limited.os && limited.uiLang);
   assert.equal(limited.platform, 'scholarone');
   assert.deepEqual(limited.platforms, {});
   assert.ok(!limited.logs && !limited.manuscripts && !limited.connections && !limited.image);
+  await p.click('dialog [data-close]');
+  await p.waitForSelector('dialog.report', { state: 'detached' });
+  await p.evaluate(async () => {
+    const state = await chrome.runtime.sendMessage({ type: 'ui:state' });
+    state.platforms = { wiley: { status: 'error' }, mdpi: { status: 'ok' } };
+    await (await import('./feedback.js')).openReport(state);
+  });
+  assert.equal(await platform.inputValue(), ''); // 不能仅因唯一失败就选 Wiley
+  const focus = p.locator('dialog [name=focus]');
+  await focus.selectOption('0');
+  assert.equal(await platform.inputValue(), 'web');
+  await p.selectOption('dialog [name=category]', 'support');
+  assert.ok(await focus.isHidden());
+  await p.fill('dialog [name=siteUrl]', 'https://demo.example.org/app?secret=test#login');
+  await p.uncheck('dialog [type=checkbox]');
+  await p.click('dialog [data-send]');
+  await p.waitForSelector('dialog [data-status]');
+  const request = await p.evaluate(() => globalThis.sent);
+  assert.equal(request.siteUrl, 'https://demo.example.org/app');
+  assert.equal(request.from, 'dashboard');
+  assert.ok(!('focus' in request) && !('manuscripts' in request));
+  await p.click('dialog [data-close]');
+  await p.waitForSelector('dialog.report', { state: 'detached' });
+  // 从指定稿件直接打开申请表，完整诊断同样不能带上指定稿件及其候选信息。
+  await p.evaluate(async () => {
+    const state = await chrome.runtime.sendMessage({ type: 'ui:state' });
+    await (await import('./feedback.js')).openReport(state, [], 'support', '', { focus: 'web:demo:1' });
+  });
+  assert.ok(await focus.isHidden());
+  await p.fill('dialog [name=siteUrl]', 'https://demo.example.org/app');
+  await p.click('dialog [data-send]');
+  await p.waitForSelector('dialog [data-status]');
+  const fullRequest = await p.evaluate(() => globalThis.sent);
+  assert.ok(!('focus' in fullRequest));
+  assert.ok(fullRequest.manuscripts.every((m) => !('candidates' in m)));
   await p.click('dialog [data-close]');
   // 页面里没接住的异常记进日志，带调用栈
   await p.evaluate(() => setTimeout(() => Promise.reject(new Error('e2e-crash'))));
@@ -254,6 +292,35 @@ try {
   await send('openPanel', { hash: '#ms=web%3Ademo%3A1' });
   await p.waitForSelector('.ms[aria-expanded=true]');
   assert.equal(await p.inputValue('#search'), '');
+  await p.click('[data-report-item]');
+  assert.match(await focus.locator('option:checked').innerText(), /Demo Journal · Accepted/);
+  assert.match(await focus.locator('option').nth(1).innerText(), /Under Review/);
+  assert.doesNotMatch(await focus.innerText(), /JOURNAL-D-26|Synthetic manuscript/);
+  await p.click('dialog [data-preview]');
+  const preview = JSON.parse(await p.locator('dialog pre').innerText());
+  assert.equal(preview.from, 'item');
+  assert.equal(preview.focus, sent.manuscripts.find((m) => m.status === 'Accepted').id);
+  await p.selectOption('dialog [name=category]', 'support');
+  assert.ok(await focus.isHidden() && await p.isHidden('dialog pre'));
+  await p.click('dialog [data-preview]');
+  assert.ok(!('focus' in JSON.parse(await p.locator('dialog pre').innerText())));
+  await p.selectOption('dialog [name=category]', 'stale');
+  assert.ok(await focus.isVisible() && await p.isHidden('dialog [name=siteUrl]'));
+  assert.match(await focus.locator('option:checked').innerText(), /Demo Journal · Accepted/);
+  await p.click('dialog [data-preview]');
+  assert.equal(JSON.parse(await p.locator('dialog pre').innerText()).focus, preview.focus);
+  await p.evaluate(() => {
+    globalThis.fetch = async (_, o) => { globalThis.sent = JSON.parse(o.body); return Response.json({ id: 'test' }); };
+  });
+  await p.uncheck('dialog [type=checkbox]');
+  await p.fill('dialog textarea', 'manual');
+  await p.click('dialog [data-send]');
+  await p.waitForSelector('dialog code');
+  const itemReport = await p.evaluate(() => globalThis.sent);
+  assert.equal(itemReport.focus, preview.focus);
+  assert.deepEqual(itemReport.manuscripts, [{ id: preview.focus, platform: 'web', venue: 'Demo Journal', status: 'Accepted' }]);
+  assert.ok(!itemReport.logs && !itemReport.connections && !itemReport.pages);
+  await p.click('dialog [data-close]');
   await p.goto(base + 'popup.html');
   await p.evaluate(async (text) => {
     await chrome.storage.local.set({ platforms: { wiley: { status: 'parse-error' } } });
@@ -263,6 +330,19 @@ try {
   await p.waitForSelector('#hereAdd');
   await p.waitForSelector('a.ms');
   assert.equal(await p.locator('.ms').first().evaluate((el) => el.tabIndex), 0);
+  await p.click('#footer [data-report]');
+  assert.equal(await platform.inputValue(), 'elsevier');
+  const urlField = p.locator('dialog [name=siteUrl]');
+  assert.ok(await urlField.isHidden());
+  await p.selectOption('dialog [name=category]', 'support');
+  await urlField.waitFor();
+  assert.equal(await urlField.inputValue(), 'https://track.authorhub.elsevier.com/');
+  await p.click('dialog [data-preview]');
+  const popup = JSON.parse(await p.locator('dialog pre').innerText());
+  assert.equal(popup.from, 'popup');
+  assert.equal(popup.here, 'track.authorhub.elsevier.com');
+  assert.equal(popup.shown.reviewing, 7);
+  await p.keyboard.press('Escape');
   // 旧版 web 数据走恢复和升级共用的迁移。模拟期刊权限和响应，实际运行弹窗、存储、后台与 offscreen。
   await open('settings');
   const site = 'advances-submit.agu.org';

@@ -1,0 +1,23 @@
+name: 提问或建议 / Question or suggestion
+description: 咨询用法或提出改进建议 / Ask how something works or suggest an improvement
+title: "[提问或建议] "
+labels: [question]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        在扩展里点「反馈」会自动附上诊断。 / Click Feedback in the extension to include diagnostics automatically.
+
+        这里的内容公开，请隐去账号、姓名、稿件标题和稿件号。
+        This form is public. Omit account details, names, manuscript titles and IDs.
+  - type: textarea
+    id: question
+    attributes:
+      label: 你的问题或建议 / Your question or suggestion
+      placeholder: 想完成什么？在哪一步遇到了困难？ / What would you like to do, and where did you get stuck?
+    validations:
+      required: true
+  - type: input
+    id: site
+    attributes:
+      label: 相关期刊或投稿网站（选填） / Journal or submission site (optional)

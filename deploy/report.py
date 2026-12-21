@@ -12,7 +12,8 @@ GITHUB_TOKEN = os.environ.get('GITHUB_TOKEN', '')
 GITHUB_REPO = os.environ.get('GITHUB_REPO', 'mituan-ai/manuscript-tracker-feedback')
 MAX_BYTES = 1024 * 1024
 RID = re.compile(r'[0-9]{8}-[a-f0-9]{6,24}')
-FIELDS = 'schema version browser os uiLang at settings platforms connections schedule manuscripts logs pages note category platform email image'.split()
+FIELDS = ('schema version browser os uiLang at settings platforms connections schedule manuscripts logs pages '
+          'note category platform email image focus siteUrl here from shown').split()
 wake = threading.Event()
 
 

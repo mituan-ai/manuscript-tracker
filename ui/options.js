@@ -160,7 +160,9 @@ function detailHtml(it) {
     ${facts.length ? `<div class="facts">${facts.map(([k, v]) => `<div><span>${k}</span>${esc(v)}</div>`).join('')}</div>` : ''}
     ${it.lastSeenAt ? `<div class="small muted">${L('上次确认', 'Last seen')} ${fmtDate(it.lastSeenAt)}</div>` : ''}
     ${timelineHtml(it)}
-    <div class="row">${['elsevier', 'aps'].includes(it.platform) ? `<button class="sm" data-tracked="${esc(it.key)}">${ICON.external}${L('去投稿网站查看', 'View on website')}</button>` : it.url ? `<a class="button sm" href="${esc(it.url)}" target="_blank">${ICON.external}${L('去投稿网站查看', 'View on website')}</a>` : ''}${it.manuscriptId ? `<button class="sm ghost" data-copy="${esc(it.manuscriptId)}">${L('复制稿件号', 'Copy ID')}</button>` : ''}${it.relation === 'resubmission' ? unlinkButton(it) : ''}${endActions(it)}</div>
+    <div class="row">${['elsevier', 'aps'].includes(it.platform) ? `<button class="sm" data-tracked="${esc(it.key)}">${ICON.external}${L('去投稿网站查看', 'View on website')}</button>` : it.url ? `<a class="button sm" href="${esc(it.url)}" target="_blank">${ICON.external}${L('去投稿网站查看', 'View on website')}</a>` : ''}${it.manuscriptId ? `<button class="sm ghost" data-copy="${esc(it.manuscriptId)}">${L('复制稿件号', 'Copy ID')}</button>` : ''}${it.relation === 'resubmission' ? unlinkButton(it) : ''}${endActions(it)}
+      <button class="sm ghost" data-report-item="${esc(it.key)}">${L('反馈这篇', 'Report this manuscript')}</button>
+    </div>
   </div>`;
 }
 
@@ -428,7 +430,7 @@ const askLine = () => `<a href="#" data-support>${L('申请支持新网站', 'Re
 document.addEventListener('click', (e) => {
   if (e.target.closest('[data-support]')) {
     e.preventDefault();
-    openReport(state, [], 'support');
+    openReport(state, [], 'support', '', { from: 'dashboard' });
   }
 });
 
@@ -1152,6 +1154,8 @@ document.body.addEventListener('click', async (e) => {
   const w = e.target.closest('[data-window]');
   if (w) send('ui:focusWindow', { windowId: Number(w.dataset.window) });
   const track = e.target.closest('[data-tracked]');
+  const item = e.target.closest('[data-report-item]');
+  if (item) openReport(state, [], 'auto', '', { from: 'item', focus: item.dataset.reportItem });
   if (track && !(await send('ui:openTracked', { key: track.dataset.tracked }))?.ok) toast(L('追踪信息不可用', 'Tracking information unavailable'));
   const u = e.target.closest('[data-unlink]');
   if (u) {
@@ -1278,7 +1282,7 @@ $('#copyMd').addEventListener('click', async () => {
   await navigator.clipboard.writeText(toMarkdown(state.items));
   toast(L('投稿记录已复制', 'Manuscripts copied'));
 });
-$('#sendReport').addEventListener('click', () => openReport(state));
+$('#sendReport').addEventListener('click', () => openReport(state, [], 'auto', '', { from: 'settings' }));
 $('#receipts').addEventListener('click', showReceipts);
 const refreshReceipts = async () => {
   $('#receipts').hidden = !(await chrome.storage.local.get('receipts')).receipts?.length;

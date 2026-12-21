@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseHTML } from 'linkedom';
-import { pageSummary, pagesSummary, buildReport, sendReport, scrub, shape } from '../lib/report.js';
+import { pageSummary, pagesSummary, buildReport, sendReport, scrub, shape, pagePlatform, submissionUrl } from '../lib/report.js';
 
 test('脱敏：去掉邮箱、稿件号、令牌和网址参数值，保留日期、状态码和期刊名', () => {
   const t = scrub('Sensors: jane@uni.edu JPCM-123456.R1 LL12345 on 2026-12-08 HTTP 403 https://mc.manuscriptcentral.com/tii?PARAMS=xik_abc&x=1#a ' + 'a'.repeat(40));
@@ -64,4 +64,50 @@ test('完整报告：平台错误、日志（含调用栈）、稿件状态记�
 test('报告的 HTTP 错误无需解析响应体', async () => {
   globalThis.fetch = async () => new Response('Too large', { status: 413 });
   await assert.rejects(sendReport({}), { status: 413 });
+});
+
+test('反馈网站按所在页面识别，申请支持网址不带凭据、查询和片段', () => {
+  for (const [host, id] of Object.entries({
+    'rp.tandfonline.com': 'tandf', 'advances-submit.agu.org': 'aip', 'mc03.manuscriptcentral.com': 'scholarone',
+    'track.authorhub.elsevier.com': 'elsevier', 'www.editorialmanager.com': 'web', 'openreview.net': 'openreview',
+    'authors.wiley.com.example.org': 'web', 'acsparagonplus.acs.org': 'acs', 'css.paperplaza.net': 'css',
+  })) assert.equal(pagePlatform('https://' + host + '/dashboard'), id);
+  assert.equal(submissionUrl('https://u:p@domain.org/path?secret=1#hash'), 'https://domain.org/path');
+  assert.equal(submissionUrl('file:///private'), '');
+});
+
+test('反馈指定原稿，区分修订版并只传同刊后续投稿分数，精简报告只留选中稿件四项', async () => {
+  const secret = 'Confidential title (mock)';
+  const status = 'Under Review';
+  const history = Array.from({ length: 22 }, (_, at) => ({ at, status }));
+  const it = { title: secret, venue: 'Journal', platform: 'scholarone', history, status, submittedAt: 50 };
+  const items = {
+    original: { ...it, manuscriptId: 'X-123', status: 'Major Revision', people: [{ name: 'Jane Doe' }] },
+    revision: { ...it, manuscriptId: 'X-123.R1', submittedAt: 60 },
+    other: { ...it, venue: 'Elsewhere', submittedAt: 70 },
+    earlier: { ...it, submittedAt: 10, manualEnd: { stage: 'expired', at: 22, status } },
+    noTitle: { ...it, submittedAt: 80, title: '' },
+  };
+  const logs = [{ msg: secret + ' Jane Doe X-123 a@b.org', source: 'web' }];
+  globalThis.chrome = { runtime: { getManifest: () => ({ version: '1.0' }) }, storage: { local: { get: async () => ({ logs }) } } };
+  const state = { items, settings: {}, platforms: {}, adapters: [] };
+  const pages = [{ url: 'https://mc.manuscriptcentral.com/demo?session=abc123', outline: secret }];
+  const r = await buildReport(state, pages, { from: 'popup', shown: { reviewing: 1 }, focus: 'original' });
+  const [a, b, c, d] = r.manuscripts;
+  assert.equal(r.focus, a.id);
+  assert.notEqual(a.id, b.id);
+  assert.equal(a.relation, 'revision');
+  assert.equal(a.supersededBy, b.id);
+  assert.deepEqual(d.manualEnd, { stage: 'expired', at: 22 });
+  assert.deepEqual(a.candidates, [{ id: b.id, score: 1 }]);
+  assert.equal(a.history.length, 20);
+  assert.equal(b.history.length, 6);
+  assert.equal(r.here, 'mc.manuscriptcentral.com');
+  assert.deepEqual(r.shown, { reviewing: 1 });
+  assert.doesNotMatch(JSON.stringify(r), /Confidential|Jane Doe|X-123|a@b|abc123|original/);
+  assert.match(c.id, /^[a-f0-9]{8}$/);
+  const limited = await buildReport(state, pages, { from: 'item', focus: 'other', include: false });
+  assert.equal(limited.focus, c.id);
+  assert.deepEqual(limited.manuscripts, [{ id: c.id, platform: 'scholarone', venue: 'Elsewhere', status }]);
+  assert.deepEqual(Object.keys(limited).sort(), ['browser','focus','from','manuscripts','os','platforms','schema','uiLang','version']);
 });
