@@ -212,6 +212,7 @@ test('OpenReview 普通登录超时保留窗口，中英文提示都不误报验
   await assert.rejects(openreview.run(ctx), (error) => {
     assert.equal(error.code, 'need-human');
     assert.equal(error.windowId, 42);
+    assert.equal(error.title, 'platform');
     const state = { adapters: [openreview], running: [], platforms: { openreview: { status: error.code, message: error.message, windowId: error.windowId } } };
     for (const [lang, expected] of [['zh', /没能自动登录/], ['en', /Could not sign in/]]) {
       setLang(lang);

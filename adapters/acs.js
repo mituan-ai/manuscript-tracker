@@ -112,7 +112,7 @@ export default {
     await requireAccess('acs', B('请允许访问 ACS 投稿和登录网站', 'Allow access to the ACS submission and login sites'));
     const result = await ctx.signIn({
       credId: 'acs', url: DASHBOARD, label: 'ACS', maxAttempts: 1,
-      verificationMessage: B('ACS：请在登录窗口里完成验证', 'ACS: finish verification in the sign-in window'),
+      verificationError: () => needHuman(B('ACS：请在登录窗口里完成验证', 'ACS: finish verification in the sign-in window'), { keep: true }),
       timeoutError: (w) => !w.page && parseError(B('等待 ACS 作者看板或登录页超时', 'Timed out waiting for the ACS dashboard or sign-in page')),
       opening: B('在最小化窗口里打开 ACS 作者看板', 'Opening the ACS author dashboard in a minimized window'),
       atLogin: (tab) => acsLogin(tab.url),

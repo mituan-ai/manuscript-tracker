@@ -35,6 +35,8 @@ function snappItem(d) {
   };
 }
 
+// 首次连接未能续登时，在横幅中直接提示保存账号。
+const accountHint = { title: 'message', level: 'action' };
 const expired = () => needHuman(B('请登录一次 Springer Nature', 'Sign in to Springer Nature once'));
 
 export default {
@@ -42,6 +44,7 @@ export default {
   label: 'Springer Nature Snapp',
   credIds: ['snapp'],
   openUrl: LIST,
+  errorHints: { 'need-credential': accountHint },
 
   async enabled(ctx) {
     return !!(await ctx.getState()).connected;
@@ -84,7 +87,7 @@ async function readSubmissions(ctx, open) {
   try {
     const list = (await listPage()) || (await signIn());
     if (!list) {
-      if (!(await ctx.getCred('snapp'))) throw needCredential(B('请保存 Springer Nature 账号', 'Save your Springer Nature account'));
+      if (!(await ctx.getCred('snapp'))) throw needCredential(B('请保存 Springer Nature 账号', 'Save your Springer Nature account'), accountHint);
       throw expired();
     }
     if (!list.list) throw parseError(B('Springer Nature 的稿件列表页没有认出来，可能改版了', 'The Springer Nature submissions page was not recognised; the site may have changed'));

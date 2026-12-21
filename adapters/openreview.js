@@ -7,6 +7,9 @@ import { parseDate } from '../lib/normalize.js';
 const HOME = 'https://openreview.net/';
 const LOGIN = HOME + 'login';
 const LIMIT = 100;
+// 窗口也可能只是自动登录超时，标题只写平台名。
+const windowHint = { title: 'platform' };
+const windowError = (message, keep = true) => needHuman(message, { ...windowHint, keep });
 
 export async function openreviewProfile() {
   const cookie = await chrome.cookies.get({ url: HOME, name: 'openreview.user' });
@@ -97,7 +100,7 @@ async function list(ctx, w, profile) {
       }).catch(() => []);
       return frame?.result;
     });
-    if (page?.kind === 'verification') throw needHuman(B('请在 OpenReview 窗口完成验证', 'Complete verification in the OpenReview window'), { keep: true });
+    if (page?.kind === 'verification') throw windowError(B('请在 OpenReview 窗口完成验证', 'Complete verification in the OpenReview window'));
     if (page?.kind === 'login') return null;
     if (page?.kind === 'timeout') throw new Error(B('读取投稿列表超时', 'Timed out reading submissions'));
     if (page?.kind !== 'notes') throw parseError(prefixB(page?.status ? 'HTTP ' + page.status : 'OpenReview', B('无法读取投稿列表', 'Could not read submissions')));
@@ -117,6 +120,7 @@ async function list(ctx, w, profile) {
 
 export default {
   id: 'openreview', label: 'OpenReview', credIds: ['openreview'], openUrl: LOGIN,
+  errorHints: { 'need-human': windowHint },
   async enabled(ctx) {
     return !!(await ctx.getState()).connected;
   },
@@ -126,8 +130,8 @@ export default {
     let login = !(await openreviewProfile());
     const result = await ctx.signIn({
       credId: 'openreview', url: login ? LOGIN : HOME, label: 'OpenReview', maxAttempts: 1,
-      verificationMessage: B('请在登录窗口中完成验证', 'Complete verification in the sign-in window'),
-      timeoutError: (w) => w.page?.kind !== 'verification' && needHuman(B('没能自动登录 OpenReview，请在窗口里手动登录', 'Could not sign in to OpenReview automatically. Sign in manually in the window.'), { keep: !!w.credId }),
+      verificationError: () => windowError(B('请在登录窗口中完成验证', 'Complete verification in the sign-in window')),
+      timeoutError: (w) => w.page?.kind !== 'verification' && windowError(B('没能自动登录 OpenReview，请在窗口里手动登录', 'Could not sign in to OpenReview automatically. Sign in manually in the window.'), !!w.credId),
       opening: B('在最小化窗口打开 OpenReview', 'Opening OpenReview in a minimized window'),
       atLogin: (tab) => openreviewLogin(tab.url),
       loginMessage: B('已到达 OpenReview 登录页', 'Reached OpenReview sign-in'),
