@@ -37,7 +37,9 @@ test('状态归类：各平台真实出现过的状态', () => {
     // Springer Nature
     'Transfer completed - done': 'transferred',
     'Submission withdrawn - done': 'withdrawn',
-    'To transfer - action needed': 'unknown',
+    'To transfer - action needed': 'rejected',
+    'You have an editor assessing your submission': 'reviewing',
+    'Transfer pending': 'unknown',
     "We've sent your submission to production": 'accepted',
     // MDPI
     'Author proofreading': 'accepted',
