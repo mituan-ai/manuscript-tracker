@@ -69,6 +69,35 @@ test('ARIA 表格（单页应用常见）和中文投稿系统', () => {
   assert.deepEqual(p.rows.map((r) => [r.id, stageOf(r.status)]), [['2026-0101', 'reviewing'], ['2026-0102', 'revision']]);
 });
 
+test('中文投稿列表：识别当前阶段、阶段和稿件号', () => {
+  const d = doc(`<table><tr><th>序号</th><th><a>稿号</a></th><th>标题</th><th>当前阶段</th></tr>
+    <tr><td>1</td><td>100001</td><td><a>示例研究</a></td><td>外审中</td></tr></table>
+    <table><tr><th>稿件号</th><th>阶段</th></tr><tr><td>DEMO-2</td><td>初审</td></tr></table>`);
+  const p = scanPage(d, 'https://journal.example.cn/');
+  assert.deepEqual(p.rows.map((r) => [r.id, r.title, r.status]), [['100001', '示例研究', '外审中'], ['DEMO-2', '', '初审']]);
+});
+
+test('Element UI：按列合并表头与表体，保留空列，排除滚动条占位和展开行', () => {
+  const header = `<table class="el-table__header"><thead><tr>
+    <th><input type="checkbox"></th><th></th><th><div class="cell">稿件号</div></th>
+    <th>题目</th><th>状态</th><th>投稿时间</th><th class="gutter"></th>
+  </tr></thead></table>`;
+  const body = `<table class="el-table__body"><tbody>
+    <tr><td></td><td>1</td><td><div class="cell"><span>2026/01/003</span></div></td>
+      <td><span>示例论文</span></td><td>初审</td><td>2026-01-01</td></tr>
+    <tr><td colspan="6">展开详情</td></tr>
+  </tbody></table>`;
+  const full = `<div class="el-table"><div class="el-table__header-wrapper">${header}</div>
+    <div class="el-table__body-wrapper is-scrolling-none">${body}</div></div>`;
+  for (const html of [full, header + body]) {
+    const p = scanPage(doc(html), 'https://journal.example.cn/');
+    assert.equal(p.tables, 1);
+    assert.deepEqual(p.rows, [{ id: '2026/01/003', title: '示例论文', status: '初审', submitted: '2026-01-01', updated: null, journal: null }]);
+  }
+  const separate = doc(`<div class="el-table">${header}</div><div class="el-table">${body}</div>`);
+  assert.deepEqual(scanPage(separate, 'https://journal.example.cn/').rows, []);
+});
+
 test('不是稿件列表时不猜：没有状态列、没有编号也没有像样的标题、登录页', () => {
   const noStatus = doc('<table><tr><th>ID</th><th>Title</th></tr><tr><td>1</td><td>Something long enough</td></tr></table>');
   assert.equal(scanPage(noStatus, 'https://a.example/').tables, 0);

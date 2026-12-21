@@ -239,7 +239,7 @@ try {
   assert.equal(await links.inputValue(), '');
   // 密钥被清理：丢掉解不开的密文，不再卡在「账号库无法读取」，之后能重新保存
   assert.ok((await add('EE-12345')).ok);
-  await idle(); // 等保存后触发的查询和面板刷新结束，再强制停止后台，避免切断消息通道。
+  await idle();
   await sw.evaluate(() => new Promise((resolve) => {
     indexedDB.open('submission-tracker-vault').onsuccess = (e) => {
       const tx = e.target.result.transaction('keys', 'readwrite');
@@ -247,10 +247,12 @@ try {
       tx.oncomplete = resolve;
     };
   }));
-  // 密钥缓存在内存里，像重启浏览器一样停掉后台再查
+  // 模拟重启以清掉内存中的密钥。查询结束后面板还会请求 ui:state，先离开面板，避免停后台时切断消息。
+  await p.goto('about:blank');
   const cdp = await ctx.newCDPSession(p);
   await cdp.send('ServiceWorker.enable');
   await cdp.send('ServiceWorker.stopAllWorkers');
+  await open('settings');
   assert.ok(!(await send('state')).vaultError);
   assert.ok((await add('FF-12345')).ok);
   assert.equal((await send('state')).creds.trackCounts.iop, 1);
@@ -279,6 +281,20 @@ try {
   await p.waitForSelector('[data-end=undo]');
   assert.equal((await send('state')).items['web:demo:OLD-1'].manualEnd.stage, 'resubmitted');
   assert.equal(await p.locator('.ms.done').count(), 2);
+  assert.equal(await p.locator('[data-filter]').count(), 4);
+  assert.ok(await p.isHidden('#endedFilters'));
+  await p.click('[data-filter=ended]');
+  assert.ok(await p.isVisible('[data-ended=all][aria-pressed=true]'));
+  assert.equal(await p.locator('.ms').count(), 2);
+  await p.click('[data-ended=accepted]');
+  assert.equal(await p.locator('.ms').count(), 1);
+  assert.equal(await p.getAttribute('.ms', 'data-key'), 'web:demo:NEW-2');
+  await p.click('[data-ended=rejected]');
+  assert.ok(await p.isVisible('#journals .empty'));
+  await p.click('[data-ended=all]');
+  assert.equal(await p.locator('.ms').count(), 2);
+  await p.click('[data-filter=all]');
+  assert.ok(await p.isHidden('#endedFilters'));
   await p.click('[data-end=undo]');
   await p.waitForSelector('.ms:not(.done)');
   assert.equal((await send('state')).items['web:demo:OLD-1'].manualEnd, undefined);
@@ -387,6 +403,13 @@ try {
   await p.waitForSelector('.ms');
   await waitUntil(async () => Object.values((await send('state')).items).some((i) => !i.unseen), () => '可见稿件仍全部未读');
   assert.ok((await send('state')).items['web:demo:1'].unseen);
+  await p.click('[data-filter=ended]');
+  await p.click('[data-ended=rejected]');
+  await p.fill('#search', 'Under Review');
+  assert.ok(await p.isHidden('#endedFilters'));
+  assert.equal(await p.locator('.ms').count(), 7);
+  await p.fill('#search', '');
+  assert.ok(await p.isVisible('[data-ended=rejected][aria-pressed=true]'));
   await p.fill('#search', 'not-in-results');
   await open('ms=web%3Ademo%3A1');
   await p.waitForSelector('.ms[aria-expanded=true]');

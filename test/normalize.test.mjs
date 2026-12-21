@@ -26,6 +26,8 @@ test('状态归类：各平台真实出现过的状态', () => {
     'ADE Assignment': 'editor',
     'Awaiting Reviewer Selection': 'reviewing',
     'Awaiting Reviewer Scores': 'reviewing',
+    'Awaiting Referee Reports': 'reviewing',
+    'All Referee Reports Received': 'deciding',
     'Awaiting Admin Processing': 'submitted',
     // IEEE Author Portal
     Accepted: 'accepted',
@@ -36,10 +38,12 @@ test('状态归类：各平台真实出现过的状态', () => {
     'Transfer completed - done': 'transferred',
     'Submission withdrawn - done': 'withdrawn',
     'To transfer - action needed': 'rejected',
-    'You have an editor assessing your submission': 'reviewing',
+    'You have an editor assessing your submission': 'editor',
     'Transfer pending': 'unknown',
     "We've sent your submission to production": 'accepted',
     // MDPI
+    'English correction done': 'accepted',
+    'English correction pending': 'unknown',
     'Author proofreading': 'accepted',
     'Website online': 'accepted',
     // RAS

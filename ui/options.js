@@ -1,7 +1,7 @@
 import { openReport, showReceipts } from "./feedback.js";
 // 追踪面板：稿件（按期刊）、账号（按期刊类型）、设置。
 import {
-  watchUnread, send, esc, ago, fmtDate, STAGES, stageOf, prepareItems, isActive, groupByJournal, FILTERS, FAMILIES, problems, lastCheckedAt,
+  watchUnread, send, esc, ago, fmtDate, STAGES, stageOf, prepareItems, isActive, groupByJournal, FILTERS, ENDED_FILTERS, FAMILIES, problems, lastCheckedAt,
   msRow, canNotify, rateUrl, journalHead, cleanStatus, peopleText, reviewText, reviewChange, toMarkdown, ICON, BRAND, footerHtml, toast,
   L, loc, currentLangPref, setLangPref, currentTheme, setTheme, THEME_TITLE, localizeAttrs, setHtml, onlyLogs, hasConnection,
   workId, familyOfItem, familyOfPage, familyOfS1, familyById, s1Clues, FAMILY_CHOICES,
@@ -18,6 +18,8 @@ const $$ = (s, root = document) => [...root.querySelectorAll(s)];
 
 let state = null;
 let filter = 'active';
+let endedFilter = 'all';
+const selectedFilter = () => filter === 'ended' ? ENDED_FILTERS[endedFilter] : FILTERS[filter];
 const expanded = new Set();
 const seenThisVisit = new Set(); // 打开面板时还没看过的稿件，这次浏览期间一直标"新"
 
@@ -47,7 +49,7 @@ function applyFocus() {
   if (f.ms) {
     const it = prepareItems(state.items).find((i) => i.key === f.ms);
     if (!it) return;
-    if (!FILTERS[filter].test(it)) filter = isActive(it) ? 'active' : 'all';
+    if (!selectedFilter().test(it)) filter = isActive(it) ? 'active' : 'all';
     expanded.add(it.key);
     renderManuscripts();
     const row = $(`.ms[data-key="${CSS.escape(it.key)}"]`);
@@ -127,6 +129,8 @@ function renderFilters(items) {
     })
     .join(''));
   $('#searchBox').hidden = items.length < SEARCH_FROM && !searching;
+  $('#endedFilters').hidden = filter !== 'ended' || searching;
+  for (const b of $$('#endedFilters button')) b.setAttribute('aria-pressed', b.dataset.ended === endedFilter);
 }
 
 function timelineHtml(it) {
@@ -232,10 +236,10 @@ function renderManuscripts() {
   const q = $('#search').value.trim().toLowerCase();
   const items = q
     ? all.filter((i) => [i.venue, i.manuscriptId, i.title, i.status].some((x) => String(x || '').toLowerCase().includes(q)))
-    : all.filter(FILTERS[filter].test);
+    : all.filter(selectedFilter().test);
 
   if (!items.length) {
-    const why = q
+    const why = q || (filter === 'ended' && endedFilter !== 'all')
       ? L('没有匹配的稿件', 'No matching manuscripts')
       : !all.length
         ? state.running.length ? L('正在查询稿件，首次查询通常需要几十秒…', 'Checking manuscripts. The first check can take up to a minute…') : L('尚未查到稿件，可点击右上角「立即查询」', 'No manuscripts found yet. Click Check now at the top right.')
@@ -1134,10 +1138,14 @@ $('#tabs').addEventListener('click', (e) => {
   const b = e.target.closest('[data-tab]');
   if (b) location.hash = b.dataset.tab === 'manuscripts' ? '' : b.dataset.tab;
 });
-$('#filterBtns').addEventListener('click', (e) => {
-  const t = e.target.closest('[data-filter]');
+$('#endedFilters').innerHTML = Object.entries(ENDED_FILTERS)
+  .map(([k, f]) => `<button type="button" class="sm ghost" data-ended="${k}">${f.label}</button>`)
+  .join('');
+$('#dash').addEventListener('click', (e) => {
+  const t = e.target.closest('[data-filter], [data-ended]');
   if (!t) return;
-  filter = t.dataset.filter;
+  filter = t.dataset.filter || 'ended';
+  endedFilter = t.dataset.ended || 'all';
   $('#search').value = '';
   renderManuscripts();
 });
