@@ -97,12 +97,10 @@ function diagnostic(h, d) {
     ` code=${!!h.code} id=${!!(h.id || d.id)} archivalStages=${!!h.archivalStages?.length} dateSubmitted=${!!d.dateSubmitted} decisionDate=${!!d.decisionDate}`;
 }
 
-/** 会话失效：没有账号时提示填写；有账号时在最小化窗口里走 ieee.org 统一登录（lib/worker.js 的 signInWindow）。 */
+/** ReX 会话失效时，打开看板让 Keycloak 用浏览器的登录续登。有账号时仍可自动填表。 */
 async function signIn(ctx) {
-  if (!(await ctx.getCred('ieee')))
-    throw needCredential(B('请登录一次 IEEE', 'Sign in to IEEE once'));
-  return ctx.signIn({
-    credId: 'ieee',
+  const data = await ctx.signIn({
+    credId: (await ctx.getCred('ieee')) ? 'ieee' : null,
     url: `${ORIGIN}/submission/dashboard`,
     label: 'IEEE Author Portal',
     // 登录完成后不一定回到看板：ReX 的 Keycloak 会跳回"最后一次未登录时请求的地址"，
@@ -111,6 +109,8 @@ async function signIn(ctx) {
     check: async (w) => (await search(ctx.request).catch(() => null)) || (await search((u, o) => fetchViaTab(w.tabId, u, o)).catch(() => null)),
     timeoutMs: 150000,
   });
+  if (!data) throw needCredential(B('请登录一次 IEEE', 'Sign in to IEEE once'));
+  return data;
 }
 
 export default {
