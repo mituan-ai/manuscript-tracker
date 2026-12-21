@@ -23,7 +23,7 @@ import web, { toItems, originPattern, rekeyLegacy } from './adapters/web.js';
 import { siteOf, listUrl, NATIVE_HOSTS } from './lib/scan.js';
 import { isSubmitUrl } from './lib/em-match.js';
 import { emSite, migrateEm } from './lib/em.js';
-import { s1SiteOf, parseS1Site, S1_SITE, s1Pattern, s1NeedsGrant, PERMISSION, SITE_PERMISSION, SESSION_SITES, LOGIN_PERMISSION, platformOrigins, connectionOrigins, pxpSite, PXP_SITE, pxpNeedsGrant, pxpPattern, ORCID_PERMISSION, SIAM_PERMISSION, MSUBMIT_PERMISSION, orcidKeyOf, orcidReturnOf, nestorJournal, emJournal, emJournalCode } from './lib/hosts.js';
+import { s1SiteOf, parseS1Site, S1_SITE, s1Pattern, s1NeedsGrant, PERMISSION, SITE_PERMISSION, SESSION_SITES, LOGIN_PERMISSION, platformOrigins, queryOrigins, connectionOrigins, pxpSite, PXP_SITE, pxpNeedsGrant, pxpPattern, ORCID_PERMISSION, SIAM_PERMISSION, MSUBMIT_PERMISSION, orcidKeyOf, orcidReturnOf, nestorJournal, emJournal, emJournalCode } from './lib/hosts.js';
 import { noteOrcidUse, orcidInfo } from './lib/orcid.js';
 import { extract } from './lib/dom.js';
 import { credentialOriginOk, sleep, request, formWith } from './lib/http.js';
@@ -1221,7 +1221,7 @@ async function uiState() {
     }))),
     // 你断开过的（打开它的页面时不会自动连上）
     sessionOff: (await Promise.all(Object.keys(SESSION_SITES).map(async (k) => (await getPlatformState(k)).off && k))).filter(Boolean),
-    granted: Object.fromEntries(await Promise.all(Object.entries(SITE_PERMISSION).map(async ([k, o]) => [k, await chrome.permissions.contains({ origins: k === 'emsubmit' ? platformOrigins(k) : [o] })]))),
+    granted: Object.fromEntries(await Promise.all(Object.keys(SITE_PERMISSION).map(async (k) => [k, await chrome.permissions.contains({ origins: queryOrigins(k) })]))),
     loginGranted: Object.fromEntries(await Promise.all(Object.entries(LOGIN_PERMISSION).map(async ([k, o]) => [k, await chrome.permissions.contains({ origins: [o] })]))),
     s1Rejected: rejectedSites('scholarone', s1.rejected, creds.creds),
     web: await webPages(),
