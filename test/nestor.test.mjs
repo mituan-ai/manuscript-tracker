@@ -47,7 +47,39 @@ test('NESTOR 后台读取三栏，稿号优先于内部编号，恢复备份后�
   assert.deepEqual(resolveItems(saved).map((x) => x.stage), ['revision', 'reviewing', 'accepted', 'expired']);
 });
 
-test('NESTOR 三栏明确为空才报零，缺栏、列表空壳、身份不对、HTTP 错误分别报错', async () => {
+const finalize = '<a href="/demo/edit/article/uuid/0123456789abcdef0123456789abcdef">Finalize submission</a>';
+const draft = `<li class="list-group-item">
+  <div class="article-reference"><span class="font-italic">Reference pending</span> —
+    <span class="label label-inverse-info-border">Article in preparation</span></div>
+  <div class="article-title font-italic">Title pending</div>
+  ${finalize}<button id="delete_0123456789abcdef0123456789abcdef">Delete article</button>
+</li>`;
+
+test('NESTOR 跳过未投完的草稿，同栏及其他栏的正式稿件照常读出', async () => {
+  const todo = '<li><span class="article-number">DEMO-17</span><span class="status">Upload files</span></li>';
+  const active = '<li><a href="/demo/article/72">Demo paper</a><span class="status">Under review</span></li>';
+  const { items } = await nestor.run(context(board(draft + todo, active)));
+  assert.deepEqual(items.map((it) => [it.section, it.manuscriptId, it.status]), [
+    ['To-do list', 'DEMO-17', 'Upload files'], ['In progress', '72', 'Under review'],
+  ]);
+});
+
+test('NESTOR 只有草稿时正常返回零篇，组合标记和单独的完成投稿链接都能识别', async () => {
+  for (const row of [draft, draft.replace(finalize, ''), '<li>' + finalize + '</li>'])
+    assert.deepEqual(await nestor.run(context(board(row))), { items: [] });
+});
+
+test('NESTOR 有正式稿号的编辑行缺状态仍报错，不把单个提示或无关链接当成草稿', async () => {
+  const numbered = '<li><span class="article-number">DEMO-17</span>' + finalize + '</li>';
+  await assert.rejects(nestor.run(context(board(draft + numbered))), { code: 'parse-error', message: /缺少字段 status/ });
+  for (const row of [
+    draft.replace(finalize, '').replace('Article in preparation', ''),
+    '<li>' + finalize.replace('Finalize submission', 'View article') + '</li>',
+    '<li>' + finalize.replace('/demo/', '/other/') + '</li>',
+  ]) await assert.rejects(nestor.run(context(board(row))), { code: 'parse-error', message: /manuscriptId/ });
+});
+
+test('NESTOR 三栏明确为空时报零，缺栏、列表空壳、身份不对、HTTP 错误分别报错', async () => {
   assert.deepEqual(await nestor.run(context(board())), { items: [] });
   assert.equal(EXTRACTORS.nestorPage(doc(board()), origin + '/dashboard').journal, 'demo');
   for (const html of [board().replace('Finished', 'Other'), board(''), board().replace(empty, '<li></li>')])

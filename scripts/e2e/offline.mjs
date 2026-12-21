@@ -562,7 +562,8 @@ try {
   const cards = ['To-do list', 'In progress', 'Finished'].map((name, i) =>
     '<div class="card"><div class="card-header"><h4>' + name + '</h4></div><ul class="list-group"><li>' +
     (i === 1 ? '<a href="/demo/article/51">Example</a><span class="status">Under review</span>' : '<i>No article</i>') + '</li></ul></div>');
-  await ctx.route(board, (route) => route.fulfill({ contentType: 'text/html', body: cards.join('') }));
+  cards[0] = cards[0].replace('<i>No article</i>', '<div class="article-reference"><span>Reference pending</span> — <span>Article in preparation</span></div>');
+  await ctx.route(board, (route) => route.fulfill({ contentType: 'text/html; charset=utf-8', body: cards.join('') }));
   await sw.evaluate(({ board, nestor }) => {
     const create = chrome.windows.create;
     const get = chrome.tabs.get;
@@ -615,11 +616,19 @@ try {
   assert.equal(await sw.evaluate(() => globalThis.nestorWindow), 'minimized');
   const state = await send('state');
   assert.equal(state.platforms.nestor.status, 'ok', state.platforms.nestor.message);
+  assert.equal(state.platforms.nestor.count, 1);
   assert.equal(state.items['nestor:demo:51'].status, 'Under review');
   assert.equal(state.items['nestor:demo:51'].url, board);
   assert.ok(!ctx.pages().some((tab) => tab.url() === board));
   assert.ok((await sw.evaluate(() => chrome.scripting.getRegisteredContentScripts())).some((s) => s.js.includes('content/login.js') && s.matches.includes(nestor + '/*')));
   console.log('✓ NESTOR 弹窗一次授权、后台遇登录页、最小化窗口读三栏、保存稿件并关窗');
+  cards[1] = cards[2].replace('Finished', 'In progress');
+  await send('refresh', { id: 'nestor' });
+  await idle();
+  const draftOnly = (await send('state')).platforms.nestor;
+  assert.equal(draftOnly.status, 'ok', draftOnly.message);
+  assert.equal(draftOnly.count, 0);
+  console.log('✓ NESTOR 草稿和正式稿并存时读出 1 篇，只有草稿时 0 篇，状态均为 ok');
   assert.deepEqual(errors.filter((e) => e !== 'e2e-crash'), []); // 上面故意触发的异常
   console.log('✓ 设置页、可见版本已读、稿件定位和弹窗键盘访问');
 } finally {
