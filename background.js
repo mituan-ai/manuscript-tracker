@@ -11,7 +11,8 @@ import iop from './adapters/iop.js';
 import aps, { parseApsEntries } from './adapters/aps.js';
 import mdpi from './adapters/mdpi.js';
 import wiley from './adapters/wiley.js';
-import aip, { migrateEjp } from './adapters/aip.js';
+import aip, { migrateEjp, pxpHome } from './adapters/aip.js';
+import { NATURE_SPD, isNatureSpd, readNatureSites } from './lib/nature.js';
 import snapp from './adapters/snapp.js';
 import acs, { acsInTab } from './adapters/acs.js';
 import tandf, { dashboardInTab } from './adapters/tandf.js';
@@ -19,6 +20,8 @@ import openreview, { openreviewProfile } from './adapters/openreview.js';
 import nestor from './adapters/nestor.js';
 import web, { toItems, originPattern, rekeyLegacy } from './adapters/web.js';
 import { siteOf, listUrl, NATIVE_HOSTS } from './lib/scan.js';
+import { isSubmitUrl } from './lib/em-match.js';
+import { emSite, migrateEm } from './lib/em.js';
 import { s1SiteOf, parseS1Site, S1_SITE, s1Pattern, s1NeedsGrant, PERMISSION, SITE_PERMISSION, SESSION_SITES, LOGIN_PERMISSION, platformOrigins, connectionOrigins, pxpSite, PXP_SITE, pxpNeedsGrant, pxpPattern, ORCID_PERMISSION, SIAM_PERMISSION, MSUBMIT_PERMISSION, orcidKeyOf, orcidReturnOf, tandfLogin, nestorJournal, emJournal, emJournalCode } from './lib/hosts.js';
 import { noteOrcidUse, orcidInfo } from './lib/orcid.js';
 import { extract } from './lib/dom.js';
@@ -397,8 +400,9 @@ async function migrate() {
     const { items = {}, 'state:web': web = {}, 'state:aip': aip = {} } = await chrome.storage.local.get(['items', 'state:web', 'state:aip']);
     rekeyLegacy(items);
     await stripTrackingUrls(items);
+    const em = migrateEm(items, web);
     const moved = migrateEjp(items, web, aip);
-    await chrome.storage.local.set({ items, ...(moved && { 'state:web': web, 'state:aip': aip }) });
+    await chrome.storage.local.set({ items, ...((em || moved) && { 'state:web': web }), ...(moved && { 'state:aip': aip }) });
   });
   // 0.8.1 及以前断开的平台（connected 是 false，从没连接过的没有这一项）：打开它的页面时不再自动连上
   for (const id of Object.keys(SESSION_SITES)) await updatePlatformState(id, (st) => (st.connected === false && st.off === undefined ? { ...st, off: true } : st));
@@ -649,6 +653,27 @@ async function addAipSite(url, journal) {
   return added;
 }
 
+// 总页不是期刊登录页。按分刊检查权限，一批新期刊只排一次查询，未授权的留给弹窗一次申请。
+async function noticeNatureSpd(tabId, manual = false) {
+  const started = epoch;
+  if (isWorkerTab(tabId)) return null;
+  const [frame] = await chrome.scripting.executeScript({ target: { tabId }, func: readNatureSites, args: [NATURE_SPD] }).catch(() => []);
+  const sites = frame?.result;
+  if (!sites?.length) return null;
+  const st = await getPlatformState('aip');
+  const patterns = [new URL(NATURE_SPD).origin + '/*', ...sites.map(pxpPattern)];
+  const allowed = await granted(patterns);
+  const origins = patterns.filter((o) => !allowed.includes(o));
+  const journals = sites.filter((site) => allowed.includes(pxpPattern(site)));
+  if (clearing || started !== epoch) return null;
+  if (!manual && st.off) return { off: true, origins };
+  if (journals.length && (manual || !st.connected || journals.some((site) => !st.sites?.[site]))) {
+    const tabs = journals.map((site) => ({ url: pxpHome(site) }));
+    await connectSession('aip', tabs, '打开了 Nature 跨刊账户页', { manual });
+  } else if (journals.some((site) => aipWaiting(st, pxpHome(site)))) retrySoon('aip', 1);
+  return { origins };
+}
+
 // ACS 回跳时可能先显示看板，随后才换好会话。手动接管的窗口短暂重试 users/me，
 // 成功才确认登录并直接排队。SPA 路由和加载完成事件可能指向同一次登录。
 const checkingAcs = new Set();
@@ -703,6 +728,7 @@ chrome.tabs.onUpdated.addListener(async (tabId, info, tab) => {
     return;
   }
   if (info.status !== 'complete') return;
+  if (isNatureSpd(tab.url)) return noticeNatureSpd(tabId);
   // 未登录也会先到看板外壳。等本人标签页出现列表后再确认这次手动登录。
   if (SESSION_SITES.tandf.pages.test(tab.url || '')) {
     if (!(await getPlatformState('tandf')).connected) return;
@@ -872,14 +898,14 @@ const granted = async (patterns) => (await Promise.all(patterns.map(async (o) =>
 async function syncWebScripts() {
   const { pages = {} } = await getPlatformState('web');
   // GEMS 同一页可能有多种身份，不能用只含表格的页面快照更新。
-  const matches = await granted([...new Set(Object.values(pages).filter((p) => !pxpSite(p.url)).map((p) => originPattern(p.url)))]);
+  const matches = await granted([...new Set(Object.values(pages).filter((p) => !pxpSite(p.url) && !isSubmitUrl(p.url)).map((p) => originPattern(p.url)))]);
   await syncScript({ id: WEB_SCRIPT, matches, js: ['content/capture.js'], runAt: 'document_idle', allFrames: true });
 }
 
 // eJournalPress 只给已授权的期刊注入。SIAM 和 msubmit 的通配权限来自清单，其他站点逐个申请。
 async function syncLoginScripts() {
-  const { sites = {} } = await getPlatformState('aip');
-  const journals = Object.keys(sites).filter((site) => PXP_SITE.test(site) && pxpNeedsGrant(site)).map(pxpPattern);
+  const { sites } = await getPlatformState('aip');
+  const journals = Object.keys(sites || {}).filter((site) => PXP_SITE.test(site) && pxpNeedsGrant(site)).map(pxpPattern);
   const origins = [...Object.values(LOGIN_PERMISSION), SITE_PERMISSION.nestor, ORCID_PERMISSION, SIAM_PERMISSION, MSUBMIT_PERMISSION, ...journals];
   await syncScript({ id: LOGIN_SCRIPT, matches: await granted([...new Set(origins)]), js: ['content/login.js'], runAt: 'document_idle' });
 }
@@ -931,7 +957,7 @@ async function mergeWebRows(site, rows, { url, journal, family, first = false, c
     const page = prev ? { ...prev } : { site, url, journal: journal || site, addedAt: Date.now(), more: [], ...(FAMILY_CHOICES.web.includes(family) && { family }) };
     if (journal) page.journal = journal;
     // 同一网站的其他列表页（例如另一个稿件文件夹）也记下，后台一起刷新
-    if (prev && url && url !== page.url && !(page.more || []).includes(url)) page.more = [...(page.more || []), url].slice(-5);
+    if (prev && url && url !== page.url && sameOrigin(url, new URL(page.url).origin) && !(page.more || []).includes(url)) page.more = [...(page.more || []), url].slice(-5);
     pages[site] = { ...page, status: 'ok', message: null, lastOkAt: Date.now(), count: prev?.count ?? clean.length };
     return { ...cur, pages };
   });
@@ -953,7 +979,7 @@ async function mergeWebRows(site, rows, { url, journal, family, first = false, c
 
 /** 你打开已添加网站的页面时，页面脚本把页面交过来识别。 */
 async function onWebPage(msg, sender) {
-  if (!sender.url || emJournal(sender.url) || pxpSite(sender.url) || isWorkerTab(sender.tab?.id)) return { ok: false };
+  if (!sender.url || isSubmitUrl(sender.url) || emJournal(sender.url) || pxpSite(sender.url) || isWorkerTab(sender.tab?.id)) return { ok: false };
   // 识别期间你移除了网站或全部清除：结果不再写回
   const gen = generation.web;
   const myEpoch = epoch;
@@ -1042,11 +1068,14 @@ async function restoreBackup(b, alive, replace) {
 
     const webState = await getPlatformState('web');
     const pages = { ...webState.pages };
+    const restoredSites = new Map();
     for (const p of Array.isArray(b.pages) ? b.pages : []) {
       if (!URL.canParse(p?.url)) continue;
       const u = new URL(p.url);
       const site = siteOf(u.href);
       if (!/^https?:$/.test(u.protocol) || NATIVE_HOSTS.test(u.hostname) || emJournal(u.href) || Object.hasOwn(pages, site)) continue;
+      // 旧备份没有添加时间，按备份顺序保留第一条的原站点键和本机标记。
+      if (emSite(p.site) === site) restoredSites.set(site, p.site);
       pages[site] = { site, url: listUrl(u.href), journal: cut(p.journal || site, 120), more: strArr(p.more).filter((x) => sameOrigin(x, u.origin)).map(listUrl).slice(0, 5), addedAt: Date.now(), ...(FAMILY_CHOICES.web.includes(p.family) && { family: p.family }) };
       result.pages++;
     }
@@ -1066,10 +1095,10 @@ async function restoreBackup(b, alive, replace) {
     rekeyLegacy(patch.items);
     const ejp = patch['state:aip'] || await getPlatformState('aip');
     const mergedWeb = patch['state:web'] || webState;
-    if (migrateEjp(patch.items, mergedWeb, ejp)) {
-      patch['state:web'] = mergedWeb;
-      patch['state:aip'] = ejp;
-    }
+    const em = migrateEm(patch.items, mergedWeb, restoredSites);
+    const moved = migrateEjp(patch.items, mergedWeb, ejp);
+    if (em || moved) patch['state:web'] = mergedWeb;
+    if (moved) patch['state:aip'] = ejp;
     return merged.vault;
   }, { alive, replace });
   if (!alive()) throw new Error('Cancelled');
@@ -1296,6 +1325,8 @@ async function onUiMessage(msg) {
       await updateBadge();
       return { ok: true };
     }
+    case 'ui:natureSpd':
+      return noticeNatureSpd(msg.tabId, !!msg.connect);
     case 'ui:aipSite': {
       // 在 AIP 期刊网站上点扩展图标（已连接 AIP）：这本期刊还没加进来就加上；在等你登录的，马上再查
       const url = String(msg.url || '');
@@ -1317,7 +1348,7 @@ async function onUiMessage(msg) {
       const first = !(await getPlatformState('web')).pages?.[site];
       const page = await mergeWebRows(site, Array.isArray(msg.rows) ? msg.rows : [], { url: u.href.split('#')[0], journal: cut(msg.journal, 120), family: msg.family, first, alive });
       if (!page || !alive()) return { ok: false };
-      if (Array.isArray(msg.folders))
+      if (Array.isArray(msg.folders) && sameOrigin(page.url, u.origin))
         await updatePlatformState('web', (cur) => {
           const p = cur.pages[site];
           const more = [...new Set([...(p.more || []), ...msg.folders.map(String).filter((f) => sameOrigin(f, u.origin)).map(listUrl)])].slice(-5);

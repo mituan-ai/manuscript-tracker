@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
 import { readNotes } from '../../adapters/openreview.js';
 import { readDashboard } from '../../adapters/tandf.js';
+import { naturePage } from '../../test/nature-page.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 // 与 browser.sh 一样，优先使用当前版本，缺失时可复用已安装的 Chrome for Testing。
@@ -444,6 +445,64 @@ try {
   assert.equal(popup.here, 'track.authorhub.elsevier.com');
   assert.equal(popup.shown.reviewing, 7);
   await p.keyboard.press('Escape');
+  // Nature 总页由真实的标签页加载事件触发，只有分刊请求用合成的 eJP 响应。
+  await open('settings');
+  const spd = 'https://mts-spd.nature.com/apps/spd.plex?example=1';
+  const journal = 'mts-demo.nature.com';
+  const journalUrl = 'https://' + journal + '/cgi-bin/main.plex';
+  const spdTab = await ctx.newPage();
+  const spdBody = naturePage([journalUrl + '?el=private1', journalUrl + '?el=private2']);
+  await spdTab.route(spd, (route) => route.fulfill({ contentType: 'text/html', body: spdBody }));
+  await sw.evaluate(() => {
+    globalThis.natureCalls = [];
+    globalThis.fetch = async (url) => {
+      globalThis.natureCalls.push(url);
+      const body = url.endsWith('form_type=home')
+        ? '<title>Demo Journal</title><div id="author-contents"><a href="?form_type=view_ms&ms_id=5">Details</a></div>'
+        : '<table><tr><th>Manuscript #</th><td>DEMO-005</td></tr><tr><th>Current Stage</th><td>Under Review</td></tr></table>';
+      return Object.defineProperty(new Response(body), 'url', { value: url });
+    };
+  });
+  await spdTab.goto(spd);
+  await waitUntil(async () => (await send('state')).sessions.aip?.sites.length, () => '打开 Nature 总页没有自动加入期刊');
+  await idle();
+  const nature = await send('state');
+  assert.deepEqual(nature.sessions.aip.sites, [[journal, 'Demo Journal']]);
+  assert.equal(nature.items['aip:' + journal + ':DEMO-005'].status, 'Under Review');
+  assert.doesNotMatch(JSON.stringify(nature.items), /SPD-001|el=private/);
+  const spdId = await sw.evaluate(async (url) => (await chrome.tabs.query({})).find((tab) => tab.url === url).id, spd);
+  await send('natureSpd', { tabId: spdId });
+  await idle();
+  assert.deepEqual(await sw.evaluate(() => globalThis.natureCalls), [journalUrl + '?form_type=home', journalUrl + '?form_type=view_ms&ms_id=5']);
+  assert.ok((await send('session', { id: 'aip', connect: false })).ok);
+  await spdTab.reload();
+  assert.ok((await send('natureSpd', { tabId: spdId })).off);
+  assert.equal((await send('state')).sessions.aip, null);
+  // 模拟浏览器只允许总页，直到用户点一次授权；仍用真实标签页和注入脚本。
+  await sw.evaluate((origin) => {
+    const contains = chrome.permissions.contains.bind(chrome.permissions);
+    chrome.permissions.contains = async (opts) => opts.origins?.includes(origin)
+      ? !!(await chrome.storage.session.get('natureAllowed')).natureAllowed : contains(opts);
+  }, 'https://' + journal + '/*');
+  await p.goto(base + 'popup.html');
+  await p.evaluate(async (tab) => {
+    chrome.tabs.query = async () => [tab];
+    chrome.permissions.request = async ({ origins }) => {
+      globalThis.natureGrant = origins;
+      await chrome.storage.session.set({ natureAllowed: true });
+      return true;
+    };
+    await import('./popup.js?mock-nature');
+  }, { id: spdId, url: spd });
+  await p.click('#hereSession');
+  await p.waitForSelector('#here .slim');
+  await idle();
+  assert.deepEqual(await p.evaluate(() => globalThis.natureGrant), ['https://' + journal + '/*']);
+  assert.deepEqual((await send('state')).sessions.aip.sites, [[journal, 'Demo Journal']]);
+  await spdTab.close();
+  await send('session', { id: 'aip', connect: false });
+  await sw.evaluate(() => chrome.storage.local.remove('state:aip'));
+  console.log('✓ Nature 跨刊页自动发现分刊、去重查询、断开后不自动重连、弹窗按刊授权');
   // 旧版 web 数据走恢复和升级共用的迁移。模拟期刊权限和响应，实际运行弹窗、存储、后台与 offscreen。
   await open('settings');
   const site = 'advances-submit.agu.org';
@@ -456,11 +515,27 @@ try {
     const page = { site, url, journal: 'AGU Advances', more: [url], lastOkAt: 10 };
     const old = { key: oldKey, platform: 'web', site, url, venue: page.journal, manuscriptId: '2026AV000001', title: 'Synthetic title', submittedAt: 5,
       status: 'Submitted', history: [{ status: 'Submitted', at: 10, initial: true }], unseen: true, unlinked: ['EX-2'] };
-    await chrome.storage.local.set({ items: { [oldKey]: old }, 'state:web': { pages: { [site]: page } } });
+    const pages = { [site]: page }, items = { [oldKey]: old };
+    for (const [host, addedAt] of [['www', 20], ['submit', 10]]) {
+      const site = (host === 'www' ? '' : 'submit.') + 'editorialmanager.com/demo';
+      const url = 'https://' + host + '.editorialmanager.com/Demo/list';
+      pages[site] = { site, url, journal: 'Demo', addedAt };
+      const key = 'web:' + site + ':EM-1';
+      items[key] = { ...old, key, site, url, manuscriptId: 'EM-1', unseen: host === 'www' };
+    }
+    await chrome.storage.local.set({ items, 'state:web': { pages } });
   }, { site, aguHome, oldKey });
   const legacy = await send('exportBackup', { password });
   assert.ok(legacy.ok);
-  assert.ok((await send('importBackup', { password, text: legacy.text })).ok);
+  // 本机已经移除了新版站点。导入旧备份时也不能重新登记。
+  await sw.evaluate(async () => {
+    const state = await chrome.storage.local.get('state:web');
+    delete state['state:web'].pages['submit.editorialmanager.com/demo'];
+    await chrome.storage.local.set(state);
+  });
+  const imported = await send('importBackup', { password, text: legacy.text });
+  assert.ok(imported.ok);
+  assert.equal(imported.pages, 0);
   await idle();
   const migrated = await send('state');
   assert.ok(!migrated.web.some((w) => w.site === site));
@@ -470,6 +545,25 @@ try {
   assert.equal(migrated.items[aguKey].unseen, true);
   assert.deepEqual(migrated.sessions.aip.sites, [[site, 'AGU Advances']]);
   assert.doesNotMatch(JSON.stringify(migrated.sessions.aip), /temporary/);
+  const em = 'editorialmanager.com/demo';
+  for (const path of ['submissions', 'list']) {
+    const blocked = await send('webAdd', { url: emSite + '/DEMO/' + path, rows: [{ id: 'EM-2', status: 'Submitted' }] });
+    assert.equal(blocked.ok, false);
+  }
+  assert.ok(!(await sw.evaluate(() => chrome.scripting.getRegisteredContentScripts()))
+    .some((s) => s.js.includes('content/capture.js') && s.matches.includes(emSite + '/*')));
+  const repeat = await send('webAdd', { url: 'https://www.editorialmanager.com/DEMO/list',
+    folders: ['https://www.editorialmanager.com/DEMO/other'], rows: [{ id: 'EM-1', status: 'Submitted' }] });
+  assert.equal(repeat.first, false);
+  const refreshed = await send('state');
+  assert.deepEqual(refreshed.web.map((w) => [w.site, w.host, w.count, w.more || []]), [[em, 'www.editorialmanager.com', 1, [
+    'https://www.editorialmanager.com/DEMO/list', 'https://www.editorialmanager.com/DEMO/other',
+  ]]]);
+  const emRows = Object.values(refreshed.items).filter((it) => it.platform === 'web');
+  assert.deepEqual(emRows.map((it) => [it.key, it.history.length, !!it.unseen]), [['web:' + em + ':EM-1', 1, false]]);
+  assert.ok((await send('webRemove', { site: em })).ok);
+  assert.ok(!Object.values((await send('state')).items).some((it) => it.platform === 'web'));
+  console.log('✓ EM 备份恢复移除新版网页入口、拒绝重新添加、旧版保留已读与同源授权');
   await p.goto(base + 'popup.html');
   const agu = {
     home: '<div id="author-contents"><a href="?form_type=view_ms&ms_id=123">Check Status</a></div>',

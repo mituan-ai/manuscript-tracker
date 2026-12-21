@@ -1,0 +1,197 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import webAdapter, { toItems } from '../adapters/web.js';
+import { NATIVE_HOSTS, siteOf } from '../lib/scan.js';
+import { resolveItems } from '../lib/normalize.js';
+import { emSite, migrateEm } from '../lib/em.js';
+import { applyResults, snapshot } from '../lib/store.js';
+
+const site = 'editorialmanager.com/demo';
+const alias = 'www.editorialmanager.com/DEMO';
+const page = { site, url: 'https://www.editorialmanager.com/Demo/AuthorMainMenu.aspx', journal: 'Demo' };
+const legacy = { site: alias, url: 'https://www.editorialmanager.com/DEMO/list', journal: 'My Demo', family: 'elsevier' };
+const row = (p, id, props) => ({
+  ...toItems(p, [{ id, title: 'Example manuscript title', status: 'Under Review', submitted: '2026-05-01' }])[0],
+  ...props,
+});
+const records = (...rows) => Object.fromEntries(rows.map((r) => [r.key, r]));
+
+test('EM：旧版 www 和裸域按刊归一，其他子域名、同号不同刊和修改稿独立', () => {
+  for (const url of [page.url, legacy.url, 'https://editorialmanager.com/dEmO']) assert.equal(siteOf(url), site);
+  for (const host of ['other.editorialmanager.com', 'submit.editorialmanager.com.example.org'])
+    assert.notEqual(siteOf('https://' + host + '/demo'), site);
+  const original = row(page, 'X-1');
+  const duplicate = row({ ...legacy, site: siteOf(legacy.url) }, 'X-1');
+  assert.deepEqual(snapshot([original, duplicate]).items, [original]);
+  const other = row({ ...page, site: siteOf('https://editorialmanager.com/other') }, 'X-1');
+  assert.equal(snapshot([original, other, row(page, 'X-1R1')]).items.length, 3);
+});
+
+test('EM：升级保留最早添加的站点、读过的状态、手动结束和双方历史，迁移独有稿件且可重复执行', () => {
+  const web = { pages: { [site]: { ...page, addedAt: 20 }, [alias]: { ...legacy, addedAt: 10 } } };
+  const manualEnd = { stage: 'expired', at: 15, status: 'Under Review' };
+  const early = row(legacy, 'X-1', { manualEnd, history: [{ at: 1, initial: true, status: 'Submitted' }], unlinked: ['A'] });
+  const later = row(page, 'X-1', { unseen: true, history: [{ at: 2, from: 'Submitted', status: 'Under Review' }], unlinked: ['B'] });
+  const items = records(later, early, row(page, 'X-2'), row(legacy, 'X-3', { unseen: true }));
+  migrateEm(items, web);
+  assert.deepEqual(web.pages, { [site]: { ...legacy, site, addedAt: 10, count: 3 } });
+  assert.deepEqual(Object.keys(items).sort(), ['X-1', 'X-2', 'X-3'].map((id) => 'web:' + site + ':' + id));
+  const kept = items[later.key];
+  assert.equal(kept.key, later.key);
+  assert.equal(kept.site, site);
+  assert.equal(kept.unseen, undefined);
+  assert.equal(items[row(page, 'X-3').key].unseen, true);
+  assert.deepEqual(kept.manualEnd, manualEnd);
+  assert.deepEqual(kept.history, [...early.history, ...later.history]);
+  assert.deepEqual(kept.unlinked, ['A', 'B']);
+  const before = structuredClone({ items, web });
+  migrateEm(items, web);
+  assert.deepEqual({ items, web }, before);
+});
+
+test('EM：旧站先添加时保留其未读状态，无稿号只按同刊同题同投稿日唯一补号', () => {
+  const numbered = row(page, 'X-1', { unseen: true });
+  const partial = row(legacy, '');
+  const web = { pages: { [alias]: { ...legacy, addedAt: 20 }, [site]: { ...page, addedAt: 10 } } };
+  const items = records(partial, numbered);
+  migrateEm(items, web);
+  assert.equal(web.pages[site].url, page.url);
+  assert.deepEqual(Object.keys(items), [numbered.key]);
+  assert.equal(items[numbered.key].unseen, true);
+  for (const rows of [[row(page, 'X-1R1'), numbered], [row(page, 'X-2', { submittedAt: 100 })], [row(page, 'X-3', { title: 'Another paper' })]]) {
+    const separate = records(partial, ...rows);
+    migrateEm(separate, {});
+    assert.equal(Object.keys(separate).length, rows.length + 1);
+  }
+});
+
+test('EM：恢复旧备份沿用首个入口的标记，补号时同步更新「不是同一篇」', () => {
+  const partial = row(legacy, '', { manualEnd: { stage: 'expired', status: 'Under Review', at: 5 } });
+  const full = row(page, 'X-1', { unseen: true });
+  const older = row(page, 'X-0', { title: 'Different title', unlinked: [partial.key] });
+  const items = records(full, partial, older);
+  const web = { pages: { [site]: { ...legacy, site } } };
+  migrateEm(items, web, new Map([[site, alias]]));
+  assert.deepEqual(items[full.key].manualEnd, partial.manualEnd);
+  assert.equal(items[full.key].unseen, undefined);
+  assert.deepEqual(items[older.key].unlinked, ['X-1']);
+  assert.equal(web.pages[site].count, 2);
+});
+
+test('EM：补号与反复切换入口不重复提醒，真正变化只通知一次', async () => {
+  const now = Date.now();
+  const full = row(page, 'X-1', { submittedAt: now });
+  const partial = row(legacy, '', { submittedAt: now });
+  const mem = { items: {} };
+  globalThis.chrome = { storage: { local: { get: async () => structuredClone(mem), set: async (v) => Object.assign(mem, v) } } };
+  const refresh = (...rows) => applyResults(snapshot(rows), { firstRun: false });
+  await applyResults([partial], { firstRun: true });
+  const first = structuredClone(mem.items[row(page, '').key]);
+  assert.deepEqual(await refresh(full), []);
+  assert.deepEqual(await refresh(partial, full), []);
+  assert.deepEqual(Object.keys(mem.items), [full.key]);
+  assert.deepEqual(mem.items[full.key].history, first.history);
+  const accepted = { ...partial, status: 'Accepted' };
+  assert.deepEqual((await refresh(accepted)).map((c) => c.type), ['status']);
+  assert.deepEqual(await refresh({ ...full, status: 'Accepted' }), []);
+  assert.equal(mem.items[full.key].history.length, 2);
+});
+
+const submit = { site: 'submit.editorialmanager.com/demo', url: 'https://submit.editorialmanager.com/DEMO/submissions', journal: 'Demo Journal' };
+const api = (props = {}) => ({
+  key: 'emsubmit:uuid', platform: 'emsubmit', url: submit.url, venue: 'Demo Journal', manuscriptId: 'uuid',
+  title: 'Example manuscript title', status: 'Under Review', submittedAt: new Date(2026, 4, 1, 12).getTime(), ...props,
+});
+
+test('新版 EM 域名不再由 web 扫描，移除旧站配置时保留无对应稿件', async () => {
+  assert.ok(NATIVE_HOSTS.test('submit.editorialmanager.com'));
+  assert.equal(emSite(submit.site), null);
+  assert.notEqual(siteOf(submit.url), site);
+  const web = { pages: { [submit.site]: submit } };
+  const ctx = { getState: async () => web, request: assert.fail, updateState: async () => {} };
+  assert.equal(await webAdapter.enabled(ctx), false);
+  assert.deepEqual((await webAdapter.run(ctx)).items, []);
+  const original = row(submit, '', { unseen: true });
+  const items = records(original);
+  assert.ok(migrateEm(items, web));
+  assert.deepEqual(web.pages, {});
+  assert.deepEqual(items, records(original));
+  assert.equal(resolveItems(items).length, 1);
+  assert.equal(migrateEm(items, web), false);
+});
+
+test('迁移到同刊旧版稿号，保留已读、历史、手动结束及排除关系，未匹配稿件仍可查阅', () => {
+  const web = { pages: { [submit.site]: submit, [site]: { ...page, more: [submit.url] } } };
+  const old = row(submit, '', { history: [{ at: 1, initial: true, status: 'Submitted' }],
+    manualEnd: { stage: 'expired', at: 3, status: 'Under Review' }, unlinked: ['B'] });
+  const legacy = row(page, 'X-1', { unseen: true, history: [{ at: 2, status: 'Under Review', from: 'Submitted' }] });
+  const other = row(submit, 'Y-2', { title: 'Unmatched', unlinked: [old.key], unseen: true });
+  const items = records(old, legacy, other);
+  migrateEm(items, web);
+  assert.deepEqual(web.pages, { [site]: { ...page, more: [], count: 1 } });
+  assert.equal(items[old.key], undefined);
+  assert.deepEqual(items[legacy.key].manualEnd, old.manualEnd);
+  assert.deepEqual(items[legacy.key].history.map((h) => h.at), [1, 2]);
+  assert.ok(!items[legacy.key].unseen);
+  assert.deepEqual(items[legacy.key].unlinked, ['B']);
+  assert.deepEqual(items[other.key].unlinked, ['X-1']);
+  assert.equal(items[other.key].unseen, true);
+  const before = structuredClone({ items, web });
+  migrateEm(items, web);
+  assert.deepEqual({ items, web }, before);
+});
+
+test('新版列表跨刊迁移按行内刊名，稿号冲突、同日同题多解和不同日期均保留', () => {
+  const old = row(submit, '', { venue: 'Other Journal', manualEnd: { status: 'Under Review', stage: 'expired', at: 4 } });
+  const current = api({ venue: 'Other Journal', url: submit.url.replace('DEMO', 'OTHER') });
+  const items = records(current, old, row(page, 'DEMO-1', { venue: 'Demo Journal' }));
+  migrateEm(items, {});
+  assert.equal(items[old.key], undefined);
+  assert.deepEqual(items[current.key].manualEnd, old.manualEnd);
+  const numbered = row(submit, 'X-2');
+  for (const rows of [
+    [numbered, api({ manuscriptId: 'X-1' })],
+    [old, current, { ...current, key: 'emsubmit:second', manuscriptId: 'X-1' }],
+    [old, { ...current, submittedAt: current.submittedAt + 86400000 }],
+    [old, api()],
+  ]) {
+    const separate = records(...rows);
+    migrateEm(separate, {});
+    assert.equal(Object.keys(separate).length, rows.length);
+  }
+});
+
+test('新版和旧版都在查时按完整稿号优先，无号要求同刊同题同日双向唯一，原记录各自保留', () => {
+  const full = row(page, 'X-1');
+  const both = records(full, api());
+  assert.deepEqual(resolveItems(both).map((it) => it.platform), ['emsubmit']);
+  assert.equal(Object.keys(both).length, 2);
+  assert.equal(resolveItems(records(full, api({ title: 'Corrected title', manuscriptId: 'X-1' }))).length, 1);
+  assert.equal(resolveItems(records(row(page, ''), api({ manuscriptId: 'X-1' }))).length, 1);
+  assert.equal(resolveItems(records(full, api({ manuscriptId: 'X-1R1' }))).length, 2);
+  assert.equal(resolveItems(records(full, api({ url: submit.url.replace('DEMO', 'OTHER') }))).length, 2);
+  assert.equal(resolveItems(records(full, api({ title: '' }))).length, 2);
+  assert.equal(resolveItems(records(full, api({ submittedAt: null }))).length, 2);
+  assert.equal(resolveItems(records(full, row(page, 'X-2'), api())).length, 3);
+  assert.equal(resolveItems(records(full, api(), api({ key: 'emsubmit:other', manuscriptId: 'other' }))).length, 3);
+});
+
+test('首次连接新版时再匹配孤立记录，补录不重复通知，状态变化只提醒一次', async () => {
+  const now = Date.now();
+  const old = row(submit, '', { submittedAt: now, history: [{ at: 1, status: 'Under Review', initial: true }],
+    manualEnd: { stage: 'expired', at: 2, status: 'Under Review' } });
+  const mem = { items: records(old) };
+  migrateEm(mem.items, { pages: { [submit.site]: submit } });
+  globalThis.chrome = { storage: { local: { get: async () => structuredClone(mem), set: async (v) => Object.assign(mem, v) } } };
+  const paper = api({ submittedAt: now });
+  assert.deepEqual(await applyResults([paper], { firstRun: false }), []);
+  assert.deepEqual(Object.keys(mem.items), [paper.key]);
+  assert.deepEqual(mem.items[paper.key].manualEnd, old.manualEnd);
+  assert.deepEqual(mem.items[paper.key].history, old.history);
+  const result = { ...paper, status: 'Accepted' };
+  assert.deepEqual((await applyResults([result], { firstRun: false })).map((c) => c.type), ['status']);
+  assert.equal(mem.items[paper.key].manualEnd.invalidated, true);
+  assert.deepEqual(await applyResults([result], { firstRun: false }), []);
+  assert.deepEqual(await applyResults([row(page, 'X-1', { submittedAt: now })], { firstRun: false }), []);
+  assert.equal(resolveItems(mem.items).length, 1);
+});

@@ -74,7 +74,8 @@ test('新版 EM 限定新版列表和对应期刊回跳，不接管旧版 EM，�
   for (const url of [board, site + '/DEMO/default.aspx', identity, login.replace('ELSEVIER', 'OTHER'), login.replace('DEMO/', 'OTHER/'),
     login.replace(site, 'https://example.invalid'), login + '&redirectUrl=https://example.invalid', login.replace('https:', 'http:')])
     assert.equal(credentialOriginOk('emsubmit', url), false, url);
-  for (const url of [board + 'Other', board.replace('https:', 'http:'), board.replace('submit.', 'www.'), site + '/DEMO/default.aspx'])
+  assert.equal(sessionSiteOf(site + '/DEMO/default.aspx'), 'emsubmit');
+  for (const url of [board.replace('https:', 'http:'), board.replace('submit.', 'www.')])
     assert.equal(sessionSiteOf(url), null);
   assert.equal(emsubmit.openUrlFor({ journal: 'DEMO' }), board);
   assert.equal(familyOf('emsubmit').id, 'elsevier');
