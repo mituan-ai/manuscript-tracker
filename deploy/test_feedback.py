@@ -131,9 +131,9 @@ class Feedback(unittest.TestCase):
                               focus=m['id'], manuscripts=[m, dict(m, platform='rex'), dict(m, hidden=True, stage='revised')],
                               logs=[log, dict(log, stack='at check (file.js:1)'), dict(level='info', msg='quiet')], **{'from': 'item'}))
         result = issue('test', r)
-        self.assertEqual(result['title'], '状态 · scholarone/demo · v1.0.0 · 重复1 · 未识别2 · 状态不一致 请查看 [邮箱已隐藏]')
+        self.assertEqual(result['title'], '状态 · scholarone/demo · v1.0.0（旧） · 重复1 · 未识别2 · 状态不一致 请查看 [邮箱已隐藏]')
         body = result['body']
-        for part in ['> 状态不一致\n> 请查看', 'v1.0.0 · item', 'abcdef12', 'AA-999', 'Unknown status → unknown',
+        for part in ['> 状态不一致\n> 请查看', 'v1.0.0（旧） · item', 'abcdef12', 'AA-999', 'Unknown status → unknown',
                      '历史 2 条', 'ff123456 (0.812)', '手动结束 expired', '未打开作者中心的子站 demo',
                      'adapters/scholarone.js', '未识别状态 Unknown status × 2', 'ScholarOne × 2', '| aps | error |']:
             self.assertIn(part, body)
