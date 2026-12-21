@@ -56,6 +56,7 @@ const PLATFORM_LABEL = {
   openreview: 'OpenReview',
   nestor: 'A&A NESTOR',
   frontiers: 'Frontiers',
+  inderscience: 'Inderscience',
   aip: PLATFORM_NAME.aip,
   snapp: 'Springer Nature Snapp',
   get web() {

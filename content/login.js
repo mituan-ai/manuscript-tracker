@@ -43,6 +43,7 @@
     : pageUrl.origin === 'https://id.editorialmanager.com' && pageUrl.pathname === '/' ? 'emsubmit'
     : location.origin === 'https://login.acs.org' && /^\/u\/login\/?$/.test(location.pathname) ? 'acs'
     : pageUrl.origin === 'https://www.frontiersin.org' && /^\/people\/login\/?$/.test(pageUrl.pathname) ? 'frontiers'
+    : pageUrl.origin === 'https://www.indersciencesubmissions.com' ? 'inderscience'
     : pageUrl.origin === 'https://nestor.aanda.org' ? 'nestor'
     : host === 'auth.mdpi.com' ? 'mdpi'
     : isEjp ? 'aip'
@@ -196,6 +197,11 @@
       verify: () => verification() || [...document.querySelectorAll('iframe[src*=captcha i], input[name*=captcha i], .g-recaptcha, .h-captcha')].some(shown),
       orcid: 'button, a, [role=button]', orcidText: /^(?:Continue with )?ORCID$/i,
     },
+    inderscience: {
+      user: 'input[name=txtUsername]', pass: 'input[type=password][name=txtPassword]',
+      submit: 'input[type=submit][name=cmdSubmit][value="Log in"]', formSelector: 'form:has(input[name=txtPassword])',
+      requirePassword: true, valid: inderscienceForm, beforeLogin: beforeInderscienceLogin,
+    },
     nestor: {
       orcidPath: '/redirect/orcid/auth', beforeLogin: beforeNestorLogin,
       user: '#inputEmail', pass: '#inputPassword', submit: 'button[type=submit], input[type=submit]',
@@ -215,6 +221,33 @@
     return /^Just a moment/i.test(document.title) ||
       [...document.querySelectorAll('input[autocomplete=one-time-code], input[id*="code" i], input[name*="code" i], input[maxlength="6"], input[inputmode=numeric], input[id*="otp" i], input[name*="otp" i], .cf-turnstile, #challenge-form, iframe[src*="challenges.cloudflare.com"]')].some(shown);
   }
+  function inderscienceForm() {
+    const f = FORMS.inderscience;
+    const pass = shown($(f.pass));
+    const form = pass?.form;
+    const submit = form?.querySelector(f.submit);
+    if (!submit || submit.form !== form || !shown($(f.user)) || $(f.user).form !== form) return false;
+    if ((submit.hasAttribute('formmethod') ? submit.formMethod : form.method) !== 'post') return false;
+    const action = submit.hasAttribute('formaction') ? submit.formAction : form.action;
+    return URL.canParse(action) && new URL(action).origin === pageUrl.origin;
+  }
+
+  function indersciencePage() {
+    if ($('iframe[src*="_Incapsula_Resource"], iframe[src*="captcha" i], .g-recaptcha, .h-captcha') ||
+        /incapsula incident id|request unsuccessful.*incapsula|access denied.*imperva|powered by imperva/i.test(textOf(document.body))) return 'verification';
+    // 已登录时页脚仍有隐藏的客服登录框。
+    if ($('a[href*="session/index.php?action=logout"]') && /Logged in as:/i.test(textOf($('.login')))) return 'signed-in';
+    const visible = (document.body?.innerText || '').replace(/\s+/g, ' ');
+    if (/(?:invalid|incorrect|wrong|unrecognised|unknown).{0,40}(?:user ?name|password|login|credentials)|(?:user ?name|password|login|log in|credentials).{0,60}(?:incorrect|invalid|wrong|failed|not (?:match|correct|recogni[sz]ed|valid|found))/i.test(visible)) return 'rejected';
+    return inderscienceForm() ? 'login' : 'missing-form';
+  }
+
+  function beforeInderscienceLogin(info, report) {
+    if (indPage === 'login') return true;
+    report(indPage);
+    return false;
+  }
+
   function frontiersForm() {
     const f = FORMS.frontiers;
     const submit = $(f.submit);
@@ -502,7 +535,7 @@
       const f = FORMS[platform];
       captureOn(() => ({ username: $(f.user)?.value.trim(), password: $(f.pass)?.value }), {
         clickSelector: f.submit,
-        formSelector: 'form',
+        formSelector: f.formSelector || 'form',
         keySelector: `${f.user}, ${f.pass}`,
       });
     } else if (platform === 'ieee') {
@@ -515,23 +548,26 @@
   }
 
   // ───────── 启动 ─────────
+  const indPage = platform === 'inderscience' && indersciencePage();
   const nestorChallenge = platform === 'nestor' && /captcha-delivery\.com|geo\.captcha|datadome.*(?:captcha|challenge)|(?:captcha|challenge).*datadome/i.test(document.documentElement.outerHTML);
   // 原表单提交，保留站点的防伪令牌。重设密码页和其他站点的表单不参与。
   const login = platform === 'nestor' && /^\/login(?:\/|$)/.test(location.pathname) && $('#inputPassword')?.closest('form');
   const nestorForm = login && login.querySelector('#inputEmail') && login.querySelector('input[name="_csrf_token"]')?.value &&
     login.querySelector(FORMS.nestor.submit) && new URL(login.getAttribute('action') || location.href, location.href).origin === pageUrl.origin;
   // ORCID 的登录表单晚于页面出现：看网址
-  const loginForm = platform === 'orcid' ? location.pathname.startsWith('/signin') : [...document.querySelectorAll('input[type=password]')].some((el) => el.offsetParent || el.getClientRects().length);
+  const loginForm = indPage ? indPage === 'login' || (indPage === 'rejected' && inderscienceForm())
+    : platform === 'orcid' ? location.pathname.startsWith('/signin') : [...document.querySelectorAll('input[type=password]')].some((el) => el.offsetParent || el.getClientRects().length);
   // 登录失败后的错误页（PaperPlaza 是一个没有密码框的 "Error message" 页），不能当成登录成功
-  const loginError =
+  const loginError = indPage ? indPage === 'rejected' :
     /^\s*error/i.test(document.title) ||
     !!loginErrorText() ||
     /login information is incorrect|incorrect (user|password|pin)|invalid (user ?id|password|login)|密码错误|用户名或密码/i.test((document.body?.textContent || '').slice(0, 20000));
-  const authorPage = platform === 'nestor' ? !nestorChallenge && [...document.querySelectorAll('.card .card-header h4')].some((h) => textOf(h) === 'To-do list') && !!$('.card ul.list-group')
+  const authorPage = indPage ? indPage === 'signed-in'
+    : platform === 'nestor' ? !nestorChallenge && [...document.querySelectorAll('.card .card-header h4')].some((h) => textOf(h) === 'To-do list') && !!$('.card ul.list-group')
     : platform === 'scholarone' && ['dashboard', 'menu'].includes(s1Info().kind);
   send({ type: 'tracker:hello', platform, loginForm, loginError, authorPage }).then((info) => {
     if (!info) {
-      if (platform === 'nestor') delete window.__submissionTracker; // 断开后在当前页重新连接时允许补注入
+      if (indPage || platform === 'nestor') delete window.__submissionTracker; // 断开后在当前页重新连接时允许补注入
       return;
     }
     role = info.role;
@@ -547,6 +583,7 @@
       else if (FORMS[platform]) workerForm(info);
       return;
     }
+    if (indPage && !loginForm) return;
     if (platform === 'nestor' && (!nestorForm || nestorChallenge)) return;
     capture = info.capture;
     setupCapture();

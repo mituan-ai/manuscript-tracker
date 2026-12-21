@@ -402,6 +402,7 @@ function slotHtml(s) {
 const SESSION_CRED = {
   emsubmit: { user: L('邮箱', 'Email'), hint: L('填写 Elsevier 账号。', 'Use your Elsevier account.') },
   acs: { user: 'ACS ID', hint: '' },
+  inderscience: { user: L('用户名', 'Username'), hint: '' },
   frontiers: { user: L('邮箱', 'Email'), hint: '' },
   openreview: { user: L('邮箱', 'Email'), hint: '' },
   nestor: { user: L('邮箱', 'Email'), hint: L('用 ORCID 登录的不用填。', 'Not needed if you sign in with ORCID.') },

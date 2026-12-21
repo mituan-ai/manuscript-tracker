@@ -55,6 +55,7 @@ The extension works per submission system, so every journal on a supported syste
 | **Taylor & Francis** Submission Portal | Journals on rp.tandfonline.com | Click the extension icon on the portal |
 | **ACS Publishing Center** | ACS journals on publish.acs.org | Click the extension icon on the author dashboard |
 | **Frontiers** | Frontiers journals | Click the extension icon on My Frontiers |
+| **Inderscience Submissions** | Inderscience journals | Click the extension icon on the submission site |
 | **A&A NESTOR** | Astronomy & Astrophysics | Click the extension icon on nestor.aanda.org |
 | **AIP Publishing** | Journal of Applied Physics, Applied Physics Letters and more | Sign in to the journal site once; added automatically |
 | **SIAM** | SIAM journals (e.g. SIMAX) | Sign in to the journal site, then click the extension icon |
