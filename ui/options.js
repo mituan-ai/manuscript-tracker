@@ -389,7 +389,10 @@ function slotHtml(s) {
   </div>`;
 }
 
-/** Wiley、MDPI、AIP、Springer Nature、T&F、ACS 的账号：你登录这些网站时会自动记下，这里只是备用的手动填写。 */
+/**
+ * 登录时自动记下的账号，这里是手动填写的备用入口。
+ * Accounts are saved at sign-in. Manual entry is a fallback.
+ */
 const SESSION_CRED = {
   emsubmit: { user: L('邮箱', 'Email'), hint: L('填写 Elsevier 账号。', 'Use your Elsevier account.') },
   acs: { user: 'ACS ID', hint: '' },
