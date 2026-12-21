@@ -6,6 +6,9 @@ import { snappPage } from '../lib/extract.js';
 import { stageOf } from '../lib/normalize.js';
 import { response } from './fake.mjs';
 import { request } from '../lib/http.js';
+import { authRejected } from '../lib/errors.js';
+import { problems } from '../lib/view.js';
+import { setLang } from '../lib/i18n.js';
 
 const { default: snapp } = await import('../adapters/snapp.js');
 
@@ -45,16 +48,36 @@ function mock(routes) {
 }
 const ctx = { request, log: () => {}, alive: () => true, known: async () => [], getCred: async () => null, getState: async () => ({}), extract: async (_n, html, url) => snappPage(doc(html), url), signIn: async () => null };
 
-test('Snapp：没登录（跳到 idp 登录页）→ 在最小化窗口里续登；续不上 → 请你登录一次', async () => {
+test('Snapp：先尝试窗口续登，首次连接失败且没保存账号时直接引导到账号页', async () => {
   mock({ '/your-submissions': ['https://idp-personal-authenticator.springernature.com/gateway?response_type=code', 200, page('<input type="email">')] });
   let opts = null;
-  await assert.rejects(snapp.run({ ...ctx, signIn: async (o) => ((opts = o), null) }), (e) => e.code === 'need-human');
+  await assert.rejects(snapp.run({ ...ctx, signIn: async (o) => ((opts = o), null) }), (e) => {
+    assert.equal(e.code, 'need-credential');
+    const state = { adapters: [snapp], running: [], granted: { snapp: true }, platforms: { snapp: { status: e.code, message: e.message } } };
+    setLang('zh');
+    const [p] = problems(state);
+    assert.deepEqual([p.level, p.family, p.fix, p.title, p.detail], ['action', 'springer-nature', 'account', '请保存 Springer Nature 账号', undefined]);
+    setLang('en');
+    assert.equal(problems(state)[0].title, 'Save your Springer Nature account');
+    state.platforms.snapp.lastOkAt = 1;
+    assert.equal(problems(state)[0].level, 'quiet');
+    state.items = { demo: { platform: 'snapp', status: 'You have an editor assessing your submission' } };
+    assert.equal(problems(state)[0].level, 'action');
+    return true;
+  });
   assert.equal(opts.credId, 'snapp');
   assert.ok(opts.ready(null, { url: `${ORIGIN}/your-submissions` }));
   assert.ok(!opts.ready(null, { url: 'https://idp-personal-authenticator.springernature.com/gateway' }));
   // 窗口回到列表页后再读一次
   const items = (await snapp.run({ ...ctx, signIn: async () => { mock({ '/your-submissions': [`${ORIGIN}/your-submissions`, 200, EMPTY] }); return { list: true, empty: true, details: [] }; } })).items;
   assert.deepEqual(items, []);
+});
+
+test('Snapp：已保存账号时保留密码被拒和需要人工登录的提示', async () => {
+  mock({ '/your-submissions': ['https://idp-personal-authenticator.springernature.com/gateway', 200, page('<input type="email">')] });
+  const saved = { ...ctx, getCred: async (id) => id === 'snapp' ? { username: 'demo' } : null };
+  await assert.rejects(snapp.run(saved), { code: 'need-human' });
+  await assert.rejects(snapp.run({ ...saved, signIn: async () => { throw authRejected(); } }), { code: 'auth-rejected' });
 });
 
 test('Snapp：没有稿件 → 0 篇；有稿件 → 读详情页', async () => {

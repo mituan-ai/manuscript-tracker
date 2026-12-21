@@ -70,7 +70,10 @@ export default {
         check: listPage,
       });
     const list = (await listPage()) || (await signIn());
-    if (!list) throw expired();
+    if (!list) {
+      if (!(await ctx.getCred('snapp'))) throw needCredential(B('请保存 Springer Nature 账号', 'Save your Springer Nature account'));
+      throw expired();
+    }
     if (!list.list) throw parseError(B('Springer Nature 的稿件列表页没有认出来，可能改版了', 'The Springer Nature submissions page was not recognised; the site may have changed'));
     if (!list.details.length && !list.empty) throw parseError(B('Springer Nature 的稿件列表里没有找到稿件链接，可能改版了', 'No manuscript links on the Springer Nature submissions page; the site may have changed'));
 
