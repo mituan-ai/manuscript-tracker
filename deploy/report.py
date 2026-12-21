@@ -143,12 +143,25 @@ def sweep():
             logging.warning('Cleanup or delivery failed %s', p.stem)
 
 
+def align(target):
+    # 公开仓库有人直接提 Issue 时会多跳号。私有仓库用关闭的占位号补齐，两边编号保持一致
+    latest = github('/issues?state=all&sort=created&direction=desc&per_page=1')
+    n = latest[0]['number'] if latest else 0
+    for _ in range(min(target - n - 1, 20)):
+        n = github('/issues', {'title': '编号占位', 'body': '与公开仓库编号对齐'}, 'POST')['number']
+        github(f'/issues/{n}', {'state': 'closed', 'state_reason': 'not_planned'}, 'PATCH')
+
+
 def open_issue(rid, r):
     # 先建公开的，私有的才能链接过去；每建一条就存盘，重试时跳过已建的
     if not r.get('_public'):
         r['_public'] = github('/issues', public(r), 'POST', PUBLIC_REPO)['number']
         save(DATA / (rid+'.json'), r)
     if not r.get('_issue'):
+        try:
+            align(r['_public'])
+        except Exception:
+            logging.warning('Issue number alignment failed')
         r['_issue'] = github('/issues', issue(rid, r), 'POST')['number']
         save(DATA / (rid+'.json'), r)
 

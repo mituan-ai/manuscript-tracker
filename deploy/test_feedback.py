@@ -38,23 +38,32 @@ class Feedback(unittest.TestCase):
         self.assertIn(b'&lt;script&gt;', page)
 
     def test_issue_flow(self):
-        calls = []
+        calls, numbers = [], {'manuscript-tracker': 4, 'manuscript-tracker-feedback': 2}
         def api(path, data=None, method=None, repo=report.GITHUB_REPO, timeout=None):
-            calls.append((repo.split('/')[1], path, method))
+            name = repo.split('/')[1]
+            calls.append((name, path, method))
             if method == 'POST':
-                return dict(number=len(calls))
+                numbers[name] += 1
+                return dict(number=numbers[name])
+            if path.startswith('/issues?'):
+                return [dict(number=numbers[name])]
             return dict(state='closed')
         with patch.object(report, 'GITHUB_TOKEN', 'x'), patch.object(report, 'github', side_effect=api):
             token = json.loads(self.call('', dict(schema=2, platforms={}, note='hi', email='a@b.c')))
             rid = token['id']
             report.open_issue(rid, report.read(report.DATA / (rid + '.json')))
             report.open_issue(rid, report.read(report.DATA / (rid + '.json')))  # 重试不重复建
-            self.assertEqual(json.loads(self.call('status', [token])), {rid: dict(state='closed', issue=1)})
-            self.assertEqual(json.loads(self.call('status', [token])), {rid: dict(state='closed', issue=1)})
-        # 第二次查进度走缓存
+            self.assertEqual(json.loads(self.call('status', [token])), {rid: dict(state='closed', issue=5)})
+            self.assertEqual(json.loads(self.call('status', [token])), {rid: dict(state='closed', issue=5)})
+        # 私有仓库落后 3 号：先补两个关闭的占位，正式 Issue 与公开同号；第二次查进度走缓存
+        private = 'manuscript-tracker-feedback'
         self.assertEqual(calls, [('manuscript-tracker', '/issues', 'POST'),
-                                 ('manuscript-tracker-feedback', '/issues', 'POST'),
-                                 ('manuscript-tracker', '/issues/1', None)])
+                                 (private, '/issues?state=all&sort=created&direction=desc&per_page=1', None),
+                                 (private, '/issues', 'POST'), (private, '/issues/3', 'PATCH'),
+                                 (private, '/issues', 'POST'), (private, '/issues/4', 'PATCH'),
+                                 (private, '/issues', 'POST'),
+                                 ('manuscript-tracker', '/issues/5', None)])
+        self.assertEqual(numbers[private], 5)
 
     def test_classify(self):
         r = dict(platforms={'scholarone': {'status': 'skipped'}}, note='private', browser='private', version='private')
