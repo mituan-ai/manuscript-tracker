@@ -22,7 +22,7 @@
     <a class="brand" href="#top" aria-label="mituan Manuscript Tracker"><img src="logo.svg" alt=""><span class="wordmark">mituan</span><span class="product"><span data-l="zh">投稿追踪</span><span data-l="en">Manuscript Tracker</span></span></a>
     <nav class="links">
       <a href="#features"><span data-l="zh">功能</span><span data-l="en">Features</span></a>
-      <a href="#support"><span data-l="zh">支持范围</span><span data-l="en">Journals</span></a>
+      <a href="#support"><span data-l="zh">支持范围</span><span data-l="en">Coverage</span></a>
       <a href="#security"><span data-l="zh">数据与隐私</span><span data-l="en">Privacy</span></a>
       <a href="#install"><span data-l="zh">安装</span><span data-l="en">Install</span></a>
       <a href="#faq"><span data-l="zh">常见问题</span><span data-l="en">FAQ</span></a>
@@ -46,7 +46,7 @@
       <p class="lead" data-l="en">Checks your submissions at IEEE, Elsevier, Springer Nature, Wiley, MDPI and more on a schedule, and tells you when a status changes. No more signing in to each system.</p>
       <div class="cta">
         <a class="btn primary lg" href="#install"><span data-l="zh">安装</span><span data-l="en">Install</span></a>
-        <a class="more" href="#support"><span data-l="zh">查看支持的期刊</span><span data-l="en">Supported journals</span></a>
+        <a class="more" href="#support"><span data-l="zh">查看支持的期刊和会议</span><span data-l="en">Journals and conferences</span></a>
       </div>
       <p class="facts"><span><span data-l="zh">免费，源码公开</span><span data-l="en">Free, source available</span></span><span><span data-l="zh">无需注册</span><span data-l="en">No sign-up</span></span><span><span data-l="zh">适用于 Edge 和 Chrome 等 Chromium 内核浏览器</span><span data-l="en">For Edge, Chrome and other Chromium browsers</span></span></p>
     </div>
@@ -79,11 +79,27 @@
     </div>
   </section>
 
-  <!-- 出版社剪影：只放确实有期刊能追踪的出版社，灰度、低对比，不抢主视觉 -->
+  <!-- 出版社与投稿平台。OpenReview 沿用 openreview.net 导航里的文字标识。 -->
   <div class="wrap logoband">
-    <div class="logos" role="img" aria-label="IEEE, Elsevier, Springer Nature, Wiley, MDPI, Taylor &amp; Francis, Sage, Oxford, Cambridge, PLOS"><img src="img/publishers/ieee.svg" alt="IEEE" loading="lazy"><img src="img/publishers/elsevier.svg" alt="Elsevier" loading="lazy"><img src="img/publishers/springer-nature.svg" alt="Springer Nature" loading="lazy"><img src="img/publishers/wiley.svg" alt="Wiley" loading="lazy"><img src="img/publishers/mdpi.svg" alt="MDPI" loading="lazy"><img src="img/publishers/taylor-francis.svg" alt="Taylor & Francis" loading="lazy"><img src="img/publishers/sage.svg" alt="Sage" loading="lazy"><img src="img/publishers/oxford.svg" alt="Oxford University Press" loading="lazy"><img src="img/publishers/cambridge.svg" alt="Cambridge University Press" loading="lazy"><img src="img/publishers/plos.svg" alt="PLOS" loading="lazy"></div>
+    <div class="logos" role="img" aria-label="IEEE, Elsevier, ACS (American Chemical Society), Springer Nature, Wiley, OpenReview.net, MDPI, Taylor &amp; Francis, Sage, Oxford University Press, Cambridge University Press, APS (American Physical Society), AIP Publishing, IOP Publishing, AGU, PLOS">
+      <img src="img/publishers/ieee.svg" alt="IEEE" loading="lazy">
+      <img src="img/publishers/elsevier.svg" alt="Elsevier" loading="lazy">
+      <img src="img/publishers/acs.svg" alt="ACS (American Chemical Society)" loading="lazy">
+      <img src="img/publishers/springer-nature.svg" alt="Springer Nature" loading="lazy">
+      <img src="img/publishers/wiley.svg" alt="Wiley" loading="lazy">
+      <span class="openreview" aria-hidden="true"><strong>OpenReview</strong>.net</span>
+      <img src="img/publishers/mdpi.svg" alt="MDPI" loading="lazy">
+      <img src="img/publishers/taylor-francis.svg" alt="Taylor &amp; Francis" loading="lazy">
+      <img src="img/publishers/sage.svg" alt="Sage" loading="lazy">
+      <img src="img/publishers/oxford.svg" alt="Oxford University Press" loading="lazy">
+      <img src="img/publishers/cambridge.svg" alt="Cambridge University Press" loading="lazy">
+      <img src="img/publishers/aps.svg" alt="APS (American Physical Society)" loading="lazy">
+      <img src="img/publishers/aip.svg" alt="AIP Publishing" loading="lazy">
+      <img src="img/publishers/iop.svg" alt="IOP Publishing" loading="lazy">
+      <img src="img/publishers/agu.svg" alt="AGU" loading="lazy">
+      <img src="img/publishers/plos.svg" alt="PLOS" loading="lazy">
+    </div>
   </div>
-
 
   <!-- 功能 -->
   <section class="wrap sec" id="features">
@@ -110,7 +126,7 @@
 
   <!-- 支持范围：对外只分「支持」「暂不支持」；验证情况见 docs/platform-coverage.md -->
   <section class="wrap sec" id="support">
-    <div class="head"><h2><span data-l="zh">支持范围</span><span data-l="en">Supported journals</span></h2></div>
+    <div class="head"><h2><span data-l="zh">支持范围</span><span data-l="en">Supported journals and conferences</span></h2></div>
     <div class="pubs">
       <article class="pub">
         <h3 class="pub-logo pub-logo--ieee"><svg viewBox="-0.3 -0.3 61.91 17" role="img" aria-label="IEEE"><use href="img/publishers/ieee.svg#logo"/></svg></h3>
@@ -150,12 +166,14 @@
       <article class="pub pub-more">
         <h3><span data-l="zh">其他出版社</span><span data-l="en">Other publishers</span></h3>
         <ul class="plist">
+          <li><b>ACS Publishing Center</b><span><span data-l="zh">JACS、ACS Nano</span><span data-l="en">JACS, ACS Nano</span></span></li>
+          <li><b>Taylor &amp; Francis</b><span><span data-l="zh">Journal of Marketing Management 等使用投稿门户或 ScholarOne 的期刊</span><span data-l="en">Journal of Marketing Management and other journals on the Submission Portal or ScholarOne</span></span></li>
+          <li><b>A&amp;A (NESTOR)</b><span>Astronomy &amp; Astrophysics</span></li>
           <li><b>AIP Publishing</b><span><span data-l="zh">Journal of Applied Physics、Applied Physics Letters</span><span data-l="en">Journal of Applied Physics, Applied Physics Letters</span></span></li>
-          <li><b>SIAM</b><span><span data-l="zh">SIMAX 等 SIAM 期刊</span><span data-l="en">SIMAX and other SIAM journals</span></span></li>
-          <li><b>AGU</b><span>AGU Advances</span></li>
+          <li><b><span data-l="zh">SIAM、AGU、GSA</span><span data-l="en">SIAM, AGU, GSA</span></b><span><span data-l="zh">使用 eJournalPress 的期刊，如 SIMAX、AGU Advances</span><span data-l="en">Journals on eJournalPress, including SIMAX and AGU Advances</span></span></li>
           <li><b>IOP Publishing</b><span><span data-l="zh">Journal of Physics 系列、Nanotechnology</span><span data-l="en">Journal of Physics series, Nanotechnology</span></span></li>
           <li><b>APS</b><span><span data-l="zh">PRL、PRX、PRB 等 Physical Review 期刊</span><span data-l="en">PRL, PRX, PRB and other Physical Review journals</span></span></li>
-          <li><b><span data-l="zh">Taylor &amp; Francis、Sage、Oxford、Cambridge</span><span data-l="en">Taylor &amp; Francis, Sage, Oxford, Cambridge</span></b><span><span data-l="zh">在 ScholarOne 上投稿的期刊</span><span data-l="en">Journals on ScholarOne</span></span></li>
+          <li><b><span data-l="zh">Sage、Oxford、Cambridge</span><span data-l="en">Sage, Oxford, Cambridge</span></b><span><span data-l="zh">在 ScholarOne 上投稿的期刊</span><span data-l="en">Journals on ScholarOne</span></span></li>
           <li><b><span data-l="zh">PLOS、Cell Press</span><span data-l="en">PLOS, Cell Press</span></b><span><span data-l="zh">在 Editorial Manager 上投稿的期刊</span><span data-l="en">Journals on Editorial Manager</span></span></li>
         </ul>
       </article>

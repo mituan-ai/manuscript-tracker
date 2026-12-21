@@ -167,10 +167,10 @@ html[data-lang="en"] .mock-top .brand .product { font-size: 14px; }
 .pub .sys { display: flex; flex-wrap: wrap; align-items: center; font-size: 13.5px; color: var(--muted); margin: 2px 0 0 -25px; clip-path: inset(0 0 0 25px); }
 .pub .sys > span::before { content: ""; display: inline-block; width: 1px; height: 10px; margin: 0 12px; vertical-align: -1px; background: var(--line-strong); }
 .pub .how { font-size: 12.5px; color: var(--faint); line-height: 1.6; }
-/* 其他出版社：出版社名加一行期刊 */
+/* 其他出版社：宽屏并排列出出版社与期刊，窄屏分两行 */
 .pub-more h3 { font-size: 21px; line-height: 1.3; }
 .plist { list-style: none; margin: 0; padding: 0; display: grid; }
-.plist li { display: grid; gap: 2px; padding: 9px 0; border-bottom: 1px solid var(--line); }
+.plist li { display: grid; grid-template-columns: 36% 1fr; gap: 12px; align-items: baseline; padding: 8px 0; border-bottom: 1px solid var(--line); }
 .plist b { font: 600 15.5px/1.4 var(--serif); color: var(--text); }
 .plist li > span { font-size: 13.5px; color: var(--muted); }
 /* 学会与会议、其他投稿网站：两栏，排在出版社网格下面 */
@@ -184,18 +184,24 @@ html[data-lang="en"] .mock-top .brand .product { font-size: 14px; }
 .side > div { display: grid; gap: 12px; align-content: start; }
 .side > div:first-child { padding-bottom: 16px; }
 .side > div + div { padding-top: 16px; border-top: 1px solid var(--line); }
-/* 首屏下面的出版社剪影：灰度、低对比，不抢主视觉。说明一行，Logo 一行两端对齐；各家按视觉大小微调高度 */
-.logoband { display: grid; gap: 14px; margin-top: -88px; margin-bottom: 132px; }
-.logoband .logos { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px 24px; }
-.logoband img { height: 17px; width: auto; filter: grayscale(1); opacity: .42; }
+/* 首屏下的出版社与投稿平台剪影。宽字标留出更多空间，按视觉大小微调高度。 */
+.logoband { margin-top: -88px; margin-bottom: 132px; }
+.logoband .logos { --logo-ink: var(--text); display: grid; grid-template-columns: .8fr 1fr .8fr 1.35fr .9fr 1.35fr .7fr 1fr;
+                   place-items: center; gap: 24px 18px; opacity: .46; }
+.logoband .openreview { font: 16px/1 Arial, sans-serif; color: var(--logo-ink); white-space: nowrap; }
+.logoband img { height: 17px; max-width: 100%; object-fit: contain; filter: grayscale(1) brightness(.7) contrast(1.5) invert(var(--invert, 0)); }
+.logoband img[src$="acs.svg"] { height: 19px; }
+.logoband img[src$="aps.svg"] { height: 27px; }
+.logoband img[src$="aip.svg"] { height: 25px; filter: brightness(0) invert(var(--invert, 0)); } /* 官方白色版 */
+.logoband img[src$="agu.svg"] { height: 21px; }
 .logoband img[src$="mdpi.svg"] { height: 24px; }
 .logoband img[src$="springer-nature.svg"] { height: 14px; }
 .logoband img[src$="elsevier.svg"] { height: 15px; }
 .logoband img[src$="cambridge.svg"] { height: 19px; }
 .logoband img[src$="oxford.svg"] { height: 21px; }
 .logoband img[src$="taylor-francis.svg"] { height: 19px; }
-:root[data-theme="dark"] .logoband img { filter: grayscale(1) invert(1); opacity: .5; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .logoband img { filter: grayscale(1) invert(1); opacity: .5; } }
+:root[data-theme="dark"] .logoband { --invert: 1; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .logoband { --invert: 1; } }
 /* 「没有你投稿的期刊？」：接在分组下面，上面一道细线，标题和按钮一行 */
 .nosup { border-top: 1px solid var(--line); }
 .nosup > .ask { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 28px; padding-top: 28px; }
@@ -340,6 +346,7 @@ footer { display: block; border-top: 1px solid var(--line); padding: 28px 0 40px
   .pub, .pub:nth-child(even), .groups > div, .groups > div + div { padding: 28px 0 24px; border-left: 0; }
   .pub + .pub, .groups > div + div { border-top: 1px solid var(--line); }
   .logoband { margin-top: -64px; margin-bottom: 104px; }
+  .logoband .logos { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .nosup > .ask { padding-top: 24px; }
   .flow { grid-template-columns: minmax(0, 1fr); justify-items: start; }
   .link { width: 1.5px; height: 52px; margin-left: 38px; place-items: center start; }
@@ -366,6 +373,9 @@ footer { display: block; border-top: 1px solid var(--line); padding: 28px 0 40px
   .pub .jlist li:not(:last-child)::after { content: "·"; margin: 0 9px; color: var(--faint); }
   .pub .jlist .jn { white-space: normal; overflow: visible; font-size: 15px; }
   .pub .jlist .js { display: none; }
+  .plist li { grid-template-columns: 1fr; gap: 2px; }
+  .groups .jlist .jn, .groups .jlist .js { white-space: normal; }
+  .groups .jlist .js { max-width: 45%; text-align: right; }
   h1, html[data-lang="en"] h1 { font-size: 38px; }
   h2 { font-size: 27px; }
   .lead { font-size: 16.5px; }
@@ -378,7 +388,8 @@ footer { display: block; border-top: 1px solid var(--line); padding: 28px 0 40px
   .points { grid-template-columns: minmax(0, 1fr); gap: 24px; }
   .flow { margin: 36px 0 40px; }
   .logoband { margin-top: -48px; margin-bottom: 72px; }
-  .logoband .logos { justify-content: flex-start; gap: 14px 26px; }
+  .logoband .logos { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+  .logoband img[src$="springer-nature.svg"], .logoband .openreview { grid-column: span 2; }
   .foot { justify-content: center; text-align: center; }
   .foot-meta, .foot-links { justify-content: center; }
   .brand .product { display: none; }
