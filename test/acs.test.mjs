@@ -5,7 +5,7 @@ import { runInNewContext } from 'node:vm';
 import { parseHTML } from 'linkedom';
 import './fake.mjs';
 import acs, { readAcsDashboard } from '../adapters/acs.js';
-import { connectionOrigins, platformOrigins, sessionSiteOf, s1SiteOf, UNSUPPORTED_SITES } from '../lib/hosts.js';
+import { connectionOrigins, platformOrigins, SESSION_SITES, sessionSiteOf, s1SiteOf, UNSUPPORTED_SITES } from '../lib/hosts.js';
 import { NATIVE_HOSTS } from '../lib/scan.js';
 import { credentialOriginOk } from '../lib/http.js';
 import { cleanVault } from '../lib/backup.js';
@@ -103,6 +103,10 @@ test('ACS 连接只申请投稿和登录两站，审稿站不作为作者来源�
   const origins = ['https://publish.acs.org/*', 'https://login.acs.org/*'];
   assert.deepEqual(platformOrigins('acs'), origins);
   assert.deepEqual(connectionOrigins('acs'), origins);
+  assert.deepEqual(SESSION_SITES.acs.connectHint, ['连接 ACS 投稿中心', 'Connect to ACS Publishing Center']);
+  assert.deepEqual(SESSION_SITES.tandf.connectHint, ['连接投稿门户', 'Connect to the Submission Portal']);
+  assert.ok(SESSION_SITES.acs.injectLogin(new URL(login).hostname));
+  assert.ok(!SESSION_SITES.acs.injectLogin(new URL(dashboard).hostname));
   const manifest = JSON.parse(readFileSync(new URL('../manifest.json', import.meta.url)));
   assert.ok(origins.every((o) => !manifest.host_permissions.includes(o)));
   for (const host of ['publish.acs.org', 'acsparagonplus.acs.org']) {
@@ -134,7 +138,7 @@ test('ACS 只在用户接口确认成功后记住账号，缺会话号及过期�
 });
 
 test('ACS 区分登录页、会话失效、超时和接口失败，同一窗口只发起一次续登', async (t) => {
-  const ctx = { log() {}, signIn: async (opts) => {
+  const ctx = { alive: () => true, log() {}, signIn: async (opts) => {
     assert.equal(opts.credId, 'acs');
     assert.ok(opts.atLogin({ url: login }));
     assert.ok(!opts.ready({}, { url: login }));

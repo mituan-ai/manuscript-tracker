@@ -8,11 +8,11 @@
 // 只读：只打开列表页和稿件详情页。
 
 import { sleep, signedOutOrThrow } from '../lib/http.js';
-import { PERMISSION, SESSION_SITES } from '../lib/hosts.js';
+import { requireAccess, SESSION_SITES } from '../lib/hosts.js';
 import { TrackerError, needCredential, needHuman, parseError } from '../lib/errors.js';
 import { parseDate, stageOf, STAGES } from '../lib/normalize.js';
 import { B, mapB } from '../lib/i18n.js';
-import { orcidPlan } from '../lib/orcid.js';
+import { loginPlan } from '../lib/orcid.js';
 import { snLinkIdentity, snLinkPairs } from '../lib/snlink.js';
 
 const ORIGIN = 'https://submission.springernature.com';
@@ -35,6 +35,8 @@ function snappItem(d) {
   };
 }
 
+// 首次连接未能续登时，在横幅中直接提示保存账号。
+const accountHint = { title: 'message', level: 'action' };
 const expired = () => needHuman(B('请登录一次 Springer Nature', 'Sign in to Springer Nature once'));
 
 export default {
@@ -42,14 +44,14 @@ export default {
   label: 'Springer Nature Snapp',
   credIds: ['snapp'],
   openUrl: LIST,
+  errorHints: { 'need-credential': accountHint },
 
   async enabled(ctx) {
     return !!(await ctx.getState()).connected;
   },
 
   async run(ctx) {
-    if (!(await chrome.permissions.contains({ origins: [PERMISSION.snapp] })))
-      throw needCredential(B('请允许访问 springernature.com', 'Allow access to springernature.com'));
+    await requireAccess('snapp', B('请允许访问 springernature.com', 'Allow access to springernature.com'));
     const open = async (url) => {
       const r = await ctx.request(url).catch((e) => signedOutOrThrow(e, url));
       if (!r) throw expired();
@@ -72,8 +74,7 @@ async function readSubmissions(ctx, open) {
     if (attempted) return null;
     attempted = true;
     return ctx.signIn({
-      credId: 'snapp',
-      ...((await ctx.getCred('snapp')) ? null : await orcidPlan(ctx, 'snapp')),
+      ...(await loginPlan(ctx, 'snapp')),
       url,
       label: 'Springer Nature',
       ready: (_w, tab) => SESSION_SITES.snapp.pages.test(tab.url || ''),
@@ -86,7 +87,7 @@ async function readSubmissions(ctx, open) {
   try {
     const list = (await listPage()) || (await signIn());
     if (!list) {
-      if (!(await ctx.getCred('snapp'))) throw needCredential(B('请保存 Springer Nature 账号', 'Save your Springer Nature account'));
+      if (!(await ctx.getCred('snapp'))) throw needCredential(B('请保存 Springer Nature 账号', 'Save your Springer Nature account'), accountHint);
       throw expired();
     }
     if (!list.list) throw parseError(B('Springer Nature 的稿件列表页没有认出来，可能改版了', 'The Springer Nature submissions page was not recognised; the site may have changed'));

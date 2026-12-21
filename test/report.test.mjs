@@ -68,7 +68,7 @@ test('报告的 HTTP 错误无需解析响应体', async () => {
 
 test('反馈网站按所在页面识别，申请支持网址不带凭据、查询和片段', () => {
   for (const [host, id] of Object.entries({
-    'rp.tandfonline.com': 'tandf', 'advances-submit.agu.org': 'aip', 'mc03.manuscriptcentral.com': 'scholarone',
+    'rp.tandfonline.com': 'tandf', 'advances-submit.agu.org': 'aip', 'demo.msubmit.net': 'aip', 'x.demo.msubmit.net': 'web', 'mc03.manuscriptcentral.com': 'scholarone',
     'track.authorhub.elsevier.com': 'elsevier', 'www.editorialmanager.com': 'web', 'openreview.net': 'openreview',
     'authors.wiley.com.example.org': 'web', 'acsparagonplus.acs.org': 'acs', 'css.paperplaza.net': 'css',
   })) assert.equal(pagePlatform('https://' + host + '/dashboard'), id);

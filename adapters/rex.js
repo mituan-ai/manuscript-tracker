@@ -100,7 +100,7 @@ function diagnostic(h, d) {
 /** ReX 会话失效时，打开看板让 Keycloak 用浏览器的登录续登。有账号时仍可自动填表。 */
 async function signIn(ctx) {
   const data = await ctx.signIn({
-    credId: (await ctx.getCred('ieee')) ? 'ieee' : null,
+    credId: 'ieee',
     url: `${ORIGIN}/submission/dashboard`,
     label: 'IEEE Author Portal',
     // 登录完成后不一定回到看板：ReX 的 Keycloak 会跳回"最后一次未登录时请求的地址"，

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import './fake.mjs';
 import emsubmit, { emSignedIn, parseSubmissions } from '../adapters/emsubmit.js';
 import { emJournal, sessionSiteOf, platformOrigins, connectionOrigins } from '../lib/hosts.js';
+import { signInWindow } from '../lib/worker.js';
 import { credentialOriginOk } from '../lib/http.js';
 import { cleanVault, newItems } from '../lib/backup.js';
 import { resolveItems, sameVersion } from '../lib/normalize.js';
@@ -113,6 +114,21 @@ test('新版 EM 401 和匿名页面不能自动连接，续登仅在返回看板
     } });
   assert.equal(result.items.length, 1);
   assert.equal(calls, 2);
+});
+
+test('新版 EM 跳转一次后仍未登录，立即关闭窗口并结束等待', async (t) => {
+  t.mock.method(globalThis, 'setTimeout', (fn) => fn());
+  let closed, redirects = 0, reads = 0;
+  chrome.windows = { create: async () => ({ id: 4, tabs: [{ id: 7 }] }), remove: async (id) => { closed = id; } };
+  chrome.tabs = { get: async () => ({ status: 'complete', url: board }), update: async () => { redirects++; } };
+  t.after(() => { delete chrome.windows; delete chrome.tabs; });
+  const ctx = {
+    log() {}, getState: async () => ({ journal: 'DEMO' }), getCred: async () => ({}),
+    request: async () => { assert.ok(++reads <= 3); return response(401, {}); },
+    signIn: (opts) => signInWindow(ctx, opts),
+  };
+  await assert.rejects(emsubmit.run(ctx), { code: 'need-human', message: /请登录 Elsevier/ });
+  assert.deepEqual([reads, redirects, closed], [3, 1, 4]);
 });
 
 test('新版 EM、邮件链接和旧版网页的同一篇只显示一次，保留审稿统计和其他期刊', () => {

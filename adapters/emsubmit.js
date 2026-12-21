@@ -1,6 +1,7 @@
 // Submit your manuscript 的列表接口跨期刊，期刊代码只决定登录和打开哪个入口。
-import { EM_CORE, EM_SUBMIT, EM_ID, emJournal, emJournalCode, SESSION_SITES, platformOrigins } from '../lib/hosts.js';
-import { needCredential, needHuman } from '../lib/errors.js';
+import { EM_CORE, EM_SUBMIT, EM_ID, emJournal, emJournalCode, SESSION_SITES, requireAccess } from '../lib/hosts.js';
+import { SIGN_IN_FAILED } from '../lib/worker.js';
+import { needHuman } from '../lib/errors.js';
 import { parseDate } from '../lib/normalize.js';
 import { B } from '../lib/i18n.js';
 
@@ -92,8 +93,7 @@ export default {
     return !!(await ctx.getState()).connected;
   },
   async run(ctx) {
-    if (!(await chrome.permissions.contains({ origins: platformOrigins('emsubmit') })))
-      throw needCredential(B('请允许访问 Elsevier 新版投稿和登录网站', 'Allow access to the Elsevier submission and sign-in sites'));
+    await requireAccess('emsubmit', B('请允许访问 Elsevier 新版投稿和登录网站', 'Allow access to the Elsevier submission and sign-in sites'));
     const result = await read(ctx);
     if (result) return result;
 
@@ -101,14 +101,14 @@ export default {
     const journal = emJournal(url);
     let redirected = false;
     const page = await ctx.signIn({
-      credId: 'emsubmit', url, label: 'Elsevier',
+      credId: 'emsubmit', url, label: 'Elsevier', maxAttempts: 1,
       ready: (_, tab) => SESSION_SITES.emsubmit.pages.test(tab.url),
       atLogin: (tab) => tab.status === 'complete' && tab.url?.startsWith(EM_ID + '/'),
       check: async (w) => {
         // 匿名也能停在 React 外壳。先让看板续登，仍未登录时走网站的 Sign in 入口一次。
         const result = await read(ctx);
         if (result) return result;
-        if (redirected) return 'login';
+        if (redirected) return SIGN_IN_FAILED;
         redirected = true;
         const query = new URLSearchParams({ provider: 'ELSEVIER', journalAcronym: journal, redirectUrl: EM_SUBMIT + '/' + journal + '/login-callback' });
         await chrome.tabs.update(w.tabId, { url: EM_ID + '/?' + query });

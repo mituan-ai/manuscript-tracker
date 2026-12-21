@@ -1,12 +1,15 @@
 // 用浏览器里已登录的 OpenReview 页面访问 API v2，不复制或保存令牌。
-import { openreviewLogin, platformOrigins, SESSION_SITES } from '../lib/hosts.js';
-import { needCredential, needHuman, parseError } from '../lib/errors.js';
+import { openreviewLogin, requireAccess, SESSION_SITES } from '../lib/hosts.js';
+import { needHuman, parseError } from '../lib/errors.js';
 import { B, prefixB } from '../lib/i18n.js';
 import { parseDate } from '../lib/normalize.js';
 
 const HOME = 'https://openreview.net/';
 const LOGIN = HOME + 'login';
 const LIMIT = 100;
+// 窗口也可能只是自动登录超时，标题只写平台名。
+const windowHint = { title: 'platform' };
+const windowError = (message, keep = true) => needHuman(message, { ...windowHint, keep });
 
 export async function openreviewProfile() {
   const cookie = await chrome.cookies.get({ url: HOME, name: 'openreview.user' });
@@ -88,17 +91,16 @@ function submission(n) {
 async function list(ctx, w, profile) {
   const items = [], seen = new Set();
   for (let offset = 0; ; ) {
-    if (ctx.alive && !ctx.alive()) throw new Error('Cancelled');
+    if (!ctx.alive()) throw new Error('Cancelled');
     const step = B('读取投稿列表，已查 ' + offset + ' 条作品', 'Reading submissions after ' + offset + ' works');
     ctx.log(step);
-    const start = Date.now();
-    const [frame] = await chrome.scripting.executeScript({
-      target: { tabId: w.tabId }, func: readNotes, args: [{ profile, offset, limit: LIMIT }],
-    }).catch(() => []);
-    const page = frame?.result;
-    ctx.requests.push({ status: page?.status || 0, ms: Date.now() - start });
-    if (ctx.requests.length > 8) ctx.requests.shift();
-    if (page?.kind === 'verification') throw needHuman(B('请在 OpenReview 窗口完成验证', 'Complete verification in the OpenReview window'), { keep: true });
+    const page = await ctx.request(async () => {
+      const [frame] = await chrome.scripting.executeScript({
+        target: { tabId: w.tabId }, func: readNotes, args: [{ profile, offset, limit: LIMIT }],
+      }).catch(() => []);
+      return frame?.result;
+    });
+    if (page?.kind === 'verification') throw windowError(B('请在 OpenReview 窗口完成验证', 'Complete verification in the OpenReview window'));
     if (page?.kind === 'login') return null;
     if (page?.kind === 'timeout') throw new Error(B('读取投稿列表超时', 'Timed out reading submissions'));
     if (page?.kind !== 'notes') throw parseError(prefixB(page?.status ? 'HTTP ' + page.status : 'OpenReview', B('无法读取投稿列表', 'Could not read submissions')));
@@ -118,31 +120,27 @@ async function list(ctx, w, profile) {
 
 export default {
   id: 'openreview', label: 'OpenReview', credIds: ['openreview'], openUrl: LOGIN,
+  errorHints: { 'need-human': windowHint },
   async enabled(ctx) {
     return !!(await ctx.getState()).connected;
   },
   async run(ctx) {
-    if (!(await chrome.permissions.contains({ origins: platformOrigins('openreview') })))
-      throw needCredential(B('请允许访问 OpenReview 网站和接口', 'Allow access to the OpenReview site and API'));
+    await requireAccess('openreview', B('请允许访问 OpenReview 网站和接口', 'Allow access to the OpenReview site and API'));
     ctx.log(B('检查 OpenReview 登录档案', 'Checking the OpenReview profile'));
     let login = !(await openreviewProfile());
-    let atLogin = false;
     const result = await ctx.signIn({
-      credId: 'openreview', url: login ? LOGIN : HOME, label: 'OpenReview',
+      credId: 'openreview', url: login ? LOGIN : HOME, label: 'OpenReview', maxAttempts: 1,
+      verificationError: () => windowError(B('请在登录窗口中完成验证', 'Complete verification in the sign-in window')),
+      timeoutError: (w) => w.page?.kind !== 'verification' && windowError(B('没能自动登录 OpenReview，请在窗口里手动登录', 'Could not sign in to OpenReview automatically. Sign in manually in the window.'), !!w.credId),
       opening: B('在最小化窗口打开 OpenReview', 'Opening OpenReview in a minimized window'),
       atLogin: (tab) => openreviewLogin(tab.url),
-      ready: (_, tab) => {
-        if (!atLogin && openreviewLogin(tab.url)) {
-          atLogin = login = true;
-          ctx.log(B('已到达 OpenReview 登录页', 'Reached OpenReview sign-in'));
-        }
-        return SESSION_SITES.openreview.pages.test(tab.url || '');
-      },
+      loginMessage: B('已到达 OpenReview 登录页', 'Reached OpenReview sign-in'),
+      ready: (_, tab) => SESSION_SITES.openreview.pages.test(tab.url || ''),
       check: async (w) => {
         const profile = await openreviewProfile();
         const rows = await list(ctx, w, profile);
         if (rows) return rows;
-        if (login) throw needHuman(B('登录后仍未取得 OpenReview 会话', 'OpenReview session unavailable after sign-in'));
+        if (login || w.loginReached) throw needHuman(B('登录后仍未取得 OpenReview 会话', 'OpenReview session unavailable after sign-in'));
         // 档案 Cookie 仍在，接口已要求重新登录。只转到登录页一次。
         login = true;
         ctx.log(B('会话过期，转到 OpenReview 登录页', 'Session expired, opening OpenReview sign-in'));

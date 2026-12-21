@@ -11,7 +11,7 @@ import { credentialOriginOk } from '../lib/http.js';
 import { resolveItems } from '../lib/normalize.js';
 import { cleanVault, newItems } from '../lib/backup.js';
 import { pageSummary } from '../lib/report.js';
-import { waitWorker } from '../lib/worker.js';
+import { signInWindow } from '../lib/worker.js';
 
 const origin = 'https://nestor.aanda.org';
 const dashboard = origin + '/demo/dashboard';
@@ -151,13 +151,27 @@ test('NESTOR 登录页转到最小化窗口，直接读窗口里的看板，不�
   }
 });
 
-test('NESTOR 未登录、等待超时和 DataDome 拦截分别提示，人机验证不重试', async () => {
+test('NESTOR 未登录、等待超时和 DataDome 拦截分别提示，人机验证不重试', async (t) => {
   await assert.rejects(nestor.run({ ...context(form, login), signIn: async () => null }), { code: 'need-human', message: /未登录/ });
-  await assert.rejects(waitWorker({ platform: 'nestor', windowId: 4 }, null, 0), { code: 'need-human', message: /超时/, windowId: 4 });
+  chrome.windows = { create: async () => ({ id: 4, tabs: [{ id: 7 }] }) };
+  t.after(() => { delete chrome.windows; });
+  const ctx = { ...context(form, login), getCred: async () => account };
+  ctx.signIn = (opts) => signInWindow(ctx, { ...opts, timeoutMs: 0 });
+  await assert.rejects(nestor.run(ctx), { code: 'need-human', message: /超时/, windowId: 4 });
   await assert.rejects(nestor.run(context('<script src="https://geo.captcha-delivery.com/captcha/"></script>', login, 403)), { code: 'need-human', message: /人机验证/ });
 });
 
 const script = readFileSync(new URL('../content/login.js', import.meta.url), 'utf8');
+
+// 页面脚本不能 import，连同正则标志一起比对两处实际使用的表达式。
+test('NESTOR 页面脚本和后台使用相同的 DataDome 识别规则', () => {
+  const adapter = readFileSync(new URL('../adapters/nestor.js', import.meta.url), 'utf8');
+  const pattern = (source) => source.match(/(\/[^\n]*?datadome[^\n]*?\/[a-z]*)\.test\(/i)?.[1];
+  const expected = pattern(adapter);
+  assert.ok(expected);
+  assert.equal(pattern(script), expected);
+});
+
 async function simulate(url, html, info) {
   const document = doc(html);
   const window = {};
@@ -196,7 +210,7 @@ test('NESTOR 手动提交记账号，自动登录保留防伪令牌，表单缺�
   assert.equal(broken.messages.at(-1).page.kind, 'missing-form');
   const blocked = await simulate(login, form + '<iframe src="https://geo.captcha-delivery.com/"></iframe>', worker);
   assert.deepEqual(blocked.clicks, []);
-  assert.equal(blocked.messages.at(-1).page.kind, 'challenge');
+  assert.equal(blocked.messages.at(-1).page.kind, 'verification');
 });
 
 test('NESTOR 只用已关联的 ORCID，核对回跳地址，即使填过密码也不点授权', async () => {

@@ -53,6 +53,7 @@ test('Snapp：先尝试窗口续登，首次连接失败且没保存账号时直
   let opts = null;
   await assert.rejects(snapp.run({ ...ctx, signIn: async (o) => ((opts = o), null) }), (e) => {
     assert.equal(e.code, 'need-credential');
+    assert.deepEqual([e.title, e.level], ['message', 'action']);
     const state = { adapters: [snapp], running: [], granted: { snapp: true }, platforms: { snapp: { status: e.code, message: e.message } } };
     setLang('zh');
     const [p] = problems(state);

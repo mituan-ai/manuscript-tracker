@@ -81,8 +81,8 @@
   // ───────── 工具 ─────────
   function setValue(el, value) {
     el.focus();
-    // OpenReview 的 React 受控输入框要通过原生 setter 触发状态更新。
-    if (platform === 'openreview' || platform === 'emsubmit') Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, value);
+    // React 受控输入框要通过原生 setter 触发状态更新。
+    if (FORMS[platform]?.reactInput) Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, value);
     else el.value = value;
     el.dispatchEvent(new Event('input', { bubbles: true }));
     el.dispatchEvent(new Event('change', { bubbles: true }));
@@ -135,7 +135,7 @@
       const report = (kind) => send({ type: 'tracker:page', page: { kind, url: location.href } });
       const challenge = 'input[name*=captcha i], iframe[src*=captcha i], #captcha-container, #challenge-form, .cf-turnstile, input[autocomplete=one-time-code]';
       for (let i = 0; i < 60 && alive(); i++) {
-        if ([...document.querySelectorAll(challenge)].some(shown)) return report('challenge');
+        if ([...document.querySelectorAll(challenge)].some(shown)) return report('verification');
         if (platform === 'rex') return report('other');
         if (shown($(IEEE_USER)) && shown($(IEEE_PASS))) return report('login');
         await wait(1000); // 等稍后才显示的表单
@@ -177,25 +177,32 @@
   const FORMS = {
     // EM Identity 的入口由后台核对 provider、期刊和回跳地址。兼容同页和分步登录。
     emsubmit: {
+      reactInput: true, once: true, verify: verification, twoStep: true, valid: emSignInForm, errorMessage: 'Sign-in failed',
       user: '#bdd-email, #username, input[name=username], input[type=email], input[autocomplete=username]',
       pass: 'input[type=password]:not([autocomplete=new-password])',
       submit: '#bdd-elsPrimaryBtn, button[type=submit], input[type=submit]', spa: true,
     },
-    acs: { user: '#username', pass: '#password', submit: 'button[type=submit][name=action]:not([aria-hidden=true])' },
-    openreview: { user: '#email-input', pass: '#password-input', submit: 'button.btn-login', spa: true },
-    nestor: { user: '#inputEmail', pass: '#inputPassword', submit: 'button[type=submit], input[type=submit]', orcid: 'a[href="/redirect/orcid/auth"], a[href="https://nestor.aanda.org/redirect/orcid/auth"]' },
+    acs: { worker: workerAcs, user: '#username', pass: '#password', submit: 'button[type=submit][name=action]:not([aria-hidden=true])' },
+    openreview: {
+      reactInput: true, once: true, verify: verification, requirePassword: true, loginPath: /^\/login\/?$/,
+      user: '#email-input', pass: '#password-input', submit: 'button.btn-login', spa: true,
+    },
+    nestor: {
+      orcidPath: '/redirect/orcid/auth', beforeLogin: beforeNestorLogin,
+      user: '#inputEmail', pass: '#inputPassword', submit: 'button[type=submit], input[type=submit]',
+      orcid: 'a[href="/redirect/orcid/auth"], a[href="https://nestor.aanda.org/redirect/orcid/auth"]',
+    },
     tandf: { user: '#inputEmail', pass: '#inputPassword', submit: '#loginBtn', spa: true, orcid: '#orcidBtn' },
-    wiley: { ...connectForm, orcid: 'button[aria-label="ORCID button"]' },
-    connect: connectForm,
+    wiley: { ...connectForm, twoStep: true, orcid: 'button[aria-label="ORCID button"]' },
+    connect: { ...connectForm, guardPath: /^\/login\/?$/ },
     mdpi: { user: 'input[name=_username]', pass: 'input[name=_password]', submit: 'input[type=submit], button[type=submit]', orcid: 'a[href^="https://orcid.org/oauth/authorize"]' },
-    aip: { user: '#login', pass: '#password', submit: '#submit_login', orcid: 'a[href*="site_nm=orcid"]' },
-    snapp: { user: '#login-email, input[type=email]', pass: 'input[type=password]', submit: 'button[type=submit], input[type=submit]', orcid: '#login-via-orcid-url' },
+    aip: { signedIn: 'a[href*="form_type=logout"], #author-contents, table.dump_ms_details', user: '#login', pass: '#password', submit: '#submit_login', orcid: 'a[href*="site_nm=orcid"]' },
+    snapp: { twoStep: true, user: '#login-email, input[type=email]', pass: 'input[type=password]', submit: 'button[type=submit], input[type=submit]', orcid: '#login-via-orcid-url' },
     orcid: { user: '#username-input', pass: '#password', submit: '#signin-button', spa: true },
   };
   const shown = (el) => (el && (el.offsetParent || el.getClientRects().length) ? el : null);
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   function verification() {
-    if (platform !== 'openreview' && platform !== 'emsubmit') return false;
     return /^Just a moment/i.test(document.title) ||
       [...document.querySelectorAll('input[autocomplete=one-time-code], input[id*="code" i], input[name*="code" i], input[maxlength="6"], input[inputmode=numeric], input[id*="otp" i], input[name*="otp" i], .cf-turnstile, #challenge-form, iframe[src*="challenges.cloudflare.com"]')].some(shown);
   }
@@ -272,27 +279,32 @@
     }
   }
 
+  // DataDome 可能保留登录页或看板的网址。不要在验证页填表或重试。
+  function beforeNestorLogin(info, report) {
+    if (nestorChallenge) report('verification');
+    else if (!/^\/login(?:\/|$)/.test(location.pathname)) return false;
+    else if (info.username && !info.via && !nestorForm) report('missing-form');
+    else return true;
+    return false;
+  }
+
   async function workerForm(info) {
     const f = FORMS[platform];
+    const report = (kind) => send({ type: 'tracker:page', page: { kind, url: location.href } });
     // CONNECT 同一页面也可能从登录变成授权。每次填表、点击前重看路径，绝不代点 Confirm。
-    const leftLogin = () => platform === 'connect' && !/^\/login\/?$/.test(location.pathname);
-    if (platform === 'acs') return workerAcs(info, f);
-    if (platform === 'nestor') {
-      // DataDome 可能保留登录页或看板的网址。不要在验证页填表或重试。
-      if (nestorChallenge) return send({ type: 'tracker:page', page: { kind: 'challenge', url: location.href } });
-      if (!/^\/login(?:\/|$)/.test(location.pathname)) return;
-      if (info.username && !info.via && !nestorForm) return send({ type: 'tracker:page', page: { kind: 'missing-form', url: location.href } });
-    }
+    const leftLogin = () => f.guardPath && !f.guardPath.test(location.pathname);
+    if (f.worker) return f.worker(info, f);
+    if (f.beforeLogin && !f.beforeLogin(info, report)) return;
     // 这次用 ORCID 登录：点一次「用 ORCID 登录」（每个窗口只点一次，绕回来时不再点，免得来回跳）
     if (info.via === 'orcid' && f.orcid && !sessionStorage.getItem('tracker-orcid-entry')) {
       // 单页应用（Wiley、T&F）的入口稍后才出现，要等；普通页面看一次（已登录的页面上没有入口，马上往下报告）
       for (let i = 0; i < (f.spa ? 30 : 1) && alive(); i++) {
         // NESTOR 的入口可能在登录弹框里，沿本站固定链接进入，授权仍由本人确认。
-        const entry = platform === 'nestor' ? $(f.orcid) : shown($(f.orcid));
+        const entry = f.orcidPath ? $(f.orcid) : shown($(f.orcid));
         if (entry) {
           sessionStorage.setItem('tracker-orcid-entry', '1');
-          await send({ type: 'tracker:page', page: { kind: 'other', url: location.href } });
-          if (platform === 'nestor') location.assign('/redirect/orcid/auth');
+          await report('other');
+          if (f.orcidPath) location.assign(f.orcidPath);
           else entry.click(); // 直接调 click()：cookie 横幅挡着也能点到
           return;
         }
@@ -303,13 +315,13 @@
     let submitted = false;
     for (let i = 0; i < 120 && alive(); i++) {
       if (leftLogin()) return;
-      if (verification()) return send({ type: 'tracker:page', page: { kind: platform === 'emsubmit' ? 'challenge' : 'verification', url: location.href } });
-      if (platform === 'openreview' && !/^\/login\/?$/.test(location.pathname)) return;
+      if (f.verify?.()) return report('verification');
+      if (f.loginPath && !f.loginPath.test(location.pathname)) return;
       const user = shown($(f.user));
       const pass = shown($(f.pass));
       // eJournalPress：退出链接或作者区表明已登录；Cloudflare 验证页、ORCID 跳转页都没有登录框，不能当成已登录
-      const between = platform === 'aip' && !user && !pass && !$('a[href*="form_type=logout"], #author-contents, table.dump_ms_details');
-      await send({ type: 'tracker:page', page: { kind: user || pass ? 'login' : between ? 'between' : 'other', url: location.href } });
+      const between = f.signedIn && !user && !pass && !$(f.signedIn);
+      await report(user || pass ? 'login' : between ? 'between' : 'other');
       if (leftLogin()) return;
       // 普通页面一次就渲染好了；单页应用（Wiley、T&F）的表单可能稍后才出现，接着看
       if (!user && !pass && !f.spa) return;
@@ -318,7 +330,7 @@
         await wait(1000);
         continue;
       }
-      if (platform === 'emsubmit' && !emSignInForm()) {
+      if (f.valid && !f.valid()) {
         await wait(1000);
         continue;
       }
@@ -326,7 +338,7 @@
       if (pass && submit) {
         // 找到了提交按钮才算一次尝试（被拒两次就停，免得账号被锁）
         const error = loginErrorText();
-        const err = platform === 'emsubmit' && error ? 'Sign-in failed' : error;
+        const err = error && f.errorMessage ? f.errorMessage : error;
         // OpenReview 和 EM Identity 只提交一次，继续观察随后才出现的验证码或密码错误。
         if (submitted && !err) {
           await wait(1000);
@@ -338,9 +350,9 @@
         setValue(pass, info.password);
         await wait(400);
         if (leftLogin()) return;
-        if (verification()) return send({ type: 'tracker:page', page: { kind: platform === 'emsubmit' ? 'challenge' : 'verification', url: location.href } });
-        if (platform === 'emsubmit' && !emSignInForm()) return;
-        submitted = platform === 'openreview' || platform === 'emsubmit';
+        if (f.verify?.()) return report('verification');
+        if (f.valid && !f.valid()) return;
+        submitted = f.once;
         submit.click();
         // 普通页面会跳走（跳回登录页时脚本重新开始）；没跳走多半是要验证，留给你。单页应用还在这里时（多半密码错了）再看一轮
         if (!f.spa) return;
@@ -349,13 +361,13 @@
       }
       // 两步登录的第一步（只有邮箱）：邮箱被拒就停，留给你
       if (user && !pass && loginErrorText()) return;
-      if (platform !== 'openreview' && user && !pass && submit && Date.now() - userAt > 10000) {
+      if (!f.requirePassword && user && !pass && submit && Date.now() - userAt > 10000) {
         setValue(user, info.username);
         await wait(400);
         if (leftLogin()) return;
-        if (platform === 'emsubmit' && !emSignInForm()) return;
+        if (f.valid && !f.valid()) return;
         submit.click();
-        userAt = platform === 'emsubmit' ? Infinity : Date.now();
+        userAt = f.once ? Infinity : Date.now();
       }
       await wait(1000);
     }
@@ -405,11 +417,12 @@
 
   // ───────── 你自己的标签页：记下手动登录的账号 ─────────
   function captureOn(getValues, { clickSelector, formSelector, keySelector }) {
+    const f = FORMS[platform];
     let sent = '';
     const fire = () => {
-      if (!capture || (platform === 'emsubmit' && !emSignInForm())) return;
+      if (!capture || (f?.valid && !f.valid())) return;
       const v = getValues();
-      const twoStep = platform === 'snapp' || platform === 'wiley' || platform === 'emsubmit';
+      const twoStep = f?.twoStep;
       if (!v || (twoStep ? !v.username && !v.password : !v.username || !v.password)) return;
       // 同一次提交会同时触发点击和回车：同样的账号密码 3 秒内只发一次；改了密码再提交时照发
       const sig = `${v.username}\n${v.password}`;
@@ -417,7 +430,7 @@
       sent = sig;
       send({ type: 'tracker:capture', platform: v.platform || platform, journal: v.journal, username: v.username, password: v.password });
       // 单页应用（Wiley、T&F）密码错了不跳转：几秒后出现错误提示，就丢掉刚记下的账号（免得你改用 Google 登录后把错的密码存下）
-      if (FORMS[platform]?.spa) {
+      if (f?.spa) {
         const failed = () => loginErrorText() && send({ type: 'tracker:loginError', platform });
         for (const ms of [1500, 4000, 8000]) setTimeout(failed, ms);
         addEventListener('pagehide', failed, { once: true }); // 看到错误马上改点 Google 登录离开了

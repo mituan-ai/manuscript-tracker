@@ -6,11 +6,11 @@ import { parseHTML } from 'linkedom';
 import './fake.mjs';
 import openreview, { openreviewProfile, readNotes } from '../adapters/openreview.js';
 import { connectionOrigins, platformOrigins, sessionSiteOf, UNSUPPORTED_SITES } from '../lib/hosts.js';
-import { credentialOriginOk } from '../lib/http.js';
+import { credentialOriginOk, trackedRequest } from '../lib/http.js';
 import { NATIVE_HOSTS } from '../lib/scan.js';
 import { stageOf } from '../lib/normalize.js';
 import { cleanVault } from '../lib/backup.js';
-import { waitWorker } from '../lib/worker.js';
+import { signInWindow } from '../lib/worker.js';
 import { problems } from '../lib/view.js';
 import { setLang } from '../lib/i18n.js';
 
@@ -51,7 +51,8 @@ test('OpenReview 连接一次申请两站可选权限，凭证仅用于本站登
 // 把页面函数放在独立环境，确保注入时不依赖外部模块。只接受虚构的本地响应。
 function mock(t, pages) {
   const logs = [], calls = [];
-  const ctx = { requests: [], log: (s) => logs.push(s), signIn: (opts) => opts.check({ tabId: 7 }) };
+  const requests = [];
+  const ctx = { alive: () => true, requests, request: trackedRequest(requests), log: (s) => logs.push(s), signIn: (opts) => opts.check({ tabId: 7 }) };
   chrome.cookies = { get: async () => cookie };
   chrome.scripting = {
     executeScript: async ({ func, args }) => {
@@ -137,6 +138,7 @@ test('OpenReview 过期后打开登录页，重新登录再查询，接口要求
   ctx.signIn = async (opts) => {
     assert.equal(opts.credId, 'openreview');
     assert.equal(opts.url, login);
+    assert.match(opts.loginMessage, /登录页/);
     assert.equal(opts.ready({}, { url: login }), false);
     chrome.cookies.get = async () => cookie;
     assert.equal(opts.ready({}, { url: home }), true);
@@ -145,7 +147,7 @@ test('OpenReview 过期后打开登录页，重新登录再查询，接口要求
   await assert.rejects(openreview.run(ctx), { code: 'need-human', keep: true, message: /验证/ });
   assert.equal(calls.length, 1);
   assert.equal(ctx.requests[0].status, 403);
-  assert.match(logs.join(' '), /登录页.*投稿列表/);
+  assert.match(logs.join(' '), /投稿列表/);
   assert.ok(!logs.join(' ').includes(profile));
 });
 
@@ -201,11 +203,16 @@ test('OpenReview 出现验证码或 Turnstile 不提交，交给用户验证', a
   }
 });
 
-test('OpenReview 普通登录超时保留窗口，中英文提示都不误报验证', async () => {
-  const w = { platform: 'openreview', label: 'OpenReview', windowId: 42, page: { kind: 'login' } };
-  await assert.rejects(waitWorker(w, () => null, 0), (error) => {
+test('OpenReview 普通登录超时保留窗口，中英文提示都不误报验证', async (t) => {
+  const { ctx } = mock(t, []);
+  chrome.windows = { create: async () => ({ id: 42, tabs: [{ id: 7 }] }) };
+  t.after(() => { delete chrome.windows; });
+  ctx.getCred = async () => account;
+  ctx.signIn = (opts) => signInWindow(ctx, { ...opts, timeoutMs: 0 });
+  await assert.rejects(openreview.run(ctx), (error) => {
     assert.equal(error.code, 'need-human');
     assert.equal(error.windowId, 42);
+    assert.equal(error.title, 'platform');
     const state = { adapters: [openreview], running: [], platforms: { openreview: { status: error.code, message: error.message, windowId: error.windowId } } };
     for (const [lang, expected] of [['zh', /没能自动登录/], ['en', /Could not sign in/]]) {
       setLang(lang);

@@ -1,9 +1,9 @@
 // NESTOR 直接返回作者看板 HTML。后台没带上会话时，在浏览器顶层打开同一看板，
 // 登录后直接读取窗口里的页面，避免再发一次跨站请求又跳回登录页。
-import { NESTOR, SESSION_SITES, nestorLogin, platformOrigins } from '../lib/hosts.js';
-import { needCredential, needHuman, parseError } from '../lib/errors.js';
+import { NESTOR, SESSION_SITES, nestorLogin, requireAccess } from '../lib/hosts.js';
+import { needHuman, parseError } from '../lib/errors.js';
 import { throwIfDown } from '../lib/http.js';
-import { orcidPlan } from '../lib/orcid.js';
+import { loginPlan } from '../lib/orcid.js';
 import { B } from '../lib/i18n.js';
 
 const dashboard = ({ journal }) => NESTOR + (/^[a-z][\w-]{0,63}$/i.test(journal || '') ? '/' + journal : '') + '/dashboard';
@@ -23,9 +23,9 @@ async function read(ctx, { url, text, status }) {
 }
 
 async function inWindow(ctx, url) {
-  const plan = (await ctx.getCred('nestor')) ? null : await orcidPlan(ctx, 'nestor');
   const page = await ctx.signIn({
-    credId: 'nestor', ...plan, url, label: 'NESTOR',
+    ...(await loginPlan(ctx, 'nestor')), url, label: 'NESTOR',
+    timeoutError: () => needHuman(B('等待 NESTOR 登录或看板超时，请检查登录窗口', 'Timed out waiting for NESTOR sign-in or dashboard. Check the sign-in window.'), { keep: true }),
     atLogin: (tab) => nestorLogin(tab.url),
     ready: (w, tab) => {
       if (w.page?.kind === 'missing-form') throw parseError(B('NESTOR 登录表单缺少字段', 'Missing NESTOR sign-in fields'));
@@ -51,8 +51,7 @@ export default {
     return !!(await ctx.getState()).connected;
   },
   async run(ctx) {
-    if (!(await chrome.permissions.contains({ origins: platformOrigins('nestor') })))
-      throw needCredential(B('请允许访问 nestor.aanda.org', 'Allow access to nestor.aanda.org'));
+    await requireAccess('nestor', B('请允许访问 nestor.aanda.org', 'Allow access to nestor.aanda.org'));
     const state = await ctx.getState();
     const url = dashboard(state);
     ctx.log(B('后台读取 NESTOR 作者看板', 'Requesting the NESTOR author dashboard'));
