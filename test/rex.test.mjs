@@ -1,0 +1,116 @@
+// IEEE Author Portal 的虚构看板。分别检查接口、适配器和面板三个环节的数量。
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import rex from '../adapters/rex.js';
+import { snapshot } from '../lib/store.js';
+import { resolveItems } from '../lib/normalize.js';
+import { pair } from '../lib/i18n.js';
+
+const card = (ref, state = 'Rejected', data = {}) => ({
+  journal: { id: 'j1', productCode: 'DEMO', name: 'Demo Journal' },
+  actualStage: { data: { editorialReferenceCode: ref, state, eeoSystem: 'S1M', ...data } },
+});
+const four = [1, 2, 3, 4].map((n) => card('DEMO-' + n));
+
+async function run(pages, known = []) {
+  const logs = [], requests = [], journals = [];
+  let state;
+  const result = await rex.run({
+    async request(url) {
+      const { pathname, searchParams } = new URL(url);
+      let data;
+      if (pathname.endsWith('/_search')) {
+        requests.push(searchParams);
+        data = pages[Number(searchParams.get('page'))];
+        if (!data) throw new Error('unavailable');
+      } else {
+        journals.push(pathname);
+        data = { siteName: 'demo' };
+      }
+      return { status: 200, contentType: 'application/json', text: JSON.stringify(data) };
+    },
+    known: async () => known,
+    getState: async () => ({}),
+    setState: async (patch) => { state = patch; },
+    log: (msg, level) => logs.push({ msg, level }),
+  });
+  for (const params of requests) assert.deepEqual(params.getAll('role'), ['author']);
+  const visible = resolveItems(Object.fromEntries(snapshot(result.items).items.map((i) => [i.key, i])));
+  return { ...result, visible, state, requests, journals, logs, summary: pair(logs.at(-1).msg)[0] };
+}
+
+test('ReX 只返回 4/4 时记录作者查询数，不补查其他身份', async () => {
+  const r = await run([{ total: 4, hits: four }]);
+  assert.equal(r.requests.length, 1);
+  assert.equal(r.visible.length, 4);
+  assert.equal(r.items[0].key, 'rex:DEMO-1');
+  assert.match(r.summary, /role=author.*4.*4 篇，在审 0 篇/);
+  assert.deepEqual(r.warnings, []);
+});
+
+test('ReX 返回 6/6，未分配编辑部稿号的在审和拒稿仍显示，非 S1M 在审不触发站点查询', async () => {
+  const active = { ...card(null, 'In Review', { workflowState: 'Under Review', eeoSystem: 'OTHER' }), code: 'APP-55' };
+  const decided = card('', 'Rejected', { id: 106 });
+  const r = await run([{ total: 6, hits: [...four, active, decided] }]);
+  assert.equal(r.visible.length, 6);
+  assert.equal(r.visible.filter((i) => i.stage === 'rejected').length, 5);
+  assert.equal(r.visible.find((i) => i.stage === 'reviewing').manuscriptId, 'APP-55');
+  assert.equal(r.items.at(-1).manuscriptId, '106');
+  assert.match(r.summary, /6 篇，在审 1 篇/);
+  assert.deepEqual(r.journals, []);
+  assert.deepEqual(r.warnings, []);
+  active.actualStage.data.editorialReferenceCode = 'DEMO-5';
+  const updated = await run([{ total: 1, hits: [active] }], r.items);
+  assert.equal(updated.items[0].key, r.items[4].key);
+  assert.equal(updated.items[0].manuscriptId, 'DEMO-5');
+});
+
+test('ReX 使用顶层 id 和归档编号，只取当前状态，排除有编号的草稿', async () => {
+  const hits = [
+    { ...card(null, 'Under Review'), id: 'sub-1' },
+    { ...card(null), archivalStages: [{ data: { id: 'old-2', state: 'Under Review' } }] },
+    { ...card(null, 'Draft', { id: 'draft' }), code: 'D-1' },
+    card('D-2', 'Awaiting Submission'),
+    card(null, 'Draft', { workflowState: 'In Progress', dateSubmitted: '2026-01-01', id: 'draft2' }),
+  ];
+  const r = await run([{ total: hits.length, hits }]);
+  assert.deepEqual(r.items.map((it) => it.manuscriptId), ['sub-1', 'old-2']);
+  assert.equal(r.items[1].status, 'Rejected');
+  assert.match(r.summary, /2 篇，在审 1 篇/);
+  assert.deepEqual(r.state.sites, ['demo']);
+  assert.deepEqual(r.warnings, []);
+});
+
+test('ReX 缺标识或无法确认已提交时告警，日志不带题目、人名和编号', async () => {
+  const hits = [
+    card(null, 'Under Review', { name: 'Secret title', submittedBy: 'Secret author', substate: 'In Review' }),
+    { code: 'Secret-code' },
+    card(null, 'In Progress', { id: 'Secret-id', substate: { name: 'Secret name' } }),
+  ];
+  const r = await run([{ total: hits.length, hits }]);
+  assert.equal(r.items.length, 0);
+  assert.ok(r.warnings.length);
+  const warn = r.logs.filter((l) => l.level === 'warn').map((l) => l.msg).join(' ');
+  for (const pattern of [/actualStage/, /substate/, /S1M/, /DEMO/]) assert.match(warn, pattern);
+  assert.doesNotMatch(JSON.stringify([r.logs, r.warnings]), /Secret/);
+});
+
+test('ReX 首次只返回 4/6，短页仍继续翻页，支持嵌套 total 和重叠页', async () => {
+  for (const first of [{ total: 6, hits: four }, { total: { value: 6 }, hits: four }, { hits: { total: { value: 6 }, hits: four } }]) {
+    const r = await run([first, { hits: [four[3], card('DEMO-5', 'Under Review')] }, { hits: [card('DEMO-6')] }]);
+    assert.deepEqual(r.requests.map((p) => p.get('page')), ['0', '1', '2']);
+    assert.equal(r.visible.length, 6);
+    assert.match(r.summary, /6 篇，在审 1 篇/);
+    assert.deepEqual(r.warnings, []);
+  }
+});
+
+test('ReX 后续请求失败、空页或重复页均保留已有结果并告警', async () => {
+  for (const next of [undefined, { hits: [] }, { hits: four }]) {
+    const r = await run([{ total: 6, hits: four }, next]);
+    assert.equal(r.requests.length, 2);
+    assert.equal(r.items.length, 4);
+    assert.match(r.warnings[0], /接口 total=6，取到 4/);
+    assert.ok(r.logs.some((l) => l.level === 'warn' && /接口 total=6，取到 4/.test(l.msg)));
+  }
+});
