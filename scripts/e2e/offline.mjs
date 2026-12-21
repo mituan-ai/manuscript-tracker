@@ -22,7 +22,7 @@ function browserPath() {
   }
   throw new Error('请安装 Chrome for Testing 或设置 CHROME_BIN');
 }
-// 在一次性副本里预授 ACS 和 CONNECT 权限，让浏览器实际注入登录脚本、分发带网址的标签页事件。
+// 在一次性副本里预授 ACS、Frontiers 和 CONNECT 权限，让浏览器实际注入登录脚本、分发带网址的标签页事件。
 const extension = mkdtempSync(join(tmpdir(), 'tracker-offline-'));
 let ctx;
 try {
@@ -30,6 +30,8 @@ try {
     cpSync(join(root, name), join(extension, name), { recursive: true });
   const manifest = JSON.parse(readFileSync(join(root, 'manifest.json'), 'utf8'));
   manifest.host_permissions.push('https://publish.acs.org/*', 'https://login.acs.org/*', 'https://*.scienceconnect.io/*');
+  const frontiersOrigins = ['https://myfrontiers.frontiersin.org/*', 'https://ebhub-api.frontiersin.org/*', 'https://www.frontiersin.org/*'];
+  manifest.host_permissions.push(...frontiersOrigins);
   writeFileSync(join(extension, 'manifest.json'), JSON.stringify(manifest));
   ctx = await chromium.launchPersistentContext('', {
     headless: true, executablePath: browserPath(),
@@ -166,6 +168,104 @@ try {
   assert.ok((await send('session', { id: 'emsubmit', connect: false })).ok);
   await open('settings');
   console.log('✓ Elsevier 新版投稿会话确认、自动连接、三站授权、跨刊读取、排除草稿、401 续登和两步登录');
+
+  // Frontiers 的密码错误只出现在登录接口响应。临时浏览器实际注入两种脚本，站点和接口均离线。
+  {
+    const board = 'https://myfrontiers.frontiersin.org/overview';
+    const login = 'https://www.frontiersin.org/people/login?returnUrl=demo';
+    const endpoint = '/api/onboarding-ui/v1/session/login';
+    const attempts = [];
+    await sw.evaluate((board) => {
+      const fetch = globalThis.fetch;
+      const create = chrome.windows.create.bind(chrome.windows);
+      globalThis.fr = { signedIn: false, windows: [], calls: [] };
+      chrome.windows.create = (opts) => {
+        if (opts.url === board) fr.windows.push(opts.state);
+        return create(opts);
+      };
+      globalThis.fetch = async (url, opts) => {
+        if (url !== 'https://ebhub-api.frontiersin.org/v2/projects') return fetch(url, opts);
+        fr.calls.push([opts.method, opts.credentials]);
+        if (!fr.signedIn) return new Response('', { status: 401 });
+        return Response.json({ total: 3, items: [
+          { assignmentType: 'reviewing', manuscriptId: 1, stage: 'submitted' },
+          { assignmentType: 'draftSubmission', id: 2, stage: 'inPreparation' },
+          { assignmentType: 'authoring', manuscriptId: 3, title: 'Offline paper', journal: 'Demo', stage: 'inInteractiveReview' },
+        ] });
+      };
+    }, board);
+    await ctx.route(board, async (route) => await sw.evaluate(() => fr.signedIn)
+      ? route.fulfill({ contentType: 'text/html', body: '<main>Overview</main>' })
+      : route.fulfill({ contentType: 'text/html', body: `<script>location.replace('${login}')</script>` }));
+    await ctx.route(login, (route) => route.fulfill({ contentType: 'text/html', body: `<form>
+      <input name="emailAddress" type="email"><input name="password" type="password">
+      <label><input type="checkbox">Remember me</label><button id="button-login">Log in with email</button>
+      </form><script>
+        const submit = window.fetch;
+        document.querySelector('form').onsubmit = async function (e) {
+          e.preventDefault();
+          const ok = this.elements[0].value === 'demo@example.invalid' && this.elements[1].value === 'offline-only';
+          const r = await submit('${endpoint}', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ok, remember: this.elements[2].checked }) });
+          if (r.ok) location.replace('${board}');
+        };
+      </script>` }));
+    await ctx.route('https://www.frontiersin.org' + endpoint, async (route) => {
+      const data = route.request().postDataJSON();
+      attempts.push(data);
+      if (!data.ok) return route.fulfill({ status: 412, json: { Code: 6 } });
+      await sw.evaluate(() => { fr.signedIn = true; });
+      return route.fulfill({ json: {} });
+    });
+    await p.goto(base + 'popup.html');
+    await p.evaluate(async () => {
+      chrome.tabs.query = async () => [{ id: 1, url: 'https://review.frontiersin.org/review/demo' }];
+      chrome.permissions.contains = async () => false;
+      globalThis.requests = [];
+      chrome.permissions.request = async ({ origins }) => { globalThis.requests.push(origins); return true; };
+      await import('./popup.js?mock-frontiers');
+    });
+    await p.click('#hereSession');
+    await p.waitForSelector('#here .slim');
+    await idle(12000);
+    assert.deepEqual(await p.evaluate(() => globalThis.requests), [frontiersOrigins]);
+    const expired = (await send('state')).platforms.frontiers;
+    assert.equal(expired.status, 'need-human', expired.message);
+    assert.match(expired.message, /请登录一次 Frontiers/);
+    assert.ok(!expired.windowId && !ctx.pages().some((t) => t.url() === login));
+    assert.deepEqual(attempts, []);
+    await open('accounts/other-publishers');
+    await p.waitForSelector('[data-session=frontiers] [data-edit]');
+    assert.ok((await send('saveCred', { id: 'frontiers', username: 'demo@example.invalid', password: 'wrong' })).ok);
+    await idle(12000);
+    const rejected = (await send('state')).platforms.frontiers;
+    assert.equal(rejected.status, 'auth-rejected', rejected.message);
+    await send('refresh', { id: 'frontiers' });
+    await idle();
+    assert.deepEqual(attempts, [{ ok: false, remember: true }]);
+    const manual = await ctx.newPage();
+    await manual.goto(login);
+    await manual.fill('[name=emailAddress]', 'demo@example.invalid');
+    await manual.fill('[name=password]', 'offline-only');
+    await manual.click('#button-login');
+    await manual.waitForURL(board, { timeout: 6000 });
+    await waitUntil(async () => (await send('state')).creds.creds.frontiers?.source === 'captured', () => '未记住手动登录的 Frontiers 账号');
+    await manual.close();
+    await sw.evaluate(async () => { await chrome.alarms.clear('soon:frontiers'); fr.signedIn = false; });
+    await send('refresh', { id: 'frontiers' });
+    await idle(12000);
+    const result = await send('state');
+    assert.equal(result.platforms.frontiers.status, 'ok', result.platforms.frontiers.message);
+    assert.equal(result.platforms.frontiers.count, 1);
+    assert.equal(result.items['frontiers:3'].status, 'inInteractiveReview');
+    assert.ok(!result.items['frontiers:1'] && !result.items['frontiers:2']);
+    assert.deepEqual(attempts, [{ ok: false, remember: true }, { ok: true, remember: false }, { ok: true, remember: true }]);
+    assert.deepEqual(await sw.evaluate(() => fr.windows), ['minimized', 'minimized', 'minimized']);
+    assert.ok(await sw.evaluate(() => fr.calls.every(([method, credentials]) => method === 'GET' && credentials === 'include')));
+    assert.ok(!ctx.pages().some((t) => t.url() === board || t.url() === login));
+    assert.ok((await send('session', { id: 'frontiers', connect: false })).ok);
+    await open('settings');
+    console.log('✓ Frontiers 一次授权三站、无账号关窗、412 Code 6 停试、手动记账号、401 最小化续登、3 条只保存 1 篇作者稿件');
+  }
 
   const ids = ['AA-10000', 'BB-20000', 'CC-30000'];
   const add = (text) => send('setIds', { kind: 'iop', text, append: true });

@@ -183,7 +183,7 @@ async function detectHere(s) {
     return;
   }
   if (sid) {
-    const { name, injectLogin } = SESSION_SITES[sid];
+    const { name, injectLogin, loginObserver } = SESSION_SITES[sid];
     const site = L(...SESSION_SITES[sid].site);
     const pxp = sid === 'aip' && pxpSite(tab.url);
     // SIAM 大多用 ORCID 登录：同一个确认框里一起允许 orcid.org（记下 ORCID 账号、过期时自动登录）
@@ -218,7 +218,11 @@ async function detectHere(s) {
           const r = await send('ui:session', { id: sid, connect: true, url: tab.url, journal: tab.title });
           if (!r?.ok) return saveFailed();
           // 给当前页补上登录脚本，连接后不用刷新就能记下账号。
-          if (injectLogin?.(host)) await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['content/login.js'] }).catch(() => {});
+          if (injectLogin?.(host)) {
+            const target = { tabId: tab.id };
+            if (loginObserver) await chrome.scripting.executeScript({ target, world: 'MAIN', files: [loginObserver] }).catch(() => {});
+            await chrome.scripting.executeScript({ target, files: ['content/login.js'] }).catch(() => {});
+          }
           slim(L(`已连接 ${name}`, `${name} connected`), r?.checking ? L('正在查询', 'Checking now') : L(`登录 ${site} 后开始查询`, `Checking starts once you sign in at ${site}`));
         },
         () => {},
