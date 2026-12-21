@@ -36,6 +36,7 @@
     : host === 'cms.amss.ac.cn' ? 'tcct'
     : host === 'wiley.scienceconnect.io' ? 'wiley'
     : host === 'accounts.taylorfrancis.com' && location.pathname === '/identity/' ? 'tandf'
+    : pageUrl.origin === 'https://nestor.aanda.org' ? 'nestor'
     : host === 'auth.mdpi.com' ? 'mdpi'
     : isEjp ? 'aip'
     : /^idp(-personal-authenticator)?\.springernature\.com$/.test(host) ? 'snapp'
@@ -152,6 +153,7 @@
   // （Wiley 是单页应用，同一页面里变；Springer Nature 跳到下一页）。spa：表单可能稍后才出现，要轮询。
   // orcid：登录页上「用 ORCID 登录」的入口（2026-12 实测；SIAM 的在期刊登录页上）。ORCID 自己的登录页（orcid.org）也是单页应用。
   const FORMS = {
+    nestor: { user: '#inputEmail', pass: '#inputPassword', submit: 'button[type=submit], input[type=submit]', orcid: 'a[href="/redirect/orcid/auth"], a[href="https://nestor.aanda.org/redirect/orcid/auth"]' },
     tandf: { user: '#inputEmail', pass: '#inputPassword', submit: '#loginBtn', spa: true, orcid: '#orcidBtn' },
     wiley: { user: '#email-input, input[name=email]', pass: 'input[type=password]', submit: '#sign-in-btn, button[type=submit]', spa: true, orcid: 'button[aria-label="ORCID button"]' },
     mdpi: { user: 'input[name=_username]', pass: 'input[name=_password]', submit: 'input[type=submit], button[type=submit]', orcid: 'a[href^="https://orcid.org/oauth/authorize"]' },
@@ -163,7 +165,7 @@
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const submitOf = (el, f) => el.form?.querySelector(f.submit) || $(f.submit);
   const loginErrorText = () =>
-    textOf(
+    platform === 'nestor' && /Email could not be found/i.test(textOf(document.body)) ? 'Email could not be found.' : textOf(
       [...document.querySelectorAll('[role=alert], .alert, .error, [class*=error], font[color=red], app-alert-message, #passwordError, #invalidMailError')].find(
         (e) => shown(e) && /incorrect|invalid|wrong|not match|not recogni|failed|locked|错误|不正确/i.test(textOf(e)),
       ),
@@ -171,15 +173,23 @@
 
   async function workerForm(info) {
     const f = FORMS[platform];
+    if (platform === 'nestor') {
+      // DataDome 可能保留登录页或看板的网址。不要在验证页填表或重试。
+      if (nestorChallenge) return send({ type: 'tracker:page', page: { kind: 'challenge', url: location.href } });
+      if (!/^\/login(?:\/|$)/.test(location.pathname)) return;
+      if (info.username && !info.via && !nestorForm) return send({ type: 'tracker:page', page: { kind: 'missing-form', url: location.href } });
+    }
     // 这次用 ORCID 登录：点一次「用 ORCID 登录」（每个窗口只点一次，绕回来时不再点，免得来回跳）
     if (info.via === 'orcid' && f.orcid && !sessionStorage.getItem('tracker-orcid-entry')) {
       // 单页应用（Wiley、T&F）的入口稍后才出现，要等；普通页面看一次（已登录的页面上没有入口，马上往下报告）
       for (let i = 0; i < (f.spa ? 30 : 1) && alive(); i++) {
-        const entry = shown($(f.orcid));
+        // NESTOR 的入口可能在登录弹框里，沿本站固定链接进入，授权仍由本人确认。
+        const entry = platform === 'nestor' ? $(f.orcid) : shown($(f.orcid));
         if (entry) {
           sessionStorage.setItem('tracker-orcid-entry', '1');
           await send({ type: 'tracker:page', page: { kind: 'other', url: location.href } });
-          entry.click(); // 直接调 click()：cookie 横幅挡着也能点到
+          if (platform === 'nestor') location.assign('/redirect/orcid/auth');
+          else entry.click(); // 直接调 click()：cookie 横幅挡着也能点到
           return;
         }
         if (f.spa) await wait(1000);
@@ -227,7 +237,7 @@
   }
 
   // ───────── 工作窗口：orcid.org ─────────
-  // 登录页填 ORCID 账号。T&F 的授权由用户确认，其他平台只在这个窗口里是扩展刚用你的 ORCID 账号登上的时候点：
+  // 登录页填 ORCID 账号。T&F 和 NESTOR 的授权由用户确认，其他平台只在这个窗口里是扩展刚用你的 ORCID 账号登上的时候点：
   // 借浏览器里现成的登录时，登着的可能是别人的 ORCID，留给你。要两步验证、要你授权时报告后停下，由后台处理。
   async function workerOrcid(info) {
     const f = FORMS.orcid;
@@ -237,8 +247,8 @@
       const user = shown($(f.user));
       const pass = shown($(f.pass));
       const allow = shown($('#authorize-button'));
-      // T&F 的授权始终交给用户，即使本次已用保存的 ORCID 账号填过表。
-      const kind = shown($('#totp')) ? 'two-factor' : allow && (info.platform === 'tandf' || !sessionStorage.getItem(FILLED)) ? 'consent' : user || pass ? 'login' : 'other';
+      // T&F 和 NESTOR 的授权始终交给用户，即使本次已用保存的 ORCID 账号填过表。
+      const kind = shown($('#totp')) ? 'two-factor' : allow && (info.platform === 'tandf' || info.platform === 'nestor' || !sessionStorage.getItem(FILLED)) ? 'consent' : user || pass ? 'login' : 'other';
       await send({ type: 'tracker:page', page: { kind, url: location.href } });
       if (kind === 'two-factor' || kind === 'consent') return;
       if (allow) {
@@ -339,6 +349,11 @@
   }
 
   // ───────── 启动 ─────────
+  const nestorChallenge = platform === 'nestor' && /captcha-delivery\.com|geo\.captcha|datadome.*(?:captcha|challenge)|(?:captcha|challenge).*datadome/i.test(document.documentElement.outerHTML);
+  // 原表单提交，保留站点的防伪令牌。重设密码页和其他站点的表单不参与。
+  const login = platform === 'nestor' && /^\/login(?:\/|$)/.test(location.pathname) && $('#inputPassword')?.closest('form');
+  const nestorForm = login && login.querySelector('#inputEmail') && login.querySelector('input[name="_csrf_token"]')?.value &&
+    login.querySelector(FORMS.nestor.submit) && new URL(login.getAttribute('action') || location.href, location.href).origin === pageUrl.origin;
   // ORCID 的登录表单晚于页面出现：看网址
   const loginForm = platform === 'orcid' ? location.pathname.startsWith('/signin') : [...document.querySelectorAll('input[type=password]')].some((el) => el.offsetParent || el.getClientRects().length);
   // 登录失败后的错误页（PaperPlaza 是一个没有密码框的 "Error message" 页），不能当成登录成功
@@ -346,9 +361,13 @@
     /^\s*error/i.test(document.title) ||
     !!loginErrorText() ||
     /login information is incorrect|incorrect (user|password|pin)|invalid (user ?id|password|login)|密码错误|用户名或密码/i.test((document.body?.textContent || '').slice(0, 20000));
-  const authorPage = platform === 'scholarone' && ['dashboard', 'menu'].includes(s1Info().kind);
+  const authorPage = platform === 'nestor' ? !nestorChallenge && [...document.querySelectorAll('.card .card-header h4')].some((h) => textOf(h) === 'To-do list') && !!$('.card ul.list-group')
+    : platform === 'scholarone' && ['dashboard', 'menu'].includes(s1Info().kind);
   send({ type: 'tracker:hello', platform, loginForm, loginError, authorPage }).then((info) => {
-    if (!info) return;
+    if (!info) {
+      if (platform === 'nestor') delete window.__submissionTracker; // 断开后在当前页重新连接时允许补注入
+      return;
+    }
     role = info.role;
     if (role === 'worker') {
       if (platform === 'scholarone') workerScholarOne(info);
@@ -357,6 +376,7 @@
       else if (FORMS[platform]) workerForm(info);
       return;
     }
+    if (platform === 'nestor' && (!nestorForm || nestorChallenge)) return;
     capture = info.capture;
     setupCapture();
     // 你在用 ORCID 登录投稿网站：记下是哪个平台（以后它的登录过期时用 ORCID 自动登录）。不含账号

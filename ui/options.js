@@ -389,6 +389,7 @@ function slotHtml(s) {
 
 /** Wiley、MDPI、AIP、Springer Nature、T&F 的账号：你登录这些网站时会自动记下，这里只是备用的手动填写。 */
 const SESSION_CRED = {
+  nestor: { user: L('邮箱', 'Email'), hint: L('用 ORCID 登录的不用填。', 'Not needed if you sign in with ORCID.') },
   tandf: { user: L('邮箱', 'Email'), hint: L('用 ORCID 登录的不用填。', 'Not needed if you sign in with ORCID.') },
   wiley: { user: L('邮箱', 'Email'), hint: L('用 Google、ORCID 登录的不用填。', 'Not needed if you sign in with Google or ORCID.') },
   mdpi: { user: L('邮箱', 'Email'), hint: '' },
@@ -730,6 +731,7 @@ function renderSession(blk, id) {
   // 一行说清现状；有问题时说怎么办（红字）。不讲原理
   const conn = !sessionOn
     ? state.sessionOff?.includes(id) ? L('已断开', 'Disconnected')
+      : id === 'nestor' ? L('在期刊网站点扩展图标连接', 'Click the extension icon on the journal site to connect')
       : id === 'tandf' ? L('连接投稿门户', 'Connect to the Submission Portal')
       : id === 'aip' ? L('登录期刊网站后点扩展图标连接', 'Sign in to your journal site, then click the extension icon')
       : L(`登录 ${site} 后自动连接`, `Connects automatically once you sign in at ${site}`)

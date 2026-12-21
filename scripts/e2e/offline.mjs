@@ -376,6 +376,70 @@ try {
   assert.equal(paper.url, dashboard);
   assert.ok(!ctx.pages().some((tab) => tab.url() === dashboard));
   console.log('✓ T&F 弹窗连接、同时申请两站权限、最小化窗口等卡片渲染、保存稿件并关窗');
+  // NESTOR：后台没有会话而顶层窗口已有登录。模拟可选权限和脚本消息，真实走弹窗、窗口、解析和入库。
+  const nestor = 'https://nestor.aanda.org';
+  const board = nestor + '/demo/dashboard';
+  const cards = ['To-do list', 'In progress', 'Finished'].map((name, i) =>
+    '<div class="card"><div class="card-header"><h4>' + name + '</h4></div><ul class="list-group"><li>' +
+    (i === 1 ? '<a href="/demo/article/51">Example</a><span class="status">Under review</span>' : '<i>No article</i>') + '</li></ul></div>');
+  await ctx.route(board, (route) => route.fulfill({ contentType: 'text/html', body: cards.join('') }));
+  await sw.evaluate(({ board, nestor }) => {
+    const create = chrome.windows.create;
+    const get = chrome.tabs.get;
+    const send = chrome.tabs.sendMessage.bind(chrome.tabs);
+    const fetch = globalThis.fetch;
+    globalThis.nestorRequests = [];
+    globalThis.fetch = async (url) => {
+      if (!url.startsWith(nestor)) return fetch(url);
+      globalThis.nestorRequests.push(url);
+      return Object.defineProperty(new Response('<form></form>'), 'url', { value: nestor + '/login/demo' });
+    };
+    chrome.windows.create = async (opts) => {
+      const win = await create(opts);
+      if (opts.url === board) {
+        globalThis.nestorTab = win.tabs[0].id;
+        globalThis.nestorWindow = opts.state;
+      }
+      return win;
+    };
+    chrome.tabs.get = async (id) => {
+      const tab = await get(id);
+      return id === globalThis.nestorTab ? { ...tab, url: board } : tab;
+    };
+    chrome.tabs.sendMessage = (id, msg) => id === globalThis.nestorTab && msg.type === 'tracker:html'
+      ? chrome.runtime.sendMessage({ type: 'mock:nestor' }) : send(id, msg);
+  }, { board, nestor });
+  await p.goto(base + 'popup.html');
+  await p.exposeFunction('nestorPage', async () => {
+    const tab = ctx.pages().find((t) => t.url() === board);
+    return { html: await tab.content(), url: tab.url() };
+  });
+  await p.evaluate(async (url) => {
+    chrome.runtime.onMessage.addListener((msg, sender, reply) => {
+      if (msg.type !== 'mock:nestor') return false;
+      globalThis.nestorPage().then(reply);
+      return true;
+    });
+    chrome.tabs.query = async () => [{ id: 1, url }];
+    chrome.permissions.contains = async () => false;
+    globalThis.requests = [];
+    chrome.permissions.request = async ({ origins }) => { globalThis.requests.push(origins); return true; };
+    chrome.scripting.executeScript = async () => [];
+    await import('./popup.js?mock-nestor');
+  }, nestor + '/login/demo');
+  await p.click('#hereSession');
+  await p.waitForSelector('#here .slim');
+  await idle();
+  assert.deepEqual(await p.evaluate(() => globalThis.requests), [[nestor + '/*']]);
+  assert.deepEqual(await sw.evaluate(() => globalThis.nestorRequests), [board]);
+  assert.equal(await sw.evaluate(() => globalThis.nestorWindow), 'minimized');
+  const state = await send('state');
+  assert.equal(state.platforms.nestor.status, 'ok', state.platforms.nestor.message);
+  assert.equal(state.items['nestor:demo:51'].status, 'Under review');
+  assert.equal(state.items['nestor:demo:51'].url, board);
+  assert.ok(!ctx.pages().some((tab) => tab.url() === board));
+  assert.ok((await sw.evaluate(() => chrome.scripting.getRegisteredContentScripts())).some((s) => s.js.includes('content/login.js') && s.matches.includes(nestor + '/*')));
+  console.log('✓ NESTOR 弹窗一次授权、后台遇登录页、最小化窗口读三栏、保存稿件并关窗');
   assert.deepEqual(errors.filter((e) => e !== 'e2e-crash'), []); // 上面故意触发的异常
   console.log('✓ 设置页、可见版本已读、稿件定位和弹窗键盘访问');
 } finally {

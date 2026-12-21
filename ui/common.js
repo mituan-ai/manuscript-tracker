@@ -51,6 +51,7 @@ const PLATFORM_LABEL = {
   mdpi: 'MDPI',
   wiley: 'Wiley',
   tandf: 'Taylor & Francis',
+  nestor: 'A&A NESTOR',
   aip: PLATFORM_NAME.aip,
   snapp: 'Springer Nature Snapp',
   get web() {
