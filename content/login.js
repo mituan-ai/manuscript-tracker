@@ -198,30 +198,41 @@
 
   async function workerAcs(info, f) {
     const report = (kind) => send({ type: 'tracker:page', page: { kind } });
+    const captcha = () => $('input[name=captcha]');
+    const needsVerification = () => !captcha()?.value.trim() && acsChallenge();
     await report('login');
     if (!info.username) {
-      if (acsChallenge()) await report('verification');
+      if (needsVerification()) await report('verification');
       return;
     }
     const user = $(f.user);
     const pass = $(f.pass);
     const submit = pass && shown(submitOf(pass, f));
     const rejected = () => /incorrect user name or password/i.exec(document.body?.innerText || '')?.[0];
-    // 先提交一次。跳回同一登录页时，后台拒绝重复提交，仍需检查新页面上的验证框。
+    // 跳回同一登录页时，后台拒绝重复提交，仍需检查新页面上的验证框。
     if (user && pass && submit && !rejected()) {
       const ok = await send({ type: 'tracker:attempt', error: loginErrorText() || undefined });
       if (ok?.ok) {
         setValue(user, info.username);
         setValue(pass, info.password);
+        // Turnstile 可能延迟渲染，也可能显示后自动放行。以表单字段为准，
+        // 用实际时间限制等待，避免最小化窗口中的定时器被降频后等得过久。
+        const deadline = Date.now() + 10000;
         await wait(400);
-        if (acsChallenge()) return report('verification');
+        while (alive() && Date.now() < deadline) {
+          const field = captcha();
+          if (!field || field.value.trim()) break;
+          await wait(250);
+        }
+        if (!alive()) return;
+        if (needsVerification()) return report('verification');
         submit.click();
       }
     }
     for (let i = 0; i < 120 && alive(); i++) {
       const error = rejected();
       if (error) return send({ type: 'tracker:attempt', error });
-      if (acsChallenge()) return report('verification');
+      if (needsVerification()) return report('verification');
       await wait(1000);
     }
   }

@@ -42,19 +42,19 @@ try {
   p.setDefaultTimeout(6000);
   const send = (type, data = {}) => p.evaluate((m) => chrome.runtime.sendMessage(m), { type: 'ui:' + type, ...data });
   // 在 Node 端等待异步检查完成，避免把尚未兑现的 Promise 当成真值。
-  const waitUntil = async (check, message) => {
-    const deadline = Date.now() + 6000;
+  const waitUntil = async (check, message, timeout = 6000) => {
+    const deadline = Date.now() + timeout;
     while (!(await check())) {
       if (Date.now() >= deadline) throw new Error(message());
       await new Promise((resolve) => setTimeout(resolve, 50));
     }
   };
-  const idle = async () => {
+  const idle = async (timeout) => {
     let running;
     await waitUntil(async () => {
       ({ running } = await send('state'));
       return !running.length;
-    }, () => `查询未结束：${running.join(', ')}`);
+    }, () => `查询未结束：${running.join(', ')}`, timeout);
   };
   const open = async (hash) => {
     await p.goto(base + 'options.html#' + hash);
@@ -390,7 +390,7 @@ try {
   const acsLogin = 'https://login.acs.org/u/login?state=offline';
   await ctx.route(acsLogin, (route) => route.fulfill({ contentType: 'text/html', body: `<form>
     <input id="username"><input type="password" id="password">
-    <div data-captcha-provider="auth0_v2"><input type="hidden" name="captcha"><input name="captcha-code" style="display:none">
+    <div data-captcha-provider="auth0_v2"><input type="hidden" name="captcha" value="passed"><input name="captcha-code" style="display:none">
       <div id="ulp-auth0-v2-captcha"><iframe style="opacity:0"></iframe></div>
     </div>
     <button name="action" type="submit" value="default" aria-hidden="true" tabindex="-1" id="decoy">Hidden</button>
@@ -407,6 +407,8 @@ try {
     } } };
     document.querySelector('form').onsubmit = (e) => {
       e.preventDefault();
+      // 提交消耗了验证结果，只有透明的 iframe 时仍不应交接。
+      document.querySelector('[name=captcha]').value = '';
       events.push(e.submitter.id);
     };
   });
@@ -480,7 +482,7 @@ try {
   assert.doesNotMatch(JSON.stringify(acs), /fresh-token|test-sid|demo-user/);
   assert.ok(!ctx.pages().some((tab) => tab.url() === acsDashboard));
   console.log('✓ ACS 弹窗一次申请两站权限、最小化窗口等页面刷新令牌、查用户和看板、保存 1 篇并关窗');
-  // 两种交接都走真实登录脚本、工作窗口、标签页事件和查询队列。
+  // 延迟渲染、自动放行和超时兜底都走真实登录脚本、工作窗口、标签页事件和查询队列。
   const callback = 'https://publish.acs.org/app/callback';
   await ctx.route(callback, (route) => route.fulfill({ contentType: 'text/html', body: `<script>
     document.cookie = 'e-shop=CHRONOSPRODUCTION=pending; path=/';
@@ -489,28 +491,39 @@ try {
     setTimeout(() => history.replaceState({}, '', '/app/dashboard'), 300);
     setTimeout(() => history.replaceState({}, '', '/app/dashboard?ready'), 600);
   </script>` }));
-  const loginWithChallenge = (id) => `<form>
+  const loginWithChallenge = (id, mode) => `<form>
     <input id="username"><input type="password" id="password">
-    <div data-captcha-provider="auth0_v2"><input type="hidden" name="captcha"><div id="${id}"></div></div>
+    <div data-captcha-provider="auth0_v2">
+      ${mode === 'timeout' ? '' : '<input type="hidden" name="captcha">'}
+      <div id="${id}" hidden><div><div id="host"></div></div></div>
+    </div>
     <button name="action" type="submit">Log In</button>
   </form><script>
     const box = document.querySelector('#${id}');
+    const captcha = document.querySelector('[name=captcha]');
     const frame = document.createElement('iframe');
-    frame.srcdoc = '<label><input type="checkbox">Verify you are human</label>';
-    box.attachShadow({ mode: 'closed' }).append(frame);
-    box.hidden = true;
+    window.submissions = 0;
+    document.querySelector('#password').addEventListener('input', () => setTimeout(() => {
+      frame.srcdoc = '<label><input type="checkbox">Verify you are human</label>';
+      frame.style.cssText = 'width:387px;height:63px;border:0';
+      document.querySelector('#host').attachShadow({ mode: 'closed' }).append(frame);
+      box.hidden = false;
+      // 自动放行后控件仍显示，登录表单只认 captcha 字段。
+      if ('${mode}' === 'auto') setTimeout(() => { captcha.value = 'passed'; }, 1000);
+    }, 1500), { once: true });
     document.querySelector('form').onsubmit = (e) => {
       e.preventDefault();
-      if (!frame.contentDocument.querySelector('input').checked) box.hidden = false;
-      else location.href = '${callback}';
+      window.submissions++;
+      if (captcha?.value && window.submissions === 1) location.href = '${acsDashboard}';
+      else if (frame.contentDocument?.querySelector('input')?.checked) location.href = '${callback}';
     };
   </script>`;
-  for (const timeout of [true, false]) {
+  for (const mode of ['auto', 'manual', 'timeout']) {
     acsCalls.length = 0;
     await ctx.clearCookies();
-    // 不认识的控件仍走 waitWorker 超时兜底。标准 Auth0 控件应在 6 秒内直接交接。
+    const timeout = mode === 'timeout';
     const id = timeout ? 'unknown-widget' : 'ulp-auth0-v2-captcha';
-    await ctx.route(acsLogin, (route) => route.fulfill({ contentType: 'text/html', body: loginWithChallenge(id) }), { times: 1 });
+    await ctx.route(acsLogin, (route) => route.fulfill({ contentType: 'text/html', body: loginWithChallenge(id, mode) }), { times: 1 });
     await ctx.route(acsDashboard, (route) => route.fulfill({ contentType: 'text/html', body: `<script>location.replace('${acsLogin}')</script>` }), { times: 1 });
     assert.ok((await send('saveCred', { id: 'acs', username: 'demo', password: 'test-only' })).ok);
     await waitUntil(() => ctx.pages().some((t) => t.url() === acsLogin), () => '未打开 ACS 登录页');
@@ -519,15 +532,31 @@ try {
     await tab.locator('#' + id).waitFor();
     assert.equal(await tab.locator('#username').inputValue(), 'demo');
     assert.equal(await tab.locator('#password').inputValue(), 'test-only');
+    assert.equal(await tab.evaluate(() => window.submissions), timeout ? 1 : 0, '有 captcha 字段时不应提前提交');
+    if (mode === 'auto') {
+      await idle();
+      const result = (await send('state')).platforms.acs;
+      assert.equal(result.status, 'ok', result.message);
+      assert.equal(result.count, 1);
+      assert.equal(acsCalls.filter(([url]) => url === acsApi).length, 1);
+      assert.ok(tab.isClosed());
+      console.log('✓ ACS 验证框延迟显示，自动放行后提交一次并读出 1 篇');
+      continue;
+    }
     if (timeout) {
       // 只加速后台的 120 秒截止时间。
       await sw.evaluate(() => { globalThis.now = Date.now; Date.now = () => now() + 121000; });
     }
-    await idle();
+    await idle(13000);
     if (timeout) await sw.evaluate(() => { Date.now = now; });
     const handed = (await send('state')).platforms.acs;
     assert.equal(handed.status, 'need-human');
-    assert.equal(handed.ms >= 120000, timeout);
+    if (timeout) assert.ok(handed.ms >= 120000);
+    else {
+      assert.ok(handed.ms >= 10000 && handed.ms < 14000, `ACS 验证交接耗时 ${handed.ms} ms`);
+      assert.equal(await tab.evaluate(() => window.submissions), 0);
+      console.log(`✓ ACS 验证框延迟显示且未放行，${handed.ms} ms 后交接，无提前提交`);
+    }
     assert.ok(handed.windowId);
     await send('focusWindow', { windowId: handed.windowId });
     await tab.frames()[1].getByRole('checkbox').check();

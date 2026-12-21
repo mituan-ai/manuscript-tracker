@@ -194,7 +194,9 @@ async function form(info, extra = '', afterClick = '', attempt = () => true) {
       show();
     }
   });
-  runInNewContext(loginScript, { chrome: { runtime }, window, document, location: new URL(login), URL, Event, setTimeout: (fn) => fn() });
+  let now = 0;
+  runInNewContext(loginScript, { chrome: { runtime }, window, document, location: new URL(login), URL, Event,
+    Date: { now: () => now }, setTimeout: (fn, ms) => { now += ms; fn(); } });
   await new Promise(setImmediate);
   return { document, messages };
 }
@@ -218,6 +220,12 @@ test('ACS ID 的 auth0_v2 隐藏字段不阻止提交，跳过第一个诱饵按
   const { document, messages } = await form(worker, risk + decoy);
   assert.equal(document.querySelector('#username').value, account.username);
   assert.equal(document.querySelector('#password').value, account.password);
+  assert.deepEqual(messages.filter((m) => m.type === 'click').map((m) => m.id), ['signin']);
+  assert.ok(!messages.some((m) => m.page?.kind === 'verification'));
+});
+
+test('ACS ID 自动放行后验证框仍显示，提交一次且不误报人工验证', async () => {
+  const { messages } = await form(worker, '<input type="hidden" name="captcha" value="passed"><div class="cf-turnstile"><iframe></iframe></div>');
   assert.deepEqual(messages.filter((m) => m.type === 'click').map((m) => m.id), ['signin']);
   assert.ok(!messages.some((m) => m.page?.kind === 'verification'));
 });
