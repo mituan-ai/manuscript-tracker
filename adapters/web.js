@@ -3,6 +3,7 @@
 // 需要你允许扩展访问该网站，否则只在你打开页面、点扩展图标时更新。
 
 import { sleep } from '../lib/http.js';
+import { isSubmitUrl } from '../lib/em-match.js';
 import { parseDate } from '../lib/normalize.js';
 import { originPattern } from '../lib/scan.js';
 import { publisherOfPage } from '../lib/hosts.js';
@@ -53,8 +54,11 @@ export function toItems(page, rows) {
  * 顺着框架打开一层。done：本轮已经打开过的网址。
  */
 async function scan(ctx, url, done, depth = 0, findPublisher = false) {
+  const skipped = { rows: [], tables: 0, skipped: true };
+  if (isSubmitUrl(url)) return skipped;
   done.add(url);
   const r = await ctx.request(url);
+  if (isSubmitUrl(r.url)) return skipped;
   const p = await ctx.extract('webPage', r.text, r.url);
   if (p.notAuthor) return { rows: [], tables: 0, skipped: true };
   let truncated = p.truncated;
@@ -64,10 +68,11 @@ async function scan(ctx, url, done, depth = 0, findPublisher = false) {
   let menu = p.menu;
   let login = p.login;
   let missed = false; // 菜单上写着有稿件的文件夹，打开后没认出列表（多半是登录过期）：这一轮不算数，免得当成 0 篇
-  for (const f of p.folders.filter((x) => !done.has(x.url))) {
+  for (const f of p.folders.filter((x) => !done.has(x.url) && !isSubmitUrl(x.url))) {
     done.add(f.url);
     await sleep(500);
     const result = await ctx.request(f.url);
+    if (isSubmitUrl(result.url)) continue;
     const sub = await ctx.extract('webPage', result.text, result.url);
     if (sub.notAuthor) continue;
     truncated ||= sub.truncated;
@@ -98,11 +103,11 @@ export default {
   openUrl: null,
 
   async enabled(ctx) {
-    return Object.keys((await ctx.getState()).pages || {}).length > 0;
+    return Object.values((await ctx.getState()).pages || {}).some((page) => !isSubmitUrl(page.url));
   },
 
   async run(ctx) {
-    const pages = Object.values((await ctx.getState()).pages || {});
+    const pages = Object.values((await ctx.getState()).pages || {}).filter((page) => !isSubmitUrl(page.url));
     const items = [];
     const warnings = [];
     const status = {};

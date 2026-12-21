@@ -46,6 +46,7 @@ const PLATFORM_LABEL = {
   ras: 'IEEE RAS PaperCept',
   tcct: 'TCCT',
   elsevier: 'Elsevier',
+  get emsubmit() { return PLATFORM_NAME.emsubmit; },
   iop: 'IOP Publishing',
   aps: 'APS',
   mdpi: 'MDPI',

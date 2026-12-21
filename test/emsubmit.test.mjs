@@ -1,0 +1,128 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import './fake.mjs';
+import emsubmit, { emSignedIn, parseSubmissions } from '../adapters/emsubmit.js';
+import { emJournal, sessionSiteOf, platformOrigins, connectionOrigins } from '../lib/hosts.js';
+import { credentialOriginOk } from '../lib/http.js';
+import { cleanVault, newItems } from '../lib/backup.js';
+import { resolveItems, sameVersion } from '../lib/normalize.js';
+import { familyOf, familyOfItem } from '../lib/view.js';
+import { pagePlatform } from '../lib/report.js';
+
+const site = 'https://submit.editorialmanager.com';
+const board = site + '/DEMO/submissions';
+const core = 'https://core.submit.editorialmanager.com';
+const identity = 'https://id.editorialmanager.com';
+const login = identity + '/?provider=ELSEVIER&journalAcronym=DEMO&redirectUrl=' + site + '/DEMO/login-callback';
+const paper = {
+  id: 'fake-id', journal: 'DEMO', journalTitle: 'Demo Journal', status: 'SUBMITTED', emStatus: 'With Editor',
+  submittedTime: '2026-04-02T12:34:56Z', updatedTime: '2026-04-03T00:00:00Z', emUpdatedTime: '2026-04-04T00:00:00Z',
+  metadata: { manuscriptTitle: 'Example paper' }, emManuscriptNumber: 'DEMO-D-26-00012',
+};
+const response = (status, data) => ({ ok: status === 200, status, text: JSON.stringify(data) });
+
+test('新版 EM 跨刊列表跳过 INIT 和缺投稿时间的草稿，按稿件所属期刊打开', async () => {
+  const rows = [
+    { id: 'draft', status: 'INIT', submittedTime: null, metadata: null },
+    { ...paper, status: 'INIT' }, { ...paper, submittedTime: null }, { ...paper, submittedTime: ' ' },
+    paper, { ...paper, id: 'other', journal: 'B', journalTitle: 'Journal B', emStatus: null, emUpdatedTime: null,
+      emManuscriptNumber: undefined, metadata: { title: { text: 'Second' }, unknownField: 'B-D-26-00001' } },
+  ];
+  const { items } = await emsubmit.run({ request: async (url) => {
+    assert.equal(url, core + '/core/v1/user/submissions');
+    return response(200, rows);
+  }, log: assert.fail });
+  assert.equal(items.length, 2);
+  assert.deepEqual(items[0], { platform: 'emsubmit', key: 'emsubmit:fake-id', venue: 'Demo Journal', status: 'With Editor',
+    title: 'Example paper', manuscriptId: 'DEMO-D-26-00012', submittedAt: Date.parse(paper.submittedTime), updatedAt: Date.parse(paper.emUpdatedTime), url: board });
+  assert.equal(items[1].status, 'SUBMITTED');
+  assert.equal(items[1].title, 'Second');
+  assert.equal(items[1].updatedAt, Date.parse(paper.updatedTime));
+  assert.equal(items[1].manuscriptId, 'B-D-26-00001');
+  assert.equal(items[1].url, site + '/B/submissions');
+  assert.deepEqual(parseSubmissions([], assert.fail), []);
+});
+
+test('新版 EM 未知字段只警告字段名，标题留空，无稿号时保留稳定 ID', () => {
+  const logs = [];
+  const log = (s, level) => { assert.equal(level, 'warn'); logs.push(s); };
+  const unknown = { ...paper, emManuscriptNumber: null, metadata: { title: { secret: 'private-title' },
+    unknown: 'private-value', 'private@example.invalid': 'private-email' }, emStatus: { unexpected: 'private-status' } };
+  const items = parseSubmissions([null, {}, unknown, { ...paper, journal: '../invalid' },
+    { ...paper, submittedTime: { toString: 42 } }], log);
+  assert.equal(items.length, 1);
+  assert.equal(items[0].manuscriptId, unknown.id);
+  assert.equal(items[0].status, 'SUBMITTED');
+  assert.equal(items[0].title, '');
+  assert.equal(items[0].key, parseSubmissions([paper], assert.fail)[0].key);
+  assert.deepEqual(parseSubmissions({ changed: 'private-value' }, log), []);
+  assert.match(logs.join(' '), /metadata=\[title,unknown\]/);
+  assert.match(logs.join(' '), /changed/);
+  assert.doesNotMatch(JSON.stringify([logs, items]), /private/);
+  assert.doesNotMatch(logs.join(' '), /fake-id|DEMO|2026-|Example paper/);
+});
+
+test('新版 EM 限定新版列表和对应期刊回跳，不接管旧版 EM，不向其他入口发账号', async () => {
+  const origins = [site + '/*', core + '/*', identity + '/*'];
+  assert.deepEqual(platformOrigins('emsubmit'), origins);
+  assert.deepEqual(connectionOrigins('emsubmit'), origins);
+  assert.equal(emJournal(board + '/?ready'), 'DEMO');
+  assert.equal(pagePlatform(board), 'emsubmit');
+  assert.equal(sessionSiteOf(login), 'emsubmit');
+  assert.ok(credentialOriginOk('emsubmit', login));
+  assert.ok(credentialOriginOk('emsubmit', new URL(login).href));
+  for (const url of [board, site + '/DEMO/default.aspx', identity, login.replace('ELSEVIER', 'OTHER'), login.replace('DEMO/', 'OTHER/'),
+    login.replace(site, 'https://example.invalid'), login + '&redirectUrl=https://example.invalid', login.replace('https:', 'http:')])
+    assert.equal(credentialOriginOk('emsubmit', url), false, url);
+  assert.equal(sessionSiteOf(site + '/DEMO/default.aspx'), 'emsubmit');
+  for (const url of [board.replace('https:', 'http:'), board.replace('submit.', 'www.')])
+    assert.equal(sessionSiteOf(url), null);
+  assert.equal(emsubmit.openUrlFor({ journal: 'DEMO' }), board);
+  assert.equal(familyOf('emsubmit').id, 'elsevier');
+  assert.equal(familyOfItem({ platform: 'emsubmit' }).id, 'elsevier');
+  const item = parseSubmissions([paper], assert.fail)[0];
+  const restored = newItems({}, { [item.key]: item }, new Set(['emsubmit']));
+  assert.equal(restored[item.key].url, board);
+  assert.equal(cleanVault({ creds: { emsubmit: { username: 'demo', password: 'offline' } } }).creds.emsubmit.username, 'demo');
+  const contains = chrome.permissions.contains;
+  try {
+    chrome.permissions.contains = async () => false;
+    await assert.rejects(emsubmit.run({}), { code: 'need-credential' });
+  } finally {
+    chrome.permissions.contains = contains;
+  }
+});
+
+test('新版 EM 401 和匿名页面不能自动连接，续登仅在返回看板后重新检查', async () => {
+  for (const [status, body, expected] of [[401, { userId: 'anonymous' }, false], [200, {}, false], [200, { userId: 42 }, true]]) {
+    assert.equal(await emSignedIn(async (url) => {
+      assert.equal(url, core + '/core/v1/user/session/DEMO');
+      return response(status, body);
+    }, 'DEMO'), expected);
+  }
+  const expired = { getState: async () => ({ journal: 'DEMO' }), request: async () => response(401, {}) };
+  await assert.rejects(emsubmit.run({ ...expired, signIn: async () => null }), { code: 'need-human' });
+  let calls = 0;
+  const result = await emsubmit.run({ ...expired, request: async () => calls++ ? response(200, [paper]) : response(401, {}),
+    signIn: async (opts) => {
+      assert.equal(opts.credId, 'emsubmit');
+      assert.equal(opts.url, board);
+      assert.equal(opts.ready({}, { url: login }), false);
+      assert.equal(opts.ready({}, { url: board }), true);
+      return opts.check({});
+    } });
+  assert.equal(result.items.length, 1);
+  assert.equal(calls, 2);
+});
+
+test('新版 EM、邮件链接和旧版网页的同一篇只显示一次，保留审稿统计和其他期刊', () => {
+  const item = parseSubmissions([paper], assert.fail)[0];
+  const summary = { ReviewsCompleted: 2 };
+  const track = { platform: 'elsevier', manuscriptId: item.manuscriptId, venue: 'DEMO', extra: { reviewSummary: summary } };
+  const web = { platform: 'web', manuscriptId: item.manuscriptId, venue: item.venue };
+  assert.ok(sameVersion(item, track));
+  assert.ok(sameVersion(item, web));
+  const shown = resolveItems({ web, track, [item.key]: item, other: { ...web, venue: 'Different Journal' } });
+  assert.deepEqual(shown.map((x) => x.platform), ['emsubmit', 'web']);
+  assert.deepEqual(shown[0].extra.reviewSummary, summary);
+});
