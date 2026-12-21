@@ -2,10 +2,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { stageOf, parseDate, fmtDate, baseManuscriptId } from '../lib/normalize.js';
-import { prepareItems, isActive, isRecentResult, toMarkdown } from '../ui/common.js';
+import { prepareItems, isActive, toMarkdown } from '../ui/common.js';
 import { setLang } from '../lib/i18n.js';
-
-const isCurrent = (i) => isActive(i) || isRecentResult(i); // 弹窗里显示的：进行中，或 30 天内有结果
 
 test('状态归类：各平台真实出现过的状态', () => {
   const cases = {
@@ -99,7 +97,6 @@ test('Automatica 旧记录重新归类为拒稿，保留原文并退出进行中
   assert.equal(it.status, status);
   assert.equal(it.stage, 'rejected');
   assert.equal(isActive(it), false);
-  assert.equal(isRecentResult(it), true);
 });
 
 test('未送审退稿：区分编辑决定、补件、允许重投和审稿事件', () => {
@@ -182,7 +179,7 @@ test('日期解析与格式化', () => {
 const DAY = 86400000;
 const now = Date.now();
 
-test('进行中 / 最近结束的判断', () => {
+test('进行中和已结束的判断', () => {
   const mk = (status, extra = {}) => ({ status, platform: 'scholarone', ...extra });
   const [a, b, c, d] = prepareItems({
     a: mk('Under Review'),
@@ -192,10 +189,8 @@ test('进行中 / 最近结束的判断', () => {
   });
   assert.equal(isActive(a), true);
   assert.equal(isActive(b), false, '半年前的可重投决定不算进行中');
-  assert.equal(isCurrent(b), false);
   assert.equal(isActive(c), false);
-  assert.equal(isCurrent(c), true);
-  assert.equal(isCurrent(d), false);
+  assert.equal(isActive(d), false);
 });
 
 test('ScholarOne 跨站同刊同号同版：保留期刊站，汇总站只补缺项，顺序无关', () => {
@@ -331,7 +326,6 @@ test('TII：新稿同时来自 IEEE Author Portal 和 ScholarOne，旧稿仍认�
   assert.equal(old.resubmittedAs, 'TII-26-2000');
   assert.equal(old.status, 'Reject with the Option to Resubmit'); // 原始状态不改
   assert.equal(Object.values(by).filter(isActive).length, 1);
-  assert.equal(isRecentResult(old), false); // 弹窗里也不再出现
 });
 
 test('旧稿只在 Author Portal、新稿只在 ScholarOne（期刊名写法不同），按稿号前缀认同刊', () => {
@@ -440,7 +434,6 @@ test('会诊反例：多轮修改按最近一轮算，刚收到第二轮意见�
     { at: ago(2), status: 'Major Revision', from: 'Under Review' },
   ] } });
   assert.equal(isActive(it), true);
-  assert.equal(isRecentResult(it), false);
 });
 
 test('会诊反例：标题差一个编号字母、词序相反、类型异常，都不算同一篇', () => {

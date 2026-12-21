@@ -1,7 +1,7 @@
 // 用内存版 chrome.storage 测试结果合并：首次入库不提醒、状态变化提醒、旧稿件补录不提醒。
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { prepareItems, isActive, isRecentResult, showInPopup, needsYou, canNotify, FILTERS } from '../lib/view.js';
+import { prepareItems, isActive, showInPopup, needsYou, canNotify, FILTERS } from '../lib/view.js';
 
 const mem = {};
 globalThis.chrome = {
@@ -45,7 +45,7 @@ test('手动结束与撤销：保留原文、历史和日期，退出进行中�
     const [ended] = prepareItems(records());
     assert.equal(ended.stage, stage);
     assert.ok(FILTERS.all.test(ended) && FILTERS.ended.test(ended));
-    assert.ok(!isActive(ended) && !FILTERS.revision.test(ended) && !isRecentResult(ended));
+    assert.ok(!isActive(ended) && !FILTERS.revision.test(ended));
     assert.ok(!canNotify(ended) && !need() && !showInPopup(ended));
     assert.equal(await setManualEnd({ key, status, at: at - 1, stage: null }), false);
     assert.ok(await setManualEnd({ key, status, at, stage: null }));
@@ -95,7 +95,7 @@ test('手动结束后审稿人数变化仍保留标记，原始状态一变就�
   assert.ok(await setManualEnd({ key, status, stage: 'transferred' }));
   await refresh({ ...row, status: 'Accepted' });
   assert.equal(current().stage, 'accepted');
-  assert.ok(canNotify(current()) && isRecentResult(current()));
+  assert.ok(canNotify(current()));
   assert.equal(await setManualEnd({ key, status: 'Accepted', stage: 'expired' }), false);
 });
 

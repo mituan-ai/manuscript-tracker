@@ -91,7 +91,7 @@ function submission(n) {
 async function list(ctx, w, profile) {
   const items = [], seen = new Set();
   for (let offset = 0; ; ) {
-    if (ctx.alive && !ctx.alive()) throw new Error('Cancelled');
+    if (!ctx.alive()) throw new Error('Cancelled');
     const step = B('读取投稿列表，已查 ' + offset + ' 条作品', 'Reading submissions after ' + offset + ' works');
     ctx.log(step);
     const page = await ctx.request(async () => {

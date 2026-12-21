@@ -127,7 +127,7 @@ export default {
           if (w.loginReached || w.attempts || !w.credId) return page;
           w.loginReached = true;
           ctx.log(B('ACS 会话已过期，打开登录页（' + step + '）', 'Opening ACS sign-in after session expiry (' + step + ')'));
-          if (ctx.alive && !ctx.alive()) throw new Error('Cancelled');
+          if (!ctx.alive()) throw new Error('Cancelled');
           await chrome.tabs.update(w.tabId, { url: LOGIN });
           return null;
         }

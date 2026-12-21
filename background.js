@@ -368,7 +368,7 @@ chrome.runtime.onInstalled.addListener(async ({ reason }) => {
   await syncLoginScripts();
   await updateBadge();
   await injectIntoOpenTabs();
-  // 装扩展前就打开着的 Wiley、MDPI、Springer Nature 稿件页：当作刚打开（AIP 由补上的页面脚本报告）
+  // 安装前已打开的稿件页当作刚打开，页面脚本负责上报的除外
   for (const tab of await chrome.tabs.query({})) {
     const id = sessionPageOf(tab.url);
     if (id) await sessionPage(id, tab).catch(() => {});
@@ -615,7 +615,7 @@ async function noticeSession(tab) {
 }
 
 /**
- * 连接 Wiley、MDPI、AIP、Springer Nature、T&F（在账号页点「连接」，或你打开了登录后的稿件页）。
+ * 连接使用网站会话的平台（在账号页点「连接」，或你打开了登录后的稿件页）。
  * tabs：AIP 要加进来的期刊页面。还没连接、加了新期刊或你手动连接时马上查询；返回是否开始查询（AIP 还没有期刊时不查）。
  */
 async function connectSession(id, tabs, reason, { manual = false } = {}) {
@@ -707,7 +707,7 @@ async function noticeAcsDashboard(tabId, tab) {
   }
 }
 
-// 你打开了 Wiley、MDPI、Springer Nature 登录后的稿件页（这些页面没有页面脚本）；AIP 由页面脚本报告（见 noticeSession）
+// 识别登录后的稿件页。由页面脚本报告的见 noticeSession。
 chrome.tabs.onUpdated.addListener(async (tabId, info, tab) => {
   if (clearing) return;
   const worker = getWorker(tabId);
@@ -748,7 +748,7 @@ chrome.tabs.onUpdated.addListener(async (tabId, info, tab) => {
   await sessionPage(id, tab);
 });
 
-/** Wiley、MDPI、Springer Nature 登录后的稿件页（这些页面没有页面脚本）是哪个平台的；AIP 由页面脚本报告。 */
+/** 从网址识别可自动连接的稿件页，跳过由页面脚本报告的平台。 */
 const sessionPageOf = (url = '') => Object.keys(SESSION_SITES).find((k) => {
   const site = SESSION_SITES[k];
   return !site.reportedByScript && (!site.connectFirst || site.autoConnect) && site.pages.test(url);
@@ -1312,7 +1312,7 @@ async function onUiMessage(msg) {
       return { ok: true };
     }
     case 'ui:session': {
-      // Wiley、MDPI、AIP、Springer Nature。连接：要能访问那个网站（清单里已有，除非你在浏览器里限制了网站访问）；断开：不再查询，删掉它的稿件
+      // 连接前确认网站访问权限。断开后不再查询，删掉它的稿件。
       const id = msg.id;
       if (!SESSION_SITES[id]) return { ok: false };
       const name = SESSION_SITES[id].name;

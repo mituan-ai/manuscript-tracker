@@ -65,7 +65,7 @@ function expiredSession(t, pages, account = null) {
       return { status: 200, contentType: 'application/json', text: JSON.stringify({ hits: four }) };
     },
     signIn(opts) {
-      assert.equal(opts.credId ?? null, account ? 'ieee' : null);
+      assert.equal(opts.credId, 'ieee');
       return signInWindow(ctx, opts);
     },
   };

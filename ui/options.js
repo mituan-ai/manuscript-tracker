@@ -431,7 +431,7 @@ const askLine = () => `<a href="#" data-support>${L('申请支持新网站', 'Re
 document.addEventListener('click', (e) => {
   if (e.target.closest('[data-support]')) {
     e.preventDefault();
-    openReport(state, [], 'support', '', { from: 'dashboard' });
+    openReport({ state, category: 'support', context: { from: 'dashboard' } });
   }
 });
 
@@ -717,7 +717,7 @@ function renderIdSlot(blk, kind) {
 const badText = (t) => `<span class="bad">${esc(t)}</span>`;
 
 function renderSession(blk, id) {
-  const { name } = SESSION_SITES[id];
+  const { name, connectHint } = SESSION_SITES[id];
   const site = L(...SESSION_SITES[id].site);
   const sessionOn = !!state.sessions?.[id];
   // AIP 按期刊加：列出已加进来的期刊
@@ -737,10 +737,7 @@ function renderSession(blk, id) {
   // 一行说清现状；有问题时说怎么办（红字）。不讲原理
   const conn = !sessionOn
     ? state.sessionOff?.includes(id) ? L('已断开', 'Disconnected')
-      : id === 'tandf' || id === 'acs' ? L('连接投稿门户', 'Connect to the Submission Portal')
-      : id === 'openreview' ? L('连接 OpenReview', 'Connect OpenReview')
-      : id === 'nestor' ? L('在期刊网站点扩展图标连接', 'Click the extension icon on the journal site to connect')
-      : id === 'aip' ? L('登录期刊网站后点扩展图标连接', 'Sign in to your journal site, then click the extension icon')
+      : connectHint ? L(...connectHint)
       : L(`登录 ${site} 后自动连接`, `Connects automatically once you sign in at ${site}`)
     : !granted ? L(`浏览器收回了访问 ${site} 的权限`, `The browser has withdrawn access to ${site}`)
     : journals?.length ? L(`期刊：${journals.join('、')}`, `Journals: ${journals.join(', ')}`)
@@ -1163,7 +1160,7 @@ document.body.addEventListener('click', async (e) => {
   if (w) send('ui:focusWindow', { windowId: Number(w.dataset.window) });
   const track = e.target.closest('[data-tracked]');
   const item = e.target.closest('[data-report-item]');
-  if (item) openReport(state, [], 'auto', '', { from: 'item', focus: item.dataset.reportItem });
+  if (item) openReport({ state, context: { from: 'item', focus: item.dataset.reportItem } });
   if (track && !(await send('ui:openTracked', { key: track.dataset.tracked }))?.ok) toast(L('追踪信息不可用', 'Tracking information unavailable'));
   const u = e.target.closest('[data-unlink]');
   if (u) {
@@ -1290,7 +1287,7 @@ $('#copyMd').addEventListener('click', async () => {
   await navigator.clipboard.writeText(toMarkdown(state.items));
   toast(L('投稿记录已复制', 'Manuscripts copied'));
 });
-$('#sendReport').addEventListener('click', () => openReport(state, [], 'auto', '', { from: 'settings' }));
+$('#sendReport').addEventListener('click', () => openReport({ state, context: { from: 'settings' } }));
 $('#receipts').addEventListener('click', showReceipts);
 const refreshReceipts = async () => {
   $('#receipts').hidden = !(await chrome.storage.local.get('receipts')).receipts?.length;

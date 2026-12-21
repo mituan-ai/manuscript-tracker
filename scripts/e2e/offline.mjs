@@ -349,7 +349,7 @@ try {
   await p.evaluate(async () => {
     const state = await chrome.runtime.sendMessage({ type: 'ui:state' });
     state.platforms = { wiley: { status: 'error' }, mdpi: { status: 'ok' } };
-    await (await import('./feedback.js')).openReport(state);
+    await (await import('./feedback.js')).openReport({ state });
   });
   assert.equal(await platform.inputValue(), ''); // 不能仅因唯一失败就选 Wiley
   const focus = p.locator('dialog [name=focus]');
@@ -370,7 +370,7 @@ try {
   // 从指定稿件直接打开申请表，完整诊断同样不能带上指定稿件及其候选信息。
   await p.evaluate(async () => {
     const state = await chrome.runtime.sendMessage({ type: 'ui:state' });
-    await (await import('./feedback.js')).openReport(state, [], 'support', '', { focus: 'web:demo:1' });
+    await (await import('./feedback.js')).openReport({ state, category: 'support', context: { focus: 'web:demo:1' } });
   });
   assert.ok(await focus.isHidden());
   await p.fill('dialog [name=siteUrl]', 'https://demo.example.org/app');

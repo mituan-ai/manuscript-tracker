@@ -165,7 +165,7 @@ function platformOptions(adapters, selected) {
   }).join('');
 }
 
-export async function openReport(state, pages = [], category = 'auto', platform = '', context = {}) {
+export async function openReport({ state, pages = [], category = 'auto', platform = '', context = {} }) {
   if (document.querySelector('dialog.report')) return;
   const items = prepareItems(state.items).sort((a, b) => isActive(b) - isActive(a));
   const redact = reportRedactor(state.items);

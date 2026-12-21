@@ -52,7 +52,7 @@ test('OpenReview 连接一次申请两站可选权限，凭证仅用于本站登
 function mock(t, pages) {
   const logs = [], calls = [];
   const requests = [];
-  const ctx = { requests, request: trackedRequest(requests), log: (s) => logs.push(s), signIn: (opts) => opts.check({ tabId: 7 }) };
+  const ctx = { alive: () => true, requests, request: trackedRequest(requests), log: (s) => logs.push(s), signIn: (opts) => opts.check({ tabId: 7 }) };
   chrome.cookies = { get: async () => cookie };
   chrome.scripting = {
     executeScript: async ({ func, args }) => {

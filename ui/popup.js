@@ -106,8 +106,8 @@ function bindReport(s, tab, platform) {
     const snapshot = displayed;
     const frames = await readFrames(tab).catch(() => []);
     const pages = pagesSummary(frames, (html) => new DOMParser().parseFromString(html, 'text/html'));
-    openReport(snapshot?.state || s, pages, link.dataset.report || 'missing', platform,
-      { from: 'popup', shown: snapshot?.counts || {}, url: tab.url });
+    openReport({ state: snapshot?.state || s, pages, category: link.dataset.report || 'missing', platform,
+      context: { from: 'popup', shown: snapshot?.counts || {}, url: tab.url } });
   });
 }
 
@@ -183,7 +183,7 @@ async function detectHere(s) {
     return;
   }
   if (sid) {
-    const { name } = SESSION_SITES[sid];
+    const { name, injectLogin } = SESSION_SITES[sid];
     const site = L(...SESSION_SITES[sid].site);
     const pxp = sid === 'aip' && pxpSite(tab.url);
     // SIAM 大多用 ORCID 登录：同一个确认框里一起允许 orcid.org（记下 ORCID 账号、过期时自动登录）
@@ -217,8 +217,8 @@ async function detectHere(s) {
           if (!ok && !(await chrome.permissions.contains({ origins: required }))) return slim(L(`没有允许访问，连接不上 ${name}`, `Access not allowed; ${name} is not connected`), '', '!');
           const r = await send('ui:session', { id: sid, connect: true, url: tab.url, journal: tab.title });
           if (!r?.ok) return saveFailed();
-          // eJournalPress、NESTOR、OpenReview、T&F 和 ACS：给这个页面补上页面脚本，你接着在这里登录就能记下账号
-          if (pxp || (sid === 'emsubmit' && host === 'id.editorialmanager.com') || sid === 'openreview' || sid === 'nestor' || (sid === 'acs' && host === 'login.acs.org') || (sid === 'tandf' && host === 'accounts.taylorfrancis.com')) await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['content/login.js'] }).catch(() => {});
+          // 给当前页补上登录脚本，连接后不用刷新就能记下账号。
+          if (injectLogin?.(host)) await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['content/login.js'] }).catch(() => {});
           slim(L(`已连接 ${name}`, `${name} connected`), r?.checking ? L('正在查询', 'Checking now') : L(`登录 ${site} 后开始查询`, `Checking starts once you sign in at ${site}`));
         },
         () => {},
