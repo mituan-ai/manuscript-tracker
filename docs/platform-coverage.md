@@ -29,6 +29,7 @@
 | Springer Nature（Snapp 和统一后台） | BMC、Nature 系列（含 Nature MTS）、Scientific Reports、迁入 Snapp 的 Springer 期刊 | 打开任一来源的 Your submissions 自动连接，共用账号和续登 | ⚠️ Snapp 空列表和登录跳转用真实账号核实，详情页参考用户截图和第三方扩展。统一后台空页用真实页面离线核对，有稿件的卡片仅按脱敏骨架离线验证 |
 | AIP Publishing（Peer X-Press） | Journal of Applied Physics、Applied Physics Letters 等，每本期刊一个网站（jap.peerx-press.org…） | 登录一次你投稿的期刊网站，这本期刊就自动加入，记住账号、过期自动登录 | ⚠️ 主页、草稿详情页、登录页用真实账号核实；投出后的「Live Manuscripts」文件夹没见过，按 APL 作者说明处理 |
 | IOP Publishing | JPCM、Nanotechnology、MLST、PMB 等全部 IOP 期刊 | 填稿件号（如 JPCM-123456），不用登录 | 🔶 接口和 19 个阶段名称已核实，没有真实在审稿件 |
+| AMS | 美国数学会期刊 | 打开 EditFlow 投稿确认邮件链接，或录用后用 AMS ID 和 Article ID 查到生产进度，再点扩展图标 | ⚠️ 作者页和生产结果页未见实样，按标签和表格解析 |
 | APS | PRL、PRX、PRA–PRE、PR Applied 等 Physical Review 系列 | 填稿件号和作者姓，不用登录 | ⚠️ 查询表单和「查不到」页已核实，查到时的结果页没有样本 |
 | SIAM（eJournalPress） | SIAM 各期刊，每本期刊一个网站（simax.siam.org…），和 AIP 共用 `adapters/aip.js` | 登录期刊网站后点扩展图标连接，可按期刊保存账号 | ⚠️ 主页、草稿详情页、登录页用真实账号核实；投出的稿件在「Live Manuscripts」文件夹里，只有 status_details 链接（依据用户截图） |
 | AGU GEMS（eJournalPress） | AGU 各期刊（`*-submit.agu.org`） | 在期刊网站点扩展图标连接，按期刊允许访问，可保存该刊账号并自动登录 | ⚠️ 详情页按用户提供的结构测试。旧版 AGU Advances 迁移、刷新及自动登录用模拟数据验证，未用真实账号 |
