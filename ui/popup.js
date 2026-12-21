@@ -191,8 +191,8 @@ async function detectHere(s) {
           if (!ok && !(await chrome.permissions.contains({ origins: required }))) return slim(L(`没有允许访问，连接不上 ${name}`, `Access not allowed; ${name} is not connected`), '', '!');
           const r = await send('ui:session', { id: sid, connect: true, url: tab.url, journal: tab.title });
           if (!r?.ok) return saveFailed();
-          // eJournalPress 和 T&F：给这个页面补上页面脚本，你接着在这里登录就能记下账号
-          if (pxp || (sid === 'tandf' && host === 'accounts.taylorfrancis.com')) await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['content/login.js'] }).catch(() => {});
+          // eJournalPress、OpenReview 和 T&F：给这个页面补上页面脚本，你接着在这里登录就能记下账号
+          if (pxp || sid === 'openreview' || (sid === 'tandf' && host === 'accounts.taylorfrancis.com')) await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['content/login.js'] }).catch(() => {});
           slim(L(`已连接 ${name}`, `${name} connected`), r?.checking ? L('正在查询', 'Checking now') : L(`登录 ${site} 后开始查询`, `Checking starts once you sign in at ${site}`));
         },
         () => {},

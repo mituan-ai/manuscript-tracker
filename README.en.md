@@ -59,9 +59,10 @@ The extension works per submission system, so every journal on a supported syste
 | ScholarOne journals of other publishers | Wiley, Taylor & Francis, SAGE, The BMJ and more | Added after you open the journal's Author Center once |
 | IFAC PaperPlaza | Automatica, IFAC World Congress and more | Enter your account once; signs in automatically |
 | TCCT CMS | CCDC, CCC | Enter your account once; signs in automatically |
+| OpenReview | ICLR, NeurIPS, ICML, TMLR | Click the extension icon on openreview.net to connect. Enter any verification code yourself. |
 | Other submission sites | eJournalPress, OJS and other systems that list manuscripts in a table | Click the extension icon on the manuscript list |
 
-**Not yet supported**: Frontiers, the new Taylor & Francis portal, ACS, Science, OpenReview, and Chinese systems such as CNKI and Magtech.
+**Not yet supported**: Frontiers, the new Taylor & Francis portal, ACS, Science, and Chinese systems such as CNKI and Magtech.
 
 Don't see your journal? Tell us on [GitHub](https://github.com/mituan-ai/manuscript-tracker/issues/new?template=journal.yml) or by [email](mailto:mituan@eonmaze.com?subject=Support%20request%3A%20%28journal%20name%29&body=Hi%2C%20I%20would%20like%20mituan%20Manuscript%20Tracker%20to%20support%20this%20journal.%0A%0AJournal%3A%0APublisher%3A%0ASubmission%20site%20URL%20%28the%20sign-in%20or%20home%20page%3B%20not%20a%20manuscript%20page%29%3A%0A%0AMy%20manuscripts%20on%20this%20site%20%28how%20many%2C%20under%20which%20tab%2C%20current%20status%29%3A%0A%0AWhat%20the%20popup%20said%20when%20I%20clicked%20the%20mituan%20icon%20on%20the%20manuscript%20list%3A%0A%0AA%20screenshot%20of%20the%20manuscript%20list%20%28please%20cover%20titles%2C%20names%20and%20manuscript%20IDs%29%3A%0A).
 
