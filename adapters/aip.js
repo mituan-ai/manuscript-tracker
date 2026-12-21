@@ -21,8 +21,8 @@ const MAX_FOLDERS = 6;
 const MAX_MANUSCRIPTS = 60; // 每本期刊
 
 export const pxpHome = (site) => `https://${site}/cgi-bin/main.plex?form_type=home`;
-// SIAM 登录页上的 ORCID 登录链接（2026-12 实测，不带会话参数）
-const orcidLogin = (site) => `https://${site}/cgi-bin/main.plex?form_type=sso_site_redirect&site_nm=orcid`;
+// SIAM 的 ORCID 和 ASM 的 CONNECT 登录入口（2026-12 实测，不带会话参数）
+const ssoLogin = (site, provider) => `https://${site}/cgi-bin/main.plex?form_type=sso_site_redirect&site_nm=${provider}`;
 
 // AIP 和 SIAM 沿用已发布版本的键。新增站点按期刊隔开，避免不同期刊的同号稿互相覆盖。
 const itemKey = (site, id) => !pxpNeedsGrant(site) || isSiam(site) ? `aip:${id}` : `aip:${site}:${id}`;
@@ -99,7 +99,10 @@ export async function readSite(ctx, site, get = ctx.request, login = {}) {
     const form = requested.get('form_type');
     const actual = final.searchParams.get('form_type') || form;
     const p = await ctx.extract('pxpPage', r.text || '<html></html>', final.searchParams.has('form_type') ? r.url : url);
-    if (p.login) return p;
+    if (p.login) {
+      login.connect = p.connect;
+      return p;
+    }
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     if (final.pathname !== '/cgi-bin/main.plex') throw unknown();
     if (['view_ms', 'status_details'].includes(form) &&
@@ -214,7 +217,9 @@ async function signInSite(ctx, site, name, login) {
   const ok = await ctx.signIn({
     ...(plan || { credId: cred?.credId || null }),
     site, connectHost: login.host,
-    url: plan ? orcidLogin(site) : pxpHome(site),
+    // 只重开 home 会停在本地密码框，无本刊账号时窗口随即关闭，走不到 CONNECT。
+    url: plan ? ssoLogin(site, 'orcid') : login.connect ? ssoLogin(site, 'connect') : pxpHome(site),
+    opening: login.connect ? B(`${name}：在最小化窗口里通过 CONNECT 续登`, `${name}: renewing sign-in via CONNECT in a minimized window`) : undefined,
     label: name,
     // 回到这本期刊、页面脚本报告不是登录页，就是登上了（SIAM 的后台请求常被拦，不再用后台请求确认）
     ready: (w, tab) => {

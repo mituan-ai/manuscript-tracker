@@ -95,7 +95,7 @@
 - eJournalPress（AIP、SIAM、AGU、GSA 等）由 `adapters/aip.js` 和 `lib/extract.js` 的 `pxpPage` 统一处理。
   - AGU 主页只读作者任务区。横向表格能补充详情缺失的标题和日期。每刊最多打开 6 个文件夹，AGU 最多 30 个详情，其他期刊最多 60 个。旧版通用识别添加的 AGU Advances 在升级和恢复备份时移入期刊列表，去掉临时链接。
   - 除 Peer X-Press 专用域名外，按 HTTPS 子域名及 `/cgi-bin/main.plex` 路径识别。`*.msubmit.net` 已有清单权限，AGU 等站点仅申请该刊域名。页面登录脚本按已授权站点动态注册。
-  - ASM 等期刊通过 CONNECT 登录。msubmit 或已检测到 CONNECT 跳转的期刊过期时，最小化窗口打开该刊主页，等浏览器跳回作者页。若需要填表，在账号页允许访问登录子域并为该刊填写账号。能识别登录主机时只申请该主机，msubmit 跳转目标不可见时可允许 `https://*.scienceconnect.io/*`。仅在本刊工作窗口使用该刊的账号，不借用 Wiley 密码，不采集普通 CONNECT 标签页的账号。`/login/join` 的授权由本人确认。
+  - ASM 等期刊通过 CONNECT 登录。msubmit 登录页有本刊 CONNECT 入口时，最小化窗口直接打开该入口，借现有会话回到作者页。其他 msubmit 或已检测到 CONNECT 跳转的期刊仍从本刊主页续登。若需要填表，在账号页允许访问登录子域并为该刊填写账号。能识别登录主机时只申请该主机，msubmit 跳转目标不可见时可允许 `https://*.scienceconnect.io/*`。仅在本刊工作窗口使用该刊的账号，不借用 Wiley 密码，不采集普通 CONNECT 标签页的账号。`/login/join` 的授权由本人确认。
   - 读取：主页 `/cgi-bin/main.plex?form_type=home`（只靠 Cookie，登录页和主页同一个网址）→ 文字里带 Manuscripts 的文件夹（只跟一层）→ 稿件的 `view_ms` 或 `status_details` 页里的 Current Stage。只跟同一网站 `/cgi-bin/main.plex` 下的链接，`form_type` 像操作的不跟。有「Continue Partial Submission」的是草稿。文件夹名写着有稿件、却一篇也没认出来时报改版，日志里记下各页的链接种类。
   - 期刊列表：记在平台状态 `sites` 里，页面脚本看到已登录的期刊页面时由 `noticeSession` → `addAipSite` 加入。`okAt` 是最近一次读成功的时间；读成功过、后来遇到登录页的记进 `expired`，被人机验证拦下的记进 `verify`。
   - 登录：和其他平台共用 `signInWindow`。账号按期刊记在 `aip:<网站>`（登录时自动记下，或在账号页按期刊填写）；通用的 `aip` 账号只用于 AIP 期刊。密码被拒记在 `rejected[网站]`，换密码前不再试。SIAM 没有密码时打开登录页的 ORCID 链接，借浏览器里的 ORCID 登录；ORCID 也过期时按登录过期处理（2026-12 实测 ORCID 登录几小时后也会过期）。

@@ -63,6 +63,15 @@ test('CONNECT 只接受单层 HTTPS 登录子域，和 Wiley、IEEE、普通期�
   assert.equal(ejpConnectPermission(ag, 'evil.example'), null);
 });
 
+test('msubmit 本地登录页只认本刊 main.plex 上的 CONNECT 入口', () => {
+  const home = pxpHome(ms);
+  const sso = home.replace('=home', '=sso_site_redirect&site_nm=connect');
+  const page = (href) => pxpPage(parseHTML(`<input type="password"><a href="${href}">Login</a>`).document, home);
+  assert.equal(page(sso).connect, true);
+  for (const href of [sso.replace(ms, ag), sso.replace('main.plex', 'other.plex'), sso.replace('connect', 'orcid'),
+    sso.replace('sso_site_redirect', 'logout'), sso + '&form_type=logout']) assert.equal(page(href).connect, false, href);
+});
+
 test('msubmit 无密码仍尝试续登，只接受本刊作者页，授权页交给本人', async () => {
   let state = { sites: { [ms]: { journal: 'Demo', okAt: 1, count: 0 } } };
   const ctx = {

@@ -752,8 +752,10 @@ function renderSession(blk, id) {
   const ownLine = own.length
     ? `${L('各期刊的账号：', 'Per-journal accounts: ')}${own.map(([k, x]) => `<code>${esc(k.slice(id.length + 1))}</code> ${esc(x.username)}${rejectedSites.includes(k.slice(id.length + 1)) ? ` ${badText(L('密码被拒绝，在该期刊网站登录一次即可更新', 'Password rejected; sign in on the journal site once to update it'))}` : ''} <button class="link danger" type="button" data-delete="${esc(k)}">${L('删除', 'Delete')}</button>`).join('；')}`
     : '';
-  const loginHost = loginBlocked && new URL(loginPermission).host;
-  const blockedLine = loginBlocked ? badText(L(`允许访问 ${loginHost}，才能自动登录 ${name}`, `Allow access to ${loginHost} for automatic ${name} sign-in`)) : '';
+  const loginHost = loginBlocked && id !== 'aip' && new URL(loginPermission).host;
+  const blockedLine = loginBlocked ? badText(id === 'aip'
+    ? L('允许访问 CONNECT，才能自动登录', 'Allow access to CONNECT for automatic sign-in')
+    : L(`允许访问 ${loginHost}，才能自动登录 ${name}`, `Allow access to ${loginHost} for automatic ${name} sign-in`)) : '';
   $('[data-who]', blk).innerHTML = [sessionOn && !granted ? badText(conn) : esc(conn), account, ownLine, blockedLine].filter(Boolean).join('<br>');
   const acts = [];
   if (loginBlocked && granted) acts.push(`<button class="sm primary" type="button" data-login-grant="${id}">${L('允许', 'Allow')}</button>`);
