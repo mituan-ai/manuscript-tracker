@@ -124,8 +124,10 @@ test('Inderscience 状态说明中 Incomplete 为草稿，其余 22 项逐一归
       'Complete for Publication', 'Article is available online'],
   };
   for (const [stage, statuses] of Object.entries(stages)) {
-    for (const s of statuses) assert.equal(stageOf(s, undefined, 'inderscience'), stage, s);
+    for (const s of statuses) {
+      assert.equal(stageOf(s, undefined, 'inderscience'), stage, s);
+      assert.equal(stageOf(s), s === 'Removed' ? 'unknown' : stage, s);
+    }
   }
-  assert.equal(stageOf('Final Review'), 'reviewing');
-  assert.equal(stageOf('Quality Assurance'), 'unknown');
+  assert.equal(stageOf(' REMOVED ', undefined, 'inderscience'), 'withdrawn');
 });
