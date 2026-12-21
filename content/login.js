@@ -23,7 +23,7 @@
   // 和 lib/hosts.js 的 pxpSite 保持一致，见 test/ejp.test.mjs。
   const pageUrl = new URL(location.href);
   const isEjp = pageUrl.protocol === 'https:' && !pageUrl.port && !pageUrl.username && !pageUrl.password &&
-    /^(?!www\.)(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.){2,}[a-z]{2,63}$/.test(host) &&
+    /^www\.pnascentral\.org$|^(?!www\.)(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.){2,}[a-z]{2,63}$/.test(host) &&
     (/^[a-z0-9-]+\.peerx-press\.org$/.test(host) || location.pathname === '/cgi-bin/main.plex');
   const platform =
     /^mc\d*\.manuscriptcentral\.com$/.test(host) ? 'scholarone'

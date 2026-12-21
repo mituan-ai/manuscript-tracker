@@ -18,6 +18,7 @@ import openreview, { openreviewProfile } from './adapters/openreview.js';
 import nestor from './adapters/nestor.js';
 import web, { toItems, originPattern, rekeyLegacy } from './adapters/web.js';
 import { siteOf, listUrl, NATIVE_HOSTS } from './lib/scan.js';
+import { emSite, migrateEm } from './lib/em.js';
 import { s1SiteOf, parseS1Site, S1_SITE, s1Pattern, s1NeedsGrant, PERMISSION, SITE_PERMISSION, SESSION_SITES, LOGIN_PERMISSION, platformOrigins, connectionOrigins, pxpSite, PXP_SITE, pxpNeedsGrant, pxpPattern, ORCID_PERMISSION, SIAM_PERMISSION, MSUBMIT_PERMISSION, orcidKeyOf, orcidReturnOf, tandfLogin, nestorJournal } from './lib/hosts.js';
 import { noteOrcidUse, orcidInfo } from './lib/orcid.js';
 import { extract } from './lib/dom.js';
@@ -396,8 +397,9 @@ async function migrate() {
     const { items = {}, 'state:web': web = {}, 'state:aip': aip = {} } = await chrome.storage.local.get(['items', 'state:web', 'state:aip']);
     rekeyLegacy(items);
     await stripTrackingUrls(items);
+    const em = migrateEm(items, web);
     const moved = migrateEjp(items, web, aip);
-    await chrome.storage.local.set({ items, ...(moved && { 'state:web': web, 'state:aip': aip }) });
+    await chrome.storage.local.set({ items, ...((em || moved) && { 'state:web': web }), ...(moved && { 'state:aip': aip }) });
   });
   // 0.8.1 及以前断开的平台（connected 是 false，从没连接过的没有这一项）：打开它的页面时不再自动连上
   for (const id of Object.keys(SESSION_SITES)) await updatePlatformState(id, (st) => (st.connected === false && st.off === undefined ? { ...st, off: true } : st));
@@ -917,7 +919,7 @@ async function mergeWebRows(site, rows, { url, journal, family, first = false, c
     const page = prev ? { ...prev } : { site, url, journal: journal || site, addedAt: Date.now(), more: [], ...(FAMILY_CHOICES.web.includes(family) && { family }) };
     if (journal) page.journal = journal;
     // 同一网站的其他列表页（例如另一个稿件文件夹）也记下，后台一起刷新
-    if (prev && url && url !== page.url && !(page.more || []).includes(url)) page.more = [...(page.more || []), url].slice(-5);
+    if (prev && url && url !== page.url && sameOrigin(url, new URL(page.url).origin) && !(page.more || []).includes(url)) page.more = [...(page.more || []), url].slice(-5);
     pages[site] = { ...page, status: 'ok', message: null, lastOkAt: Date.now(), count: prev?.count ?? clean.length };
     return { ...cur, pages };
   });
@@ -1026,11 +1028,14 @@ async function restoreBackup(b, alive, replace) {
 
     const webState = await getPlatformState('web');
     const pages = { ...webState.pages };
+    const restoredSites = new Map();
     for (const p of Array.isArray(b.pages) ? b.pages : []) {
       if (!URL.canParse(p?.url)) continue;
       const u = new URL(p.url);
       const site = siteOf(u.href);
       if (!/^https?:$/.test(u.protocol) || NATIVE_HOSTS.test(u.hostname) || Object.hasOwn(pages, site)) continue;
+      // 旧备份没有添加时间，按备份顺序保留第一条的原站点键和本机标记。
+      if (emSite(p.site) === site) restoredSites.set(site, p.site);
       pages[site] = { site, url: listUrl(u.href), journal: cut(p.journal || site, 120), more: strArr(p.more).filter((x) => sameOrigin(x, u.origin)).map(listUrl).slice(0, 5), addedAt: Date.now(), ...(FAMILY_CHOICES.web.includes(p.family) && { family: p.family }) };
       result.pages++;
     }
@@ -1050,10 +1055,10 @@ async function restoreBackup(b, alive, replace) {
     rekeyLegacy(patch.items);
     const ejp = patch['state:aip'] || await getPlatformState('aip');
     const mergedWeb = patch['state:web'] || webState;
-    if (migrateEjp(patch.items, mergedWeb, ejp)) {
-      patch['state:web'] = mergedWeb;
-      patch['state:aip'] = ejp;
-    }
+    const em = migrateEm(patch.items, mergedWeb, restoredSites);
+    const moved = migrateEjp(patch.items, mergedWeb, ejp);
+    if (em || moved) patch['state:web'] = mergedWeb;
+    if (moved) patch['state:aip'] = ejp;
     return merged.vault;
   }, { alive, replace });
   if (!alive()) throw new Error('Cancelled');
@@ -1300,7 +1305,7 @@ async function onUiMessage(msg) {
       const first = !(await getPlatformState('web')).pages?.[site];
       const page = await mergeWebRows(site, Array.isArray(msg.rows) ? msg.rows : [], { url: u.href.split('#')[0], journal: cut(msg.journal, 120), family: msg.family, first, alive });
       if (!page || !alive()) return { ok: false };
-      if (Array.isArray(msg.folders))
+      if (Array.isArray(msg.folders) && sameOrigin(page.url, u.origin))
         await updatePlatformState('web', (cur) => {
           const p = cur.pages[site];
           const more = [...new Set([...(p.more || []), ...msg.folders.map(String).filter((f) => sameOrigin(f, u.origin)).map(listUrl)])].slice(-5);

@@ -10,7 +10,7 @@ import { cleanVault } from '../lib/backup.js';
 import { pxpPage } from '../lib/extract.js';
 import aip, { migrateEjp, pxpHome } from '../adapters/aip.js';
 
-const ag = 'demo-submit.agu.org', ms = 'journal.msubmit.net';
+const ag = 'demo-submit.agu.org', ms = 'journal.msubmit.net', pnas = 'www.pnascentral.org';
 const loginScript = readFileSync(new URL('../content/login.js', import.meta.url), 'utf8');
 function loginPlatform(url) {
   const window = {};
@@ -23,8 +23,11 @@ function loginPlatform(url) {
 }
 
 test('eJournalPress：登录脚本和网站识别对同一组网址判断一致，非投稿页不注入登录逻辑', () => {
-  const good = [pxpHome(ag), pxpHome(ms), pxpHome('other.siam.org'), pxpHome('demo.journal.example'), 'https://demo.peerx-press.org/'];
+  const good = [pxpHome(ag), pxpHome(ms), pxpHome('other.siam.org'), pxpHome('demo.journal.example'), 'https://demo.peerx-press.org/',
+    pxpHome(pnas), 'https://www.pnascentral.org/cgi-bin/main.plex'];
   const bad = [pxpHome('www.siam.org'), 'https://www.siam.org/', 'https://other.siam.org/news',
+    'https://www.pnascentral.org/', 'https://www.pnascentral.org/cgi-bin/main.plex.old', pxpHome('www.pnascentral.org.example'),
+    pxpHome('www.example.org'), pxpHome('pnascentral.org'), pxpHome(pnas).replace('https:', 'http:'),
     'https://demo-submit.agu.org/', 'https://journal.msubmit.net/cgi-bin/other.plex',
     pxpHome(ag).replace('https:', 'http:'), pxpHome(ms).replace('main.plex', 'main.plex.old'),
     pxpHome('example.org'), pxpHome('demo.msubmit.net:8443'), pxpHome('user@demo.msubmit.net')];
@@ -36,6 +39,21 @@ test('eJournalPress：登录脚本和网站识别对同一组网址判断一致�
   }
   assert.ok(SESSION_SITES.aip.pages.test(pxpHome(ms)));
   assert.ok(!SESSION_SITES.aip.pages.test(pxpHome(ag).replace('home', 'logout')));
+});
+
+test('PNAS Central：旧通用网站迁到完整域名，只在该刊投稿页使用专属账号', () => {
+  const site = 'pnascentral.org';
+  const web = { pages: { [site]: { url: pxpHome(pnas) } } };
+  const items = { ['web:' + site + ':EX-1']: { platform: 'web', site, manuscriptId: 'EX-1' } };
+  const aip = {};
+  assert.ok(migrateEjp(items, web, aip));
+  assert.deepEqual(web.pages, {});
+  assert.deepEqual(Object.keys(aip.sites), [pnas]);
+  assert.deepEqual(Object.keys(items), ['aip:' + pnas + ':EX-1']);
+  assert.ok(SESSION_SITES.aip.pages.test(pxpHome(pnas)));
+  assert.ok(credentialOriginOk('aip:' + pnas, pxpHome(pnas)));
+  assert.ok(!credentialOriginOk('aip:' + pnas, 'https://' + pnas + '/'));
+  assert.ok(!credentialOriginOk('aip', pxpHome(pnas)));
 });
 
 test('eJournalPress：恢复按期刊保存的账号，通用 AIP、其他期刊、ORCID 账号不会串用', () => {
