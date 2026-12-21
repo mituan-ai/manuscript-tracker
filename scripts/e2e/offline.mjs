@@ -29,7 +29,7 @@ try {
   for (const name of ['_locales', 'adapters', 'background.js', 'content', 'icons', 'lib', 'offscreen.html', 'offscreen.js', 'ui'])
     cpSync(join(root, name), join(extension, name), { recursive: true });
   const manifest = JSON.parse(readFileSync(join(root, 'manifest.json'), 'utf8'));
-  manifest.host_permissions.push('https://publish.acs.org/*', 'https://login.acs.org/*', 'https://asmj.scienceconnect.io/*');
+  manifest.host_permissions.push('https://publish.acs.org/*', 'https://login.acs.org/*', 'https://*.scienceconnect.io/*');
   writeFileSync(join(extension, 'manifest.json'), JSON.stringify(manifest));
   ctx = await chromium.launchPersistentContext('', {
     headless: true, executablePath: browserPath(),
@@ -612,6 +612,72 @@ try {
   assert.equal(changed.url, aguHome);
   assert.ok(changed.history.some((e) => e.from === 'Under Review' && e.status === 'Accepted'));
   console.log('✓ AGU Advances 旧记录迁移、按期刊允许、固定首页、后台状态变化和历史');
+  // Spectrum 未登录时仍是同源 200。只有点右侧 Login 才去 CONNECT，左侧是独立的本地密码框。
+  {
+    const siam = 'simax.siam.org', asm = 'spectrum.msubmit.net';
+    const home = 'https://' + asm + '/cgi-bin/main.plex?form_type=home';
+    const siamHome = home.replace(asm, siam);
+    const sso = home.replace('=home', '=sso_site_redirect&site_nm=connect');
+    const authorize = 'https://asmj.scienceconnect.io/api/oauth/authorize';
+    const author = home.replace('=home', '=display_home_dt');
+    const login = `<INPUT ID="login"><INPUT TYPE="password" id="password"><input type="submit" id="submit_login">
+      <div class="sso-login-container"><input type="button" id="sso-login-btn" value="Login" onclick="location.href='${sso}'">
+      <a href="${sso}">New users: Register here.</a></div>`;
+    const body = '<div id="author-contents"></div>';
+    const original = await sw.evaluate(async ({ siam, asm, siamHome, home, login, body }) => {
+      const state = await chrome.storage.local.get('state:aip');
+      await chrome.storage.local.set({ 'state:aip': { connected: true, expired: [asm], sites: {
+        [siam]: { journal: 'SIAM', okAt: 1, count: 0 }, [asm]: { journal: 'Microbiology Spectrum', okAt: 1, count: 0 },
+      } } });
+      const { fetch } = globalThis;
+      const create = chrome.windows.create;
+      const contains = chrome.permissions.contains;
+      globalThis.spectrum = { windows: [], fetch, create, contains, signed: false, granted: false };
+      chrome.permissions.contains = async ({ origins }) => !origins.includes('https://*.scienceconnect.io/*') || spectrum.granted;
+      chrome.windows.create = (opts) => {
+        spectrum.windows.push([opts.url, opts.state]);
+        return create(opts);
+      };
+      globalThis.fetch = async (url) => {
+        if (url === siamHome) return new Response('Just a moment', { status: 403 });
+        if (url !== home) return fetch(url);
+        return Object.defineProperty(new Response(spectrum.signed ? body : login), 'url', { value: home });
+      };
+      return state;
+    }, { siam, asm, siamHome, home, login, body });
+    const page = (route, body) => route.fulfill({ contentType: 'text/html', body });
+    await ctx.route(siamHome, (route) => page(route, body));
+    await ctx.route(home, (route) => page(route, login));
+    await ctx.route(sso, (route) => route.fulfill({ status: 302, headers: { location: authorize } }));
+    await ctx.route(authorize, (route) => page(route, `<script>location.replace('${author}')</script>`));
+    await ctx.route(author, async (route) => {
+      await sw.evaluate(() => { spectrum.signed = true; });
+      await page(route, body);
+    });
+    await open('accounts/other-publishers');
+    await p.waitForSelector('[data-login-grant=aip]');
+    const hint = await p.locator('[data-session=aip] [data-who] .bad').innerText();
+    assert.match(hint, /CONNECT/);
+    assert.doesNotMatch(hint, /%2A|\*/i);
+    assert.ok(!(await send('state')).creds.creds['aip:' + asm]);
+    await sw.evaluate(() => { spectrum.granted = true; });
+    assert.ok(await p.evaluate(() => chrome.permissions.contains({ origins: ['https://*.msubmit.net/*', 'https://*.scienceconnect.io/*'] })));
+    assert.ok((await send('refresh', { id: 'aip' })).ok);
+    await idle(16000);
+    const result = await send('state');
+    assert.deepEqual(await sw.evaluate(() => spectrum.windows), [[siamHome, 'minimized'], [sso, 'minimized']]);
+    assert.equal(result.platforms.aip.status, 'ok', result.platforms.aip.message);
+    assert.deepEqual(result.sessions.aip.expired, []);
+    for (const url of [siamHome, home, sso, authorize, author]) await ctx.unroute(url);
+    await sw.evaluate(async (state) => {
+      globalThis.fetch = spectrum.fetch;
+      chrome.windows.create = spectrum.create;
+      chrome.permissions.contains = spectrum.contains;
+      delete globalThis.spectrum;
+      await chrome.storage.local.set(state);
+    }, original);
+    console.log('✓ SIAM 先经窗口读取，Spectrum 无本刊账号时通过同刊 CONNECT 入口借会话续登');
+  }
   // 同时追踪一本正常的 AGU 和上次查到 0 篇的 ASM。真实窗口跳到 CONNECT，后台请求只在回刊后恢复。
   {
     const asm = 'spectrum.msubmit.net';
