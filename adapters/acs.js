@@ -60,6 +60,60 @@ export async function readAcsDashboard(verifyOnly = false, timeout = 15000) {
   const rows = [];
   const truncated = [];
   const text = (...values) => values.find((v) => typeof v === 'string' && v.trim())?.trim() || '';
+  // 与看板 Status 组件一致。status 是工作流名，documentStatus.status 才是当前处理进度。
+  const workflows = Array.isArray(data.workflows) ? data.workflows : [];
+  function cardStatus(card, name) {
+    const { status, decisionType, documentStatus, transferInfo } = card;
+    const detail = text(documentStatus?.status);
+    if (status === 'submitted' && detail) return detail;
+    if (status === 'revisionsRequested')
+      return decisionType === 'REJECT_WITH_RESUBMIT' ? 'Rejected: Option to Resubmit' : 'Revision Requested';
+    if (status === 'revisionReceived')
+      return detail || (documentStatus?.documentStatusName === 'Revised' ? 'Revision Received' : 'Resubmission Received');
+    if (status === 'incompleteRevision')
+      return documentStatus?.documentStatusName === 'Revised' ? 'Awaiting Revision' : 'Awaiting Resubmission';
+    if (status === 'unsubmitted') {
+      if (name === 'Revised') return 'Awaiting Corrected Revision';
+      if (name === 'Resubmitted') return 'Awaiting Corrected Resubmission';
+    }
+    if (status === 'expired') {
+      if (decisionType === 'REJECT') return 'Rejected';
+      if (decisionType === 'REJECT_WITH_TRANSFER')
+        return transferInfo?.transferStartedDatetime ? 'Transfer Offer Accepted' : 'Transfer Offer Declined';
+      if (name === 'Withdrawn') return 'Withdrawn';
+      return name === 'Revised' ? 'Revision Offer Expired' : 'Resubmission Offer Expired';
+    }
+    const workflow = status && workflows.find((w) => w?.flow === status);
+    return text(workflow?.title, status, card.manuscriptStatus, card.statusName, card.decision);
+  }
+
+  // 日志只记录短枚举和日期形状，不写稿名、状态标题或日期原文。
+  const code = (v) => !v ? '-' : typeof v === 'string' && /^[A-Za-z][A-Za-z_]{0,47}$/.test(v) ? v : '?';
+  function shape(v) {
+    if (typeof v === 'number') return 'number(' + String(v).length + ')';
+    if (typeof v !== 'string') return typeof v;
+    return v.slice(0, 40).replace(/\d/g, '9').replace(/[A-Z]/g, 'A').replace(/[^9A ./,:()+-]/g, 'a');
+  }
+
+  function cardDates(card, name) {
+    const info = [`status=${code(card.status)} decisionType=${code(card.decisionType)} documentStatusName=${code(name)}`];
+    const read = (key, value) => {
+      if (value != null) info.push(key + '=' + shape(value));
+      return typeof value === 'number' || typeof value === 'string' ? value : null;
+    };
+    const candidates = (key, ...aliases) => {
+      const entry = Array.isArray(card.dates) && card.dates.find((d) => d?.key === key);
+      return [read(key, card[key]), read('dates.' + key, entry?.value ?? entry?.date),
+        ...aliases.map((k) => read(k, card[k]))].filter((v) => v != null);
+    };
+    const submitted = candidates('submittedDate', 'submissionDate', 'submittedAt');
+    const updated = candidates('lastUpdatedDate');
+    read('webPublishingDate', card.webPublishingDate);
+    read('unsubmittedDate', card.unsubmittedDate);
+    read('transferStartedDatetime', card.transferInfo?.transferStartedDatetime);
+    return { submitted, updated, diagnostic: info.join(' ') };
+  }
+
   let total = 0;
   for (const lane of lanes) {
     if (!keys.includes(lane?.key) || !Array.isArray(lane.cards)) return { kind: 'fields', step: 'swimlanes.key/cards' };
@@ -71,12 +125,12 @@ export async function readAcsDashboard(verifyOnly = false, timeout = 15000) {
       const manuscriptId = Number.isSafeInteger(id) ? String(id) : text(id);
       const title = text(card?.title, card?.manuscriptTitle);
       const venue = text(card?.journalName, card?.journal?.name, card?.journal);
-      const status = text(card?.status, card?.manuscriptStatus, card?.statusName, card?.decision);
+      const name = text(card?.documentStatusName, card?.documentStatus?.documentStatusName);
+      const status = card && cardStatus(card, name);
       if (!manuscriptId || !title || !venue || (!status && lane.key === 'decisioned')) {
         return { kind: 'card', step: lane.key, keys: card && typeof card === 'object' ? Object.keys(card) : [] };
       }
-      const date = card.submittedDate ?? card.submissionDate ?? card.submittedAt;
-      rows.push({ lane: lane.key, manuscriptId, title, venue, status, date: typeof date === 'number' ? date : text(date) });
+      rows.push({ lane: lane.key, manuscriptId, title, venue, status, ...cardDates(card, name) });
     }
   }
   // 分页可能同时影响分栏数和总数。保留已读卡片，不能把不完整的空响应当成零篇。
@@ -92,12 +146,21 @@ export async function acsInTab(tabId, verifyOnly = false) {
   return frame?.result;
 }
 
-function toItem({ lane, manuscriptId, title, venue, status, date }) {
+function firstDate(values) {
+  for (const v of values) {
+    const date = parseDate(typeof v === 'string' && /^\d{10}(?:\d{3})?$/.test(v) ? Number(v) : v);
+    if (date != null) return date;
+  }
+  return null;
+}
+
+function toItem({ lane, manuscriptId, title, venue, status, submitted, updated }) {
   // 显示和历史记录都按原状态文本走通用判定。仅在分栏已经明确阶段时补足状态。
   if (lane === 'published') status = 'Published';
   if (lane === 'accepted' && stageOf(status) !== 'accepted') status = 'Accepted';
   if (lane === 'inProcess' && (!status || /^(under consideration|in ?process)$/i.test(status))) status = 'Under Review';
-  return { key: 'acs:' + manuscriptId, platform: 'acs', url: DASHBOARD, manuscriptId, title, venue, status, submittedAt: parseDate(date) };
+  return { key: 'acs:' + manuscriptId, platform: 'acs', url: DASHBOARD, manuscriptId, title, venue, status,
+    submittedAt: firstDate(submitted), ...(updated.length && { updatedAt: firstDate(updated) }) };
 }
 
 export default {
@@ -145,6 +208,7 @@ export default {
     if (!result) throw needHuman(B('未登录，请使用 ACS ID 登录投稿中心', 'Sign in to the Publishing Center with your ACS ID'));
     if (result.kind === 'login') throw needHuman(B(`ACS 登录已过期，请重新登录（${result.step}）`, `Sign in to ACS again (${result.step})`));
     if (result.kind === 'verification') throw needHuman(B(`请在 ACS 投稿中心完成验证（${result.step}）`, `Complete verification at ACS Publishing Center (${result.step})`));
+    for (const row of result.rows) ctx.log?.(row.lane + ' ' + row.diagnostic);
     const items = result.rows.map(toItem);
     if (!result.truncated) return { items };
     const warnings = result.truncated.map((key) => B(`ACS 的 ${key} 栏未查全`, `ACS returned an incomplete ${key} list`));

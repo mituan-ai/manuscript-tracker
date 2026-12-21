@@ -63,6 +63,77 @@ test('ACS 作者看板按分栏读稿，草稿跳过，决定和审理细分状�
   assert.equal(items[2].manuscriptId, 'DEMO-3');
 });
 
+test('ACS 按网站卡片显示标题，按通用规则归类，工作流配置缺失时保留原状态', async () => {
+  const revised = { documentStatus: { documentStatusName: 'Revised' } };
+  const transfer = { decisionType: 'REJECT_WITH_TRANSFER' };
+  const cases = [
+    ['submitted', { documentStatus: { status: 'In Peer Review' } }, 'In Peer Review', 'reviewing'],
+    ['submitted', {}, 'submitted', 'submitted'],
+    ['revisionsRequested', { decisionType: 'REJECT_WITH_RESUBMIT' }, 'Rejected: Option to Resubmit', 'revision'],
+    ['revisionsRequested', {}, 'Revision Requested', 'revision'],
+    ['revisionReceived', { documentStatus: { status: 'With Editor', documentStatusName: 'Revised' } }, 'With Editor', 'editor'],
+    ['revisionReceived', revised, 'Revision Received', 'submitted'],
+    ['revisionReceived', {}, 'Resubmission Received', 'submitted'],
+    ['incompleteRevision', revised, 'Awaiting Revision', 'revision'],
+    ['incompleteRevision', {}, 'Awaiting Resubmission', 'revision'],
+    ['unsubmitted', { documentStatusName: 'Revised' }, 'Awaiting Corrected Revision', 'revision'],
+    ['unsubmitted', { documentStatus: { documentStatusName: 'Resubmitted' } }, 'Awaiting Corrected Resubmission', 'revision'],
+    ['unsubmitted', {}, 'Sent Back to Author', 'revision'],
+    ['expired', { decisionType: 'REJECT', documentStatusName: 'Withdrawn' }, 'Rejected', 'rejected'],
+    ['expired', { ...transfer, transferInfo: { transferStartedDatetime: '2026-12-02' } }, 'Transfer Offer Accepted', 'transferred'],
+    ['expired', transfer, 'Transfer Offer Declined', 'rejected'],
+    ['expired', { documentStatusName: 'Withdrawn' }, 'Withdrawn', 'withdrawn'],
+    ['expired', revised, 'Revision Offer Expired', 'expired'],
+    ['expired', {}, 'Resubmission Offer Expired', 'expired'],
+    ['chronosHubProduction', {}, 'In Production', 'accepted'],
+    ['chronosHubOther', {}, 'chronosHubOther', 'unknown'],
+  ];
+  const data = board({ inProcess: cases.map(([status, fields], i) => ({ ...card, manuscriptId: i + 1, status, ...fields })) });
+  data.workflows = [{ flow: 'unsubmitted', title: 'Sent Back to Author' }, { flow: 'chronosHubProduction', title: 'In Production' }];
+  const { items } = await run(await read(data));
+  assert.deepEqual(items.map((it) => [it.status, stageOf(it.status)]), cases.map((c) => c.slice(2)));
+});
+
+test('ACS 投稿和更新时间分别取首个可解析值，支持看板日期数组，不用转投或出版日期替代', async () => {
+  const day = new Date(2026, 11, 10).getTime();
+  const iso = '2026-12-11T14:05:06+08:00';
+  const time = Date.parse(iso);
+  const cases = [
+    [{ submittedDate: '10 Dec 2026', lastUpdatedDate: iso, dates: [{ key: 'submittedDate', value: iso }] }, day, time],
+    [{ submittedDate: null, dates: [{ key: 'lastUpdatedDate', date: iso }, { key: 'submittedDate', value: '10-Dec-2026' }] }, day, time],
+    [{ submittedDate: 'invalid', dates: [{ key: 'submittedDate', date: '2026-12-10' }] }, day, undefined],
+    [{ submittedDate: time / 1000, lastUpdatedDate: time }, time, time],
+    [{ submittedDate: String(time), lastUpdatedDate: String(time / 1000) }, time, time],
+    [{ submittedDate: '', submissionDate: 'December 10, 2026' }, day, undefined],
+    [{ submittedDate: null, submittedAt: iso }, time, undefined],
+    [{ submittedDate: 'invalid', lastUpdatedDate: 'invalid', webPublishingDate: iso, unsubmittedDate: iso,
+      transferInfo: { transferStartedDatetime: iso } }, null, null],
+  ];
+  const data = board({ inProcess: cases.map(([fields], i) => ({ ...card, manuscriptId: i + 1, ...fields })) });
+  const { items } = await run(await read(data));
+  assert.deepEqual(items.map((it) => [it.submittedAt, it.updatedAt]), cases.map((c) => c.slice(1)));
+  assert.ok(items.every((it) => !it.decidedAt));
+});
+
+test('ACS 日志逐卡保留枚举和日期格式，解析失败也不记录原文或标题', async () => {
+  const page = await read(board({ inProcess: [
+    { ...card, status: 'submitted', documentStatus: { status: 'In Peer Review', documentStatusName: 'Revised' },
+      submittedDate: '31/Secret/2026', dates: [{ key: 'submittedDate', value: '10 Dec 2026' }], lastUpdatedDate: '2026-12-11T01:00:00Z' },
+    { ...card, manuscriptId: 2, status: 'expired', decisionType: 'REJECT_WITH_TRANSFER', webPublishingDate: 1780000000,
+      unsubmittedDate: '2026-12-10', transferInfo: { transferStartedDatetime: '12/11/2026' } },
+    { ...card, manuscriptId: 3, status: 'Under Review', decisionType: 'private@example.org', documentStatusName: 'Not an enum' },
+  ] }));
+  const logs = [];
+  const { items } = await acs.run({ signIn: async () => page, log: (msg) => logs.push(msg) });
+  assert.equal(logs.length, 3);
+  assert.match(logs[0], /status=submitted decisionType=- documentStatusName=Revised/);
+  assert.match(logs[0], /submittedDate=99\/Aaaaaa\/9999 dates\.submittedDate=99 Aaa 9999 lastUpdatedDate=9999-99-99A99:99:99A/);
+  assert.match(logs[1], /status=expired decisionType=REJECT_WITH_TRANSFER/);
+  assert.match(logs[1], /webPublishingDate=number\(10\) unsubmittedDate=9999-99-99 transferStartedDatetime=99\/99\/9999/);
+  assert.doesNotMatch(logs.join(' '), /Demo|DEMO|Review|Secret|2026|1780000000|private|Not an enum|Transfer Offer/);
+  assert.ok(items.every((it) => !('diagnostic' in it)));
+});
+
 test('ACS 五栏明确为空或只有草稿可返回零篇，缺栏、缺卡片或总数异常报错', async () => {
   for (const data of [board(), board({ draft: [{}] })]) assert.deepEqual(await run(await read(data)), { items: [] });
   for (const data of [{}, { swimlanes: [] }, { cardCount: 0, swimlanes: [{ key: 'draft', cards: [] }] },
