@@ -86,19 +86,11 @@ If you installed the zip manually before: removing it deletes your accounts and 
 
 ## Usage
 
-Click the mituan icon on the toolbar, then "Dashboard". Connect each platform you submit to:
+Click the mituan icon on the toolbar and open "Dashboard". Find your submission system under [Supported platforms](#supported-platforms) and follow the connection instructions.
 
-| Platform | How to connect |
-| --- | --- |
-| IEEE, PaperCept, IFAC PaperPlaza, TCCT | On the "Accounts" tab, enter your account and click "Save and verify". Or just sign in normally on the submission site once; the extension remembers an account after a successful sign-in (you can turn this off in "Settings"). |
-| IEEE/CAA JAS and other journals on mc03 or mc04 | Sign in and open the journal's Author Center once; it is checked automatically from then on. You can also add the account on the "Accounts" tab. |
-| Elsevier | Open the "Track your submission" link from the submission confirmation email, click the extension icon on that page, then "Track this manuscript". You can also paste the link on the "Accounts" tab. |
-| IOP, APS | Enter the manuscript IDs on the "Accounts" tab (for APS, add the surname of one of the first three authors). |
-| MDPI, Wiley, Springer Nature | Sign in on the submission site once and open your manuscript list; it connects automatically. You can also click "Connect" on the "Accounts" tab. If MDPI connected automatically, click "Allow" once on the "Accounts" tab so it can remember your account. |
-| AIP Publishing | Sign in to the journal site you submitted to (e.g. jap.peerx-press.org) once and that journal is added automatically. |
-| SIAM | Sign in to the journal site (e.g. simax.siam.org) and click the extension icon. |
-| AGU | Sign in to the AGU Advances submission system (GEMS), click the extension icon on the author home page, then choose "Track these manuscripts". |
-| Other submission sites | Sign in and open the page that lists your manuscripts, such as the Author Main Menu in Editorial Manager. Click the extension icon and choose "Track these manuscripts" if manuscripts are found; it then updates in the background. For sites outside the list of common submission systems, the browser asks once whether to allow access. |
+- Choose the platform under **Accounts**. After entering your account, click "Save and verify". IOP needs only the manuscript ID. For APS, include the surname of one of the first three authors.
+- Paste the **Elsevier tracking link** from the confirmation email under "Accounts", or open the link, click the extension icon and choose "Track this manuscript".
+- Open the Author Main Menu in Editorial Manager or the **manuscript list** on another site. Click the extension icon and choose "Track these manuscripts" if manuscripts are found. The browser may ask for access to the site.
 
 Everything after that is automatic. All platforms are checked every 4 hours by default; you can change this to every hour or every 12 hours in "Settings". Click the toolbar icon to see active manuscripts grouped by journal. The dashboard lists all manuscripts; open one to see its status timeline.
 
