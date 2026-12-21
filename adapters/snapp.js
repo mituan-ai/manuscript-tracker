@@ -148,7 +148,15 @@ async function snappDetails(ctx, list, open, warnings) {
 
 // 同一稿件可能换状态、换日期或换入口参数。仅同一入口域名下出现同刊同题多篇时，用入口链接消歧。
 async function dashboardItems(ctx, page, warnings) {
-  const { cards, count, empty } = page;
+  const { cards, count, empty, failure } = page;
+  // 整页都没认出来也要先记下证据。诊断写入失败不影响已读到的稿件。
+  if (failure) {
+    try {
+      await ctx.setState({ dashboardFailure: { at: Date.now(), ...failure } });
+    } catch {
+      ctx.log(B('未能保存统一后台诊断', 'Could not save dashboard diagnostics'), 'warn');
+    }
+  }
   if (count != null && count !== cards.length) {
     const warning = B(`Springer Nature 统一后台列出 ${count} 篇，读到 ${cards.length} 篇`,
       `Springer Nature dashboard lists ${count} submissions, parsed ${cards.length}`);
