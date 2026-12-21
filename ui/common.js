@@ -50,6 +50,7 @@ const PLATFORM_LABEL = {
   aps: 'APS',
   mdpi: 'MDPI',
   wiley: 'Wiley',
+  tandf: 'Taylor & Francis',
   aip: PLATFORM_NAME.aip,
   snapp: 'Springer Nature Snapp',
   get web() {

@@ -313,7 +313,7 @@ test('ScholarOne 站点名：有长度上限，不接受对象的保留名', () 
 });
 
 test('暂不支持的网站和支持的不重叠', () => {
-  const samples = ['www.frontiersin.org', 'rp.tandfonline.com', 'acsparagonplus.acs.org', 'cts.sciencemag.org', 'openreview.net'];
+  const samples = ['www.frontiersin.org', 'acsparagonplus.acs.org', 'cts.sciencemag.org', 'openreview.net'];
   for (const h of samples) {
     assert.ok(UNSUPPORTED_SITES.some((s) => s.host.test(h)), h);
     assert.ok(!NATIVE_HOSTS.test(h), h);

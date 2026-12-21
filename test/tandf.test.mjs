@@ -1,0 +1,161 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
+import { parseHTML } from 'linkedom';
+import './fake.mjs';
+import tandf, { readDashboard } from '../adapters/tandf.js';
+import { connectionOrigins, orcidKeyOf, orcidReturnOf, platformOrigins, sessionSiteOf, tandfLogin, UNSUPPORTED_SITES } from '../lib/hosts.js';
+import { credentialOriginOk } from '../lib/http.js';
+import { NATIVE_HOSTS } from '../lib/scan.js';
+import { stageOf } from '../lib/normalize.js';
+import { cleanVault } from '../lib/backup.js';
+
+const dashboard = 'https://rp.tandfonline.com/dashboard/';
+const login = 'https://accounts.taylorfrancis.com/identity/#/login?client_id=demo&redirect_uri=' +
+  encodeURIComponent('http://new-api.taylorfrancis.com/user-auth/callback/demo');
+const orcid = 'https://orcid.org/signin?redirect_uri=' + encodeURIComponent('https://api.taylorfrancis.com/v2/auth/user/auth/orcid/callback');
+const account = { username: 'test@example.org', password: 'test-only' };
+
+// 按用户提供的看板结构构造，稿号、标题、期刊都是虚构的。调整字段顺序，混入无关字段。
+const card = (id, status) => `<li><div><app-submission><div><div class="submission card">
+  <div><label>SUBMISSION</label> <span>${id}</span></div>
+  <div><label>TITLE</label><div> Example <b>paper</b> </div></div>
+  <div><label>CHARGES</label><span>None</span></div>
+  <div><label>STATUS</label><span>${status}</span></div>
+  <div><label>JOURNAL</label><span>Demo Journal</span></div>
+</div></div></app-submission></div></li>`;
+const read = (html) => readDashboard(0, parseHTML(`<app-submission-list>${html}</app-submission-list>`).document);
+
+test('T&F 按卡片标签读取所有稿件，阶段沿用通用判定', async () => {
+  const statuses = ['With Journal Administrator', 'Rejected', 'Unclassified'];
+  const page = await read('<ul>' + statuses.map((status, i) => card('DEMO-' + i, status)).join('') + '</ul>');
+  assert.equal(page.kind, 'ready');
+  assert.deepEqual(page.rows, statuses.map((status, i) => ({
+    manuscriptId: 'DEMO-' + i, title: 'Example paper', venue: 'Demo Journal', status,
+  })));
+  assert.deepEqual(page.rows.map((r) => stageOf(r.status)), ['submitted', 'rejected', 'unknown']);
+});
+
+test('T&F 只有明确的空列表才返回零篇，未渲染、加载失败、部分卡片缺字段分别报告', async () => {
+  assert.deepEqual(await read('<p>You currently have no submissions.</p>'), { kind: 'empty', rows: [] });
+  assert.deepEqual(await read('<ul></ul>'), { kind: 'timeout' });
+  assert.deepEqual(await read('<div class="submission-loading-failed"></div>'), { kind: 'failed' });
+  assert.deepEqual(await read(card('DEMO-1', 'Rejected') + card('DEMO-2', '')), { kind: 'fields', missing: ['STATUS'] });
+  assert.equal((await readDashboard(0, parseHTML(card('DEMO-3', 'Rejected')).document)).kind, 'timeout');
+});
+
+test('T&F 连接只申请两个可选网站，缺权限不打开窗口', async (t) => {
+  assert.equal(sessionSiteOf(dashboard), 'tandf');
+  assert.equal(sessionSiteOf('http://rp.tandfonline.com/'), null);
+  assert.ok(NATIVE_HOSTS.test('rp.tandfonline.com'));
+  assert.ok(!UNSUPPORTED_SITES.some((s) => s.host.test('rp.tandfonline.com')));
+  const origins = ['https://rp.tandfonline.com/*', 'https://accounts.taylorfrancis.com/*'];
+  assert.deepEqual(platformOrigins('tandf'), origins);
+  assert.deepEqual(connectionOrigins('tandf'), origins);
+  assert.deepEqual(connectionOrigins('mdpi'), ['https://susy.mdpi.com/*']);
+  const manifest = JSON.parse(readFileSync(new URL('../manifest.json', import.meta.url)));
+  assert.ok(origins.every((o) => !manifest.host_permissions.includes(o)));
+  assert.ok(manifest.optional_host_permissions.includes('https://*/*'));
+  t.mock.method(chrome.permissions, 'contains', async (request) => {
+    assert.deepEqual(request.origins, origins);
+    return false;
+  });
+  await assert.rejects(tandf.run({}), { code: 'need-credential' });
+});
+
+test('T&F 账号可恢复，仅在投稿门户的统一登录页填表，ORCID 另核对回跳地址', () => {
+  assert.equal(cleanVault({ creds: { tandf: account } }).creds.tandf.username, account.username);
+  assert.equal(sessionSiteOf(login), 'tandf');
+  assert.ok(tandfLogin(login));
+  assert.ok(credentialOriginOk('tandf', login));
+  for (const url of [dashboard, orcid, login.replace('https:', 'http:'), login.replace('new-api.', 'other.'), login.replace('/login?', '/register?')]) {
+    assert.ok(!credentialOriginOk('tandf', url));
+    assert.equal(orcidKeyOf('tandf', url), null);
+  }
+  assert.ok(!credentialOriginOk('orcid', login));
+  assert.equal(orcidKeyOf('tandf', login), 'tandf');
+  assert.equal(orcidReturnOf(orcid), 'tandf');
+  assert.equal(orcidReturnOf(orcid.replace('api.', 'other.')), null);
+});
+
+test('T&F 区分未登录、登录页、等卡片超时和字段缺失，优先本站账号，其次用过的 ORCID', async () => {
+  const logs = [];
+  const ctx = {
+    log: (s) => logs.push(s), getCred: async () => account, getState: async () => ({ usedBy: { tandf: 1 } }),
+    signIn: async (opts) => {
+      assert.equal(opts.credId, 'tandf');
+      assert.equal(opts.ready({}, { url: login }), false);
+      assert.equal(opts.atLogin({ url: login }), true);
+      assert.equal(opts.ready({}, { url: dashboard }), true);
+      return null;
+    },
+  };
+  await assert.rejects(tandf.run(ctx), { code: 'need-human', message: /未登录/ });
+  assert.match(logs.join(' '), /登录页/);
+  ctx.getCred = async (id) => id === 'orcid' ? account : null;
+  ctx.signIn = async (opts) => {
+    assert.equal(opts.credId, 'orcid');
+    assert.equal(opts.orcid, 'tandf');
+    return opts.check({ tabId: 7 });
+  };
+  try {
+    for (const [result, message] of [[{ kind: 'timeout' }, /等待稿件卡片超时/], [{ kind: 'fields', missing: ['STATUS'] }, /缺少字段.*STATUS/]]) {
+      chrome.scripting = { executeScript: async () => [{ result }] };
+      await assert.rejects(tandf.run(ctx), { code: 'parse-error', message });
+    }
+  } finally {
+    delete chrome.scripting;
+  }
+});
+
+const loginScript = readFileSync(new URL('../content/login.js', import.meta.url), 'utf8');
+const form = '<form><input id="inputEmail"><input type="password" id="inputPassword"><button id="loginBtn"></button><button id="orcidBtn"></button></form>';
+async function simulate(url, html, info) {
+  const { document, Event } = parseHTML('<html><body>' + html + '</body></html>');
+  const window = {};
+  window.top = window;
+  const messages = [], clicks = [];
+  for (const el of document.querySelectorAll('*')) el.getClientRects = () => [{}];
+  document.addEventListener('click', (e) => clicks.push(e.target.id));
+  const runtime = {
+    id: 'demo', onMessage: { addListener() {} },
+    sendMessage: async (msg) => {
+      messages.push(msg);
+      return msg.type === 'tracker:hello' ? info : { ok: true };
+    },
+  };
+  runInNewContext(loginScript, {
+    chrome: { runtime }, window, document, location: new URL(url), URL, Event,
+    sessionStorage: { getItem: (k) => k === 'tracker-orcid-filled' ? '1' : null, setItem() {} },
+    addEventListener() {}, setTimeout: (fn, ms) => { if (ms === 400) fn(); },
+  });
+  await new Promise(setImmediate);
+  return { document, messages, clicks };
+}
+
+test('T&F 手动登录提交账号，工作窗口自动填邮箱密码并提交', async () => {
+  const manual = await simulate(login, form, { role: 'normal', capture: true });
+  manual.document.querySelector('#inputEmail').value = account.username;
+  manual.document.querySelector('#inputPassword').value = account.password;
+  manual.document.querySelector('#loginBtn').click();
+  const captured = manual.messages.find((m) => m.type === 'tracker:capture');
+  assert.equal(captured.platform, 'tandf');
+  assert.equal(captured.username, account.username);
+  assert.equal(captured.password, account.password);
+  const auto = await simulate(login, form, { role: 'worker', platform: 'tandf', ...account });
+  assert.deepEqual(auto.clicks, ['loginBtn']);
+  assert.equal(auto.document.querySelector('#inputEmail').value, account.username);
+  assert.equal(auto.document.querySelector('#inputPassword').value, account.password);
+});
+
+test('T&F 可自动点 ORCID 登录、在 ORCID 填表，但即使刚填过也不点授权', async () => {
+  const worker = { role: 'worker', platform: 'tandf', via: 'orcid' };
+  assert.deepEqual((await simulate(login, form, worker)).clicks, ['orcidBtn']);
+  const signin = await simulate(orcid, '<input id="username-input"><input type="password" id="password"><button id="signin-button"></button>', { ...worker, ...account });
+  assert.deepEqual(signin.clicks, ['signin-button']);
+  assert.equal(signin.document.querySelector('#password').value, account.password);
+  const consent = await simulate(orcid.replace('/signin', '/oauth/authorize'), '<button id="authorize-button"></button>', worker);
+  assert.deepEqual(consent.clicks, []);
+  assert.ok(consent.messages.some((m) => m.page?.kind === 'consent'));
+});

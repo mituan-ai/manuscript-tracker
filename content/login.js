@@ -2,7 +2,7 @@
 // 1. 工作窗口（扩展自己打开的最小化窗口）：自动填表登录，上报页面，代发同源请求。
 //    Wiley（wiley.scienceconnect.io）、MDPI（auth.mdpi.com，允许访问后动态注入）、Springer Nature（idp*.springernature.com）只填登录表单；
 //    eJournalPress 期刊网站还要上报页面、代发请求（SIAM 被 Cloudflare 拦后台请求时用）。
-//    用 ORCID 登录时（SIAM、MDPI、Springer Nature、Wiley）：在平台登录页点「用 ORCID 登录」，在 orcid.org（允许访问后动态注入）填 ORCID 账号。
+//    用 ORCID 登录时（SIAM、MDPI、Springer Nature、Wiley、T&F）：在平台登录页点「用 ORCID 登录」，在 orcid.org（允许访问后动态注入）填 ORCID 账号。
 // 2. 你自己的标签页：你手动登录时记下账号（可在追踪面板的设置页关闭）；ScholarOne 页面上顺手记下表单令牌。
 // 账号密码只有在后台确认"这是扩展开的工作窗口、域名匹配"之后才会下发到这里。
 
@@ -35,6 +35,7 @@
     : host === 'ras.papercept.net' ? 'ras'
     : host === 'cms.amss.ac.cn' ? 'tcct'
     : host === 'wiley.scienceconnect.io' ? 'wiley'
+    : host === 'accounts.taylorfrancis.com' && location.pathname === '/identity/' ? 'tandf'
     : host === 'auth.mdpi.com' ? 'mdpi'
     : isEjp ? 'aip'
     : /^idp(-personal-authenticator)?\.springernature\.com$/.test(host) ? 'snapp'
@@ -151,6 +152,7 @@
   // （Wiley 是单页应用，同一页面里变；Springer Nature 跳到下一页）。spa：表单可能稍后才出现，要轮询。
   // orcid：登录页上「用 ORCID 登录」的入口（2026-12 实测；SIAM 的在期刊登录页上）。ORCID 自己的登录页（orcid.org）也是单页应用。
   const FORMS = {
+    tandf: { user: '#inputEmail', pass: '#inputPassword', submit: '#loginBtn', spa: true, orcid: '#orcidBtn' },
     wiley: { user: '#email-input, input[name=email]', pass: 'input[type=password]', submit: '#sign-in-btn, button[type=submit]', spa: true, orcid: 'button[aria-label="ORCID button"]' },
     mdpi: { user: 'input[name=_username]', pass: 'input[name=_password]', submit: 'input[type=submit], button[type=submit]', orcid: 'a[href^="https://orcid.org/oauth/authorize"]' },
     aip: { user: '#login', pass: '#password', submit: '#submit_login', orcid: 'a[href*="site_nm=orcid"]' },
@@ -162,7 +164,7 @@
   const submitOf = (el, f) => el.form?.querySelector(f.submit) || $(f.submit);
   const loginErrorText = () =>
     textOf(
-      [...document.querySelectorAll('[role=alert], .alert, .error, [class*=error], font[color=red], app-alert-message')].find(
+      [...document.querySelectorAll('[role=alert], .alert, .error, [class*=error], font[color=red], app-alert-message, #passwordError, #invalidMailError')].find(
         (e) => shown(e) && /incorrect|invalid|wrong|not match|not recogni|failed|locked|错误|不正确/i.test(textOf(e)),
       ),
     ).slice(0, 160);
@@ -171,7 +173,7 @@
     const f = FORMS[platform];
     // 这次用 ORCID 登录：点一次「用 ORCID 登录」（每个窗口只点一次，绕回来时不再点，免得来回跳）
     if (info.via === 'orcid' && f.orcid && !sessionStorage.getItem('tracker-orcid-entry')) {
-      // 单页应用（Wiley）的入口稍后才出现，要等；普通页面看一次（已登录的页面上没有入口，马上往下报告）
+      // 单页应用（Wiley、T&F）的入口稍后才出现，要等；普通页面看一次（已登录的页面上没有入口，马上往下报告）
       for (let i = 0; i < (f.spa ? 30 : 1) && alive(); i++) {
         const entry = shown($(f.orcid));
         if (entry) {
@@ -190,7 +192,7 @@
       // eJournalPress：退出链接或作者区表明已登录；Cloudflare 验证页、ORCID 跳转页都没有登录框，不能当成已登录
       const between = platform === 'aip' && !user && !pass && !$('a[href*="form_type=logout"], #author-contents, table.dump_ms_details');
       await send({ type: 'tracker:page', page: { kind: user || pass ? 'login' : between ? 'between' : 'other', url: location.href } });
-      // 普通页面一次就渲染好了；单页应用（Wiley）的表单可能稍后才出现，接着看
+      // 普通页面一次就渲染好了；单页应用（Wiley、T&F）的表单可能稍后才出现，接着看
       if (!user && !pass && !f.spa) return;
       if (!info.username) {
         if (user || pass) return; // 没有账号：只报告是登录页
@@ -225,7 +227,7 @@
   }
 
   // ───────── 工作窗口：orcid.org ─────────
-  // 登录页填 ORCID 账号。授权页（Authorize access）只在这个窗口里是扩展刚用你的 ORCID 账号登上的时候点：
+  // 登录页填 ORCID 账号。T&F 的授权由用户确认，其他平台只在这个窗口里是扩展刚用你的 ORCID 账号登上的时候点：
   // 借浏览器里现成的登录时，登着的可能是别人的 ORCID，留给你。要两步验证、要你授权时报告后停下，由后台处理。
   async function workerOrcid(info) {
     const f = FORMS.orcid;
@@ -235,7 +237,8 @@
       const user = shown($(f.user));
       const pass = shown($(f.pass));
       const allow = shown($('#authorize-button'));
-      const kind = shown($('#totp')) ? 'two-factor' : allow && !sessionStorage.getItem(FILLED) ? 'consent' : user || pass ? 'login' : 'other';
+      // T&F 的授权始终交给用户，即使本次已用保存的 ORCID 账号填过表。
+      const kind = shown($('#totp')) ? 'two-factor' : allow && (info.platform === 'tandf' || !sessionStorage.getItem(FILLED)) ? 'consent' : user || pass ? 'login' : 'other';
       await send({ type: 'tracker:page', page: { kind, url: location.href } });
       if (kind === 'two-factor' || kind === 'consent') return;
       if (allow) {
@@ -278,7 +281,7 @@
       if (sent === sig) return;
       sent = sig;
       send({ type: 'tracker:capture', platform: v.platform || platform, journal: v.journal, username: v.username, password: v.password });
-      // 单页应用（Wiley）密码错了不跳转：几秒后出现错误提示，就丢掉刚记下的账号（免得你改用 Google 登录后把错的密码存下）
+      // 单页应用（Wiley、T&F）密码错了不跳转：几秒后出现错误提示，就丢掉刚记下的账号（免得你改用 Google 登录后把错的密码存下）
       if (FORMS[platform]?.spa) {
         const failed = () => loginErrorText() && send({ type: 'tracker:loginError', platform });
         for (const ms of [1500, 4000, 8000]) setTimeout(failed, ms);

@@ -4,7 +4,7 @@ import { watchUnread, send, esc, ago, prepareItems, isActive, isRecentResult, gr
 import { trackRef } from '../adapters/elsevier.js';
 import { pagesSummary } from '../lib/report.js';
 import { scanPage, siteOf, originPattern, NATIVE_HOSTS } from '../lib/scan.js';
-import { S1_HOST, s1SiteOf, s1NeedsGrant, s1Pattern, SESSION_SITES, UNSUPPORTED_SITES, publisherOfPage, platformOrigins, sessionSiteOf, pxpSite, pxpNeedsGrant, pxpPattern, isSiam, ORCID_PERMISSION } from '../lib/hosts.js';
+import { S1_HOST, s1SiteOf, s1NeedsGrant, s1Pattern, SESSION_SITES, UNSUPPORTED_SITES, publisherOfPage, platformOrigins, connectionOrigins, sessionSiteOf, pxpSite, pxpNeedsGrant, pxpPattern, isSiam, ORCID_PERMISSION } from '../lib/hosts.js';
 
 const $ = (s) => document.querySelector(s);
 
@@ -162,7 +162,8 @@ async function detectHere(s) {
     const pxp = sid === 'aip' && pxpSite(tab.url);
     // SIAM 大多用 ORCID 登录：同一个确认框里一起允许 orcid.org（记下 ORCID 账号、过期时自动登录）
     const origins = pxp && pxpNeedsGrant(pxp) ? [pxpPattern(pxp), ...(isSiam(pxp) ? [ORCID_PERMISSION] : [])] : platformOrigins(sid);
-    const allowed = await chrome.permissions.contains({ origins: [origins[0]] });
+    const required = connectionOrigins(sid, origins[0]);
+    const allowed = await chrome.permissions.contains({ origins: required });
     if (s.sessions?.[sid] && allowed) {
       // AIP 按期刊加：这本期刊还没加进来（连接之前就打开的）就加上；在等你登录的，马上再查
       if (sid === 'aip') {
@@ -187,11 +188,11 @@ async function detectHere(s) {
       chrome.permissions.request({ origins }).then(
         async (ok) => {
           // 登录页（auth.mdpi.com）不允许也照样连接，只是记不下账号
-          if (!ok && !(await chrome.permissions.contains({ origins: [origins[0]] }))) return slim(L(`没有允许访问，连接不上 ${name}`, `Access not allowed; ${name} is not connected`), '', '!');
+          if (!ok && !(await chrome.permissions.contains({ origins: required }))) return slim(L(`没有允许访问，连接不上 ${name}`, `Access not allowed; ${name} is not connected`), '', '!');
           const r = await send('ui:session', { id: sid, connect: true, url: tab.url, journal: tab.title });
           if (!r?.ok) return saveFailed();
-          // eJournalPress：给这个页面补上页面脚本，你接着在这里登录就能记下账号
-          if (pxp) await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['content/login.js'] }).catch(() => {});
+          // eJournalPress 和 T&F：给这个页面补上页面脚本，你接着在这里登录就能记下账号
+          if (pxp || (sid === 'tandf' && host === 'accounts.taylorfrancis.com')) await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['content/login.js'] }).catch(() => {});
           slim(L(`已连接 ${name}`, `${name} connected`), r?.checking ? L('正在查询', 'Checking now') : L(`登录 ${site} 后开始查询`, `Checking starts once you sign in at ${site}`));
         },
         () => {},

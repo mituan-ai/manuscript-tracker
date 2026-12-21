@@ -12,9 +12,10 @@ import mdpi from './adapters/mdpi.js';
 import wiley from './adapters/wiley.js';
 import aip, { migrateEjp } from './adapters/aip.js';
 import snapp from './adapters/snapp.js';
+import tandf, { dashboardInTab } from './adapters/tandf.js';
 import web, { toItems, originPattern, rekeyLegacy } from './adapters/web.js';
 import { siteOf, listUrl, NATIVE_HOSTS } from './lib/scan.js';
-import { s1SiteOf, parseS1Site, S1_SITE, s1Pattern, s1NeedsGrant, PERMISSION, SESSION_SITES, LOGIN_PERMISSION, platformOrigins, pxpSite, PXP_SITE, pxpNeedsGrant, pxpPattern, ORCID_PERMISSION, SIAM_PERMISSION, MSUBMIT_PERMISSION, orcidKeyOf, orcidReturnOf } from './lib/hosts.js';
+import { s1SiteOf, parseS1Site, S1_SITE, s1Pattern, s1NeedsGrant, PERMISSION, SITE_PERMISSION, SESSION_SITES, LOGIN_PERMISSION, platformOrigins, connectionOrigins, pxpSite, PXP_SITE, pxpNeedsGrant, pxpPattern, ORCID_PERMISSION, SIAM_PERMISSION, MSUBMIT_PERMISSION, orcidKeyOf, orcidReturnOf, tandfLogin } from './lib/hosts.js';
 import { noteOrcidUse, orcidInfo } from './lib/orcid.js';
 import { extract } from './lib/dom.js';
 import { credentialOriginOk, sleep, request, formWith } from './lib/http.js';
@@ -28,7 +29,7 @@ import { familyOf, familyOfS1, makeS1Clues, FAMILY_CHOICES, ACCOUNT_LABEL, PLATF
 import { L, B, loc, pair, mapB, setLang, resolveLang } from './lib/i18n.js';
 
 // 顺序有意义：ReX 先跑，ScholarOne 才知道要查哪些站点
-const ADAPTERS = [rex, scholarone, paperplaza, css, ras, tcct, elsevier, iop, aps, mdpi, wiley, aip, snapp, web];
+const ADAPTERS = [rex, scholarone, paperplaza, css, ras, tcct, elsevier, iop, aps, mdpi, wiley, aip, snapp, tandf, web];
 const byId = Object.fromEntries(ADAPTERS.map((a) => [a.id, a]));
 const TICK_MINUTES = 10;
 
@@ -456,6 +457,7 @@ async function onContentMessage(msg, sender) {
   const tabId = sender.tab?.id;
   switch (msg.type) {
     case 'tracker:hello': {
+      if (msg.platform === 'tandf' && !tandfLogin(sender.url)) return null;
       const w = getWorker(tabId);
       if (!w) {
         await settleCapture(tabId, sender.url, !!msg.loginForm, !!msg.loginError, msg.platform, msg.authorPage);
@@ -483,6 +485,10 @@ async function onContentMessage(msg, sender) {
       // 你在用 ORCID 登录投稿网站（点了「用 ORCID 登录」，或打开了给它登录的 orcid.org 页面）
       if (isWorkerTab(tabId)) return { ok: false };
       const key = msg.platform === 'orcid' ? orcidReturnOf(sender.url) : orcidKeyOf(msg.platform, sender.url);
+      if (key === 'tandf') {
+        if (!(await getPlatformState(key)).connected) return { ok: false };
+        if (msg.platform === 'tandf') await chrome.storage.session.remove(`capture:${tabId}`);
+      }
       if (key) await noteOrcidUse(key);
       return { ok: !!key };
     }
@@ -535,6 +541,7 @@ async function captureCredential(msg, sender) {
   // ORCID 账号：只在你用 ORCID 登录支持的投稿网站时记下（为别的事登录 ORCID 不记）
   const orcid = msg.platform === 'orcid' ? orcidReturnOf(sender.url) : null;
   if (msg.platform === 'orcid' && !orcid) return { ok: false };
+  if ((msg.platform === 'tandf' || orcid === 'tandf') && !(await getPlatformState('tandf')).connected) return { ok: false };
   const site = msg.platform === 'scholarone' ? s1SiteOf(sender.url) : msg.platform === 'aip' ? pxpSite(sender.url) : undefined;
   if (site === null) return { ok: false };
   const staged = { platform: msg.platform, site, orcid, journal: cut(msg.journal, 120), username: msg.username, password: msg.password, host: new URL(sender.url).host, at: Date.now() };
@@ -587,7 +594,7 @@ async function noticeSession(tab) {
 }
 
 /**
- * 连接 Wiley、MDPI、AIP、Springer Nature（在账号页点「连接」，或你打开了登录后的稿件页）。
+ * 连接 Wiley、MDPI、AIP、Springer Nature、T&F（在账号页点「连接」，或你打开了登录后的稿件页）。
  * tabs：AIP 要加进来的期刊页面。还没连接、加了新期刊或你手动连接时马上查询；返回是否开始查询（AIP 还没有期刊时不查）。
  */
 async function connectSession(id, tabs, reason, { manual = false } = {}) {
@@ -624,6 +631,16 @@ async function addAipSite(url, journal) {
 // 你打开了 Wiley、MDPI、Springer Nature 登录后的稿件页（这些页面没有页面脚本）；AIP 由页面脚本报告（见 noticeSession）
 chrome.tabs.onUpdated.addListener(async (tabId, info, tab) => {
   if (clearing || info.status !== 'complete' || isWorkerTab(tabId)) return;
+  // 未登录也会先到看板外壳。等本人标签页出现列表后再确认这次手动登录。
+  if (SESSION_SITES.tandf.pages.test(tab.url || '')) {
+    if (!(await getPlatformState('tandf')).connected) return;
+    const page = await dashboardInTab(tabId).catch(() => null);
+    if (page?.kind === 'ready' || page?.kind === 'empty') {
+      await settleCapture(tabId, tab.url, false, false, 'tandf');
+      await retrySoonIfStuck('tandf', 1);
+    }
+    return;
+  }
   const id = sessionPageOf(tab.url);
   if (!id) return;
   // 在登录页记下的账号：回到了登录后的页面就算登录成功
@@ -632,7 +649,7 @@ chrome.tabs.onUpdated.addListener(async (tabId, info, tab) => {
 });
 
 /** Wiley、MDPI、Springer Nature 登录后的稿件页（这些页面没有页面脚本）是哪个平台的；AIP 由页面脚本报告。 */
-const sessionPageOf = (url = '') => Object.keys(SESSION_SITES).find((k) => k !== 'aip' && SESSION_SITES[k].pages.test(url));
+const sessionPageOf = (url = '') => Object.keys(SESSION_SITES).find((k) => k !== 'aip' && k !== 'tandf' && SESSION_SITES[k].pages.test(url));
 
 // 打开了登录后的页面，说明你在用它：没连接的自动连上（你断开过的除外），新的 AIP、SIAM 期刊加进来，马上查询；
 // 已连接、而平台还停在「登录已过期」或「被拦截」时（AIP：打开的正是登录过期的那本期刊），一分钟后再查一次
@@ -791,7 +808,7 @@ chrome.permissions.onAdded.addListener(async (p) => {
   await syncLoginScripts();
   const origins = p.origins || [];
   // 刚允许访问的平台（或它的登录页，例如 auth.mdpi.com）：已经在用的马上查一次
-  const own = Object.keys(PERMISSION).map((id) => [id, platformOrigins(id)]);
+  const own = Object.keys(SITE_PERMISSION).map((id) => [id, platformOrigins(id)]);
   for (const [id, patterns] of own) if (patterns.some((x) => origins.includes(x)) && (await byId[id].enabled(await makeCtx(byId[id])))) enqueue(id, { reason: '允许访问后' });
   if (origins.some((o) => /manuscriptcentral\.com/.test(o))) enqueue('scholarone', { reason: '允许访问后' });
   if (origins.includes(ORCID_PERMISSION)) await retryOrcidUsers();
@@ -1055,7 +1072,7 @@ async function uiState() {
     }))),
     // 你断开过的（打开它的页面时不会自动连上）
     sessionOff: (await Promise.all(Object.keys(SESSION_SITES).map(async (k) => (await getPlatformState(k)).off && k))).filter(Boolean),
-    granted: Object.fromEntries(await Promise.all(Object.entries(PERMISSION).map(async ([k, o]) => [k, await chrome.permissions.contains({ origins: [o] })]))),
+    granted: Object.fromEntries(await Promise.all(Object.entries(SITE_PERMISSION).map(async ([k, o]) => [k, await chrome.permissions.contains({ origins: [o] })]))),
     loginGranted: Object.fromEntries(await Promise.all(Object.entries(LOGIN_PERMISSION).map(async ([k, o]) => [k, await chrome.permissions.contains({ origins: [o] })]))),
     s1Rejected: rejectedSites('scholarone', s1.rejected, creds.creds),
     web: await webPages(),
@@ -1094,7 +1111,7 @@ async function onUiMessage(msg) {
       invalidate(adapterOfCred(id));
       await setCredential(id, msg.username.trim(), msg.password, 'manual');
       // Wiley、MDPI、AIP：填了账号就算连接上了；刚允许的登录页先注入页面脚本，再去查
-      if (SESSION_SITES[id] && (await chrome.permissions.contains({ origins: [PERMISSION[id]] }))) {
+      if (SESSION_SITES[id] && (await chrome.permissions.contains({ origins: connectionOrigins(id) }))) {
         await syncLoginScripts();
         await patchPlatformState(id, { connected: true, off: false });
         if (id === 'aip') for (const t of await chrome.tabs.query({ url: PERMISSION.aip })) await addAipSite(t.url || '', t.title);
@@ -1165,8 +1182,9 @@ async function onUiMessage(msg) {
       const name = SESSION_SITES[id].name;
       if (msg.connect) {
         const journal = id === 'aip' && pxpSite(msg.url);
-        const origin = journal ? pxpPattern(journal) : PERMISSION[id];
-        if (!(await chrome.permissions.contains({ origins: [origin] }))) return { ok: false };
+        const origins = connectionOrigins(id, journal ? pxpPattern(journal) : undefined);
+        if (!(await chrome.permissions.contains({ origins }))) return { ok: false };
+        if (id === 'tandf') await syncLoginScripts();
         // AIP 按期刊加：在期刊网站上点的「连接」带着那个网址；在账号页点的，加上已经打开的 AIP 期刊
         const tabs = id === 'aip' ? [...(msg.url ? [{ url: msg.url, title: msg.journal }] : []), ...(await chrome.tabs.query({ url: PERMISSION.aip }))] : [];
         return { ok: true, checking: await connectSession(id, tabs, `连接 ${name}`, { manual: true }) };

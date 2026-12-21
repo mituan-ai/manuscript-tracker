@@ -10,7 +10,7 @@ import { INTERVALS } from '../lib/store.js';
 import { MIN_PASSWORD } from '../lib/backup.js';
 import { parseIds, trackingKeys } from '../lib/tracking.js';
 import { originPattern } from '../lib/scan.js';
-import { parseS1Site, s1NeedsGrant, s1Pattern, PERMISSION, SESSION_SITES, LOGIN_PERMISSION, platformOrigins, pxpNeedsGrant, pxpPattern, ORCID_PERMISSION } from '../lib/hosts.js';
+import { parseS1Site, s1NeedsGrant, s1Pattern, PERMISSION, SESSION_SITES, LOGIN_PERMISSION, platformOrigins, connectionOrigins, pxpNeedsGrant, pxpPattern, ORCID_PERMISSION } from '../lib/hosts.js';
 
 // 界面文字用 L(中文, English)。切换语言会重新加载页面，所以模块顶层的 L() 也总是当前语言。
 const $ = (s, root = document) => root.querySelector(s);
@@ -386,8 +386,9 @@ function slotHtml(s) {
   </div>`;
 }
 
-/** Wiley、MDPI、AIP、Springer Nature 的账号：你登录这些网站时会自动记下，这里只是备用的手动填写。 */
+/** Wiley、MDPI、AIP、Springer Nature、T&F 的账号：你登录这些网站时会自动记下，这里只是备用的手动填写。 */
 const SESSION_CRED = {
+  tandf: { user: L('邮箱', 'Email'), hint: L('用 ORCID 登录的不用填。', 'Not needed if you sign in with ORCID.') },
   wiley: { user: L('邮箱', 'Email'), hint: L('用 Google、ORCID 登录的不用填。', 'Not needed if you sign in with Google or ORCID.') },
   mdpi: { user: L('邮箱', 'Email'), hint: '' },
   aip: { user: 'Login Name', hint: '' },
@@ -497,8 +498,8 @@ function buildFamilies() {
     </div>`;
   }).join('');
   $('#nosup').innerHTML = `<p><b>${L('暂不支持', 'Not yet supported')}</b>${L(
-    'Frontiers、Taylor & Francis 的新投稿门户、ACS、Science、OpenReview，以及知网、玛格泰克等中文期刊系统。',
-    'Frontiers, the new Taylor & Francis portal, ACS, Science, OpenReview, and Chinese systems such as CNKI and Magtech.',
+    'Frontiers、ACS、Science、OpenReview，以及知网、玛格泰克等中文期刊系统。',
+    'Frontiers, ACS, Science, OpenReview, and Chinese systems such as CNKI and Magtech.',
   )}</p><p>${askLine()}</p>`;
   const root = $('#view-accounts');
   root.addEventListener('submit', onSubmit);
@@ -728,6 +729,7 @@ function renderSession(blk, id) {
   // 一行说清现状；有问题时说怎么办（红字）。不讲原理
   const conn = !sessionOn
     ? state.sessionOff?.includes(id) ? L('已断开', 'Disconnected')
+      : id === 'tandf' ? L('连接投稿门户', 'Connect to the Submission Portal')
       : id === 'aip' ? L('登录期刊网站后点扩展图标连接', 'Sign in to your journal site, then click the extension icon')
       : L(`登录 ${site} 后自动连接`, `Connects automatically once you sign in at ${site}`)
     : !granted ? L(`浏览器收回了访问 ${site} 的权限`, `The browser has withdrawn access to ${site}`)
@@ -740,7 +742,8 @@ function renderSession(blk, id) {
   const ownLine = own.length
     ? `${L('各期刊的账号：', 'Per-journal accounts: ')}${own.map(([k, x]) => `<code>${esc(k.slice(id.length + 1))}</code> ${esc(x.username)}${rejectedSites.includes(k.slice(id.length + 1)) ? ` ${badText(L('密码被拒绝，在该期刊网站登录一次即可更新', 'Password rejected; sign in on the journal site once to update it'))}` : ''} <button class="link danger" type="button" data-delete="${esc(k)}">${L('删除', 'Delete')}</button>`).join('；')}`
     : '';
-  const blockedLine = loginBlocked ? badText(L(`允许访问 auth.mdpi.com，才能自动登录 ${name}`, `Allow access to auth.mdpi.com for automatic ${name} sign-in`)) : '';
+  const loginHost = loginBlocked && new URL(LOGIN_PERMISSION[id]).host;
+  const blockedLine = loginBlocked ? badText(L(`允许访问 ${loginHost}，才能自动登录 ${name}`, `Allow access to ${loginHost} for automatic ${name} sign-in`)) : '';
   $('[data-who]', blk).innerHTML = [sessionOn && !granted ? badText(conn) : esc(conn), account, ownLine, blockedLine].filter(Boolean).join('<br>');
   const acts = [];
   if (loginBlocked && granted) acts.push(`<button class="sm primary" type="button" data-login-grant="${id}">${L('允许', 'Allow')}</button>`);
@@ -987,7 +990,7 @@ async function onAccountClick(e) {
   } else if (t.matches('[data-session-on]')) {
     const id = t.dataset.sessionOn;
     // 登录页（auth.mdpi.com）不允许也照样连接，只是记不下账号
-    if (!(await askAccess(platformOrigins(id))) && !(await chrome.permissions.contains({ origins: [PERMISSION[id]] })))
+    if (!(await askAccess(platformOrigins(id))) && !(await chrome.permissions.contains({ origins: connectionOrigins(id) })))
       return toast(L(`没有允许访问 ${L(...SESSION_SITES[id].site)}，连接不上`, `Access to ${L(...SESSION_SITES[id].site)} was not allowed`));
     const r = await send('ui:session', { id, connect: true });
     if (!r?.ok) return toast(L('未能连接', 'Could not connect'));

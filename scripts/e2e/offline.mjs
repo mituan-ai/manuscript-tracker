@@ -4,6 +4,7 @@ import { existsSync, readdirSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
+import { readDashboard } from '../../adapters/tandf.js';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 // 与 browser.sh 一样，优先使用当前版本，缺失时可复用已安装的 Chrome for Testing。
@@ -284,6 +285,71 @@ try {
   assert.equal(changed.url, aguHome);
   assert.ok(changed.history.some((e) => e.from === 'Under Review' && e.status === 'Accepted'));
   console.log('✓ AGU Advances 旧记录迁移、按期刊允许、固定首页、后台状态变化和历史');
+  // T&F：模拟两个站点的可选权限和看板响应。实际创建工作窗口，借 Playwright 把读取函数送入模拟页。
+  const dashboard = 'https://rp.tandfonline.com/dashboard/';
+  await ctx.route(dashboard, (route) => route.fulfill({ contentType: 'text/html', body: '<app-submission-list></app-submission-list>' }));
+  await p.goto(base + 'popup.html');
+  await p.exposeFunction('readMockDashboard', async () => {
+    const tab = ctx.pages().find((t) => t.url() === dashboard);
+    await tab.evaluate(() => {
+      setTimeout(() => {
+        document.querySelector('app-submission-list').innerHTML = `<app-submission>
+          <label>SUBMISSION</label><span>DEMO-27</span><label>TITLE</label><div>Example paper</div>
+          <label>JOURNAL</label><span>Demo Journal</span><label>STATUS</label><span>With Journal Administrator</span>
+        </app-submission>`;
+      }, 200);
+    });
+    return tab.evaluate(readDashboard);
+  });
+  await sw.evaluate((dashboard) => {
+    const create = chrome.windows.create.bind(chrome.windows);
+    const get = chrome.tabs.get.bind(chrome.tabs);
+    const execute = chrome.scripting.executeScript.bind(chrome.scripting);
+    chrome.windows.create = async (opts) => {
+      const win = await create(opts);
+      if (opts.url === dashboard) {
+        globalThis.dashboardTab = win.tabs[0].id;
+        globalThis.dashboardState = opts.state;
+      }
+      return win;
+    };
+    chrome.tabs.get = async (id) => {
+      const tab = await get(id);
+      return id === globalThis.dashboardTab ? { ...tab, url: dashboard } : tab;
+    };
+    chrome.scripting.executeScript = async (opts) => {
+      if (opts.target.tabId !== globalThis.dashboardTab) return execute(opts);
+      return [{ result: await chrome.runtime.sendMessage({ type: 'mock:' + opts.func.name }) }];
+    };
+  }, dashboard);
+  await p.evaluate(async (url) => {
+    chrome.runtime.onMessage.addListener((msg, sender, reply) => {
+      if (msg.type !== 'mock:readDashboard') return false;
+      globalThis.readMockDashboard().then(reply);
+      return true;
+    });
+    chrome.tabs.query = async () => [{ id: 1, url }];
+    chrome.permissions.contains = async () => false;
+    globalThis.requests = [];
+    chrome.permissions.request = async ({ origins }) => { globalThis.requests.push(origins); return true; };
+    await import('./popup.js?mock-tandf');
+  }, dashboard);
+  await p.click('#hereSession');
+  await p.waitForSelector('#here .slim');
+  await idle();
+  assert.deepEqual(await p.evaluate(() => globalThis.requests), [['https://rp.tandfonline.com/*', 'https://accounts.taylorfrancis.com/*']]);
+  const scripts = await sw.evaluate(() => chrome.scripting.getRegisteredContentScripts());
+  assert.ok(scripts.some((s) => s.js.includes('content/login.js') && s.matches.includes('https://accounts.taylorfrancis.com/*')));
+  assert.equal(await sw.evaluate(() => globalThis.dashboardState), 'minimized');
+  const tf = await send('state');
+  assert.equal(tf.platforms.tandf.status, 'ok', tf.platforms.tandf.message);
+  const paper = tf.items['tandf:DEMO-27'];
+  assert.equal(paper.venue, 'Demo Journal');
+  assert.equal(paper.title, 'Example paper');
+  assert.equal(paper.status, 'With Journal Administrator');
+  assert.equal(paper.url, dashboard);
+  assert.ok(!ctx.pages().some((tab) => tab.url() === dashboard));
+  console.log('✓ T&F 弹窗连接、同时申请两站权限、最小化窗口等卡片渲染、保存稿件并关窗');
   assert.deepEqual(errors.filter((e) => e !== 'e2e-crash'), []); // 上面故意触发的异常
   console.log('✓ 设置页、可见版本已读、稿件定位和弹窗键盘访问');
 } finally {
