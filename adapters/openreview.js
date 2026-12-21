@@ -91,13 +91,12 @@ async function list(ctx, w, profile) {
     if (ctx.alive && !ctx.alive()) throw new Error('Cancelled');
     const step = B('读取投稿列表，已查 ' + offset + ' 条作品', 'Reading submissions after ' + offset + ' works');
     ctx.log(step);
-    const start = Date.now();
-    const [frame] = await chrome.scripting.executeScript({
-      target: { tabId: w.tabId }, func: readNotes, args: [{ profile, offset, limit: LIMIT }],
-    }).catch(() => []);
-    const page = frame?.result;
-    ctx.requests.push({ status: page?.status || 0, ms: Date.now() - start });
-    if (ctx.requests.length > 8) ctx.requests.shift();
+    const page = await ctx.request(async () => {
+      const [frame] = await chrome.scripting.executeScript({
+        target: { tabId: w.tabId }, func: readNotes, args: [{ profile, offset, limit: LIMIT }],
+      }).catch(() => []);
+      return frame?.result;
+    });
     if (page?.kind === 'verification') throw needHuman(B('请在 OpenReview 窗口完成验证', 'Complete verification in the OpenReview window'), { keep: true });
     if (page?.kind === 'login') return null;
     if (page?.kind === 'timeout') throw new Error(B('读取投稿列表超时', 'Timed out reading submissions'));

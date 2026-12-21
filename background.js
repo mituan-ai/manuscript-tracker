@@ -26,7 +26,7 @@ import { emSite, migrateEm } from './lib/em.js';
 import { s1SiteOf, parseS1Site, S1_SITE, s1Pattern, s1NeedsGrant, PERMISSION, SITE_PERMISSION, SESSION_SITES, LOGIN_PERMISSION, platformOrigins, queryOrigins, connectionOrigins, pxpSite, PXP_SITE, pxpNeedsGrant, pxpPattern, ORCID_PERMISSION, SIAM_PERMISSION, MSUBMIT_PERMISSION, orcidKeyOf, orcidReturnOf, nestorJournal, emJournal, emJournalCode } from './lib/hosts.js';
 import { noteOrcidUse, orcidInfo } from './lib/orcid.js';
 import { extract } from './lib/dom.js';
-import { credentialOriginOk, sleep, request, formWith } from './lib/http.js';
+import { credentialOriginOk, sleep, request, trackedRequest, formWith } from './lib/http.js';
 import { CRED_ID, getCredential, setCredential, removeCredential, credentialSummary, getTrackIds, readVault, updateVault, clearVault } from './lib/vault.js';
 import { saveTracking, trackingLines, trackingUrl, stripTrackingUrls } from './lib/tracking.js';
 import { sealBackup, openBackup, mergeVault, newItems, cleanVault, cleanSettings, strArr, isObj } from './lib/backup.js';
@@ -110,21 +110,7 @@ async function makeCtx(adapter, { signal, alive = () => true } = {}) {
     settings,
     alive, // false：这次查询已作废（你断开了平台或全部清除），不要再发请求、改状态
     log: (msg, level, stack) => alive() && log(adapter.label, msg, level, stack),
-    request: async (url, opts) => {
-      const started = Date.now();
-      let status = 0;
-      try {
-        const response = await request(url, { ...opts, signal });
-        status = response.status;
-        return response;
-      } catch (error) {
-        status = Number(error.message?.match(/HTTP (\d{3})/)?.[1]) || 0;
-        throw error;
-      } finally {
-        requests.push({ status, ms: Date.now() - started });
-        if (requests.length > 8) requests.shift();
-      }
-    },
+    request: trackedRequest(requests, signal),
     getCred: async (id) => {
       if (!id.startsWith('scholarone:')) return getCredential(id);
       const site = id.slice(11);

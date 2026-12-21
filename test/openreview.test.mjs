@@ -6,7 +6,7 @@ import { parseHTML } from 'linkedom';
 import './fake.mjs';
 import openreview, { openreviewProfile, readNotes } from '../adapters/openreview.js';
 import { connectionOrigins, platformOrigins, sessionSiteOf, UNSUPPORTED_SITES } from '../lib/hosts.js';
-import { credentialOriginOk } from '../lib/http.js';
+import { credentialOriginOk, trackedRequest } from '../lib/http.js';
 import { NATIVE_HOSTS } from '../lib/scan.js';
 import { stageOf } from '../lib/normalize.js';
 import { cleanVault } from '../lib/backup.js';
@@ -51,7 +51,8 @@ test('OpenReview 连接一次申请两站可选权限，凭证仅用于本站登
 // 把页面函数放在独立环境，确保注入时不依赖外部模块。只接受虚构的本地响应。
 function mock(t, pages) {
   const logs = [], calls = [];
-  const ctx = { requests: [], log: (s) => logs.push(s), signIn: (opts) => opts.check({ tabId: 7 }) };
+  const requests = [];
+  const ctx = { requests, request: trackedRequest(requests), log: (s) => logs.push(s), signIn: (opts) => opts.check({ tabId: 7 }) };
   chrome.cookies = { get: async () => cookie };
   chrome.scripting = {
     executeScript: async ({ func, args }) => {
