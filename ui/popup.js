@@ -1,6 +1,6 @@
 import { openReport } from "./feedback.js";
 // 弹窗：一眼看到各期刊里进行中、以及 30 天内刚有结果的稿件。账号、全部稿件和设置在追踪面板里。
-import { watchUnread, send, esc, ago, prepareItems, isActive, isRecentResult, groupByJournal, problems, lastCheckedAt, msRow, endActions, bindEndActions, journalHead, ICON, openPanel, BRAND, footerHtml, L, localizeAttrs, setHtml, onlyLogs, hasConnection, isEditorialManager, familyById, ACCOUNT_LABEL } from './common.js';
+import { watchUnread, send, esc, ago, prepareItems, isActive, isRecentResult, groupByJournal, problems, lastCheckedAt, msRow, journalHead, ICON, openPanel, BRAND, footerHtml, L, localizeAttrs, setHtml, onlyLogs, hasConnection, isEditorialManager, familyById, ACCOUNT_LABEL } from './common.js';
 import { trackRef } from '../adapters/elsevier.js';
 import { AGU_HOME, isAgu, readAgu } from '../lib/agu.js';
 import { aguPage } from '../lib/extract.js';
@@ -23,12 +23,6 @@ function alertHtml(p, s) {
 }
 
 const observeList = watchUnread($('#list'));
-bindEndActions($('#list'), render);
-
-function popupRow(it) {
-  const row = msRow(it, { compact: true });
-  return isActive(it) ? `<div class="entry">${row}${endActions(it)}</div>` : row;
-}
 
 async function render() {
   const s = await send('ui:state');
@@ -73,7 +67,7 @@ async function render() {
   }
   setHtml(
     $('#list'),
-    groups.map((g) => `<section class="journal">${journalHead(g)}${g.items.map(popupRow).join('')}</section>`).join('') +
+    groups.map((g) => `<section class="journal">${journalHead(g)}${g.items.map((it) => msRow(it, { compact: true })).join('')}</section>`).join('') +
     `<div class="more"><a href="#" data-panel="#all">${L(`查看全部 ${all.length} 篇稿件`, `View all ${all.length} manuscript${all.length === 1 ? '' : 's'}`)}</a></div>`,
   );
   observeList(s.items);

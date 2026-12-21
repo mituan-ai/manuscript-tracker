@@ -2,7 +2,7 @@ import { openReport, showReceipts } from "./feedback.js";
 // 追踪面板：稿件（按期刊）、账号（按期刊类型）、设置。
 import {
   watchUnread, send, esc, ago, fmtDate, STAGES, stageOf, prepareItems, isActive, groupByJournal, FILTERS, FAMILIES, problems, lastCheckedAt,
-  msRow, endActions, bindEndActions, canNotify, rateUrl, journalHead, cleanStatus, peopleText, reviewText, reviewChange, toMarkdown, ICON, BRAND, footerHtml, toast,
+  msRow, canNotify, rateUrl, journalHead, cleanStatus, peopleText, reviewText, reviewChange, toMarkdown, ICON, BRAND, footerHtml, toast,
   L, loc, currentLangPref, setLangPref, currentTheme, setTheme, THEME_TITLE, localizeAttrs, setHtml, onlyLogs, hasConnection,
   workId, familyOfItem, familyOfPage, familyOfS1, familyById, s1Clues, FAMILY_CHOICES,
 } from './common.js';
@@ -162,6 +162,44 @@ function detailHtml(it) {
     ${timelineHtml(it)}
     <div class="row">${['elsevier', 'aps'].includes(it.platform) ? `<button class="sm" data-tracked="${esc(it.key)}">${ICON.external}${L('去投稿网站查看', 'View on website')}</button>` : it.url ? `<a class="button sm" href="${esc(it.url)}" target="_blank">${ICON.external}${L('去投稿网站查看', 'View on website')}</a>` : ''}${it.manuscriptId ? `<button class="sm ghost" data-copy="${esc(it.manuscriptId)}">${L('复制稿件号', 'Copy ID')}</button>` : ''}${it.relation === 'resubmission' ? unlinkButton(it) : ''}${endActions(it)}</div>
   </div>`;
+}
+
+/** 只有手动结束的稿件可以撤销。 */
+function endActions(it) {
+  const attrs = `data-end-key="${esc(it.key)}" data-status="${esc(it.status)}"`;
+  if (it.manualEnd) return `<span ${attrs} data-at="${esc(it.manualEnd.at)}"><button class="sm ghost" data-end="undo">${L('撤销', 'Undo')}</button></span>`;
+  if (!isActive(it)) return '';
+  return `<span class="row" ${attrs}>
+    <button class="sm ghost" data-end="show" aria-expanded="false">${L('已结束', 'Mark as ended')}</button>
+    <span class="row" hidden>
+      <button class="sm ghost" data-end="transferred">${L('已转投', 'Transferred')}</button>
+      <button class="sm ghost" data-end="expired">${L('不再修改', 'No further revisions')}</button>
+    </span>
+  </span>`;
+}
+
+function bindEndActions(root, render) {
+  root.addEventListener('click', async (e) => {
+    const button = e.target.closest('[data-end]');
+    if (!button) return;
+    const choice = button.dataset.end;
+    if (choice === 'show') {
+      const options = button.nextElementSibling;
+      options.hidden = !options.hidden;
+      button.setAttribute('aria-expanded', String(!options.hidden));
+      return;
+    }
+    const group = button.closest('[data-end-key]');
+    const { endKey: key, status, at } = group.dataset;
+    const controls = group.querySelectorAll('button');
+    for (const b of controls) b.disabled = true;
+    try {
+      await send('ui:manualEnd', { key, status, stage: choice === 'undo' ? null : choice, at: at && Number(at) });
+      await render();
+    } finally {
+      for (const b of controls) b.disabled = false;
+    }
+  });
 }
 
 // 自动认成「已重投」的旧稿件：认错了点它，这篇按自己的状态显示，不再和那篇关联
