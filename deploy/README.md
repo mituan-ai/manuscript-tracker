@@ -26,7 +26,7 @@
 
 1. 把原文、截图、邮箱存到 DMIT 的 `/var/lib/mt-report/<编号>.json`，90 天后清理；
 2. 在公开仓库建一条 Issue（标签「用户反馈」），只写类型、平台和版本；
-3. 在私有仓库 [manuscript-tracker-feedback](https://github.com/mituan-ai/manuscript-tracker-feedback/issues) 建一条 Issue，列出说明、环境、投稿网址、指定稿件的脱敏摘要、自动发现、异常及涉及的平台、去重日志和相关链接。截图和回复邮箱只在完整报告里。
+3. 在私有仓库 [manuscript-tracker-feedback](https://github.com/mituan-ai/manuscript-tracker-feedback/issues) 建一条 Issue，字段见 [triage.py](triage.py)。
 4. 推一条手机通知，点开就是私有 Issue。
 
 GitHub 或 ntfy 暂时不通时，服务器五分钟后重试。用户在扩展里看进度时，服务器才去查公开 Issue：打开的显示「已收到」，关闭的显示「已处理」（结果缓存 10 分钟）。处理完在公开 Issue 写一句结果并关闭，私有 Issue 一并关闭，不需要打标签。
@@ -40,17 +40,15 @@ GitHub 或 ntfy 暂时不通时，服务器五分钟后重试。用户在扩展�
 3. `openssl passwd -6 -stdin` 生成 mituan 的密码哈希，写入 `/etc/nginx/mt-report.htpasswd`（root:www-data，0640）。安装 `report.nginx.conf`，`nginx -t` 后重载。未登录访问详情页必须返回 401；
 4. `systemctl daemon-reload && systemctl restart mt-report`。本地验证用 `python3 -B deploy/test_feedback.py`。
 
-工单的旧版本标记以环境变量 `MT_EXTENSION_VERSION` 为准，默认值为当前发布版本（代码里随版本更新）。需要临时覆盖时设置它，重启报告服务后生效。
-
 删除请求：按编号删掉服务器上的 `<编号>.*`，再删除对应的两条 Issue。
 
 ## 发布扩展新版本
 
 扩展只从 Edge 加载项和 Chrome 应用商店分发，两个商店会自动给用户更新。
 
-1. 改 `manifest.json` 的版本号，`npm test`，提交并推送；
+1. 改 `manifest.json` 的版本号，同步 `deploy/triage.py` 的 `CURRENT_VERSION`。运行 `npm test`，提交并推送。将 `triage.py` 更新到服务器后重启 `mt-report`。
 2. `npm run publish:stores`：打包（去掉 manifest 里的 `key`），上传到两个商店并提交审核。`-- --edge` 或 `-- --chrome` 只发一个，`-- --check` 只检查凭据，`-- --status` 查看 Chrome 的审核状态；
-3. 打 tag、在 GitHub 写 Release 说明（不再附 zip）；页面有改动时再 `npm run deploy:site`。
+3. 打 tag，在 GitHub 写 Release 说明，随后运行 `npm run deploy:site`。
 
 商店详情页的文字、截图和隐私声明 API 改不了，要在各自后台手动改：Edge 在 [Partner Center](https://partner.microsoft.com/dashboard/microsoftedge/overview)，Chrome 在[开发者后台](https://chrome.google.com/webstore/devconsole)。
 
