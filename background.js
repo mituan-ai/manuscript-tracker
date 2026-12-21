@@ -8,17 +8,19 @@ import tcct from './adapters/tcct.js';
 import emsubmit, { emSignedIn } from './adapters/emsubmit.js';
 import elsevier, { trackRef } from './adapters/elsevier.js';
 import iop from './adapters/iop.js';
+import ams from './adapters/ams.js';
 import aps, { parseApsEntries } from './adapters/aps.js';
 import mdpi from './adapters/mdpi.js';
 import wiley from './adapters/wiley.js';
 import aip, { migrateEjp, pxpHome } from './adapters/aip.js';
-import { ejpConnectHost, ejpConnectPermission, isMsubmit } from './lib/hosts.js';
+import { MSTRACK, ejpConnectHost, ejpConnectPermission, isMsubmit } from './lib/hosts.js';
 import { NATURE_SPD, isNatureSpd, readNatureSites } from './lib/nature.js';
 import snapp from './adapters/snapp.js';
 import acs, { acsInTab } from './adapters/acs.js';
 import tandf, { dashboardInTab } from './adapters/tandf.js';
 import openreview, { openreviewProfile } from './adapters/openreview.js';
 import frontiers, { frontiersProjects } from './adapters/frontiers.js';
+import easychair from './adapters/easychair.js';
 import inderscience from './adapters/inderscience.js';
 import nestor from './adapters/nestor.js';
 import web, { toItems, originPattern, rekeyLegacy } from './adapters/web.js';
@@ -39,7 +41,7 @@ import { familyOf, familyOfS1, makeS1Clues, FAMILY_CHOICES, ACCOUNT_LABEL, PLATF
 import { L, B, loc, pair, mapB, setLang, resolveLang } from './lib/i18n.js';
 
 // 顺序有意义：ReX 先跑，ScholarOne 才知道要查哪些站点
-const ADAPTERS = [rex, scholarone, paperplaza, css, ras, tcct, elsevier, emsubmit, iop, aps, mdpi, wiley, aip, snapp, tandf, acs, openreview, nestor, frontiers, inderscience, web];
+const ADAPTERS = [rex, scholarone, paperplaza, css, ras, tcct, elsevier, emsubmit, iop, aps, ams, mdpi, wiley, aip, snapp, tandf, acs, openreview, nestor, frontiers, easychair, inderscience, web];
 const byId = Object.fromEntries(ADAPTERS.map((a) => [a.id, a]));
 const TICK_MINUTES = 10;
 
@@ -469,6 +471,12 @@ async function onContentMessage(msg, sender) {
         return { ...base, username: cred.username, password: cred.password };
       }
       if (!w) {
+        if (msg.platform === 'easychair') {
+          if (!(await getPlatformState('easychair')).connected) return null;
+          // 登录后可能回到任意页面。页面脚本必须看见退出入口或已登录提示。
+          if (msg.signedIn && !msg.loginForm && !msg.loginError) await retrySoonIfStuck('easychair', 1);
+          else if (!msg.loginForm && !msg.loginError) return null;
+        }
         if (msg.platform === 'inderscience') {
           if (!site.pages.test(sender.url) || !(await getPlatformState(msg.platform)).connected) return null;
           // 登录后仍可能有隐藏的登录表单。只在页面确认登录后才保存并重查。
@@ -934,7 +942,7 @@ async function syncWebScripts() {
 async function syncLoginScripts() {
   const { sites } = await getPlatformState('aip');
   const journals = Object.keys(sites || {}).filter((site) => PXP_SITE.test(site) && pxpNeedsGrant(site)).map(pxpPattern);
-  const origins = [...Object.values(LOGIN_PERMISSION), SITE_PERMISSION.nestor, SITE_PERMISSION.inderscience, ORCID_PERMISSION, SIAM_PERMISSION, MSUBMIT_PERMISSION, ...journals];
+  const origins = [...Object.values(LOGIN_PERMISSION), SITE_PERMISSION.nestor, SITE_PERMISSION.easychair, SITE_PERMISSION.inderscience, ORCID_PERMISSION, SIAM_PERMISSION, MSUBMIT_PERMISSION, ...journals];
   const matches = await granted([...new Set(origins)]);
   await syncScript({ id: LOGIN_SCRIPT, matches, js: ['content/login.js'], runAt: 'document_idle' });
   // 只有登录页能看到密码被拒的响应，在网站保存 fetch 引用前开始监听。
@@ -1106,7 +1114,7 @@ async function restoreBackup(b, alive, replace) {
       if (!URL.canParse(p?.url)) continue;
       const u = new URL(p.url);
       const site = siteOf(u.href);
-      if (!/^https?:$/.test(u.protocol) || NATIVE_HOSTS.test(u.hostname) || emJournal(u.href) || Object.hasOwn(pages, site)) continue;
+      if (!/^https?:$/.test(u.protocol) || NATIVE_HOSTS.test(u.hostname) || u.href.startsWith(MSTRACK) || emJournal(u.href) || Object.hasOwn(pages, site)) continue;
       // 旧备份没有添加时间，按备份顺序保留第一条的原站点键和本机标记。
       if (emSite(p.site) === site) restoredSites.set(site, p.site);
       pages[site] = { site, url: listUrl(u.href), journal: cut(p.journal || site, 120), more: strArr(p.more).filter((x) => sameOrigin(x, u.origin)).map(listUrl).slice(0, 5), addedAt: Date.now(), ...(FAMILY_CHOICES.web.includes(p.family) && { family: p.family }) };
@@ -1197,6 +1205,7 @@ async function uiState() {
     settings,
     creds,
     vaultError, vaultErrorType,
+    amsRefs: await Promise.all((vault.track?.ams || []).map(trackRef)),
     elsevierRefs: await Promise.all((vault.elsevier || []).map(trackRef)),
     discovered: {
       scholaroneSites: [...new Set([...(rexState.sites || []), ...Object.keys(s1.tokens || {}), ...ownSites])],
@@ -1365,6 +1374,7 @@ async function onUiMessage(msg) {
       if (SESSION_SITES[id].journalOf) await patchPlatformState(id, { journal: null });
       await patchPlatformState(id, { connected: false, off: true,
         ...(id === 'aip' && { sites: null, expired: null, verify: null }),
+        ...(id === 'easychair' && { failure: null }),
         ...(id === 'inderscience' && { failure: null }),
         ...(id === 'snapp' && { dashboardFailure: null }) });
       invalidate(id);
@@ -1398,7 +1408,7 @@ async function onUiMessage(msg) {
     }
     case 'ui:webAdd': {
       const u = new URL(String(msg.url));
-      if (!/^https?:$/.test(u.protocol) || NATIVE_HOSTS.test(u.hostname) || emJournal(u.href) || pxpSite(u.href)) return { ok: false, error: L('这个网站不需要这样添加', 'This site does not need to be added this way') };
+      if (!/^https?:$/.test(u.protocol) || NATIVE_HOSTS.test(u.hostname) || u.href.startsWith(MSTRACK) || emJournal(u.href) || pxpSite(u.href)) return { ok: false, error: L('这个网站不需要这样添加', 'This site does not need to be added this way') };
       const site = siteOf(u.href);
       const first = !(await getPlatformState('web')).pages?.[site];
       const page = await mergeWebRows(site, Array.isArray(msg.rows) ? msg.rows : [], { url: u.href.split('#')[0], journal: cut(msg.journal, 120), family: msg.family, first, alive });

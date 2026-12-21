@@ -62,11 +62,13 @@
 | AGU GEMS | AGU Advances 等 AGU 期刊 | 登录后在作者主页点扩展图标 |
 | eJournalPress | PNAS、ASM 和 GSA 的期刊 | 登录期刊网站后点扩展图标连接 |
 | IOP Publishing | Journal of Physics: Condensed Matter、Nanotechnology 等全部期刊 | 填稿件号，无需登录 |
+| AMS | 美国数学会期刊 | 在投稿邮件链接或录用后查询结果页点扩展图标 |
 | APS | PRL、PRX、PRA 到 PRE 等 Physical Review 系列 | 填稿件号和作者姓，无需登录 |
 | 其他出版社的 ScholarOne 期刊 | Wiley、Taylor & Francis、SAGE、The BMJ 等 | 打开一次该期刊的作者中心后自动加入 |
 | IFAC PaperPlaza | Automatica、IFAC 世界大会等 | 填一次账号，自动登录 |
 | TCCT CMS | CCDC 中国控制与决策会议、CCC 中国控制会议 | 填一次账号，自动登录 |
 | OpenReview | ICLR、NeurIPS、ICML、TMLR | 在 openreview.net 点扩展图标连接，验证码由本人填写 |
+| EasyChair | 使用 EasyChair 的会议 | 在 easychair.org 点扩展图标连接 |
 | 其他投稿网站 | OJS 等用表格列出稿件的系统 | 在稿件列表页点扩展图标 |
 
 **暂不支持**：Science，以及知网、玛格泰克等中文期刊系统。

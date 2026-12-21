@@ -166,7 +166,7 @@ function detailHtml(it) {
     ${facts.length ? `<div class="facts">${facts.map(([k, v]) => `<div><span>${k}</span>${esc(v)}</div>`).join('')}</div>` : ''}
     ${it.lastSeenAt ? `<div class="small muted">${L('上次确认', 'Last seen')} ${fmtDate(it.lastSeenAt)}</div>` : ''}
     ${timelineHtml(it)}
-    <div class="row">${['elsevier', 'aps'].includes(it.platform) ? `<button class="sm" data-tracked="${esc(it.key)}">${ICON.external}${L('去投稿网站查看', 'View on website')}</button>` : it.url ? `<a class="button sm" href="${esc(it.url)}" target="_blank">${ICON.external}${L('去投稿网站查看', 'View on website')}</a>` : ''}${it.manuscriptId ? `<button class="sm ghost" data-copy="${esc(it.manuscriptId)}">${L('复制稿件号', 'Copy ID')}</button>` : ''}${it.relation === 'resubmission' ? unlinkButton(it) : ''}${endActions(it)}
+    <div class="row">${['elsevier', 'aps', 'ams'].includes(it.platform) ? `<button class="sm" data-tracked="${esc(it.key)}">${ICON.external}${L('去投稿网站查看', 'View on website')}</button>` : it.url ? `<a class="button sm" href="${esc(it.url)}" target="_blank">${ICON.external}${L('去投稿网站查看', 'View on website')}</a>` : ''}${it.manuscriptId ? `<button class="sm ghost" data-copy="${esc(it.manuscriptId)}">${L('复制稿件号', 'Copy ID')}</button>` : ''}${it.relation === 'resubmission' ? unlinkButton(it) : ''}${endActions(it)}
       <button class="sm ghost" data-report-item="${esc(it.key)}">${L('反馈这篇', 'Report this manuscript')}</button>
     </div>
   </div>`;
@@ -334,6 +334,14 @@ const ID_SLOTS = {
     count: (n) => L(`已添加 <b>${n}</b> 篇稿件`, `<b>${n}</b> manuscript${n === 1 ? '' : 's'} added`),
     unit: (n) => L(`${n} 篇稿件`, `${n} manuscript${n === 1 ? '' : 's'}`),
   },
+  ams: {
+    label: L('AMS 期刊', 'AMS journals'),
+    add: L('每行一条邮件链接，或 AMS ID 和 Article ID。', 'One email link or AMS ID and Article ID per line.'),
+    none: L('请核对 AMS 链接或编号', 'Check the AMS link or IDs'),
+    placeholder: 'https://ams.msp.org/…',
+    count: (n) => L(`已添加 <b>${n}</b> 篇稿件`, `<b>${n}</b> manuscript${n === 1 ? '' : 's'} added`),
+    unit: (n) => L(`${n} 篇稿件`, `${n} manuscript${n === 1 ? '' : 's'}`),
+  },
   aps: {
     perm: PERMISSION.aps,
     label: L('稿件号和作者姓', 'Codes and surnames'),
@@ -404,6 +412,7 @@ const SESSION_CRED = {
   acs: { user: 'ACS ID', hint: '' },
   inderscience: { user: L('用户名', 'Username'), hint: '' },
   frontiers: { user: L('邮箱', 'Email'), hint: '' },
+  easychair: { user: L('邮箱或用户名', 'Email or username'), hint: '' },
   openreview: { user: L('邮箱', 'Email'), hint: '' },
   nestor: { user: L('邮箱', 'Email'), hint: L('用 ORCID 登录的不用填。', 'Not needed if you sign in with ORCID.') },
   tandf: { user: L('邮箱', 'Email'), hint: L('用 ORCID 登录的不用填。', 'Not needed if you sign in with ORCID.') },
@@ -925,24 +934,27 @@ async function saveIds(form) {
   const append = form.dataset.mode !== 'edit';
   const text = String(form.elements.links.value || '');
   const before = append ? undefined : JSON.parse(form.dataset.before || '[]');
+  let adding = append;
   if (!append) {
     // 改列表：删掉了几行，先问一句（删掉的稿件记录也会删除）
     const now = trackingKeys(fam, parseIds(fam, text));
     const old = trackingKeys(fam, parseIds(fam, before.join('\n')));
+    adding = [...now].some((id) => !old.has(id));
     const gone = [...old].filter((id) => !now.has(id)).length;
     if (text.trim() && !now.size) return toast(cfg.none);
     if (gone && !confirm(now.size
       ? L(`有 ${gone} 条删掉了：这些稿件不再追踪，记录也会删除。继续？`, `${gone} removed: those manuscripts will no longer be tracked and their records will be deleted. Continue?`)
       : L('清空后，这里的稿件都不再追踪，记录也会删除。继续？', 'Clearing stops tracking all of these manuscripts and deletes their records. Continue?'))) return;
   }
-  const allowed = await askAccess(cfg.perm ? [cfg.perm] : []);
+  // 单纯删除时即使撤销了网站权限，也能清掉本机的链接。
+  const allowed = await askAccess(fam === 'ams' && adding ? platformOrigins(fam) : cfg.perm ? [cfg.perm] : []);
   if (!allowed) return toast(L('没有允许访问，没有保存', 'Access not allowed; nothing was saved'));
   const res = await send(fam === 'elsevier' ? 'ui:setElsevier' : 'ui:setIds', { kind: fam, text, append, before });
   if (res?.code === 'stale') return toast(L('列表已有更新，请重新打开管理后再修改。', 'List changed. Reopen Manage to edit it.'));
   if (res?.error) return toast(L('保存失败，请查看设置', 'Save failed. Check Settings.'));
   // 有认不出的行、或一条都没认出来时什么都不改
   if (!res?.ok)
-    return toast(res?.bad?.length
+    return toast(fam !== 'ams' && res?.bad?.length
       ? L(`这几行没有认出来，什么都没改：${res.bad.slice(0, 3).join('、')}`, `These lines weren't recognised, so nothing was changed: ${res.bad.slice(0, 3).join(', ')}`)
       : cfg.none);
   closeIds(form);

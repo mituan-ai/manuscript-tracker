@@ -24,12 +24,14 @@
 | Taylor & Francis 新投稿门户 | 使用 `rp.tandfonline.com` 的期刊 | 在投稿门户点扩展图标连接，一次允许访问投稿和登录网站。可以保存邮箱密码，也可用 ORCID 自动登录，授权由本人确认 | ⚠️ 依据用户提供的看板结构和公开登录页实现，卡片和登录流程用模拟数据测试，未用真实账号验证 |
 | ACS Publishing Center | 使用 `publish.acs.org` 的 ACS 期刊 | 点扩展图标连接，一次允许投稿和登录网站。可保存 ACS ID 和密码，人机验证由本人完成 | 🔶 测试账号已在 Edge 验证手动登录和扩展读取空列表。自动续登修正仅离线测试。卡片字段按接口结构和常见命名模拟，未用真实稿件验证 |
 | Frontiers | Frontiers 期刊 | 在 My Frontiers 点扩展图标连接 | 🔶 真实账号核实了项目接口、登录表单，以及用身份字段排除草稿和审稿任务的依据。作者已投稿件未见实样，字段和阶段按接口结构与前端枚举模拟 |
+| EasyChair | 使用 EasyChair 的会议 | 在 easychair.org 点扩展图标连接 | ⚠️ 已有实测记录覆盖登录表单和空会议列表。作者表格参考 #66 的脱敏页面骨架。非空会议列表、单篇决定、密码错误和自动续登仅用合成数据离线验证，待 Edge 实测 |
 | Inderscience Submissions | Inderscience 期刊 | 在投稿网站点扩展图标连接 | 🔶 真实账号核实了用户名登录、空列表、草稿行和状态说明。正式稿件、详情日期、错密和扩展续登仅用合成页面离线验证 |
 | A&A NESTOR | Astronomy & Astrophysics（A&A） | 在 nestor.aanda.org 点扩展图标连接，允许访问本站。可保存邮箱密码或用 ORCID，授权由本人确认 | ⚠️ 真实账号核实了邮箱登录、自动续登、空看板和未提交的草稿行。正式稿件按[作者指南](https://doc.nestor-edp.org/books/user-guide/page/what-is-the-status-of-my-article)和空看板结构模拟，ORCID 回跳地址待实测 |
 | Wiley 作者看板 | Advanced Science、Advanced Functional Materials、Laser & Photonics Reviews 等在 Wiley 投稿系统（Research Exchange）上的期刊，录用后的出版进度也在 | 登录一次、打开作者看板就自动连接，记住账号、过期自动登录 | 🔶 接口用真实账号和一份草稿核实，没有在审稿件 |
 | Springer Nature（Snapp 和统一后台） | BMC、Nature 系列（含 Nature MTS）、Scientific Reports、迁入 Snapp 的 Springer 期刊 | 打开任一来源的 Your submissions 自动连接，共用账号和续登 | ⚠️ Snapp 空列表和登录跳转用真实账号核实，详情页参考用户截图和第三方扩展。统一后台空页用真实页面离线核对，有稿件的卡片仅按脱敏骨架离线验证 |
 | AIP Publishing（Peer X-Press） | Journal of Applied Physics、Applied Physics Letters 等，每本期刊一个网站（jap.peerx-press.org…） | 登录一次你投稿的期刊网站，这本期刊就自动加入，记住账号、过期自动登录 | ⚠️ 主页、草稿详情页、登录页用真实账号核实；投出后的「Live Manuscripts」文件夹没见过，按 APL 作者说明处理 |
 | IOP Publishing | JPCM、Nanotechnology、MLST、PMB 等全部 IOP 期刊 | 填稿件号（如 JPCM-123456），不用登录 | 🔶 接口和 19 个阶段名称已核实，没有真实在审稿件 |
+| AMS | 美国数学会期刊 | 打开 EditFlow 投稿确认邮件链接，或录用后用 AMS ID 和 Article ID 查到生产进度，再点扩展图标 | ⚠️ 作者页和生产结果页未见实样，按标签和表格解析 |
 | APS | PRL、PRX、PRA–PRE、PR Applied 等 Physical Review 系列 | 填稿件号和作者姓，不用登录 | ⚠️ 查询表单和「查不到」页已核实，查到时的结果页没有样本 |
 | SIAM（eJournalPress） | SIAM 各期刊，每本期刊一个网站（simax.siam.org…），和 AIP 共用 `adapters/aip.js` | 登录期刊网站后点扩展图标连接，可按期刊保存账号 | ⚠️ 主页、草稿详情页、登录页用真实账号核实；投出的稿件在「Live Manuscripts」文件夹里，只有 status_details 链接（依据用户截图） |
 | AGU GEMS（eJournalPress） | AGU 各期刊（`*-submit.agu.org`） | 在期刊网站点扩展图标连接，按期刊允许访问，可保存该刊账号并自动登录 | ⚠️ 详情页按用户提供的结构测试。旧版 AGU Advances 迁移、刷新及自动登录用模拟数据验证，未用真实账号 |
@@ -47,7 +49,7 @@
 | Science CTS | Science、Science Advances 等 | 暂不支持 | 不清楚页面结构；需要真实账号 |
 | 知网腾云、玛格泰克、勤云 | 大量中文期刊 | 暂不支持；表格形式的稿件页可以试试点扩展图标 | 每本期刊一个子域名，登录常带验证码；需要一本有稿件的期刊账号 |
 | Editorial Manager 填账号自动登录 | — | 不对外提（EM 已支持，只是用浏览器登录） | 每本期刊账号独立、常带验证码，收益小 |
-| Microsoft CMT、EasyChair、HotCRP | 各类会议 | 不对外提 | 通用识别够用 |
+| Microsoft CMT、HotCRP | 各类会议 | 不对外提 | 通用识别够用 |
 | 微信小程序查询、Hindawi | — | 不对外提 | 扩展接不了；Hindawi 已并入 Wiley |
 
 ## 三、对外呈现在哪里
@@ -80,6 +82,7 @@
 - Elsevier 新版投稿由 `adapters/emsubmit.js` 处理。打开 `/<期刊>/submissions` 时先查 `user/session/<期刊>`，登录后从 `user/submissions` 读取所有期刊的稿件，跳过 INIT 和未提交的草稿。连接时只请求投稿站、core 接口站和 id 登录站，现有 `*.editorialmanager.com` 权限已覆盖。过期后在最小化窗口打开上次的期刊，未知时以 FOODCHEM 为入口。仅在 EM Identity 指向该刊新版投稿回调的 Elsevier 登录表单使用保存的账号。同刊同稿号的追踪链接和旧版网页与新版合并显示。新旧 EM 有一边缺稿号时，只有同刊、完整标题、本地投稿日都相同且能双向唯一匹配才合并显示。升级或恢复备份时移除 submit 域名的通用网站配置，匹配到的旧记录合并历史和仍然有效的手动结束标记，同一状态任一来源已读就保留已读。暂时匹配不到的记录保留在面板，不再刷新，后续新版或旧版查到时再次匹配。
 - ACS Publishing Center 由 `adapters/acs.js` 处理。连接时申请 `publish.acs.org` 和 `login.acs.org` 两个可选权限。最小化窗口打开[作者看板](https://publish.acs.org/app/dashboard)，等网页刷新登录凭据。页面内用 `e-shop` 中的会话编号查询 `users/me`，再用 `platform_token` 查询 ChronosHub 的 `AuthorDashboard`，不读取审稿站 `acs.manuscriptcentral.com`。手动登录后用用户接口确认成功才保存账号。自动登录只点一次可见的提交按钮，隐藏的风险检测字段不算人机验证。出现可见的验证框才请用户处理，密码被拒则停止重试。分栏数量与返回的卡片数不符时提示该栏未查全，已读稿件保留。草稿跳过，已接收和已发表都算接收，处理中没有细分状态时按审稿中，其余按卡片状态判定。缺稿号、标题、期刊或决定栏状态时报错，诊断列出卡片键名，不带值。
 - Frontiers 由 `adapters/frontiers.js` 处理。连接时一起申请 `myfrontiers.frontiersin.org`、`ebhub-api.frontiersin.org` 和 `www.frontiersin.org`。后台读取 `GET /v2/projects`，只收 `authoring`，按 `status` 文字或 `stage` 枚举判断阶段。会话失效时打开最小化看板。登录接口返回 HTTP 412 且 Code 为 6 时停止使用该密码。
+- EasyChair 只申请 `https://easychair.org/*`。从 `/my/conferences` 选择作者身份的会议，再读 `/conferences/overview` 和必要的单篇页。不按行颜色推断决定。每次最多 20 个作者会议，会议和单篇页合计最多 60 次请求，相邻请求间隔至少 750 毫秒。超限报错，保留上次结果。
 - Inderscience 由 `adapters/inderscience.js` 处理。只申请 `https://www.indersciencesubmissions.com/*` 可选权限。读取作者已投稿列表 `/track/index.php?mode=c`，缺投稿日期时只跟随本站只读详情链接。草稿和审稿任务不收。登录后用页面上的登录身份和退出链接确认会话，遇到 Imperva 验证交给用户。
 - A&A NESTOR 由 `adapters/nestor.js` 处理。只申请 `https://nestor.aanda.org/*` 可选权限。期刊代码来自用户打开的登录页或稿件页，未知时从 `/dashboard` 进入。后台先读 `/<期刊代码>/dashboard`，收到登录页后在最小化窗口打开看板，直接读取窗口里的页面。遇到 DataDome 验证交给本人。To-do list 算待作者处理，In progress 按状态归类，Finished 保留明确的接收、拒稿等结果，否则标为已结束。未提交的草稿跳过。三栏都明确为空或只有草稿时返回零篇。正式稿件从详情链接编号或行内稿号、状态文字识别，缺稿号或状态会报错，日志记录所在栏和不含文字的标签结构。
 - Taylor & Francis 新投稿门户由 `adapters/tandf.js` 处理。连接时申请 `rp.tandfonline.com` 和 `accounts.taylorfrancis.com` 的可选权限。后台用最小化窗口打开 [投稿看板](https://rp.tandfonline.com/dashboard/)，登录过期时在投稿门户跳转到的统一登录页填表。手动登录后回到看板，等列表出现再确认门户账号。看板在浏览器里渲染后按每张卡的 SUBMISSION、TITLE、JOURNAL、STATUS 标签读取。只有出现明确的空列表提示才记为零篇，加载失败、等待超时或字段缺失都会报错。
