@@ -11,7 +11,7 @@
 
 import { sleep } from '../lib/http.js';
 import { openWorker, waitWorker, closeWorker, readViaTab, isWorkerTab } from '../lib/worker.js';
-import { PERMISSION, pxpSite, isSiam, isGems, pxpNeedsGrant, pxpPattern, PXP_SITE } from '../lib/hosts.js';
+import { PERMISSION, SESSION_SITES, pxpSite, isSiam, isGems, pxpNeedsGrant, pxpPattern, PXP_SITE } from '../lib/hosts.js';
 import { TrackerError, needCredential, needHuman, parseError } from '../lib/errors.js';
 import { parseDate } from '../lib/normalize.js';
 import { B, prefixB } from '../lib/i18n.js';
@@ -218,7 +218,7 @@ async function signInSite(ctx, site, name) {
 
 export default {
   id: 'aip',
-  label: 'eJournalPress',
+  label: SESSION_SITES.aip.name,
   credIds: ['aip'],
   rejectsPerSite: true, // 被拒的密码按期刊记在 rejected 里，见 signInSite
   /** 「去登录」先打开要验证的期刊，再是登录过期的，都没有时打开第一本。 */

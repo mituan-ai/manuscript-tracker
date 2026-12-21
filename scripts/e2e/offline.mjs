@@ -30,14 +30,20 @@ try {
   p.on('pageerror', (e) => { errors.push(e.message); console.error(e.message); });
   p.setDefaultTimeout(6000);
   const send = (type, data = {}) => p.evaluate((m) => chrome.runtime.sendMessage(m), { type: 'ui:' + type, ...data });
-  const idle = async () => {
+  // 在 Node 端等待异步检查完成，避免把尚未兑现的 Promise 当成真值。
+  const waitUntil = async (check, message) => {
     const deadline = Date.now() + 6000;
-    for (;;) {
-      const { running } = await send('state');
-      if (!running.length) return;
-      if (Date.now() >= deadline) throw new Error(`查询未结束：${running.join(', ')}`);
+    while (!(await check())) {
+      if (Date.now() >= deadline) throw new Error(message());
       await new Promise((resolve) => setTimeout(resolve, 50));
     }
+  };
+  const idle = async () => {
+    let running;
+    await waitUntil(async () => {
+      ({ running } = await send('state'));
+      return !running.length;
+    }, () => `查询未结束：${running.join(', ')}`);
   };
   const open = async (hash) => {
     await p.goto(base + 'options.html#' + hash);
@@ -183,10 +189,10 @@ try {
   await p.click('dialog [data-close]');
   // 页面里没接住的异常记进日志，带调用栈
   await p.evaluate(() => setTimeout(() => Promise.reject(new Error('e2e-crash'))));
-  await p.waitForFunction(async () => ((await chrome.storage.local.get('logs')).logs || []).some((l) => l.msg.includes('e2e-crash') && l.stack));
+  await waitUntil(() => p.evaluate(async () => ((await chrome.storage.local.get('logs')).logs || []).some((l) => l.msg.includes('e2e-crash') && l.stack)), () => '未记录异常和调用栈');
   await open('manuscripts');
   await p.waitForSelector('.ms');
-  await p.waitForFunction(async () => Object.values((await chrome.storage.local.get('items')).items).some((i) => !i.unseen));
+  await waitUntil(async () => Object.values((await send('state')).items).some((i) => !i.unseen), () => '可见稿件仍全部未读');
   assert.ok((await send('state')).items['web:demo:1'].unseen);
   await p.fill('#search', 'not-in-results');
   await open('ms=web%3Ademo%3A1');

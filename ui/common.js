@@ -1,6 +1,6 @@
 // 弹窗和追踪面板共用的工具。
 import { STAGES, stageOf, fmtDate, workId } from '../lib/normalize.js';
-import { prepareItems, isActive, changedAt } from '../lib/view.js';
+import { prepareItems, isActive, changedAt, PLATFORM_NAME } from '../lib/view.js';
 import { L, loc, getLang, bilingual } from '../lib/i18n.js';
 
 
@@ -50,7 +50,7 @@ const PLATFORM_LABEL = {
   aps: 'APS',
   mdpi: 'MDPI',
   wiley: 'Wiley',
-  aip: 'eJournalPress',
+  aip: PLATFORM_NAME.aip,
   snapp: 'Springer Nature Snapp',
   get web() {
     return L('其他投稿网站', 'Other sites');
