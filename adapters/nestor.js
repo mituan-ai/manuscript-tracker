@@ -26,6 +26,7 @@ async function inWindow(ctx, url) {
   const plan = (await ctx.getCred('nestor')) ? null : await orcidPlan(ctx, 'nestor');
   const page = await ctx.signIn({
     credId: 'nestor', ...plan, url, label: 'NESTOR',
+    timeoutError: () => needHuman(B('等待 NESTOR 登录或看板超时，请检查登录窗口', 'Timed out waiting for NESTOR sign-in or dashboard. Check the sign-in window.'), { keep: true }),
     atLogin: (tab) => nestorLogin(tab.url),
     ready: (w, tab) => {
       if (w.page?.kind === 'missing-form') throw parseError(B('NESTOR 登录表单缺少字段', 'Missing NESTOR sign-in fields'));

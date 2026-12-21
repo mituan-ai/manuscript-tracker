@@ -128,7 +128,9 @@ export default {
     let login = !(await openreviewProfile());
     let atLogin = false;
     const result = await ctx.signIn({
-      credId: 'openreview', url: login ? LOGIN : HOME, label: 'OpenReview',
+      credId: 'openreview', url: login ? LOGIN : HOME, label: 'OpenReview', maxAttempts: 1,
+      verificationMessage: B('请在登录窗口中完成验证', 'Complete verification in the sign-in window'),
+      timeoutError: (w) => w.page?.kind !== 'verification' && needHuman(B('没能自动登录 OpenReview，请在窗口里手动登录', 'Could not sign in to OpenReview automatically. Sign in manually in the window.'), { keep: !!w.credId }),
       opening: B('在最小化窗口打开 OpenReview', 'Opening OpenReview in a minimized window'),
       atLogin: (tab) => openreviewLogin(tab.url),
       ready: (_, tab) => {

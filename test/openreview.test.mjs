@@ -10,7 +10,7 @@ import { credentialOriginOk } from '../lib/http.js';
 import { NATIVE_HOSTS } from '../lib/scan.js';
 import { stageOf } from '../lib/normalize.js';
 import { cleanVault } from '../lib/backup.js';
-import { waitWorker } from '../lib/worker.js';
+import { signInWindow } from '../lib/worker.js';
 import { problems } from '../lib/view.js';
 import { setLang } from '../lib/i18n.js';
 
@@ -201,9 +201,13 @@ test('OpenReview 出现验证码或 Turnstile 不提交，交给用户验证', a
   }
 });
 
-test('OpenReview 普通登录超时保留窗口，中英文提示都不误报验证', async () => {
-  const w = { platform: 'openreview', label: 'OpenReview', windowId: 42, page: { kind: 'login' } };
-  await assert.rejects(waitWorker(w, () => null, 0), (error) => {
+test('OpenReview 普通登录超时保留窗口，中英文提示都不误报验证', async (t) => {
+  const { ctx } = mock(t, []);
+  chrome.windows = { create: async () => ({ id: 42, tabs: [{ id: 7 }] }) };
+  t.after(() => { delete chrome.windows; });
+  ctx.getCred = async () => account;
+  ctx.signIn = (opts) => signInWindow(ctx, { ...opts, timeoutMs: 0 });
+  await assert.rejects(openreview.run(ctx), (error) => {
     assert.equal(error.code, 'need-human');
     assert.equal(error.windowId, 42);
     const state = { adapters: [openreview], running: [], platforms: { openreview: { status: error.code, message: error.message, windowId: error.windowId } } };

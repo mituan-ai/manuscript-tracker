@@ -135,7 +135,7 @@
       const report = (kind) => send({ type: 'tracker:page', page: { kind, url: location.href } });
       const challenge = 'input[name*=captcha i], iframe[src*=captcha i], #captcha-container, #challenge-form, .cf-turnstile, input[autocomplete=one-time-code]';
       for (let i = 0; i < 60 && alive(); i++) {
-        if ([...document.querySelectorAll(challenge)].some(shown)) return report('challenge');
+        if ([...document.querySelectorAll(challenge)].some(shown)) return report('verification');
         if (platform === 'rex') return report('other');
         if (shown($(IEEE_USER)) && shown($(IEEE_PASS))) return report('login');
         await wait(1000); // 等稍后才显示的表单
@@ -279,7 +279,7 @@
     if (platform === 'acs') return workerAcs(info, f);
     if (platform === 'nestor') {
       // DataDome 可能保留登录页或看板的网址。不要在验证页填表或重试。
-      if (nestorChallenge) return send({ type: 'tracker:page', page: { kind: 'challenge', url: location.href } });
+      if (nestorChallenge) return send({ type: 'tracker:page', page: { kind: 'verification', url: location.href } });
       if (!/^\/login(?:\/|$)/.test(location.pathname)) return;
       if (info.username && !info.via && !nestorForm) return send({ type: 'tracker:page', page: { kind: 'missing-form', url: location.href } });
     }
@@ -303,7 +303,7 @@
     let submitted = false;
     for (let i = 0; i < 120 && alive(); i++) {
       if (leftLogin()) return;
-      if (verification()) return send({ type: 'tracker:page', page: { kind: platform === 'emsubmit' ? 'challenge' : 'verification', url: location.href } });
+      if (verification()) return send({ type: 'tracker:page', page: { kind: 'verification', url: location.href } });
       if (platform === 'openreview' && !/^\/login\/?$/.test(location.pathname)) return;
       const user = shown($(f.user));
       const pass = shown($(f.pass));
@@ -338,7 +338,7 @@
         setValue(pass, info.password);
         await wait(400);
         if (leftLogin()) return;
-        if (verification()) return send({ type: 'tracker:page', page: { kind: platform === 'emsubmit' ? 'challenge' : 'verification', url: location.href } });
+        if (verification()) return send({ type: 'tracker:page', page: { kind: 'verification', url: location.href } });
         if (platform === 'emsubmit' && !emSignInForm()) return;
         submitted = platform === 'openreview' || platform === 'emsubmit';
         submit.click();

@@ -101,7 +101,7 @@ export default {
     const journal = emJournal(url);
     let redirected = false;
     const page = await ctx.signIn({
-      credId: 'emsubmit', url, label: 'Elsevier',
+      credId: 'emsubmit', url, label: 'Elsevier', maxAttempts: 1,
       ready: (_, tab) => SESSION_SITES.emsubmit.pages.test(tab.url),
       atLogin: (tab) => tab.status === 'complete' && tab.url?.startsWith(EM_ID + '/'),
       check: async (w) => {
