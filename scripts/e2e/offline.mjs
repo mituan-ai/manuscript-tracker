@@ -249,9 +249,11 @@ try {
     await (await import('./feedback.js')).openReport(state);
   });
   assert.equal(await platform.inputValue(), ''); // 不能仅因唯一失败就选 Wiley
-  await p.selectOption('dialog [name=focus]', '0');
+  const focus = p.locator('dialog [name=focus]');
+  await focus.selectOption('0');
   assert.equal(await platform.inputValue(), 'web');
   await p.selectOption('dialog [name=category]', 'support');
+  assert.ok(await focus.isHidden());
   await p.fill('dialog [name=siteUrl]', 'https://demo.example.org/app?secret=test#login');
   await p.uncheck('dialog [type=checkbox]');
   await p.click('dialog [data-send]');
@@ -259,7 +261,21 @@ try {
   const request = await p.evaluate(() => globalThis.sent);
   assert.equal(request.siteUrl, 'https://demo.example.org/app');
   assert.equal(request.from, 'dashboard');
-  assert.equal(request.focus, request.manuscripts[0].id);
+  assert.ok(!('focus' in request) && !('manuscripts' in request));
+  await p.click('dialog [data-close]');
+  await p.waitForSelector('dialog.report', { state: 'detached' });
+  // 从指定稿件直接打开申请表，完整诊断同样不能带上指定稿件及其候选信息。
+  await p.evaluate(async () => {
+    const state = await chrome.runtime.sendMessage({ type: 'ui:state' });
+    await (await import('./feedback.js')).openReport(state, [], 'support', '', { focus: 'web:demo:1' });
+  });
+  assert.ok(await focus.isHidden());
+  await p.fill('dialog [name=siteUrl]', 'https://demo.example.org/app');
+  await p.click('dialog [data-send]');
+  await p.waitForSelector('dialog [data-status]');
+  const fullRequest = await p.evaluate(() => globalThis.sent);
+  assert.ok(!('focus' in fullRequest));
+  assert.ok(fullRequest.manuscripts.every((m) => !('candidates' in m)));
   await p.click('dialog [data-close]');
   // 页面里没接住的异常记进日志，带调用栈
   await p.evaluate(() => setTimeout(() => Promise.reject(new Error('e2e-crash'))));
@@ -277,7 +293,6 @@ try {
   await p.waitForSelector('.ms[aria-expanded=true]');
   assert.equal(await p.inputValue('#search'), '');
   await p.click('[data-report-item]');
-  const focus = p.locator('dialog [name=focus]');
   assert.match(await focus.locator('option:checked').innerText(), /Demo Journal · Accepted/);
   assert.match(await focus.locator('option').nth(1).innerText(), /Under Review/);
   assert.doesNotMatch(await focus.innerText(), /JOURNAL-D-26|Synthetic manuscript/);
@@ -285,6 +300,15 @@ try {
   const preview = JSON.parse(await p.locator('dialog pre').innerText());
   assert.equal(preview.from, 'item');
   assert.equal(preview.focus, sent.manuscripts.find((m) => m.status === 'Accepted').id);
+  await p.selectOption('dialog [name=category]', 'support');
+  assert.ok(await focus.isHidden() && await p.isHidden('dialog pre'));
+  await p.click('dialog [data-preview]');
+  assert.ok(!('focus' in JSON.parse(await p.locator('dialog pre').innerText())));
+  await p.selectOption('dialog [name=category]', 'stale');
+  assert.ok(await focus.isVisible() && await p.isHidden('dialog [name=siteUrl]'));
+  assert.match(await focus.locator('option:checked').innerText(), /Demo Journal · Accepted/);
+  await p.click('dialog [data-preview]');
+  assert.equal(JSON.parse(await p.locator('dialog pre').innerText()).focus, preview.focus);
   await p.evaluate(() => {
     globalThis.fetch = async (_, o) => { globalThis.sent = JSON.parse(o.body); return Response.json({ id: 'test' }); };
   });

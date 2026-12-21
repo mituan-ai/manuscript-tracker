@@ -170,7 +170,10 @@ export async function openReport(state, pages = [], category = 'auto', platform 
   const items = prepareItems(state.items).sort((a, b) => isActive(b) - isActive(a));
   const redact = reportRedactor(state.items);
   const url = submissionUrl(context.url || pages[0]?.url);
-  const report = await buildReport(state, pages, context).catch(() => null);
+  let diagnosticKey = category === 'support' ? undefined : context.focus;
+  const loadDiagnostics = () => buildReport(state, pages, { ...context, focus: diagnosticKey }).catch(() => null);
+  let diagnostics = loadDiagnostics();
+  const report = await diagnostics;
   if (document.querySelector('dialog.report')) return;
   const connected = Object.keys(report?.platforms || {});
   platform = pagePlatform(pages[0]?.url || url) || platform || state.items?.[context.focus]?.platform;
@@ -230,8 +233,19 @@ export async function openReport(state, pages = [], category = 'auto', platform 
   const site = q('[name=siteUrl]');
   const focus = q('[name=focus]');
   const note = q('textarea');
+  const preview = q('pre');
+  const selected = () => focus.hidden ? undefined : items[focus.value];
+  const syncDiagnostics = () => {
+    const key = selected()?.key;
+    if (diagnosticKey === key) return;
+    diagnosticKey = key;
+    preview.hidden = true;
+    diagnostics = loadDiagnostics();
+  };
   kind.onchange = () => {
-    site.hidden = kind.value !== 'support';
+    focus.hidden = kind.value === 'support';
+    site.hidden = !focus.hidden;
+    syncDiagnostics();
     note.placeholder = kind.value === 'support' ? L('期刊名称或补充说明','Journal or additional details') :
       kind.value === 'other' ? L('请描述问题或建议','Describe the issue or suggestion') :
       L('问题描述（选填）','Description (optional)');
@@ -239,18 +253,14 @@ export async function openReport(state, pages = [], category = 'auto', platform 
   kind.onchange();
   q('[type=checkbox]').onchange = (event) => {
     q('[data-preview]').hidden = !event.target.checked;
-    q('pre').hidden = true;
+    preview.hidden = true;
   };
-  const preview = q('pre');
-  let diagnostics = Promise.resolve(report);
-  const selected = () => items[focus.value];
   const platformField = q('[name=platform]');
   let platformChosen = false;
   platformField.onchange = () => { platformChosen = true; };
   focus.onchange = () => {
-    preview.hidden = true;
     if (!platformChosen && !url) platformField.value = selected()?.platform || platform || '';
-    diagnostics = buildReport(state, pages, { ...context, focus: selected()?.key }).catch(() => null);
+    syncDiagnostics();
   };
   q('[data-preview]').onclick = async () => {
     const current = diagnostics;
