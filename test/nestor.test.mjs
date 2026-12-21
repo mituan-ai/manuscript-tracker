@@ -162,6 +162,16 @@ test('NESTOR 未登录、等待超时和 DataDome 拦截分别提示，人机验
 });
 
 const script = readFileSync(new URL('../content/login.js', import.meta.url), 'utf8');
+
+// 页面脚本不能 import，连同正则标志一起比对两处实际使用的表达式。
+test('NESTOR 页面脚本和后台使用相同的 DataDome 识别规则', () => {
+  const adapter = readFileSync(new URL('../adapters/nestor.js', import.meta.url), 'utf8');
+  const pattern = (source) => source.match(/(\/[^\n]*?datadome[^\n]*?\/[a-z]*)\.test\(/i)?.[1];
+  const expected = pattern(adapter);
+  assert.ok(expected);
+  assert.equal(pattern(script), expected);
+});
+
 async function simulate(url, html, info) {
   const document = doc(html);
   const window = {};
