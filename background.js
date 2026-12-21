@@ -23,7 +23,7 @@ import web, { toItems, originPattern, rekeyLegacy } from './adapters/web.js';
 import { siteOf, listUrl, NATIVE_HOSTS } from './lib/scan.js';
 import { isSubmitUrl } from './lib/em-match.js';
 import { emSite, migrateEm } from './lib/em.js';
-import { s1SiteOf, parseS1Site, S1_SITE, s1Pattern, s1NeedsGrant, PERMISSION, SITE_PERMISSION, SESSION_SITES, LOGIN_PERMISSION, platformOrigins, connectionOrigins, pxpSite, PXP_SITE, pxpNeedsGrant, pxpPattern, ORCID_PERMISSION, SIAM_PERMISSION, MSUBMIT_PERMISSION, orcidKeyOf, orcidReturnOf, tandfLogin, nestorJournal, emJournal, emJournalCode } from './lib/hosts.js';
+import { s1SiteOf, parseS1Site, S1_SITE, s1Pattern, s1NeedsGrant, PERMISSION, SITE_PERMISSION, SESSION_SITES, LOGIN_PERMISSION, platformOrigins, connectionOrigins, pxpSite, PXP_SITE, pxpNeedsGrant, pxpPattern, ORCID_PERMISSION, SIAM_PERMISSION, MSUBMIT_PERMISSION, orcidKeyOf, orcidReturnOf, nestorJournal, emJournal, emJournalCode } from './lib/hosts.js';
 import { noteOrcidUse, orcidInfo } from './lib/orcid.js';
 import { extract } from './lib/dom.js';
 import { credentialOriginOk, sleep, request, formWith } from './lib/http.js';
@@ -466,10 +466,8 @@ async function onContentMessage(msg, sender) {
   const tabId = sender.tab?.id;
   switch (msg.type) {
     case 'tracker:hello': {
-      if (msg.platform === 'emsubmit' && !credentialOriginOk('emsubmit', sender.url)) return null;
-      if (msg.platform === 'acs' && !credentialOriginOk('acs', sender.url)) return null;
-      if (msg.platform === 'openreview' && !credentialOriginOk('openreview', sender.url)) return null;
-      if (msg.platform === 'tandf' && !tandfLogin(sender.url)) return null;
+      const site = SESSION_SITES[msg.platform];
+      if (site?.connectFirst && LOGIN_PERMISSION[msg.platform] && !credentialOriginOk(msg.platform, sender.url)) return null;
       const w = getWorker(tabId);
       // CONNECT 只在这本期刊发起的工作窗口里填表。不在普通标签页记账号，也不放宽通用凭据来源检查。
       if (msg.platform === 'connect') {
@@ -518,7 +516,7 @@ async function onContentMessage(msg, sender) {
       // 你在用 ORCID 登录投稿网站（点了「用 ORCID 登录」，或打开了给它登录的 orcid.org 页面）
       if (isWorkerTab(tabId)) return { ok: false };
       const key = msg.platform === 'orcid' ? orcidReturnOf(sender.url) : orcidKeyOf(msg.platform, sender.url);
-      if (key === 'tandf' || key === 'nestor') {
+      if (SESSION_SITES[key]?.connectFirst) {
         if (!(await getPlatformState(key)).connected) return { ok: false };
         if (msg.platform === key) await chrome.storage.session.remove(`capture:${tabId}`);
       }
@@ -558,11 +556,13 @@ async function captureCredential(msg, sender) {
   // 页面上手动登录用该期刊的账号标识核对。通用 aip 账号只允许发往 Peer X-Press。
   const credential = msg.platform === 'aip' ? `aip:${pxpSite(sender.url)}` : msg.platform;
   if (!credentialOriginOk(credential, sender.url)) return { ok: false };
-  if (SESSION_SITES[msg.platform] && (await getPlatformState(msg.platform)).off) return { ok: false };
-  if (msg.platform === 'openreview' && !(await getPlatformState('openreview')).connected) return { ok: false };
+  const def = SESSION_SITES[msg.platform];
+  if (def) {
+    const state = await getPlatformState(msg.platform);
+    if (state.off || (def.connectFirst && !state.connected)) return { ok: false };
+  }
   const key = `capture:${sender.tab.id}`;
-  if (msg.platform === 'emsubmit' && !(await getPlatformState('emsubmit')).connected) return { ok: false };
-  if (['wiley', 'snapp', 'emsubmit'].includes(msg.platform)) {
+  if (def?.twoStep) {
     if (msg.username && !msg.password) {
       await chrome.storage.session.set({ [key]: { platform: msg.platform, username: msg.username, at: Date.now() } });
       return { ok: true };
@@ -576,9 +576,7 @@ async function captureCredential(msg, sender) {
   // ORCID 账号：只在你用 ORCID 登录支持的投稿网站时记下（为别的事登录 ORCID 不记）
   const orcid = msg.platform === 'orcid' ? orcidReturnOf(sender.url) : null;
   if (msg.platform === 'orcid' && !orcid) return { ok: false };
-  if (msg.platform === 'acs' && !(await getPlatformState('acs')).connected) return { ok: false };
-  if ((msg.platform === 'tandf' || orcid === 'tandf') && !(await getPlatformState('tandf')).connected) return { ok: false };
-  if ((msg.platform === 'nestor' || orcid === 'nestor') && !(await getPlatformState('nestor')).connected) return { ok: false };
+  if (SESSION_SITES[orcid]?.connectFirst && !(await getPlatformState(orcid)).connected) return { ok: false };
   const site = msg.platform === 'scholarone' ? s1SiteOf(sender.url) : msg.platform === 'aip' ? pxpSite(sender.url) : undefined;
   if (site === null) return { ok: false };
   const staged = { platform: msg.platform, site, orcid, journal: cut(msg.journal, 120), username: msg.username, password: msg.password, host: new URL(sender.url).host, at: Date.now() };
@@ -765,7 +763,10 @@ chrome.tabs.onUpdated.addListener(async (tabId, info, tab) => {
 });
 
 /** Wiley、MDPI、Springer Nature 登录后的稿件页（这些页面没有页面脚本）是哪个平台的；AIP 由页面脚本报告。 */
-const sessionPageOf = (url = '') => Object.keys(SESSION_SITES).find((k) => k !== 'aip' && k !== 'tandf' && k !== 'acs' && k !== 'openreview' && k !== 'nestor' && SESSION_SITES[k].pages.test(url));
+const sessionPageOf = (url = '') => Object.keys(SESSION_SITES).find((k) => {
+  const site = SESSION_SITES[k];
+  return !site.reportedByScript && (!site.connectFirst || site.autoConnect) && site.pages.test(url);
+});
 
 // 打开了登录后的页面，说明你在用它：没连接的自动连上（你断开过的除外），新的 AIP、SIAM 期刊加进来，马上查询；
 // 已连接、而平台还停在「登录已过期」或「被拦截」时（AIP：打开的正是登录过期的那本期刊），一分钟后再查一次
@@ -1332,9 +1333,9 @@ async function onUiMessage(msg) {
         const journal = id === 'aip' && pxpSite(msg.url);
         const origins = connectionOrigins(id, journal ? pxpPattern(journal) : undefined);
         if (!(await chrome.permissions.contains({ origins }))) return { ok: false };
-        if (id === 'emsubmit' || id === 'tandf' || id === 'acs' || id === 'openreview' || id === 'nestor') await syncLoginScripts();
-        if (id === 'nestor' || id === 'emsubmit') {
-          const journalOf = id === 'nestor' ? nestorJournal : emJournal;
+        const { connectFirst, journalOf } = SESSION_SITES[id];
+        if (connectFirst) await syncLoginScripts();
+        if (journalOf) {
           const code = journalOf(msg.url) || (await chrome.tabs.query({ url: SITE_PERMISSION[id] })).map((t) => journalOf(t.url)).find(Boolean);
           if (code) await patchPlatformState(id, { journal: code });
         }
@@ -1346,7 +1347,7 @@ async function onUiMessage(msg) {
       invalidate(id);
       // off：你断开的，打开它的页面时不再自动连回去；还在暂存、没确认的登录也丢掉
       for (const [k, c] of Object.entries(await chrome.storage.session.get(null))) if (k.startsWith('capture:') && c?.platform === id) await chrome.storage.session.remove(k);
-      if (id === 'nestor' || id === 'emsubmit') await patchPlatformState(id, { journal: null });
+      if (SESSION_SITES[id].journalOf) await patchPlatformState(id, { journal: null });
       await patchPlatformState(id, id === 'aip' ? { connected: false, off: true, sites: null, expired: null, verify: null } : { connected: false, off: true });
       invalidate(id);
       // 保存的账号一起删掉（AIP 还有各期刊的）：断开就是不再用它
