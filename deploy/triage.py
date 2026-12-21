@@ -18,7 +18,8 @@ TYPES = {
     'failure': ('P2', '查询异常'),
     'other': ('P3', '其他问题或建议'),
 }
-NAMES = {'aip': 'AIP / SIAM / AGU', 'aps': 'APS Physical Review', 'elsevier': 'Elsevier', 'iop': 'IOP Publishing',
+NAMES = {'aip': 'eJournalPress（AIP、SIAM、AGU 等）', 'aps': 'APS Physical Review', 'elsevier': 'Elsevier',
+         'emsubmit': 'Elsevier 新版投稿', 'iop': 'IOP Publishing',
          'mdpi': 'MDPI', 'paperplaza': 'IFAC PaperPlaza', 'css': 'IEEE CSS PaperPlaza', 'ras': 'IEEE RAS PaperCept',
          'rex': 'IEEE Author Portal', 'scholarone': 'ScholarOne', 'snapp': 'Springer Nature Snapp',
          'tcct': 'TCCT CMS', 'web': '其他投稿网站', 'wiley': 'Wiley', 'acs': 'ACS', 'nestor': 'A&A NESTOR',
@@ -30,6 +31,7 @@ HOSTS = {
     'publish.acs.org': 'acs', 'acsparagonplus.acs.org': 'acs', 'acs.manuscriptcentral.com': 'acs',
     'login.acs.org': 'acs', 'nestor.aanda.org': 'nestor', 'susy.mdpi.com': 'mdpi',
     'authors.wiley.com': 'wiley', 'submission.wiley.com': 'wiley', 'track.authorhub.elsevier.com': 'elsevier',
+    'submit.editorialmanager.com': 'emsubmit',
     'snapp.springernature.com': 'snapp', 'submission.springernature.com': 'snapp',
     'ieee.submission.researchexchange.com': 'rex', 'ieee-rex.scienceconnect.io': 'rex',
     'ifac-sms.org': 'paperplaza', 'ifac.papercept.net': 'paperplaza', 'css.paperplaza.net': 'css',

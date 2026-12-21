@@ -43,26 +43,31 @@ The extension works per submission system, so every journal on a supported syste
 
 | Submission system | Example journals / conferences | How to connect |
 | --- | --- | --- |
-| **IEEE** ScholarOne · IEEE Author Portal | TPAMI, TNNLS, TII, TMI, TPWRS, T-ASE and other IEEE journals | Enter your account once; signs in automatically |
+| **IEEE** ScholarOne · IEEE Author Portal | TPAMI, TNNLS, TII, TMI, TPWRS, T-ASE and other IEEE journals | Enter your account or sign in on the submission site once |
 | Journals on other ScholarOne servers, such as IEEE/CAA JAS | IEEE/CAA JAS (mc03); SciELO, Duke UP and others on mc04 | Sign in and open the journal's Author Center once |
 | IEEE PaperCept | TAC, TCST, L-CSS, CDC, ACC; RA-L, T-RL, ICRA, IROS, CASE | Enter your account once; signs in automatically |
+| **Elsevier** Submit your manuscript | Food Chemistry and other journals on submit.editorialmanager.com | Sign in and open Submissions to connect automatically |
 | **Elsevier** Track your submission | Pattern Recognition, Medical Image Analysis, Applied Energy, Neural Networks and more | Tracking link from the submission confirmation email; no sign-in needed |
 | **Editorial Manager** | Journals from Springer, Elsevier, PLOS, Cell Press and others | Sign in, then click the extension icon on the Author Main Menu |
-| **Springer Nature** Snapp | All BMC journals, Nature journals, Scientific Reports and more | Sign in once; connects automatically |
+| **Springer Nature** Snapp and the unified dashboard | BMC journals, Nature journals, Scientific Reports and more | Sign in and open Your submissions on either site to connect automatically |
 | **MDPI** | Sensors, Applied Sciences, Remote Sensing, IJMS and all other MDPI journals | Sign in once; connects automatically |
 | **Wiley** | Advanced Science, Advanced Functional Materials, Laser & Photonics Reviews and more | Sign in once; connects automatically |
+| **Taylor & Francis** Submission Portal | Journals on rp.tandfonline.com | Click the extension icon on the portal |
+| **ACS Publishing Center** | ACS journals on publish.acs.org | Click the extension icon on the author dashboard |
+| **A&A NESTOR** | Astronomy & Astrophysics | Click the extension icon on nestor.aanda.org |
 | **AIP Publishing** | Journal of Applied Physics, Applied Physics Letters and more | Sign in to the journal site once; added automatically |
 | **SIAM** | SIAM journals (e.g. SIMAX) | Sign in to the journal site, then click the extension icon |
-| AGU | AGU Advances | Click the extension icon on the author home page after signing in |
+| AGU GEMS | AGU Advances and other AGU journals | Click the extension icon on the author home page after signing in |
+| eJournalPress | PNAS and journals from ASM and GSA | Sign in to the journal site, then click the extension icon |
 | IOP Publishing | Journal of Physics: Condensed Matter, Nanotechnology and all other IOP journals | Manuscript ID; no sign-in needed |
 | APS | PRL, PRX, PRA through PRE and the rest of the Physical Review family | Manuscript code and author surname; no sign-in needed |
 | ScholarOne journals of other publishers | Wiley, Taylor & Francis, SAGE, The BMJ and more | Added after you open the journal's Author Center once |
 | IFAC PaperPlaza | Automatica, IFAC World Congress and more | Enter your account once; signs in automatically |
 | TCCT CMS | CCDC, CCC | Enter your account once; signs in automatically |
 | OpenReview | ICLR, NeurIPS, ICML, TMLR | Click the extension icon on openreview.net to connect. Enter any verification code yourself. |
-| Other submission sites | eJournalPress, OJS and other systems that list manuscripts in a table | Click the extension icon on the manuscript list |
+| Other submission sites | OJS and other systems that list manuscripts in a table | Click the extension icon on the manuscript list |
 
-**Not yet supported**: Frontiers, the new Taylor & Francis portal, Science, and Chinese systems such as CNKI and Magtech.
+**Not yet supported**: Frontiers, Science, and Chinese systems such as CNKI and Magtech.
 
 Don't see your journal? Tell us on [GitHub](https://github.com/mituan-ai/manuscript-tracker/issues/new?template=journal.yml) or by [email](mailto:mituan@eonmaze.com?subject=Support%20request%3A%20%28journal%20name%29&body=Hi%2C%20I%20would%20like%20mituan%20Manuscript%20Tracker%20to%20support%20this%20journal.%0A%0AJournal%3A%0APublisher%3A%0ASubmission%20site%20URL%20%28the%20sign-in%20or%20home%20page%3B%20not%20a%20manuscript%20page%29%3A%0A%0AMy%20manuscripts%20on%20this%20site%20%28how%20many%2C%20under%20which%20tab%2C%20current%20status%29%3A%0A%0AWhat%20the%20popup%20said%20when%20I%20clicked%20the%20mituan%20icon%20on%20the%20manuscript%20list%3A%0A%0AA%20screenshot%20of%20the%20manuscript%20list%20%28please%20cover%20titles%2C%20names%20and%20manuscript%20IDs%29%3A%0A).
 
@@ -79,23 +84,13 @@ When the extension is installed, the browser opens a page that says it was insta
 
 If you installed the zip manually before: removing it deletes your accounts and manuscript records on this computer, so first click "Export" in the old version's Settings (skip this if it has no such button). Then click "Remove" on the old card on the extensions page (`edge://extensions` or `chrome://extensions`), install from the store, and click "Restore" in Settings. The manually installed version no longer gets updates.
 
-See [platform coverage](docs/platform-coverage.md) for verification limits. Some Snapp, AIP, MDPI co-author and APS pages still lack real submission samples.
-
 ## Usage
 
-Click the mituan icon on the toolbar, then "Dashboard". Connect each platform you submit to:
+Click the mituan icon on the toolbar and open "Dashboard". Find your submission system under [Supported platforms](#supported-platforms) and follow the connection instructions.
 
-| Platform | How to connect |
-| --- | --- |
-| IEEE, PaperCept, IFAC PaperPlaza, TCCT | On the "Accounts" tab, enter your account and click "Save and verify". Or just sign in normally on the submission site once; the extension remembers an account after a successful sign-in (you can turn this off in "Settings"). |
-| IEEE/CAA JAS and other journals on mc03 or mc04 | Sign in and open the journal's Author Center once; it is checked automatically from then on. You can also add the account on the "Accounts" tab. |
-| Elsevier | Open the "Track your submission" link from the submission confirmation email, click the extension icon on that page, then "Track this manuscript". You can also paste the link on the "Accounts" tab. |
-| IOP, APS | Enter the manuscript IDs on the "Accounts" tab (for APS, add the surname of one of the first three authors). |
-| MDPI, Wiley, Springer Nature | Sign in on the submission site once and open your manuscript list; it connects automatically. You can also click "Connect" on the "Accounts" tab. If MDPI connected automatically, click "Allow" once on the "Accounts" tab so it can remember your account. |
-| AIP Publishing | Sign in to the journal site you submitted to (e.g. jap.peerx-press.org) once and that journal is added automatically. |
-| SIAM | Sign in to the journal site (e.g. simax.siam.org) and click the extension icon. |
-| AGU | Sign in to the AGU Advances submission system (GEMS), click the extension icon on the author home page, then choose "Track these manuscripts". |
-| Other submission sites | Sign in and open the page that lists your manuscripts, such as the Author Main Menu in Editorial Manager. Click the extension icon and choose "Track these manuscripts" if manuscripts are found; it then updates in the background. For sites outside the list of common submission systems, the browser asks once whether to allow access. |
+- Choose the platform under **Accounts**. After entering your account, click "Save and verify". IOP needs only the manuscript ID. For APS, include the surname of one of the first three authors.
+- Paste the **Elsevier tracking link** from the confirmation email under "Accounts", or open the link, click the extension icon and choose "Track this manuscript".
+- Open the Author Main Menu in Editorial Manager or the **manuscript list** on another site. Click the extension icon and choose "Track these manuscripts" if manuscripts are found. The browser may ask for access to the site.
 
 Everything after that is automatic. All platforms are checked every 4 hours by default; you can change this to every hour or every 12 hours in "Settings". Click the toolbar icon to see active manuscripts grouped by journal. The dashboard lists all manuscripts; open one to see its status timeline.
 
@@ -166,11 +161,11 @@ Version 0.7 added access to common submission systems in one go, and 0.8 added t
 
 ## Development
 
-Plain JavaScript (Manifest V3) with no build step. After making changes, click "Reload" on the extensions page.
+Plain JavaScript (Manifest V3) with no build step. After making changes, click "Reload" on the extensions page. See [platform coverage](docs/platform-coverage.md) for verification details.
 
 ```text
 background.js        scheduling, notifications, message handling
-adapters/            one file per platform: rex, scholarone, paperplaza, tcct, elsevier, iop, aps, mdpi, wiley, aip, snapp, web (generic recognition)
+adapters/            submission system adapters and generic web page recognition
 content/login.js     fills in forms in sign-in windows; remembers sign-ins in your tabs
 content/capture.js   recognizes manuscripts when you open a site you've added
 lib/scan.js          generic recognition: finds manuscript tables on any page

@@ -199,13 +199,13 @@ export async function openReport(state, pages = [], category = 'auto', platform 
       <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
         <rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/>
       </svg>
-      <span><strong>${L('建议附截图，可打码', 'Screenshot recommended, you can mask it')}</strong> · ${L('拖入、粘贴或点击选择', 'Drop, paste or click')}</span>
+      <span><strong>${L('附截图', 'Attach a screenshot')}</strong> · ${L('拖入、粘贴或点击', 'Drop, paste or click')}</span>
     </button>
     <input type="file" hidden accept="image/jpeg,image/png,image/webp" aria-label="${L('截图','Screenshot')}">
     <div hidden>
       <canvas></canvas>
       <div class="row">
-        <span class="small grow">${L('拖动遮住姓名、标题和稿号，提交前请检查。','Drag to cover names, titles and IDs. Check before sending.')}</span>
+        <span class="small grow">${L('拖动遮住姓名、标题和稿号。','Drag to cover names, titles and IDs.')}</span>
         <button class="sm ghost" data-undo disabled>${L('撤销','Undo')}</button>
         <button class="sm ghost" data-remove>${L('移除','Remove')}</button>
       </div>

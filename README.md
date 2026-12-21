@@ -43,30 +43,33 @@
 
 | 投稿系统 | 代表期刊 / 会议 | 怎么连接 |
 | --- | --- | --- |
-| **IEEE** ScholarOne · IEEE Author Portal | TPAMI、TNNLS、TII、TMI、TPWRS、T-ASE 等 IEEE 期刊 | 填一次账号，自动登录 |
+| **IEEE** ScholarOne · IEEE Author Portal | TPAMI、TNNLS、TII、TMI、TPWRS、T-ASE 等 IEEE 期刊 | 填写账号或在投稿网站登录一次 |
 | IEEE/CAA JAS 等 ScholarOne 其他服务器上的期刊 | IEEE/CAA JAS（mc03），mc04 上的 SciELO、Duke UP 等 | 登录并打开一次该期刊的作者中心 |
 | IEEE PaperCept | TAC、TCST、L-CSS、CDC、ACC，RA-L、T-RL、ICRA、IROS、CASE | 填一次账号，自动登录 |
+| **Elsevier** 新版投稿（Submit your manuscript） | Food Chemistry 等使用 submit.editorialmanager.com 的期刊 | 登录后打开 Submissions，自动连接 |
 | **Elsevier** Track your submission | Pattern Recognition、Medical Image Analysis、Applied Energy、Neural Networks 等 | 投稿确认邮件里的追踪链接，无需登录 |
 | **Editorial Manager** | Springer、Elsevier、PLOS、Cell Press 等出版社的期刊 | 登录后在作者主菜单点扩展图标 |
-| **Springer Nature** Snapp | BMC 全系、Nature 系列、Scientific Reports 等 | 登录一次，自动连接 |
+| **Springer Nature** Snapp 和统一后台 | BMC、Nature 系列、Scientific Reports 等 | 登录后打开任一平台的 Your submissions，自动连接 |
 | **MDPI** | Sensors、Applied Sciences、Remote Sensing、IJMS 等全部期刊 | 登录一次，自动连接 |
 | **Wiley** | Advanced Science、Advanced Functional Materials、Laser & Photonics Reviews 等 | 登录一次，自动连接 |
+| **Taylor & Francis** 新投稿门户 | 使用 rp.tandfonline.com 的期刊 | 在投稿门户点扩展图标连接 |
+| **ACS Publishing Center** | 使用 publish.acs.org 的 ACS 期刊 | 在作者看板点扩展图标连接 |
+| **A&A NESTOR** | Astronomy & Astrophysics | 在 nestor.aanda.org 点扩展图标连接 |
 | **AIP Publishing** | Journal of Applied Physics、Applied Physics Letters 等 | 登录一次期刊网站，自动加入 |
 | **SIAM** | SIAM 各期刊（如 SIMAX） | 登录期刊网站后点扩展图标连接 |
-| AGU | AGU Advances | 登录后在作者主页点扩展图标 |
+| AGU GEMS | AGU Advances 等 AGU 期刊 | 登录后在作者主页点扩展图标 |
+| eJournalPress | PNAS、ASM 和 GSA 的期刊 | 登录期刊网站后点扩展图标连接 |
 | IOP Publishing | Journal of Physics: Condensed Matter、Nanotechnology 等全部期刊 | 填稿件号，无需登录 |
 | APS | PRL、PRX、PRA 到 PRE 等 Physical Review 系列 | 填稿件号和作者姓，无需登录 |
 | 其他出版社的 ScholarOne 期刊 | Wiley、Taylor & Francis、SAGE、The BMJ 等 | 打开一次该期刊的作者中心后自动加入 |
 | IFAC PaperPlaza | Automatica、IFAC 世界大会等 | 填一次账号，自动登录 |
 | TCCT CMS | CCDC 中国控制与决策会议、CCC 中国控制会议 | 填一次账号，自动登录 |
 | OpenReview | ICLR、NeurIPS、ICML、TMLR | 在 openreview.net 点扩展图标连接，验证码由本人填写 |
-| 其他投稿网站 | eJournalPress、OJS 等用表格列出稿件的系统 | 在稿件列表页点扩展图标 |
+| 其他投稿网站 | OJS 等用表格列出稿件的系统 | 在稿件列表页点扩展图标 |
 
-**暂不支持**：Frontiers、Taylor & Francis 的新投稿门户、Science，以及知网、玛格泰克等中文期刊系统。
+**暂不支持**：Frontiers、Science，以及知网、玛格泰克等中文期刊系统。
 
 没有你投稿的期刊？通过 [GitHub](https://github.com/mituan-ai/manuscript-tracker/issues/new?template=journal.yml) 或[邮件](mailto:mituan@eonmaze.com?subject=%E5%B8%8C%E6%9C%9B%E6%94%AF%E6%8C%81%EF%BC%9A%EF%BC%88%E6%9C%9F%E5%88%8A%E5%90%8D%E7%A7%B0%EF%BC%89&body=%E4%BD%A0%E5%A5%BD%EF%BC%8C%E6%88%91%E5%B8%8C%E6%9C%9B%20mituan%20%E6%8A%95%E7%A8%BF%E8%BF%BD%E8%B8%AA%E6%94%AF%E6%8C%81%E4%B8%8B%E9%9D%A2%E7%9A%84%E6%9C%9F%E5%88%8A%E3%80%82%0A%0A%E6%9C%9F%E5%88%8A%E5%90%8D%E7%A7%B0%EF%BC%9A%0A%E5%87%BA%E7%89%88%E7%A4%BE%EF%BC%9A%0A%E6%8A%95%E7%A8%BF%E7%BD%91%E7%AB%99%E7%BD%91%E5%9D%80%EF%BC%88%E7%99%BB%E5%BD%95%E9%A1%B5%E6%88%96%E9%A6%96%E9%A1%B5%E5%8D%B3%E5%8F%AF%EF%BC%8C%E4%B8%8D%E7%94%A8%E8%B4%B4%E7%A8%BF%E4%BB%B6%E9%A1%B5%EF%BC%89%EF%BC%9A%0A%0A%E6%88%91%E7%9A%84%E7%A8%BF%E4%BB%B6%E5%9C%A8%E8%BF%99%E4%B8%AA%E7%BD%91%E7%AB%99%E4%B8%8A%E7%9A%84%E6%83%85%E5%86%B5%EF%BC%88%E6%9C%89%E5%87%A0%E7%AF%87%E3%80%81%E5%9C%A8%E5%93%AA%E4%B8%AA%E6%A0%8F%E7%9B%AE%E3%80%81%E7%8E%B0%E5%9C%A8%E6%98%AF%E4%BB%80%E4%B9%88%E7%8A%B6%E6%80%81%EF%BC%89%EF%BC%9A%0A%0A%E5%9C%A8%E7%A8%BF%E4%BB%B6%E5%88%97%E8%A1%A8%E9%A1%B5%E7%82%B9%E5%B7%A5%E5%85%B7%E6%A0%8F%E4%B8%8A%E7%9A%84%20mituan%20%E5%9B%BE%E6%A0%87%E5%90%8E%EF%BC%8C%E5%BC%B9%E7%AA%97%E9%87%8C%E5%86%99%E4%BA%86%E4%BB%80%E4%B9%88%EF%BC%9A%0A%0A%E7%A8%BF%E4%BB%B6%E5%88%97%E8%A1%A8%E9%A1%B5%E7%9A%84%E6%88%AA%E5%9B%BE%EF%BC%88%E8%AF%B7%E9%81%AE%E4%BD%8F%E7%A8%BF%E4%BB%B6%E6%A0%87%E9%A2%98%E3%80%81%E5%A7%93%E5%90%8D%E5%92%8C%E7%A8%BF%E4%BB%B6%E7%BC%96%E5%8F%B7%EF%BC%89%EF%BC%9A%0A)告诉我们。
-
-各平台的[验证范围和样本限制](docs/platform-coverage.md)不同。Snapp、AIP、MDPI 共同作者和 APS 的部分页面还缺少真实投稿样本。
 
 ## 安装
 
@@ -83,19 +86,11 @@
 
 ## 使用
 
-点工具栏上的 mituan 图标，再点「追踪面板」。按你投稿的平台选一种方式连接：
+点击工具栏上的 mituan 图标，打开「追踪面板」。在[支持范围](#支持范围)中找到投稿系统，按表中的方式连接。
 
-| 平台 | 怎么连接 |
-| --- | --- |
-| IEEE、PaperCept、IFAC PaperPlaza、TCCT | 在「账号」页填写账号并点「保存并验证」；或者直接在投稿网站上正常登录一次，扩展会记下这次成功登录的账号（可在设置里关闭）。 |
-| IEEE/CAA JAS 等 mc03、mc04 上的期刊 | 登录并打开该期刊的 Author Center 一次，之后自动查询；也可以在「账号」页填写账号。 |
-| Elsevier | 打开投稿确认邮件里的「Track your submission」链接，在追踪页上点扩展图标，再点「追踪这篇稿件」；也可以把链接粘贴到「账号」页。 |
-| IOP、APS | 在「账号」页填写稿件号（APS 另加前三位作者之一的姓）。 |
-| MDPI、Wiley、Springer Nature | 在投稿网站登录一次，打开你的稿件列表，就自动连接；也可以在「账号」页点「连接」。自动连上的 MDPI 要记住账号，在「账号」页点一次「允许」。 |
-| AIP Publishing | 登录一次你投稿的期刊网站（如 jap.peerx-press.org），这本期刊就自动加入。 |
-| SIAM | 登录期刊网站（如 simax.siam.org），点扩展图标连接。 |
-| AGU | 登录 AGU Advances 投稿系统（GEMS），在作者主页点扩展图标，再点「追踪这些稿件」。 |
-| 其他投稿网站 | 登录后打开列出你稿件的页面，例如 Editorial Manager 的作者主菜单（Author Main Menu）或「Submissions Being Processed」。点扩展图标，识别到稿件时点「追踪这些稿件」，之后会在后台更新（不在常见投稿系统名单里的网站，浏览器会再问你一次是否允许访问）。 |
+- 在「账号」页选择平台，**填写账号**后点「保存并验证」。IOP 只需稿件号，APS 还需前三位作者之一的姓。
+- 将投稿确认邮件里的 **Elsevier 追踪链接**粘贴到「账号」页，或打开链接，点扩展图标，选择「追踪这篇稿件」。
+- 打开 Editorial Manager 的作者主菜单或其他网站的**稿件列表**，点扩展图标。识别到稿件后，选择「追踪这些稿件」。浏览器可能会询问是否允许访问该网站。
 
 之后的事都是自动的：所有平台默认每 4 小时查一次，可以在「设置」里改成每 1 小时或每 12 小时。点工具栏图标能看到按期刊分组的进行中稿件。追踪面板里有全部稿件，点开一篇可以看它的状态时间线。
 
@@ -166,11 +161,11 @@ mituan@eonmaze.com
 
 ## 开发
 
-纯 JavaScript（Manifest V3），不需要构建，改完在扩展页点「重新加载」即可。
+纯 JavaScript（Manifest V3），不需要构建，改完在扩展页点「重新加载」即可。各平台的验证情况见[平台覆盖清单](docs/platform-coverage.md)。
 
 ```text
 background.js        调度、通知、消息处理
-adapters/            每个平台一个文件：rex、scholarone、paperplaza、tcct、elsevier、iop、aps、mdpi、wiley、aip、snapp、web（通用识别）
+adapters/            各投稿系统的适配器和通用网页识别
 content/login.js     登录窗口里自动填表；在你的标签页里记下登录
 content/capture.js   你打开已添加的网站时，顺手识别稿件
 lib/scan.js          通用识别：在任意页面里找稿件表格
