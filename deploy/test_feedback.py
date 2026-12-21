@@ -45,8 +45,10 @@ class Feedback(unittest.TestCase):
             if method == 'POST':
                 numbers[name] += 1
                 return dict(number=numbers[name])
-            if path.startswith('/issues?'):
-                return [dict(number=numbers[name])]
+            if method is None and name == 'manuscript-tracker-feedback':
+                if int(path.split('/')[-1]) > numbers[name]:
+                    raise urllib.error.HTTPError(path, 404, 'Not Found', {}, None)
+                return dict(number=int(path.split('/')[-1]))
             return dict(state='closed')
         with patch.object(report, 'GITHUB_TOKEN', 'x'), patch.object(report, 'github', side_effect=api):
             token = json.loads(self.call('', dict(schema=2, platforms={}, note='hi', email='a@b.c')))
@@ -58,12 +60,21 @@ class Feedback(unittest.TestCase):
         # 私有仓库落后 3 号：先补两个关闭的占位，正式 Issue 与公开同号；第二次查进度走缓存
         private = 'manuscript-tracker-feedback'
         self.assertEqual(calls, [('manuscript-tracker', '/issues', 'POST'),
-                                 (private, '/issues?state=all&sort=created&direction=desc&per_page=1', None),
+                                 (private, '/issues/4', None),
                                  (private, '/issues', 'POST'), (private, '/issues/3', 'PATCH'),
                                  (private, '/issues', 'POST'), (private, '/issues/4', 'PATCH'),
                                  (private, '/issues', 'POST'),
                                  ('manuscript-tracker', '/issues/5', None)])
         self.assertEqual(numbers[private], 5)
+
+    def test_align_noop(self):
+        calls = []
+        def api(path, data=None, method=None, repo=report.GITHUB_REPO, timeout=None):
+            calls.append((path, method))
+            return dict(number=7)
+        with patch.object(report, 'github', side_effect=api):
+            report.align(8)
+        self.assertEqual(calls, [('/issues/7', None)])
 
     def test_classify(self):
         r = dict(platforms={'scholarone': {'status': 'skipped'}}, note='private', browser='private', version='private')

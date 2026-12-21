@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """只监听本机，nginx 转发。每条反馈存盘，再建 GitHub Issue、推手机通知。"""
-import base64, hashlib, html, json, logging, os, re, secrets, tempfile, threading, time, urllib.request
+import base64, hashlib, html, json, logging, os, re, secrets, tempfile, threading, time, urllib.error, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -144,12 +144,19 @@ def sweep():
 
 
 def align(target):
-    # 公开仓库有人直接提 Issue 时会多跳号。私有仓库用关闭的占位号补齐，两边编号保持一致
-    latest = github('/issues?state=all&sort=created&direction=desc&per_page=1')
-    n = latest[0]['number'] if latest else 0
-    for _ in range(min(target - n - 1, 20)):
+    # 公开仓库有人直接提 Issue 时会多跳号。私有仓库用关闭的占位号补齐，两边编号保持一致。
+    # 按编号查询而不用列表：列表接口有几秒延迟，会多补占位
+    try:
+        github(f'/issues/{target - 1}')
+        return
+    except urllib.error.HTTPError as e:
+        if e.code not in (404, 410):
+            raise
+    for _ in range(20):
         n = github('/issues', {'title': '编号占位', 'body': '与公开仓库编号对齐'}, 'POST')['number']
         github(f'/issues/{n}', {'state': 'closed', 'state_reason': 'not_planned'}, 'PATCH')
+        if n >= target - 1:
+            return
 
 
 def open_issue(rid, r):
