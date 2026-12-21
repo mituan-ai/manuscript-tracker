@@ -646,11 +646,49 @@ async function addAipSite(url, journal) {
   return added;
 }
 
+// ACS 回跳时可能先显示看板，随后才换好会话。手动接管的窗口短暂重试 users/me，
+// 成功才确认登录并直接排队。SPA 路由和加载完成事件可能指向同一次登录。
+const checkingAcs = new Set();
+async function noticeAcsDashboard(tabId, tab) {
+  const started = epoch;
+  const handed = async () => {
+    const { platforms } = await chrome.storage.local.get('platforms');
+    const p = platforms?.acs;
+    return p?.status === 'need-human' && p.windowId === tab.windowId;
+  };
+  // 接管窗口只要路由已切到看板就可以开始确认，不依赖后续的 complete。
+  if (tab.status !== 'complete' && !(await handed())) return;
+  if (checkingAcs.has(tabId) || isWorkerTab(tabId)) return;
+  checkingAcs.add(tabId);
+  try {
+    const deadline = Date.now() + 15000;
+    for (const delay of [0, 1000, 2000, 4000, 6000]) {
+      if (delay) await sleep(delay);
+      if (clearing || started !== epoch || !(await getPlatformState('acs')).connected) return;
+      if (delay && (Date.now() > deadline || !(await handed()))) return;
+      const page = await acsInTab(tabId, true).catch(() => null);
+      if (page?.kind === 'signed-in') {
+        if (clearing || started !== epoch || !(await getPlatformState('acs')).connected) return;
+        await settleCapture(tabId, tab.url, false, false, 'acs');
+        if (!(await handed())) return retrySoonIfStuck('acs', 1);
+        // 保存手动捕获的账号也可能设过一分钟后的重查，合并成一次。
+        await chrome.alarms.clear('soon:acs');
+        if (!busy().includes('acs')) enqueue('acs', { reason: '完成登录验证' });
+        return;
+      }
+      if (page?.kind === 'verification' || Date.now() >= deadline || !(await handed())) return;
+    }
+  } finally {
+    checkingAcs.delete(tabId);
+  }
+}
+
 // 你打开了 Wiley、MDPI、Springer Nature 登录后的稿件页（这些页面没有页面脚本）；AIP 由页面脚本报告（见 noticeSession）
 chrome.tabs.onUpdated.addListener(async (tabId, info, tab) => {
+  if (clearing || isWorkerTab(tabId)) return;
+  if ((info.status === 'complete' || info.url) && SESSION_SITES.acs.pages.test(tab.url || '')) return noticeAcsDashboard(tabId, tab);
   // OpenReview 也会在同一页切换路由。首页允许匿名打开，必须确认已拿到登录档案才记账号。
-  if (!clearing && !isWorkerTab(tabId) && (info.status === 'complete' || (info.url && tab.status === 'complete')) &&
-      /^https:\/\/openreview\.net\//.test(tab.url || '')) {
+  if ((info.status === 'complete' || (info.url && tab.status === 'complete')) && /^https:\/\/openreview\.net\//.test(tab.url || '')) {
     if (!(await getPlatformState('openreview')).connected) return;
     if (credentialOriginOk('openreview', tab.url)) return injectInto(tabId);
     if (SESSION_SITES.openreview.pages.test(tab.url) && await openreviewProfile().catch(() => null)) {
@@ -659,17 +697,7 @@ chrome.tabs.onUpdated.addListener(async (tabId, info, tab) => {
     }
     return;
   }
-  if (clearing || info.status !== 'complete' || isWorkerTab(tabId)) return;
-  // ACS 投稿页可能还在跳转，确认 users/me 已有用户，再保存这次手动登录。
-  if (SESSION_SITES.acs.pages.test(tab.url || '')) {
-    if (!(await getPlatformState('acs')).connected) return;
-    const page = await acsInTab(tabId, true).catch(() => null);
-    if (page?.kind === 'signed-in') {
-      await settleCapture(tabId, tab.url, false, false, 'acs');
-      await retrySoonIfStuck('acs', 1);
-    }
-    return;
-  }
+  if (info.status !== 'complete') return;
   // 未登录也会先到看板外壳。等本人标签页出现列表后再确认这次手动登录。
   if (SESSION_SITES.tandf.pages.test(tab.url || '')) {
     if (!(await getPlatformState('tandf')).connected) return;

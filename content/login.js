@@ -184,15 +184,25 @@
 
   // ACS ID 的 auth0_v2 隐藏字段用于风险检测。只认实际显示的验证码或验证框。
   function acsChallenge() {
+    const visible = (el) => shown(el) && !el.closest('[hidden], [aria-hidden=true]') &&
+      el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }) && el.offsetWidth > 0 && el.offsetHeight > 0;
+    const widget = '[data-captcha-provider="auth0_v2"] #ulp-auth0-v2-captcha';
     const selector = 'input[name*=captcha i]:not([type=hidden]), [data-captcha-provider] img, img[src*=captcha i], img[alt*=captcha i], .cf-turnstile iframe, iframe[src*="challenges.cloudflare.com"]';
-    return [...document.querySelectorAll(selector)].some((el) => shown(el) && !el.closest('[hidden], [aria-hidden=true]') &&
-      el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }) && el.offsetWidth > 0 && el.offsetHeight > 0);
+    if ([...document.querySelectorAll(selector)].some(visible)) return true;
+    const controls = document.querySelectorAll(`${widget} iframe, ${widget} input[type=checkbox]`);
+    if (controls.length) return [...controls].some(visible);
+    // Turnstile 的 iframe 可能在封闭的 Shadow DOM 里。只认撑开到可交互尺寸的挂载点。
+    const box = $(widget);
+    return visible(box) && box.offsetWidth >= 100 && box.offsetHeight >= 40;
   }
 
   async function workerAcs(info, f) {
     const report = (kind) => send({ type: 'tracker:page', page: { kind } });
     await report('login');
-    if (!info.username) return;
+    if (!info.username) {
+      if (acsChallenge()) await report('verification');
+      return;
+    }
     const user = $(f.user);
     const pass = $(f.pass);
     const submit = pass && shown(submitOf(pass, f));
@@ -204,6 +214,7 @@
         setValue(user, info.username);
         setValue(pass, info.password);
         await wait(400);
+        if (acsChallenge()) return report('verification');
         submit.click();
       }
     }
