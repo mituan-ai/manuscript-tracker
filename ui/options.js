@@ -391,6 +391,7 @@ function slotHtml(s) {
 const SESSION_CRED = {
   acs: { user: 'ACS ID', hint: '' },
   openreview: { user: L('邮箱', 'Email'), hint: '' },
+  nestor: { user: L('邮箱', 'Email'), hint: L('用 ORCID 登录的不用填。', 'Not needed if you sign in with ORCID.') },
   tandf: { user: L('邮箱', 'Email'), hint: L('用 ORCID 登录的不用填。', 'Not needed if you sign in with ORCID.') },
   wiley: { user: L('邮箱', 'Email'), hint: L('用 Google、ORCID 登录的不用填。', 'Not needed if you sign in with Google or ORCID.') },
   mdpi: { user: L('邮箱', 'Email'), hint: '' },
@@ -734,6 +735,7 @@ function renderSession(blk, id) {
     ? state.sessionOff?.includes(id) ? L('已断开', 'Disconnected')
       : id === 'tandf' || id === 'acs' ? L('连接投稿门户', 'Connect to the Submission Portal')
       : id === 'openreview' ? L('连接 OpenReview', 'Connect OpenReview')
+      : id === 'nestor' ? L('在期刊网站点扩展图标连接', 'Click the extension icon on the journal site to connect')
       : id === 'aip' ? L('登录期刊网站后点扩展图标连接', 'Sign in to your journal site, then click the extension icon')
       : L(`登录 ${site} 后自动连接`, `Connects automatically once you sign in at ${site}`)
     : !granted ? L(`浏览器收回了访问 ${site} 的权限`, `The browser has withdrawn access to ${site}`)

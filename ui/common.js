@@ -53,6 +53,7 @@ const PLATFORM_LABEL = {
   tandf: 'Taylor & Francis',
   acs: 'ACS Publishing Center',
   openreview: 'OpenReview',
+  nestor: 'A&A NESTOR',
   aip: PLATFORM_NAME.aip,
   snapp: 'Springer Nature Snapp',
   get web() {
