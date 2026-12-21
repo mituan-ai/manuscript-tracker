@@ -61,6 +61,8 @@ function screenshot(d, error) {
   const canvas = d.querySelector('canvas');
   const file = d.querySelector('[type=file]');
   const drop = d.querySelector('.screenshot-drop');
+  const send = d.querySelector('[data-send]');
+  const cancel = d.querySelector('[data-close]');
   const ctx = canvas.getContext('2d');
   let start, before;
   const undo = d.querySelector('[data-undo]');
@@ -83,21 +85,22 @@ function screenshot(d, error) {
   undo.onclick = () => { ctx.putImageData(before, 0, 0); undo.disabled = true; };
   d.querySelector('[data-remove]').onclick = () => {
     pick++;
+    if (!cancel.disabled) send.disabled = false;
     file.value = '';
     canvas.parentElement.hidden = true;
     drop.hidden = false;
     drop.focus();
   };
   async function load(image) {
-    if (d.querySelector('[data-close]').disabled) return;
+    if (!drop.isConnected || cancel.disabled) return;
     const mine = ++pick;
-    undo.disabled = true;
-    const btn = d.querySelector('[data-send]');
-    btn.disabled = true;
+    send.disabled = true;
     try {
       if (!image || image.size > 12 * 1024 * 1024 || !/^image\/(jpeg|png|webp)$/.test(image.type)) throw Error();
       const bmp = await createImageBitmap(image);
       if (mine !== pick) return bmp.close();
+      start = before = null;
+      undo.disabled = true;
       const scale = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
       canvas.width = Math.max(1, Math.round(bmp.width * scale));
       canvas.height = Math.max(1, Math.round(bmp.height * scale));
@@ -110,19 +113,25 @@ function screenshot(d, error) {
       if (mine !== pick) return;
       file.value = '';
       error.textContent = L('请选择 12 MB 以内的 PNG、JPG 或 WebP 图片。', 'Choose a PNG, JPG or WebP under 12 MB.');
-    } finally { if (mine === pick) btn.disabled = false; }
+    } finally { if (mine === pick) send.disabled = false; }
   }
   drop.onclick = () => file.click();
   file.onchange = () => { if (file.files.length) load(file.files[0]); };
-  drop.ondragenter = drop.ondragover = (e) => {
+  d.ondragenter = d.ondragover = d.ondrop = (e) => {
+    // 模态弹框外的遮罩也会把拖放事件派给 dialog。
+    if (e.target === d) {
+      const { left, right, top, bottom } = d.getBoundingClientRect();
+      if (e.clientX < left || e.clientX >= right || e.clientY < top || e.clientY >= bottom) {
+        drop.classList.remove('dragging');
+        return;
+      }
+    }
     e.preventDefault();
-    drop.classList.add('dragging');
+    drop.classList.toggle('dragging', e.type !== 'drop');
+    if (e.type === 'drop') load(e.dataTransfer.files[0]);
   };
-  drop.ondragleave = () => drop.classList.remove('dragging');
-  drop.ondrop = (e) => {
-    e.preventDefault();
-    drop.classList.remove('dragging');
-    load(e.dataTransfer.files[0]);
+  d.ondragleave = (e) => {
+    if (!d.contains(e.relatedTarget)) drop.classList.remove('dragging');
   };
   const paste = (e) => {
     if (!d.open || !drop.isConnected || drop.hidden || !e.clipboardData) return;
