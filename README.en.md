@@ -61,6 +61,7 @@ The extension works per submission system, so every journal on a supported syste
 | AGU GEMS | AGU Advances and other AGU journals | Click the extension icon on the author home page after signing in |
 | eJournalPress | PNAS and journals from ASM and GSA | Sign in to the journal site, then click the extension icon |
 | IOP Publishing | Journal of Physics: Condensed Matter, Nanotechnology and all other IOP journals | Manuscript ID; no sign-in needed |
+| AMS | American Mathematical Society journals | Click the extension icon on the submission email link or the production tracking results page |
 | APS | PRL, PRX, PRA through PRE and the rest of the Physical Review family | Manuscript code and author surname; no sign-in needed |
 | ScholarOne journals of other publishers | Wiley, Taylor & Francis, SAGE, The BMJ and more | Added after you open the journal's Author Center once |
 | IFAC PaperPlaza | Automatica, IFAC World Congress and more | Enter your account once; signs in automatically |

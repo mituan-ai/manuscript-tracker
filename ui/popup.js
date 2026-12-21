@@ -1,11 +1,13 @@
 import { openReport } from "./feedback.js";
 // 弹窗：一眼看到各期刊里进行中的稿件和未读结果。账号、全部稿件和设置在追踪面板里。
 import { watchUnread, send, esc, ago, prepareItems, isActive, showInPopup, groupByJournal, problems, lastCheckedAt, msRow, journalHead, ICON, openPanel, BRAND, footerHtml, L, localizeAttrs, setHtml, onlyLogs, hasConnection, isEditorialManager, familyById, ACCOUNT_LABEL } from './common.js';
+import { editFlowLink, parseAmsEntries } from '../adapters/ams.js';
+import { amsPage } from '../lib/extract.js';
 import { trackRef } from '../adapters/elsevier.js';
 import { isNatureSpd } from '../lib/nature.js';
 import { pagesSummary, pagePlatform } from '../lib/report.js';
 import { scanPage, siteOf, originPattern, NATIVE_HOSTS } from '../lib/scan.js';
-import { S1_HOST, s1SiteOf, s1NeedsGrant, s1Pattern, SESSION_SITES, UNSUPPORTED_SITES, publisherOfPage, platformOrigins, connectionOrigins, sessionSiteOf, pxpSite, pxpNeedsGrant, pxpPattern, isSiam, ORCID_PERMISSION } from '../lib/hosts.js';
+import { MSTRACK, S1_HOST, s1SiteOf, s1NeedsGrant, s1Pattern, SESSION_SITES, UNSUPPORTED_SITES, publisherOfPage, platformOrigins, connectionOrigins, sessionSiteOf, pxpSite, pxpNeedsGrant, pxpPattern, isSiam, ORCID_PERMISSION } from '../lib/hosts.js';
 
 const $ = (s) => document.querySelector(s);
 
@@ -132,6 +134,7 @@ async function detectHere(s) {
   const matched = pagePlatform(tab.url);
   const platform = matched === 'web' ? '' : matched;
   bindReport(s, tab, platform);
+  if (platform === 'ams') return amsHere(s, tab);
   if (isNatureSpd(tab.url)) {
     // 网站访问被限制时，点图标才有 activeTab 权限读取总页。只申请缺少的站点。
     const result = await send('ui:natureSpd', { tabId: tab.id });
@@ -325,6 +328,43 @@ const ACCOUNT_HOSTS = [
   [/^css\.paperplaza\.net$/i, 'css', 'ieee'],
   [/^ras\.papercept\.net$/i, 'ras', 'ieee'],
 ];
+
+async function amsHere(s, tab) {
+  let entry = editFlowLink(tab.url);
+  let customer = '', article = '';
+  if (tab.url.startsWith(MSTRACK)) {
+    // POST 的编号可能只回显在结果表、隐藏字段或表单当前值里。
+    const page = await readTab(tab.id, (url) => location.href === url && ({
+      html: document.body.outerHTML,
+      customer: document.querySelector('[name=customer_code]')?.value,
+      article: document.querySelector('[name=manid]')?.value,
+    }), [tab.url]).catch(() => null);
+    const data = page && amsPage(new DOMParser().parseFromString(page.html, 'text/html'));
+    const q = new URL(tab.url).searchParams;
+    customer = data?.customer || page?.customer || q.get('customer_code') || '';
+    article = data?.article || page?.article || q.get('manid') || '';
+    [entry] = parseAmsEntries(customer + '|' + article);
+  } else if (!entry) return;
+  const tracked = entry && s.amsRefs.includes(await trackRef(entry));
+  const granted = s.granted.ams;
+  if (tracked && granted && s.platforms.ams?.status === 'parse-error')
+    return slim(L('没能读出 AMS 稿件状态', 'Could not read the AMS status'), reportLink(), '!');
+  if (tracked && granted) return slim(L('这篇 AMS 稿件已在追踪', 'This AMS manuscript is being tracked'));
+  here(`<div class="card here">
+    <b>${L('AMS 期刊', 'AMS journals')}</b>
+    ${entry ? '' : `<input id="amsCustomer" placeholder="AMS ID" value="${esc(customer)}"><input id="amsArticle" placeholder="Article ID" value="${esc(article)}">`}
+    <button class="primary" id="hereAdd" type="button">${tracked ? L('允许后台更新', 'Allow background updates') : L('跟踪这篇稿件', 'Track this manuscript')}</button>
+  </div>`);
+  $('#hereAdd').addEventListener('click', async () => {
+    const text = entry || parseAmsEntries($('#amsCustomer').value.trim() + '|' + $('#amsArticle').value.trim())[0];
+    if (!text) return $('#amsCustomer').focus();
+    if (!granted && !await chrome.permissions.request({ origins: platformOrigins('ams') }).catch(() => false))
+      return slim(L('没有允许访问，无法追踪', 'Access denied. Cannot track this manuscript.'), '', '!');
+    const r = await send('ui:setIds', { kind: 'ams', text, append: true });
+    if (!r?.ok) return saveFailed();
+    slim(L('已开始追踪这篇 AMS 稿件', 'Now tracking this AMS manuscript'));
+  });
+}
 
 async function elsevierHere(s, url) {
   const id = UUID.exec(url)?.[0]?.toLowerCase();
