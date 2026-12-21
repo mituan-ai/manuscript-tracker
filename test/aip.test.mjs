@@ -5,6 +5,7 @@ import { parseHTML } from 'linkedom';
 import { pxpPage } from '../lib/extract.js';
 import { response } from './fake.mjs';
 import { request } from '../lib/http.js';
+import { needHuman } from '../lib/errors.js';
 import { onWorkerPage, getWorker } from '../lib/worker.js';
 
 const { default: aip } = await import('../adapters/aip.js');
@@ -38,6 +39,8 @@ function setup(pages, sites, { alive = () => true } = {}) {
 
 const A = 'jap.peerx-press.org';
 const B_ = 'apl.peerx-press.org';
+const S = 'simax.siam.org';
+const PNAS = 'www.pnascentral.org';
 
 test('AIP：只打开过登录页的期刊不提示过期，也不算查询成功', async () => {
   const { ctx, state } = setup({ [A]: { home: LOGIN } }, { [A]: { journal: 'JAP' } });
@@ -137,9 +140,54 @@ test('SIAM：和 AIP 一起查；没允许访问的期刊只提示，不影响�
   }
 });
 
+const CF = '<html><head><title>Just a moment...</title></head><body><script>window._cf_chl_opt={}</script></body></html>';
+
+function waitingForSiam(pages, sites) {
+  const { ctx, state } = setup({ [S]: { home: LOGIN }, ...pages }, { [S]: { journal: 'SIMAX', okAt: 1 }, ...sites });
+  const opened = [];
+  ctx.getCred = async () => ({ username: 'u' });
+  ctx.signIn = async ({ site }) => {
+    opened.push(site);
+    throw needHuman('请完成验证', { windowId: 20 });
+  };
+  return { ctx, state, opened };
+}
+
+test('AIP：SIAM 留窗等验证时仍在后台读取 PNAS，返回稿件和验证窗口', async () => {
+  const { ctx, state, opened } = waitingForSiam(
+    { [PNAS]: { home: HOME, detail: DETAIL.replace('JAP26-AR-00001', 'PNAS-1') } },
+    { [PNAS]: { journal: 'PNAS' } },
+  );
+  const r = await aip.run(ctx);
+  assert.deepEqual(r.items.map((i) => i.key), ['aip:www.pnascentral.org:PNAS-1']);
+  assert.deepEqual(state().verify, [S]);
+  assert.equal(r.attention.code, 'need-human');
+  assert.equal(r.attention.windowId, 20);
+  assert.match(r.warnings[0], /SIMAX/);
+  assert.deepEqual(opened, [S]);
+});
+
+test('AIP：SIAM 留窗后，后续登录页和人机验证页分别记为过期和待验证，不再开窗也不算成功', async (t) => {
+  const { ctx, state, opened } = waitingForSiam(
+    { [PNAS]: { home: LOGIN }, [A]: { home: CF, status: 403 } },
+    { [PNAS]: { journal: 'PNAS', okAt: 1 }, [A]: { journal: 'JAP' } },
+  );
+  const windows = chrome.windows;
+  t.after(() => { chrome.windows = windows; });
+  chrome.windows = {
+    create: async ({ url }) => {
+      opened.push(new URL(url).hostname);
+      throw new Error('不该打开验证窗口');
+    },
+  };
+  await assert.rejects(aip.run(ctx), (e) => e.code === 'need-human' && e.windowId === 20);
+  assert.deepEqual(state().expired, [PNAS]);
+  assert.deepEqual(state().verify, [S, A]);
+  assert.deepEqual(opened, [S]);
+});
+
 test('SIAM：后台请求返回人机验证页 → 在最小化窗口里过验证后逐页打开读稿件', async () => {
   const S = 'simax.siam.org';
-  const CF = '<html><head><title>Just a moment...</title></head><body><script>window._cf_chl_opt={}</script></body></html>';
   const { ctx, state } = setup({ [A]: { home: HOME, detail: DETAIL }, [S]: { home: CF, status: 403 } }, { [A]: { journal: 'JAP' }, [S]: { journal: 'SIMAX', okAt: 1 } });
   ctx.platform = 'aip';
   // 窗口：先是人机验证的中转页（between），过了验证跳回主页；之后每次打开新页面，页面脚本报告并交回 HTML
@@ -232,7 +280,6 @@ test('AIP：没有密码时不去试 ORCID（只在 SIAM 上核实过），按�
 });
 
 // SIAM 投出的稿件在「Live Manuscripts (1)」文件夹里，文件夹和状态页照 2026-12 用户截图模拟
-const S = 'simax.siam.org';
 // 照用户截图：Detailed Status Information，竖排的字段表，Current Stage 是链接，下面还有阶段历史表
 const STATUS_DETAILS = page(`${LOGOUT}<h3>Detailed Status Information</h3><table>
   <tr><th>Manuscript #</th><td>M7001</td></tr><tr><th>Current Revision #</th><td>0</td></tr>

@@ -278,11 +278,12 @@ export default {
       const login = { host: s.connectHost };
       let renewing = false;
       try {
-        let r = await readAny(ctx, site, name, login);
+        // 已有窗口等你处理时，后续期刊只在后台读，不再打开验证或登录窗口。
+        let r = attention ? await readSite(ctx, site, ctx.request, login) : await readAny(ctx, site, name, login);
         if (!r) {
           if (login.host) connectHosts[site] = login.host;
           renewing = !!s.okAt && (isMsubmit(site) || !!login.host);
-          if (await signInSite(ctx, site, name, login)) r = await readAny(ctx, site, name, login);
+          if (!attention && await signInSite(ctx, site, name, login)) r = await readAny(ctx, site, name, login);
         }
         if (!ctx.alive()) return { items: [] }; // 最后一个请求途中作废：结果不会被采用
         if (r) {
@@ -293,7 +294,7 @@ export default {
           const n = r.items.length;
           ctx.log(B(`${name}：${n} 篇${r.drafts ? `（${r.drafts} 份草稿不计）` : ''}`, `${name}: ${n} manuscripts${r.drafts ? ` (${r.drafts} drafts not tracked)` : ''}`));
         } else if (s.okAt) {
-          // CONNECT 已经尝试续登仍过期：其他期刊成功时也要让平台显示部分没查到。
+          // CONNECT 登录过期：其他期刊成功时也要让平台显示部分没查到。
           expired.push(site);
           const message = B(`${name}：登录已过期`, `${name}: sign-in expired`);
           if (renewing) warnings.push(message);
@@ -310,8 +311,6 @@ export default {
         if (e.windowId) attention = err;
         warnings.push(msg);
         ctx.log(msg, 'error');
-        // 留了窗口等你验证：不再去登录后面的期刊（免得开一串窗口）。密码被拒的只跳过这本（各期刊账号不同）
-        if (e.windowId) break;
       }
     }
     // 过期、验证标记只在读成功时清除（这次出错或没查到的期刊保留上次的）；只改还在的期刊
