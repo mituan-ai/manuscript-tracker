@@ -37,6 +37,16 @@ test('T&F 按卡片标签读取所有稿件，阶段沿用通用判定', async (
   assert.deepEqual(page.rows.map((r) => stageOf(r.status)), ['submitted', 'rejected', 'unknown']);
 });
 
+test('T&F 空列表标题和提示之间没有空格时仍能读出零篇', async () => {
+  const note = '<h2>Submit a Manuscript</h2><p>You currently have no submissions.<br>Start a new submission.</p>';
+  const html = `<section class="submission-list-wrap"><div>
+    <div class="empty-submissions-list"><div class="note">${note}</div></div>
+  </div></section>`;
+  assert.deepEqual(await read(html), { kind: 'empty', rows: [] });
+  assert.deepEqual(await read(note), { kind: 'empty', rows: [] });
+  assert.deepEqual(await read('<div class="empty-submissions-list"></div>'), { kind: 'empty', rows: [] });
+});
+
 test('T&F 只有明确的空列表才返回零篇，未渲染、加载失败、部分卡片缺字段分别报告', async () => {
   assert.deepEqual(await read('<p>You currently have no submissions.</p>'), { kind: 'empty', rows: [] });
   assert.deepEqual(await read('<ul></ul>'), { kind: 'timeout' });

@@ -32,7 +32,8 @@ export async function readDashboard(timeout = 20000, doc = document) {
       }
       if (!missing.size) return { kind: 'ready', rows };
       if (Date.now() >= deadline) return { kind: 'fields', missing: [...missing] };
-    } else if (list && /\byou currently have no submissions\b/i.test(clean(list))) {
+    } else if (list && (list.querySelector('.empty-submissions-list') ||
+      [...list.querySelectorAll('p')].some((p) => /\byou currently have no submissions\b/i.test(clean(p))))) {
       return { kind: 'empty', rows: [] };
     }
     if (Date.now() >= deadline) return { kind: 'timeout' };
