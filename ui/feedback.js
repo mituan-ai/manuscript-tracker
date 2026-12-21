@@ -1,4 +1,4 @@
-import { L, loc, esc, BRAND } from './common.js';
+import { L, esc, BRAND, FAMILIES, PLATFORM_NAME } from './common.js';
 import { buildReport, sendReport, REPORT_URL } from '../lib/report.js';
 
 const categories = {
@@ -155,21 +155,31 @@ function screenshot(d, error) {
   };
 }
 
+function platformOptions(adapters, selected) {
+  const available = new Set(adapters.map(({ id }) => id));
+  return FAMILIES.map((family) => {
+    const ids = family.adapters.filter((id) => available.has(id));
+    if (!ids.length) return '';
+    return `<optgroup label="${esc(family.name)}">${ids.map((id) =>
+      `<option value="${esc(id)}" ${id === selected ? 'selected' : ''}>${esc(PLATFORM_NAME[id])}</option>`).join('')}</optgroup>`;
+  }).join('');
+}
+
 export async function openReport(state, pages = [], category = 'auto', platform = '') {
   if (document.querySelector('dialog.report')) return;
   const report = await buildReport(state, pages).catch(() => null);
-  const sites = state.adapters.filter(({ id }) => id === platform || report?.platforms[id]);
-  const failures = sites.filter(({ id }) => !['ok', 'skipped', undefined].includes(report?.platforms[id]?.status));
-  if (!platform && failures.length === 1) platform = failures[0].id;
-  if (!platform && sites.length === 1) platform = sites[0].id;
+  const connected = Object.keys(report?.platforms || {});
+  const failures = connected.filter((id) => !['ok', 'skipped', undefined].includes(report.platforms[id].status));
+  if (!platform && failures.length === 1) platform = failures[0];
+  if (!platform && connected.length === 1) platform = connected[0];
   if (category === 'auto' && state.vaultError) category = 'login';
   const d = dialog(L('反馈问题', 'Report a problem'), `
     <div class="row">
       <select aria-label="${L('问题类型','Issue type')}" name="category">${Object.entries(categories).map(([id, label]) =>
         `<option value="${id}" ${id === category ? 'selected' : ''}>${L(...label)}</option>`).join('')}</select>
-      <select aria-label="${L('涉及平台','Platform')}" name="platform" ${sites.length > 1 ? '' : 'hidden'}>
-        <option value="">${L('不确定平台','Unknown platform')}</option>
-        ${sites.map(({ id, label }) => `<option value="${esc(id)}" ${id === platform ? 'selected' : ''}>${esc(loc(label) || id)}</option>`).join('')}
+      <select aria-label="${L('涉及平台','Platform')}" name="platform">
+        <option value="">${L('不确定','Not sure')}</option>
+        ${platformOptions(state.adapters, platform)}
       </select>
     </div>
     <textarea autofocus aria-label="${L('问题描述','Description')}" rows="3" maxlength="1000"></textarea>
@@ -191,19 +201,18 @@ export async function openReport(state, pages = [], category = 'auto', platform 
     <input type="email" maxlength="254" autocomplete="off" aria-label="${L('联系邮箱','Contact email')}" placeholder="${L('回复邮箱（选填）', 'Email for replies (optional)')}">
     <div class="report-options">
       <div class="row">
-        <div class="row">
+        <div class="row report-diagnostics">
           <label><input type="checkbox" ${report ? 'checked' : 'disabled'}> ${pages.length ? L('附带诊断信息和当前页面结构', 'Include diagnostics and this page’s structure') : L('附带诊断信息', 'Include diagnostics')}</label>
           <button class="sm ghost" data-preview ${report ? '' : 'hidden'}>${L('预览','Preview')}</button>
         </div>
-        <span class="small">${L('请勿填写密码。','Do not include passwords.')}</span>
+        <div class="row report-links">
+          <a href="mailto:mituan@eonmaze.com">${L('邮件反馈','Email')}</a> ·
+          <a target="_blank" rel="noopener" href="${BRAND.github}/issues/new/choose">${L('Issue 反馈','GitHub issue')}</a>
+        </div>
       </div>
       <pre hidden></pre>
     </div>
     <div role="alert"></div>
-    <div class="row report-links">
-      <a href="mailto:mituan@eonmaze.com">${L('邮件反馈','Email')}</a> ·
-      <a target="_blank" rel="noopener" href="${BRAND.github}/issues/new/choose">${L('Issue 反馈','GitHub issue')}</a>
-    </div>
     <div class="row"><button class="primary" data-send>${L('提交反馈', 'Submit')}</button><button class="ghost" data-close>${L('取消','Cancel')}</button></div>`);
   const q = (selector) => d.querySelector(selector);
   const error = q('[role=alert]');
@@ -231,7 +240,8 @@ export async function openReport(state, pages = [], category = 'auto', platform 
       error.textContent = L('请简要描述问题或填写期刊名称。','Describe the issue or name the journal.');
       return note.focus();
     }
-    const payload = { ...(include ? report : { schema: 2, version: chrome.runtime.getManifest().version, platforms: {} }), category: kind.value, platform: include || sites.length > 1 ? q('[name=platform]').value : '',
+    const payload = { ...(include ? report : { schema: 2, version: chrome.runtime.getManifest().version, platforms: {} }),
+      category: kind.value, platform: q('[name=platform]').value,
       note: note.value.trim(), email: mail.value.trim() };
     payload.image = image(1024 * 1024 - new Blob([JSON.stringify(payload)]).size - 32);
     btn.disabled = true;
@@ -255,7 +265,7 @@ export async function openReport(state, pages = [], category = 'auto', platform 
     } catch (e) {
       error.textContent = e.status === 413 ? L('超过 1 MB，请移除截图或取消附带诊断。', 'Over 1 MB. Remove the screenshot or diagnostics.')
         : e.status === 429 ? L('发送过于频繁，请稍后重试。', 'Too many requests. Try later.')
-        : L('发送失败，请重试或使用下方邮箱。', 'Could not send. Retry or email us below.');
+        : L('发送失败，请重试或使用邮件反馈。', 'Could not send. Retry or email us.');
       btn.disabled = q('[data-close]').disabled = false;
     } finally { d.oncancel = null; }
   };

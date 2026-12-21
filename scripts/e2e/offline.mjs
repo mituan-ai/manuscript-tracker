@@ -79,6 +79,20 @@ try {
   await open('settings');
   await p.waitForSelector('#view-settings');
   await p.click('#sendReport');
+  const platform = p.locator('dialog [name=platform]');
+  await platform.waitFor();
+  const options = await platform.evaluate((el) => Array.from(el.options, (o) => o.value));
+  assert.equal(options[0], '');
+  assert.deepEqual(options.slice(1).sort(), (await send('state')).adapters.map((a) => a.id).sort());
+  assert.deepEqual(await platform.locator('optgroup').evaluateAll((groups) => groups.map((g) => g.label).slice(0, 5)),
+    ['IEEE', 'Elsevier', 'Springer Nature', 'Wiley', 'MDPI']);
+  assert.deepEqual(await platform.locator('optgroup[label=IEEE] option').evaluateAll((opts) => opts.map((o) => o.value)),
+    ['rex', 'scholarone', 'css', 'ras']);
+  assert.match(await platform.locator('[value=rex]').innerText(), /^IEEE (期刊|journals)$/);
+  const row = await p.locator('dialog label, dialog [data-preview], dialog .report-links a').evaluateAll((els) =>
+    els.map((el) => el.getBoundingClientRect().top));
+  assert.equal(row.length, 4);
+  assert.ok(Math.max(...row) - Math.min(...row) < 1, '诊断选项、预览与反馈链接应在同一行对齐');
   await p.click('dialog [data-preview]');
   assert.match(await p.locator('dialog pre').innerText(), /"schema": 2/);
   assert.doesNotMatch(await p.locator('dialog pre').innerText(), /AA-10000|BB-20000|CC-30000/);
@@ -215,11 +229,14 @@ try {
   assert.match(await p.getAttribute('dialog p a', 'href'), /manuscript-tracker\/issues\/7$/);
   await p.click('dialog [data-close]');
   await p.click('#sendReport');
+  await platform.selectOption('scholarone');
   await p.uncheck('dialog [type=checkbox]');
   await p.fill('dialog textarea', 'manual');
   await p.click('dialog [data-send]');
   await p.waitForSelector('dialog [data-status]');
   const limited = await p.evaluate(() => globalThis.sent);
+  assert.equal(limited.platform, 'scholarone');
+  assert.deepEqual(limited.platforms, {});
   assert.ok(!limited.logs && !limited.manuscripts && !limited.connections && !limited.image);
   await p.click('dialog [data-close]');
   // 页面里没接住的异常记进日志，带调用栈
