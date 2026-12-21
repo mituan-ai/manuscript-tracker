@@ -1,10 +1,12 @@
 // 使用一次性配置，不读开发浏览器的账号。外部域名不可解析，投稿接口用虚构数据。
 import assert from 'node:assert/strict';
-import { existsSync, readdirSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
+import { readNotes } from '../../adapters/openreview.js';
 import { readDashboard } from '../../adapters/tandf.js';
+import { readAcsDashboard } from '../../adapters/acs.js';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 // 与 browser.sh 一样，优先使用当前版本，缺失时可复用已安装的 Chrome for Testing。
@@ -376,6 +378,257 @@ try {
   assert.equal(paper.url, dashboard);
   assert.ok(!ctx.pages().some((tab) => tab.url() === dashboard));
   console.log('✓ T&F 弹窗连接、同时申请两站权限、最小化窗口等卡片渲染、保存稿件并关窗');
+  // 用浏览器实际布局区分隐藏的风险检测和提交后才显示的验证框。只模拟后台消息。
+  const acsLogin = 'https://login.acs.org/u/login?state=offline';
+  await ctx.route(acsLogin, (route) => route.fulfill({ contentType: 'text/html', body: `<form>
+    <input id="username"><input type="password" id="password">
+    <div data-captcha-provider="auth0_v2"><input type="hidden" name="captcha"><input name="captcha-code" style="display:none"></div>
+    <button name="action" type="submit" value="default" aria-hidden="true" tabindex="-1" id="decoy">Hidden</button>
+    <button name="action" type="submit" value="default" id="signin">Sign in</button>
+  </form>` }));
+  const loginPage = await ctx.newPage();
+  await loginPage.goto(acsLogin);
+  await loginPage.evaluate(() => {
+    globalThis.events = [];
+    globalThis.mockChrome = { runtime: { id: 'demo', onMessage: { addListener() {} }, async sendMessage(msg) {
+      if (msg.type === 'tracker:hello') return { role: 'worker', platform: 'acs', username: 'demo', password: 'test-only' };
+      if (msg.page) events.push(msg.page.kind);
+      return { ok: true };
+    } } };
+    document.querySelector('form').onsubmit = (e) => {
+      e.preventDefault();
+      events.push(e.submitter.id);
+    };
+  });
+  const loginSource = readFileSync(join(root, 'content/login.js'), 'utf8');
+  await loginPage.addScriptTag({ content: `((chrome) => {\n${loginSource}\n})(globalThis.mockChrome)` });
+  await loginPage.waitForFunction(() => events.includes('signin'), null, { timeout: 6000 });
+  assert.deepEqual(await loginPage.evaluate(() => events), ['login', 'signin']);
+  await loginPage.evaluate(() => { document.querySelector('[name=captcha-code]').style.display = 'block'; });
+  await loginPage.waitForFunction(() => events.includes('verification'), null, { timeout: 6000 });
+  assert.deepEqual(await loginPage.evaluate(() => events), ['login', 'signin', 'verification']);
+  await loginPage.close();
+  console.log('✓ ACS 跳过诱饵按钮，带隐藏风险标记提交 1 次，验证框显示后交给用户');
+  // ACS：模拟授权和注入，作者看板在离线浏览器中发出两次请求，检查会话号和令牌没有混用。
+  const acsDashboard = 'https://publish.acs.org/app/dashboard';
+  const acsCalls = [];
+  await ctx.route(acsDashboard, (route) => route.fulfill({ contentType: 'text/html', body: `<script>
+    document.cookie = 'e-shop=CHRONOSPRODUCTION=test-sid; path=/';
+    document.cookie = 'platform_token=expired; path=/';
+    document.cookie = 'token_expires_at=1; path=/';
+    localStorage.id_token = 'wrong-token';
+  </script>` }));
+  await ctx.route('https://publish.acs.org/handlers/api/platform/users/me*', (route) => {
+    acsCalls.push([route.request().url(), route.request().headers().authorization]);
+    return route.fulfill({ json: { value: 'demo-user' } });
+  });
+  const acsApi = 'https://api-platform-prod.chronoshub.io/Core/Author/AuthorDashboard/dashboard/acs/demo-user';
+  await ctx.route(acsApi, (route) => {
+    const headers = { 'Access-Control-Allow-Origin': 'https://publish.acs.org', 'Access-Control-Allow-Headers': 'authorization' };
+    if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
+    acsCalls.push([route.request().url(), route.request().headers().authorization]);
+    const card = { manuscriptId: 'ACS-27', title: 'Example paper', journalName: 'Demo Journal', status: 'Under Review' };
+    return route.fulfill({ headers, json: { cardCount: 1, swimlanes: [{ key: 'inProcess', count: 1, cards: [card] }] } });
+  });
+  await p.goto(base + 'popup.html');
+  await p.exposeFunction('mockAcs', async () => {
+    const tab = ctx.pages().find((t) => t.url() === acsDashboard);
+    await tab.evaluate(() => {
+      setTimeout(() => {
+        document.cookie = 'platform_token=fresh-token; path=/';
+        document.cookie = 'token_expires_at=' + (Date.now() + 60000) + '; path=/';
+      }, 100);
+    });
+    return tab.evaluate(readAcsDashboard);
+  });
+  await sw.evaluate((url) => {
+    const create = chrome.windows.create;
+    const get = chrome.tabs.get;
+    const execute = chrome.scripting.executeScript;
+    chrome.windows.create = async (opts) => {
+      const win = await create(opts);
+      if (opts.url === url) {
+        globalThis.acsTab = win.tabs[0].id;
+        globalThis.acsState = opts.state;
+      }
+      return win;
+    };
+    chrome.tabs.get = async (id) => {
+      const tab = await get(id);
+      return id === globalThis.acsTab ? { ...tab, url } : tab;
+    };
+    chrome.scripting.executeScript = async (opts) => {
+      if (opts.target.tabId !== globalThis.acsTab) return execute(opts);
+      return [{ result: await chrome.runtime.sendMessage({ type: 'mock:' + opts.func.name }) }];
+    };
+  }, acsDashboard);
+  await p.evaluate(async (url) => {
+    chrome.runtime.onMessage.addListener((msg, sender, reply) => {
+      if (msg.type !== 'mock:readAcsDashboard') return false;
+      globalThis.mockAcs().then(reply);
+      return true;
+    });
+    chrome.tabs.query = async () => [{ id: 1, url }];
+    chrome.permissions.contains = async () => false;
+    globalThis.requests = [];
+    chrome.permissions.request = async ({ origins }) => { globalThis.requests.push(origins); return true; };
+    await import('./popup.js?mock-acs');
+  }, acsDashboard);
+  await p.click('#hereSession');
+  await p.waitForSelector('#here .slim');
+  await idle();
+  assert.deepEqual(await p.evaluate(() => globalThis.requests), [['https://publish.acs.org/*', 'https://login.acs.org/*']]);
+  assert.equal(await sw.evaluate(() => globalThis.acsState), 'minimized');
+  const acsScripts = await sw.evaluate(() => chrome.scripting.getRegisteredContentScripts());
+  assert.ok(acsScripts.some((s) => s.js.includes('content/login.js') && s.matches.includes('https://login.acs.org/*')));
+  const acs = await send('state');
+  assert.equal(acs.platforms.acs.status, 'ok', acs.platforms.acs.message);
+  assert.deepEqual(acsCalls, [['https://publish.acs.org/handlers/api/platform/users/me?sessionid=test-sid', undefined], [acsApi, 'Bearer fresh-token']]);
+  assert.equal(acs.items['acs:ACS-27'].status, 'Under Review');
+  assert.equal(acs.items['acs:ACS-27'].venue, 'Demo Journal');
+  assert.doesNotMatch(JSON.stringify(acs), /fresh-token|test-sid|demo-user/);
+  assert.ok(!ctx.pages().some((tab) => tab.url() === acsDashboard));
+  console.log('✓ ACS 弹窗一次申请两站权限、最小化窗口等页面刷新令牌、查用户和看板、保存 1 篇并关窗');
+  // OpenReview：与上面一样模拟权限和脚本注入。由工作窗口带会话发请求，接口完全在本地响应。
+  const orHome = 'https://openreview.net/';
+  const orProfile = '~Demo_Author1';
+  const orQueries = [];
+  await ctx.route(orHome, (route) => route.fulfill({ contentType: 'text/html', body: '<main>OpenReview</main>' }));
+  await ctx.route(/^https:\/\/api2\.openreview\.net\/notes\?/, async (route) => {
+    orQueries.push(new URL(route.request().url()).searchParams.get('content.authorids'));
+    await route.fulfill({
+      headers: { 'Access-Control-Allow-Origin': 'https://openreview.net', 'Access-Control-Allow-Credentials': 'true' },
+      json: { notes: [{
+        id: 'demo-note', number: 42, invitations: ['Demo.cc/2026/Conference/-/Submission'],
+        content: { title: { value: 'Demo submission' }, venue: { value: 'Demo 2026 Poster' } },
+        cdate: 1735000000000, tmdate: 1765000000000,
+      }] },
+    });
+  });
+  await p.goto(base + 'popup.html');
+  await p.exposeFunction('readMockNotes', (args) => ctx.pages().find((tab) => tab.url() === orHome).evaluate(readNotes, args));
+  await sw.evaluate(({ orHome, orProfile }) => {
+    const create = chrome.windows.create.bind(chrome.windows);
+    const get = chrome.tabs.get.bind(chrome.tabs);
+    const execute = chrome.scripting.executeScript.bind(chrome.scripting);
+    const cookie = chrome.cookies.get.bind(chrome.cookies);
+    chrome.cookies.get = (opts) => opts.name === 'openreview.user' && opts.url === orHome
+      ? Promise.resolve({ value: encodeURIComponent(JSON.stringify({ profile: { id: orProfile } })) }) : cookie(opts);
+    chrome.windows.create = async (opts) => {
+      const win = await create(opts);
+      if (opts.url === orHome) {
+        globalThis.orTab = win.tabs[0].id;
+        globalThis.orWindow = opts.state;
+      }
+      return win;
+    };
+    chrome.tabs.get = async (id) => {
+      const tab = await get(id);
+      return id === globalThis.orTab ? { ...tab, url: orHome } : tab;
+    };
+    chrome.scripting.executeScript = async (opts) => {
+      if (opts.target.tabId !== globalThis.orTab) return execute(opts);
+      return [{ result: await chrome.runtime.sendMessage({ type: 'mock:' + opts.func.name, args: opts.args[0] }) }];
+    };
+  }, { orHome, orProfile });
+  await p.evaluate(async (url) => {
+    chrome.runtime.onMessage.addListener((msg, sender, reply) => {
+      if (msg.type !== 'mock:readNotes') return false;
+      globalThis.readMockNotes(msg.args).then(reply);
+      return true;
+    });
+    chrome.tabs.query = async () => [{ id: 1, url }];
+    chrome.permissions.contains = async () => false;
+    chrome.scripting.executeScript = async () => [];
+    globalThis.requests = [];
+    chrome.permissions.request = async ({ origins }) => { globalThis.requests.push(origins); return true; };
+    await import('./popup.js?mock-openreview');
+  }, orHome);
+  await p.click('#hereSession');
+  await p.waitForSelector('#here .slim');
+  await idle();
+  assert.deepEqual(await p.evaluate(() => globalThis.requests), [['https://api2.openreview.net/*', 'https://openreview.net/*']]);
+  assert.equal(await sw.evaluate(() => globalThis.orWindow), 'minimized');
+  const orState = await send('state');
+  assert.equal(orState.platforms.openreview.status, 'ok', orState.platforms.openreview.message);
+  assert.deepEqual(orQueries, [orProfile]);
+  assert.equal(orState.items['openreview:demo-note'].manuscriptId, 'Demo 2026 #42');
+  assert.equal(orState.items['openreview:demo-note'].status, 'Demo 2026 Poster');
+  assert.ok(!ctx.pages().some((tab) => tab.url() === orHome));
+  console.log('✓ OpenReview 弹窗一次授权两站、最小化窗口按作者查询、保存 1 篇投稿并关窗');
+  // NESTOR：后台没有会话而顶层窗口已有登录。模拟可选权限和脚本消息，真实走弹窗、窗口、解析和入库。
+  const nestor = 'https://nestor.aanda.org';
+  const board = nestor + '/demo/dashboard';
+  const cards = ['To-do list', 'In progress', 'Finished'].map((name, i) =>
+    '<div class="card"><div class="card-header"><h4>' + name + '</h4></div><ul class="list-group"><li>' +
+    (i === 1 ? '<a href="/demo/article/51">Example</a><span class="status">Under review</span>' : '<i>No article</i>') + '</li></ul></div>');
+  cards[0] = cards[0].replace('<i>No article</i>', '<div class="article-reference"><span>Reference pending</span> — <span>Article in preparation</span></div>');
+  await ctx.route(board, (route) => route.fulfill({ contentType: 'text/html; charset=utf-8', body: cards.join('') }));
+  await sw.evaluate(({ board, nestor }) => {
+    const create = chrome.windows.create;
+    const get = chrome.tabs.get;
+    const send = chrome.tabs.sendMessage.bind(chrome.tabs);
+    const fetch = globalThis.fetch;
+    globalThis.nestorRequests = [];
+    globalThis.fetch = async (url) => {
+      if (!url.startsWith(nestor)) return fetch(url);
+      globalThis.nestorRequests.push(url);
+      return Object.defineProperty(new Response('<form></form>'), 'url', { value: nestor + '/login/demo' });
+    };
+    chrome.windows.create = async (opts) => {
+      const win = await create(opts);
+      if (opts.url === board) {
+        globalThis.nestorTab = win.tabs[0].id;
+        globalThis.nestorWindow = opts.state;
+      }
+      return win;
+    };
+    chrome.tabs.get = async (id) => {
+      const tab = await get(id);
+      return id === globalThis.nestorTab ? { ...tab, url: board } : tab;
+    };
+    chrome.tabs.sendMessage = (id, msg) => id === globalThis.nestorTab && msg.type === 'tracker:html'
+      ? chrome.runtime.sendMessage({ type: 'mock:nestor' }) : send(id, msg);
+  }, { board, nestor });
+  await p.goto(base + 'popup.html');
+  await p.exposeFunction('nestorPage', async () => {
+    const tab = ctx.pages().find((t) => t.url() === board);
+    return { html: await tab.content(), url: tab.url() };
+  });
+  await p.evaluate(async (url) => {
+    chrome.runtime.onMessage.addListener((msg, sender, reply) => {
+      if (msg.type !== 'mock:nestor') return false;
+      globalThis.nestorPage().then(reply);
+      return true;
+    });
+    chrome.tabs.query = async () => [{ id: 1, url }];
+    chrome.permissions.contains = async () => false;
+    globalThis.requests = [];
+    chrome.permissions.request = async ({ origins }) => { globalThis.requests.push(origins); return true; };
+    chrome.scripting.executeScript = async () => [];
+    await import('./popup.js?mock-nestor');
+  }, nestor + '/login/demo');
+  await p.click('#hereSession');
+  await p.waitForSelector('#here .slim');
+  await idle();
+  assert.deepEqual(await p.evaluate(() => globalThis.requests), [[nestor + '/*']]);
+  assert.deepEqual(await sw.evaluate(() => globalThis.nestorRequests), [board]);
+  assert.equal(await sw.evaluate(() => globalThis.nestorWindow), 'minimized');
+  const state = await send('state');
+  assert.equal(state.platforms.nestor.status, 'ok', state.platforms.nestor.message);
+  assert.equal(state.platforms.nestor.count, 1);
+  assert.equal(state.items['nestor:demo:51'].status, 'Under review');
+  assert.equal(state.items['nestor:demo:51'].url, board);
+  assert.ok(!ctx.pages().some((tab) => tab.url() === board));
+  assert.ok((await sw.evaluate(() => chrome.scripting.getRegisteredContentScripts())).some((s) => s.js.includes('content/login.js') && s.matches.includes(nestor + '/*')));
+  console.log('✓ NESTOR 弹窗一次授权、后台遇登录页、最小化窗口读三栏、保存稿件并关窗');
+  cards[1] = cards[2].replace('Finished', 'In progress');
+  await send('refresh', { id: 'nestor' });
+  await idle();
+  const draftOnly = (await send('state')).platforms.nestor;
+  assert.equal(draftOnly.status, 'ok', draftOnly.message);
+  assert.equal(draftOnly.count, 0);
+  console.log('✓ NESTOR 草稿和正式稿并存时读出 1 篇，只有草稿时 0 篇，状态均为 ok');
   assert.deepEqual(errors.filter((e) => e !== 'e2e-crash'), []); // 上面故意触发的异常
   console.log('✓ 设置页、可见版本已读、稿件定位和弹窗键盘访问');
 } finally {
