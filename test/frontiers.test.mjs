@@ -118,6 +118,25 @@ test('Frontiers 连接申请三个可选主机，登录账号只在本站登录�
   await assert.rejects(frontiers.run({ request: assert.fail, signIn: assert.fail }), { code: 'need-credential' });
 });
 
+test('Frontiers 邮箱和 ORCID 续登都可落在官网首页或其他页面，登录页和中转站不确认', async () => {
+  const home = 'https://www.frontiersin.org/';
+  for (const id of ['frontiers', 'orcid']) {
+    await frontiers.run({
+      request: async () => ({ status: 401 }), getState: async () => ({ usedBy: { frontiers: 1 } }),
+      getCred: async (key) => key === id ? { savedAt: 1 } : null,
+      signIn: async (opts) => {
+        assert.equal(opts.credId, id);
+        for (const url of [home, home + '?from=login', home + 'journals/demo', home + 'submission/submit', frontiers.openUrl])
+          assert.equal(opts.ready({}, { url }), true, url);
+        for (const url of [login, home + 'people/login', home + 'people/login/#test', 'https://identityprovider.frontiersin.org/',
+          'http://www.frontiersin.org/', 'https://www.frontiersin.org.example/'])
+          assert.equal(opts.ready({}, { url }), false, url);
+        return { items: [] };
+      },
+    });
+  }
+});
+
 test('Frontiers ORCID 核对回跳主机和客户端，自动选入口，授权留给本人，验证页不填表', async () => {
   const url = 'https://orcid.org/signin?client_id=APP-4DPEW6SVSNQHKC8G&redirect_uri=https://identityprovider.frontiersin.org/demo';
   assert.equal(orcidKeyOf('frontiers', login), 'frontiers');

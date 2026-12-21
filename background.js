@@ -732,6 +732,10 @@ chrome.tabs.onUpdated.addListener(async (tabId, info, tab) => {
   }
   if ((info.status === 'complete' || (info.url && tab.status === 'complete')) && SESSION_SITES.frontiers.pages.test(tab.url)) {
     if (!(await getPlatformState('frontiers')).connected) return;
+    // 官网也有普通文章页。只在本标签页有待确认的账号，或平台在等登录时查询。
+    const key = `capture:${tabId}`;
+    const pending = (await chrome.storage.session.get(key))[key];
+    if (pending?.platform !== 'frontiers' && pending?.orcid !== 'frontiers' && !await sessionStuck('frontiers')) return;
     if (await frontiersProjects(request).catch(() => null)) {
       await settleCapture(tabId, tab.url, false, false, 'frontiers');
       await retrySoonIfStuck('frontiers', 1);
@@ -791,11 +795,14 @@ function aipWaiting(st, url) {
   return !!site && (!!st.expired?.includes(site) || !!st.verify?.includes(site) || (!!st.sites?.[site] && !st.sites[site].okAt));
 }
 
+async function sessionStuck(id) {
+  const { platforms = {} } = await chrome.storage.local.get('platforms');
+  return ['need-human', 'need-credential', 'blocked', 'disabled', 'auth-rejected'].includes(platforms[id]?.status);
+}
+
 /** 你在网页上处理好了（登录、过了验证码），平台却还停在"需要处理"时，不等 12 小时，尽快再查一次。 */
 async function retrySoonIfStuck(id, minutes) {
-  const { platforms = {} } = await chrome.storage.local.get('platforms');
-  const p = platforms[id] || {};
-  if (['need-human', 'need-credential', 'blocked', 'disabled', 'auth-rejected'].includes(p.status)) retrySoon(id, minutes);
+  if (await sessionStuck(id)) retrySoon(id, minutes);
 }
 
 /** 正在查询时也设：你可能刚好在这次查询途中登录，它的结果不算数（到时还在查就排在后面）。 */
