@@ -280,6 +280,16 @@ dialog.report { overflow: auto; font-size: 14px; }
 dialog.report > * { min-width: 0; }
 dialog.report select { min-width: 0; flex: 1; }
 dialog.report summary { cursor: pointer; }
+dialog.report .screenshot-drop {
+  min-height: 80px; gap: 8px; padding: 6px 8px; font-size: 13px; white-space: normal; text-wrap: balance;
+  border: 1px dashed var(--pri-line-hover); border-radius: var(--radius); box-shadow: none;
+  background: var(--hover); color: var(--muted);
+}
+dialog.report .screenshot-drop > * { pointer-events: none; }
+dialog.report .screenshot-drop svg { width: 20px; height: 20px; color: var(--accent-text); }
+dialog.report .screenshot-drop strong { color: var(--accent-text); font-weight: 600; }
+dialog.report .screenshot-drop:is(:hover, :focus-visible) { border-color: var(--accent-text); background: var(--pri-bg-hover); }
+dialog.report .screenshot-drop.dragging { border-color: var(--accent-text); background: var(--pri-bg-active); box-shadow: 0 0 0 3px var(--pri-line); }
 dialog.report canvas { display: block; width: 100%; cursor: crosshair; touch-action: none; }
 dialog.report [role=alert] { color: var(--text); font-weight: 600; }
 dialog.report [role=alert]:empty { display: none; }

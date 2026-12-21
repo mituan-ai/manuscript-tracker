@@ -60,6 +60,7 @@ export async function showReceipts() {
 function screenshot(d, error) {
   const canvas = d.querySelector('canvas');
   const file = d.querySelector('[type=file]');
+  const drop = d.querySelector('.screenshot-drop');
   const ctx = canvas.getContext('2d');
   let start, before;
   const undo = d.querySelector('[data-undo]');
@@ -80,17 +81,21 @@ function screenshot(d, error) {
   canvas.onpointerup = (e) => { canvas.onpointermove(e); start = null; undo.disabled = !before; };
   canvas.onpointercancel = () => { start = null; };
   undo.onclick = () => { ctx.putImageData(before, 0, 0); undo.disabled = true; };
-  d.querySelector('[data-remove]').onclick = () => { pick++; file.value = ''; canvas.parentElement.hidden = true; };
-  file.onchange = async () => {
-    const image = file.files[0];
+  d.querySelector('[data-remove]').onclick = () => {
+    pick++;
+    file.value = '';
+    canvas.parentElement.hidden = true;
+    drop.hidden = false;
+    drop.focus();
+  };
+  async function load(image) {
+    if (d.querySelector('[data-close]').disabled) return;
     const mine = ++pick;
     undo.disabled = true;
-    canvas.parentElement.hidden = true;
-    if (!image) return;
     const btn = d.querySelector('[data-send]');
     btn.disabled = true;
     try {
-      if (image.size > 12 * 1024 * 1024 || !/^image\/(jpeg|png|webp)$/.test(image.type)) throw Error();
+      if (!image || image.size > 12 * 1024 * 1024 || !/^image\/(jpeg|png|webp)$/.test(image.type)) throw Error();
       const bmp = await createImageBitmap(image);
       if (mine !== pick) return bmp.close();
       const scale = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
@@ -98,6 +103,7 @@ function screenshot(d, error) {
       canvas.height = Math.max(1, Math.round(bmp.height * scale));
       ctx.drawImage(bmp, 0, 0, canvas.width, canvas.height);
       bmp.close();
+      drop.hidden = true;
       canvas.parentElement.hidden = false;
       error.textContent = '';
     } catch {
@@ -105,7 +111,28 @@ function screenshot(d, error) {
       file.value = '';
       error.textContent = L('请选择 12 MB 以内的 PNG、JPG 或 WebP 图片。', 'Choose a PNG, JPG or WebP under 12 MB.');
     } finally { if (mine === pick) btn.disabled = false; }
+  }
+  drop.onclick = () => file.click();
+  file.onchange = () => { if (file.files.length) load(file.files[0]); };
+  drop.ondragenter = drop.ondragover = (e) => {
+    e.preventDefault();
+    drop.classList.add('dragging');
   };
+  drop.ondragleave = () => drop.classList.remove('dragging');
+  drop.ondrop = (e) => {
+    e.preventDefault();
+    drop.classList.remove('dragging');
+    load(e.dataTransfer.files[0]);
+  };
+  const paste = (e) => {
+    if (!d.open || !drop.isConnected || drop.hidden || !e.clipboardData) return;
+    const image = Array.from(e.clipboardData.files).find((f) => f.type.startsWith('image/'));
+    if (!image) return;
+    e.preventDefault();
+    load(image);
+  };
+  document.addEventListener('paste', paste);
+  d.addEventListener('close', () => document.removeEventListener('paste', paste));
   return (budget) => {
     if (canvas.parentElement.hidden) return;
     const out = document.createElement('canvas');
@@ -137,11 +164,17 @@ export async function openReport(state, pages = [], category = 'auto', platform 
       </select>
     </div>
     <textarea autofocus aria-label="${L('问题描述','Description')}" rows="3" maxlength="1000"></textarea>
-    <details><summary>${L('截图和邮箱（选填）', 'Screenshot and email (optional)')}</summary>
-      <input type="file" accept="image/jpeg,image/png,image/webp" aria-label="${L('截图','Screenshot')}">
-      <div hidden><canvas></canvas><span class="small">${L('拖动遮住姓名、标题和稿号，提交前请检查。','Drag to cover names, titles and IDs. Check before sending.')}</span>
+    <button type="button" class="screenshot-drop">
+      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/>
+      </svg>
+      <span><strong>${L('建议附截图，可打码', 'Screenshot recommended, you can mask it')}</strong> · ${L('拖入、粘贴或点击选择', 'Drop, paste or click')}</span>
+    </button>
+    <input type="file" hidden accept="image/jpeg,image/png,image/webp" aria-label="${L('截图','Screenshot')}">
+    <div hidden><canvas></canvas><span class="small">${L('拖动遮住姓名、标题和稿号，提交前请检查。','Drag to cover names, titles and IDs. Check before sending.')}</span>
       <button class="sm ghost" data-undo disabled>${L('撤销','Undo')}</button>
       <button class="sm ghost" data-remove>${L('移除','Remove')}</button></div>
+    <details><summary>${L('回复邮箱（选填）', 'Email for replies (optional)')}</summary>
       <input type="email" maxlength="254" autocomplete="off" aria-label="${L('联系邮箱','Contact email')}" placeholder="${L('回复邮箱', 'Email for replies')}">
     </details>
     <div class="row"><label><input type="checkbox" ${report ? 'checked' : 'disabled'}> ${pages.length ? L('附带诊断信息和当前页面结构', 'Include diagnostics and this page’s structure') : L('附带诊断信息', 'Include diagnostics')}</label>
