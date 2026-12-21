@@ -43,6 +43,7 @@
     : pageUrl.origin === 'https://id.editorialmanager.com' && pageUrl.pathname === '/' ? 'emsubmit'
     : location.origin === 'https://login.acs.org' && /^\/u\/login\/?$/.test(location.pathname) ? 'acs'
     : pageUrl.origin === 'https://www.frontiersin.org' && /^\/people\/login\/?$/.test(pageUrl.pathname) ? 'frontiers'
+    : pageUrl.origin === 'https://easychair.org' ? 'easychair'
     : pageUrl.origin === 'https://cts.sciencemag.org' && /^\/scc\/?$/.test(pageUrl.pathname) ? 'science'
     : pageUrl.origin === 'https://nestor.aanda.org' ? 'nestor'
     : host === 'auth.mdpi.com' ? 'mdpi'
@@ -203,6 +204,11 @@
       verify: () => verification() || [...document.querySelectorAll('iframe[src*=captcha i], input[name*=captcha i], .g-recaptcha, .h-captcha')].some(shown),
       orcid: 'button, a, [role=button]', orcidText: /^(?:Continue with )?ORCID$/i,
     },
+    easychair: {
+      user: 'input[name=email]', pass: 'input[name=password]', submit: 'input[type=submit]',
+      guardPath: /^\/account\/signin\/?$/, valid: easychairForm, beforeLogin: beforeEasychairLogin,
+      verify: () => verification() || !!$('.g-recaptcha, .h-captcha, iframe[src*=captcha i], input[name*=captcha i]:not([type=hidden])'),
+    },
     nestor: {
       orcidPath: '/redirect/orcid/auth', beforeLogin: beforeNestorLogin,
       user: '#inputEmail', pass: '#inputPassword', submit: 'button[type=submit], input[type=submit]',
@@ -222,6 +228,27 @@
     return /^Just a moment/i.test(document.title) ||
       [...document.querySelectorAll('input[autocomplete=one-time-code], input[id*="code" i], input[name*="code" i], input[maxlength="6"], input[inputmode=numeric], input[id*="otp" i], input[name*="otp" i], .cf-turnstile, #challenge-form, iframe[src*="challenges.cloudflare.com"]')].some(shown);
   }
+  function easychairForm() {
+    const f = FORMS.easychair;
+    const form = $(f.pass)?.form;
+    const button = form?.querySelector(f.submit);
+    if (!f.guardPath.test(location.pathname) || !button || $(f.user)?.form !== form || f.verify()) return false;
+    const action = button.hasAttribute('formaction') ? button.formAction : form.action;
+    return URL.canParse(action) && new URL(action).origin === pageUrl.origin && (button.getAttribute('formmethod') || form.method).toLowerCase() === 'post';
+  }
+
+  function beforeEasychairLogin(info, report) {
+    const f = FORMS.easychair;
+    if (easychairChallenge) report('verification');
+    else if (signedIn) report('signed-in');
+    else if (loginError) report('rejected');
+    else if (!f.guardPath.test(location.pathname)) report('other');
+    else if (!info.username) report('login');
+    else if (!easychairForm()) report('missing-form');
+    else return true;
+    return false;
+  }
+
   function scienceButton() {
     return [...document.querySelectorAll(FORMS.science.submit)].find((el) => shown(el) && /^sign in$/i.test(textOf(el) || el.value));
   }
@@ -544,15 +571,20 @@
   // ORCID 的登录表单晚于页面出现：看网址
   const loginForm = platform === 'orcid' ? location.pathname.startsWith('/signin') : [...document.querySelectorAll('input[type=password]')].some((el) => el.offsetParent || el.getClientRects().length);
   // 登录失败后的错误页（PaperPlaza 是一个没有密码框的 "Error message" 页），不能当成登录成功
-  const loginError =
+  const easychairChallenge = platform === 'easychair' && FORMS.easychair.verify();
+  const signedIn = platform === 'easychair' && !loginForm && !easychairChallenge &&
+    (!!$('a[href="/account/signout"], a[href="https://easychair.org/account/signout"]') ||
+      (FORMS.easychair.guardPath.test(location.pathname) && /you are already logged in/i.test(textOf(document.body))));
+  const loginError = platform === 'easychair' ? !signedIn && !easychairChallenge && (!!loginErrorText() ||
+    /(?:incorrect|invalid|wrong|unknown|bad) (?:user\s*name|email|e-mail|password|credentials|login)|(?:password|user\s*name|email|e-mail).{0,50}(?:incorrect|invalid|wrong|not (?:found|match|correct|recognised|recognized))|(?:sign.in|login|authentication) failed/i.test(textOf(document.body))) :
     /^\s*error/i.test(document.title) ||
     !!loginErrorText() ||
     /login information is incorrect|incorrect (user|password|pin)|invalid (user ?id|password|login)|密码错误|用户名或密码/i.test((document.body?.textContent || '').slice(0, 20000));
   const authorPage = platform === 'nestor' ? !nestorChallenge && [...document.querySelectorAll('.card .card-header h4')].some((h) => textOf(h) === 'To-do list') && !!$('.card ul.list-group')
     : platform === 'scholarone' && ['dashboard', 'menu'].includes(s1Info().kind);
-  send({ type: 'tracker:hello', platform, loginForm, loginError, authorPage }).then((info) => {
+  send({ type: 'tracker:hello', platform, loginForm, loginError, authorPage, signedIn }).then((info) => {
     if (!info) {
-      if (platform === 'nestor' || platform === 'science') delete window.__submissionTracker; // 断开后在当前页重新连接时允许补注入
+      if (platform === 'nestor' || platform === 'easychair' || platform === 'science') delete window.__submissionTracker; // 断开后在当前页重新连接时允许补注入
       return;
     }
     role = info.role;
@@ -568,6 +600,7 @@
       else if (FORMS[platform]) workerForm(info);
       return;
     }
+    if (platform === 'easychair' && !easychairForm()) return;
     if (platform === 'nestor' && (!nestorForm || nestorChallenge)) return;
     capture = info.capture;
     setupCapture();

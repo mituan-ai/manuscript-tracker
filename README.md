@@ -67,6 +67,7 @@
 | IFAC PaperPlaza | Automatica、IFAC 世界大会等 | 填一次账号，自动登录 |
 | TCCT CMS | CCDC 中国控制与决策会议、CCC 中国控制会议 | 填一次账号，自动登录 |
 | OpenReview | ICLR、NeurIPS、ICML、TMLR | 在 openreview.net 点扩展图标连接，验证码由本人填写 |
+| EasyChair | 使用 EasyChair 的会议 | 在 easychair.org 点扩展图标连接 |
 | 其他投稿网站 | OJS 等用表格列出稿件的系统 | 在稿件列表页点扩展图标 |
 
 **暂不支持**：知网、玛格泰克等中文期刊系统。

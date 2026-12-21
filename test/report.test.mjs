@@ -66,6 +66,7 @@ test('反馈页与失败页无关时，完整报告仍带平台诊断，二次�
   const failure = { at: 5, form: 'home', actual: 'home', reason: 'no-author-or-sign-in', outline, html: 'private' };
   const stored = {
     'state:aip': { sites: { 'demo.msubmit.net': { failure, connectHost: 'private' }, 'other.msubmit.net': {} } },
+    'state:easychair': { failure: { ...failure, page: 'overview' }, unrelated: 'private' },
     'state:science': { failure: { at: 7, outline, html: 'private' }, token: 'private' },
     'state:snapp': { dashboardFailure: { at: 6, count: 14, parsed: 13, missed: 1, outline: '',
       samples: [{ title: true, status: false, outline, target: 'private' }] }, rejected: 'private' },
@@ -73,8 +74,8 @@ test('反馈页与失败页无关时，完整报告仍带平台诊断，二次�
   globalThis.chrome = { runtime: { getManifest: () => ({ version: '9.9' }) },
     storage: { local: { get: async (keys) => Object.fromEntries(keys.map((k) => [k, stored[k]])) } } };
   const state = {
-    settings: {}, adapters: [{ id: 'aip' }, { id: 'snapp' }, { id: 'science' }],
-    platforms: { aip: { status: 'parse-error' }, snapp: { status: 'partial' }, science: { status: 'parse-error' } },
+    settings: {}, adapters: [{ id: 'aip' }, { id: 'snapp' }, { id: 'easychair' }, { id: 'science' }],
+    platforms: { aip: { status: 'parse-error' }, snapp: { status: 'partial' }, easychair: { status: 'parse-error' }, science: { status: 'parse-error' } },
     items: { x: { platform: 'snapp', title: 'Secret title', people: [{ name: 'Jane Doe' }], status: 'Under Review' } },
   };
   const r = await buildReport(state);
@@ -84,6 +85,7 @@ test('反馈页与失败页无关时，完整报告仍带平台诊断，二次�
   const { count, parsed, samples: [sample] } = r.platforms.snapp.dashboardFailure;
   assert.deepEqual([count, parsed, sample.title, sample.status], [14, 13, true, false]);
   assert.equal(sample.outline, ejp.outline);
+  assert.deepEqual(r.platforms.easychair.failure, { at: 5, page: 'overview', reason: failure.reason, outline: ejp.outline });
   assert.deepEqual(r.platforms.science.failure, { at: 7, outline: ejp.outline });
   assert.doesNotMatch(JSON.stringify(r), /secret title|jane|private|other\.msubmit/i);
   assert.deepEqual((await buildReport(state, [], { include: false })).platforms, {});
@@ -97,7 +99,7 @@ test('报告的 HTTP 错误无需解析响应体', async () => {
 test('反馈网站按所在页面识别，申请支持网址不带凭据、查询和片段', () => {
   for (const [host, id] of Object.entries({
     'rp.tandfonline.com': 'tandf', 'advances-submit.agu.org': 'aip', 'demo.msubmit.net': 'aip', 'x.demo.msubmit.net': 'web', 'mc03.manuscriptcentral.com': 'scholarone',
-    'track.authorhub.elsevier.com': 'elsevier', 'www.editorialmanager.com': 'web', 'openreview.net': 'openreview',
+    'track.authorhub.elsevier.com': 'elsevier', 'www.editorialmanager.com': 'web', 'openreview.net': 'openreview', 'easychair.org': 'easychair',
     'authors.wiley.com.example.org': 'web', 'acsparagonplus.acs.org': 'acs', 'css.paperplaza.net': 'css',
   })) assert.equal(pagePlatform('https://' + host + '/dashboard'), id);
   assert.equal(submissionUrl('https://u:p@domain.org/path?secret=1#hash'), 'https://domain.org/path');
