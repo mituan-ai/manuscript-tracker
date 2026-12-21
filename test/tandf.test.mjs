@@ -37,6 +37,59 @@ test('T&F 按卡片标签读取所有稿件，阶段沿用通用判定', async (
   assert.deepEqual(page.rows.map((r) => stageOf(r.status)), ['submitted', 'rejected', 'unknown']);
 });
 
+// #24、#25 的摘要和展开详情是兄弟节点。用虚构的稿件字段保留两种页面结构。
+const portalCard = (id, status, charges, details = '') => `<ul class="submission-list">
+  <li><div class="submission-list-item"><app-submission><div id="submission-0">
+    <div class="submission card collapsed">
+      <div class="submission-detail-container"><div class="submission-detail">
+        <div class="detail submission-id"><label>SUBMISSION</label><span>${id}</span></div>
+        <div class="detail title"><label>TITLE</label><div class="info ellipsis-info">Demo paper</div></div>
+        <div class="detail journal"><label>JOURNAL</label><div class="info ellipsis-info">Demo Journal</div></div>
+        <div class="detail status"><label>STATUS</label><span class="info">${status}</span></div>
+        <div class="detail payment"><label class="payment-status">CHARGES</label><span>${charges}</span></div>
+      </div></div>
+    </div>
+    ${details}
+  </div></app-submission></div></li>
+</ul>`;
+
+test('T&F 展开卡片时读取摘要，阶段列表里的历史状态和后续阶段不干扰结果', async () => {
+  const details = `<div class="submission card expandView"><app-submission-details>
+    <ul class="submission-cycle">
+      <li class="submission-stage"><app-stage-details><ul class="step-progress">
+        <li class="step-progress-item completed-status"><div class="status">Manuscript Submitted</div></li>
+        <li class="step-progress-item current-status"><div class="status">With Journal Administrator</div></li>
+      </ul></app-stage-details></li>
+      <li class="submission-stage"><app-stage-details><ul class="step-progress heading">
+        <li class="step-progress-item title"><div class="stage-title">PEER REVIEW</div></li>
+      </ul></app-stage-details></li>
+    </ul>
+  </app-submission-details></div>`;
+  const page = await read(portalCard('100000001', 'With Journal Administrator', '', details));
+  assert.deepEqual(page.rows, [{
+    manuscriptId: '100000001', title: 'Demo paper', venue: 'Demo Journal', status: 'With Journal Administrator',
+  }]);
+});
+
+test('T&F 带 ?submissionId 的看板可识别，报价已接受不影响稿件的审稿状态', async () => {
+  const url = dashboard + '?submissionId=100000002';
+  const { document } = parseHTML(`<app-submission-list>${portalCard('100000002', 'Out for Review', 'Quote Accepted')}</app-submission-list>`);
+  document.location = new URL(url);
+  assert.equal(sessionSiteOf(url), 'tandf');
+  const { items } = await tandf.run({
+    getCred: async () => account,
+    signIn: async (opts) => {
+      assert.equal(opts.ready({}, { url }), true);
+      return readDashboard(0, document);
+    },
+  });
+  assert.deepEqual(items, [{
+    key: 'tandf:100000002', platform: 'tandf', url: dashboard,
+    manuscriptId: '100000002', title: 'Demo paper', venue: 'Demo Journal', status: 'Out for Review',
+  }]);
+  assert.equal(stageOf(items[0].status), 'reviewing');
+});
+
 test('T&F 空列表标题和提示之间没有空格时仍能读出零篇', async () => {
   const note = '<h2>Submit a Manuscript</h2><p>You currently have no submissions.<br>Start a new submission.</p>';
   const html = `<section class="submission-list-wrap"><div>

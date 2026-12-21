@@ -38,6 +38,13 @@ test('状态归类：各平台真实出现过的状态', () => {
     'Transfer completed - done': 'transferred',
     'Submission withdrawn - done': 'withdrawn',
     'To transfer - action needed': 'unknown',
+    "We've sent your submission to production": 'accepted',
+    // MDPI
+    'Author proofreading': 'accepted',
+    'Website online': 'accepted',
+    // RAS
+    'Forwarded to publisher': 'accepted',
+    'Resubmitted as new submission': 'resubmitted',
     // PaperPlaza / TCCT
     Received: 'submitted',
     已收到初稿: 'submitted',
@@ -66,6 +73,14 @@ test('状态归类：各平台真实出现过的状态', () => {
     '': 'unknown',
   };
   for (const [s, want] of Object.entries(cases)) assert.equal(stageOf(s), want, s);
+});
+
+test('平台明确标注已重投时，单独的旧稿也退出进行中，保留原文', () => {
+  const status = 'Resubmitted as new submission';
+  const [it] = prepareItems({ a: { platform: 'ras', status } });
+  assert.equal(it.status, status);
+  assert.equal(it.stage, 'resubmitted');
+  assert.equal(isActive(it), false);
 });
 
 test('ScholarOne 修改已过期：即使没有决定日期也退出进行中，保留原文', () => {
@@ -118,6 +133,7 @@ test('未送审退稿：区分编辑决定、补件、允许重投和审稿事�
     'Reviewer rejected invitation': 'reviewing',
     '未被录用': 'rejected',
     'Not yet accepted': 'unknown',
+    'Not yet forwarded to publisher': 'unknown',
     'Rejected: no option to resubmit': 'rejected',
     'Returned without review – out of scope': 'rejected',
     'Returned without review (out of scope)': 'rejected',
@@ -131,6 +147,7 @@ test('PaperCept、IEEE Access 和 MDPI：重投许可与禁止重投', () => {
   const cases = {
     'Provisionally rejected': 'revision',
     'Rejected for Special Issue - may be resubmitted as Regular Paper': 'revision',
+    'Rejected - may be resubmitted as new submission': 'revision',
     'Reject and Encourage Resubmission': 'revision',
     'Reject and Decline Resubmission': 'rejected',
     'Reject (updates required before resubmission)': 'revision',
