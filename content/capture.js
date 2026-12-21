@@ -10,7 +10,7 @@
   } catch {}
   if (!sameOrigin || window.__mituanCapture) return;
   window.__mituanCapture = true;
-  const HINT = /status|stage|decision|状态|进度/i;
+  const HINT = /status|stage|decision|状态|进度|阶段/i;
   let last = '';
   let sent = 0;
 
