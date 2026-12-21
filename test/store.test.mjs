@@ -116,6 +116,15 @@ test('跨来源的同一修订版只提醒一次，已读确认不覆盖后续�
   assert.ok(!mem.items[s.key].unseen);
 });
 
+test('ScholarOne 汇总站先收录：期刊站后来收录同一版只接过未读标记', async () => {
+  const broker = item('EX-26-204.R1', 'Submitted', { key: 'scholarone:broker:EX-26-204.R1', site: 'broker', venue: 'Journal of Examples', submittedAt: Date.now() - DAY });
+  const journal = { ...broker, site: 'examples', key: 'scholarone:examples:EX-26-204.R1' };
+  assert.equal((await applyResults([broker], { firstRun: false })).length, 1);
+  assert.deepEqual(await applyResults([journal], { firstRun: false }), []);
+  assert.ok(mem.items[journal.key].unseen);
+  assert.ok(!mem.items[broker.key].unseen);
+});
+
 test('没有投稿日期及旧稿近期更新不触发新稿提醒', async () => {
   const old = item('old', 'Under Review', { submittedAt: Date.now() - 60 * DAY, updatedAt: Date.now() });
   assert.deepEqual(await applyResults([old, item('undated', 'Submitted')], { firstRun: false }), []);

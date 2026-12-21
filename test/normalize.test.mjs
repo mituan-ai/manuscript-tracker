@@ -17,6 +17,10 @@ test('状态归类：各平台真实出现过的状态', () => {
     'Reject with the Option to Resubmit (03-Nov-2026)': 'revision',
     'Minor Revision (19-Sep-2026) / a revision has been submitted': 'revised',
     'Major Revision (01-Oct-2026)': 'revision',
+    'Revise and Resubmit (12-Jan-2026) / Revision option expired on 16-Feb-2026': 'expired',
+    'Revise and Resubmit (12-Jan-2026) / Revision option expires on 16-Feb-2026': 'revision',
+    'Reject (Resubmission Allowed)': 'revision',
+    'With Associate Editor': 'editor',
     'Awaiting AE Recommendation': 'deciding',
     'Awaiting EIC Decision': 'deciding',
     'Required Reviews Completed': 'deciding',
@@ -62,6 +66,14 @@ test('状态归类：各平台真实出现过的状态', () => {
     '': 'unknown',
   };
   for (const [s, want] of Object.entries(cases)) assert.equal(stageOf(s), want, s);
+});
+
+test('ScholarOne 修改已过期：即使没有决定日期也退出进行中，保留原文', () => {
+  const status = 'Revise and Resubmit (04-Mar-2026) / Revision option expired on 04-Apr-2026';
+  const [it] = prepareItems({ a: { platform: 'scholarone', status, decidedAt: null } });
+  assert.equal(it.status, status);
+  assert.equal(it.stage, 'expired');
+  assert.equal(isActive(it), false);
 });
 
 test('Automatica 旧记录重新归类为拒稿，保留原文并退出进行中', () => {
@@ -165,6 +177,37 @@ test('进行中 / 最近结束的判断', () => {
   assert.equal(isActive(c), false);
   assert.equal(isCurrent(c), true);
   assert.equal(isCurrent(d), false);
+});
+
+test('ScholarOne 跨站同刊同号同版：保留期刊站，汇总站只补缺项，顺序无关', () => {
+  const broker = { platform: 'scholarone', site: 'broker', venue: 'Journal of Examples', manuscriptId: 'EX-26-1100',
+    status: 'Submitted', title: 'A synthetic study', submittedAt: 100, decidedAt: 200 };
+  const journal = { ...broker, site: 'ex-journal', status: 'With Associate Editor', title: '', submittedAt: 110, decidedAt: null };
+  for (const pair of [{ broker, journal }, { journal, broker }]) {
+    const items = prepareItems(pair);
+    assert.deepEqual(items.map((i) => i.key), ['journal']);
+    const [it] = items;
+    assert.equal(it.title, broker.title);
+    assert.equal(it.decidedAt, broker.decidedAt);
+    assert.equal(it.submittedAt, journal.submittedAt);
+    assert.equal(it.status, journal.status);
+    assert.equal(it.stage, 'editor');
+  }
+  assert.equal(journal.title, '');
+  const alias = { ...journal, site: 'legacy' };
+  const joined = prepareItems({ alias, broker, 'scholarone:ex-journal:EX-26-1100': { ...journal, site: null } });
+  assert.deepEqual(joined.map((i) => i.key), ['scholarone:ex-journal:EX-26-1100']);
+});
+
+test('ScholarOne 跨站同题：不同版本、不同期刊、缺期刊或稿号都分开，不互补字段', () => {
+  const a = { platform: 'scholarone', site: 'broker', manuscriptId: 'EX-26-1100.R1', venue: 'Journal A', title: 'Same example title', submittedAt: 100 };
+  const b = { ...a, site: 'ex-journal', submittedAt: null };
+  const items = prepareItems({
+    a, b, r2: { ...b, manuscriptId: 'EX-26-1100.R2' }, other: { ...b, venue: 'Journal B' },
+    missing: { ...b, site: 'other', venue: '' }, noId: { ...a, manuscriptId: '' }, alsoNoId: { ...b, manuscriptId: '' },
+  });
+  assert.deepEqual(items.map((i) => i.key), ['b', 'r2', 'other', 'missing', 'noId', 'alsoNoId']);
+  assert.deepEqual(items.slice(0, 4).map((i) => i.submittedAt), [100, null, null, null]);
 });
 
 test('ScholarOne 有详情时隐藏 Author Portal 的重复条目', () => {
