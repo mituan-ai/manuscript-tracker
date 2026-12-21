@@ -78,7 +78,7 @@ test('手动结束标记随加密备份恢复，已失效和不合法的标记�
   const status = 'Under Review';
   const mark = { status, stage: 'transferred', at: 100 };
   const items = Object.fromEntries([mark, { ...mark, stage: 'expired' }, { ...mark, invalidated: true },
-    { ...mark, status: 'Submitted' }, { ...mark, stage: 'accepted' }, { ...mark, at: -1 },
+    { ...mark, status: 'Submitted' }, { ...mark, stage: 'accepted' }, { ...mark, at: -1 }, { ...mark, stage: 'resubmitted' },
   ].map((manualEnd, i) => ['mdpi:' + i, { platform: 'mdpi', status, manualEnd }]));
   const text = await sealBackup({ items }, 'test-password');
   const restored = newItems({}, (await openBackup(text, 'test-password')).items, new Set(['mdpi']));
@@ -86,7 +86,8 @@ test('手动结束标记随加密备份恢复，已失效和不合法的标记�
   assert.deepEqual(restored['mdpi:1'].manualEnd, items['mdpi:1'].manualEnd);
   assert.equal(restored['mdpi:4'].manualEnd, undefined);
   assert.equal(restored['mdpi:5'].manualEnd, undefined);
-  assert.deepEqual(resolveItems(restored).map((i) => i.stage), ['transferred', 'expired', 'reviewing', 'reviewing', 'reviewing', 'reviewing']);
+  assert.deepEqual(restored['mdpi:6'].manualEnd, items['mdpi:6'].manualEnd);
+  assert.deepEqual(resolveItems(restored).map((i) => i.stage), ['transferred', 'expired', 'reviewing', 'reviewing', 'reviewing', 'reviewing', 'resubmitted']);
 });
 
 test('恢复：设置逐项检查', () => {

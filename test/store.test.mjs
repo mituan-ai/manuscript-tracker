@@ -1,7 +1,7 @@
 // 用内存版 chrome.storage 测试结果合并：首次入库不提醒、状态变化提醒、旧稿件补录不提醒。
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { prepareItems, isActive, isRecentResult, needsYou, canNotify, FILTERS } from '../lib/view.js';
+import { prepareItems, isActive, isRecentResult, showInPopup, needsYou, canNotify, FILTERS } from '../lib/view.js';
 
 const mem = {};
 globalThis.chrome = {
@@ -37,7 +37,7 @@ test('手动结束与撤销：保留原文、历史和日期，退出进行中�
   const records = () => ({ [key]: mem.items[key] });
   const need = () => needsYou('scholarone', { status: 'need-human' }, records());
   assert.ok(need());
-  for (const stage of ['transferred', 'expired']) {
+  for (const stage of ['transferred', 'resubmitted', 'expired']) {
     assert.ok(await setManualEnd({ key, status, stage }));
     const { at } = mem.items[key].manualEnd;
     assert.ok(Number.isFinite(at));
@@ -46,12 +46,31 @@ test('手动结束与撤销：保留原文、历史和日期，退出进行中�
     assert.equal(ended.stage, stage);
     assert.ok(FILTERS.all.test(ended) && FILTERS.ended.test(ended));
     assert.ok(!isActive(ended) && !FILTERS.revision.test(ended) && !isRecentResult(ended));
-    assert.ok(!canNotify(ended) && !need());
+    assert.ok(!canNotify(ended) && !need() && !showInPopup(ended));
     assert.equal(await setManualEnd({ key, status, at: at - 1, stage: null }), false);
     assert.ok(await setManualEnd({ key, status, at, stage: null }));
     assert.deepEqual(mem.items[key], before);
     assert.ok(FILTERS.revision.test(prepareItems(records())[0]) && need());
   }
+});
+
+test('手动已重投不生成关联，网站新结果让标记失效，弹窗只在该版本未读时显示', async () => {
+  const { markSeen } = await import('../lib/store.js');
+  const row = item('EX-404', 'Major Revision', { submittedAt: Date.now() - DAY });
+  const { key, status } = row;
+  const current = () => prepareItems({ [key]: mem.items[key] })[0];
+  await applyResults([row], { firstRun: false });
+  const before = current().lastChangedAt;
+  assert.ok(await setManualEnd({ key, status, stage: 'resubmitted' }));
+  assert.equal(current().supersededBy, undefined);
+  assert.ok(!current().unseen && !showInPopup(current()));
+  await applyResults([{ ...row, status: 'Rejected' }], { firstRun: false });
+  await markSeen({ [key]: before });
+  assert.equal(current().stage, 'rejected');
+  assert.ok(showInPopup(current()));
+  await markSeen({ [key]: current().lastChangedAt });
+  assert.ok(!showInPopup(current()));
+  assert.ok(FILTERS.ended.test(current()) && FILTERS.all.test(current()));
 });
 
 test('手动结束后审稿人数变化仍保留标记，原始状态一变就失效，变回原文也不复用', async () => {
