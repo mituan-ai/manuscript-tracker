@@ -10,6 +10,7 @@ import { credentialOriginOk } from '../lib/http.js';
 import { resolveItems } from '../lib/normalize.js';
 import { cleanVault, newItems } from '../lib/backup.js';
 import { failureOutline } from '../lib/report.js';
+import { SIGN_IN_FAILED } from '../lib/worker.js';
 
 const home = 'https://cts.sciencemag.org/scc/';
 const login = home + '#/login';
@@ -95,13 +96,35 @@ test('Science 令牌过期或返回登录页，只续登一次，更新令牌再
   }
 });
 
-test('Science 无保存账号时先借窗口会话，没有会话则提示登录', async () => {
+test('Science 未保存账号但令牌有效，直接读列表，不开登录窗口', async () => {
   cookie('existing');
-  const result = await science.run({ getCred: async () => null, signIn: async (opts) => {
-    assert.equal(opts.url, home);
-    return opts.check();
-  }, request: async () => reply([paper]) });
-  assert.equal(result.items.length, 1);
+  const calls = [];
+  const result = await science.run({ getCred: async () => null, signIn: assert.fail, request: async (url, { headers }) => {
+    calls.push([url, headers.token]);
+    return reply([paper]);
+  } });
+  assert.deepEqual(calls, [[home + 'api/article/tasks/external', 'existing']]);
+  assert.equal(result.items[0].manuscriptId, paper.manuscriptNumber);
+});
+
+test('Science 未保存账号且令牌失效，窗口只用新令牌，借不到会话则提示登录', async () => {
+  for (const renewed of [true, false]) {
+    cookie('old');
+    const calls = [];
+    const run = science.run({ getCred: async () => null, request: async (_, { headers }) => {
+      calls.push(headers.token);
+      return headers.token === 'old' ? { status: 401 } : reply([paper]);
+    }, signIn: async (opts) => {
+      assert.equal(opts.url, home);
+      assert.deepEqual(calls, ['old']);
+      if (renewed) cookie('new');
+      const result = await opts.check();
+      return result === SIGN_IN_FAILED ? null : result;
+    } });
+    if (renewed) assert.equal((await run).items.length, 1);
+    else await assert.rejects(run, { code: 'need-human', message: /请登录一次 Science/ });
+    assert.deepEqual(calls, renewed ? ['old', 'new'] : ['old']);
+  }
   cookie(null);
   await assert.rejects(science.run({ getCred: async () => null, request: assert.fail, signIn: async () => null }),
     { code: 'need-human', message: /请登录一次 Science/ });

@@ -111,12 +111,12 @@ export default {
   },
   async run(ctx) {
     await requireAccess('science', B('请允许访问 Science', 'Allow access to Science'));
-    const saved = await ctx.getCred('science');
     const before = await token();
-    if (saved && before) {
+    if (before) {
       const result = await tasks(ctx, before);
       if (result) return result;
     }
+    const saved = await ctx.getCred('science');
     const result = await ctx.signIn({
       credId: 'science', url: !saved && before ? HOME : LOGIN, label: 'Science', maxAttempts: 1,
       atLogin: (tab) => tab.status === 'complete' && scienceLogin(tab.url),
@@ -134,7 +134,8 @@ export default {
       timeoutError: () => parseError(B('等待 Science 登录超时', 'Science sign-in timed out')),
       check: async () => {
         const current = await token();
-        if (!current || (saved && current === before)) return saved ? null : SIGN_IN_FAILED;
+        // 旧令牌已经被拒。自动登录时等新令牌，只借会话时直接关窗。
+        if (!current || current === before) return saved ? null : SIGN_IN_FAILED;
         return await tasks(ctx, current) || SIGN_IN_FAILED;
       },
     });

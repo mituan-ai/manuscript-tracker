@@ -419,6 +419,16 @@ try {
     assert.deepEqual(await sw.evaluate(() => sci.windows), ['minimized', 'minimized', 'minimized']);
     assert.deepEqual(await sw.evaluate(() => sci.tasks), ['manual', 'renewed']);
     assert.ok(!ctx.pages().some((t) => t.url().startsWith(home)));
+    // 删除保存的账号会立即重查。保留浏览器会话，确认只多一次列表请求，窗口数不变。
+    assert.ok((await send('deleteCred', { id: 'science' })).ok);
+    await idle();
+    const borrowed = await send('state');
+    assert.ok(!borrowed.creds.creds.science);
+    assert.equal(borrowed.platforms.science.status, 'ok', borrowed.platforms.science.message);
+    assert.equal(borrowed.platforms.science.count, 1);
+    assert.deepEqual(await sw.evaluate(() => sci.tasks), ['manual', 'renewed', 'renewed']);
+    assert.equal(await sw.evaluate(() => sci.windows.length), 3);
+    console.log('✓ Science 未保存账号、令牌有效，直接读取 1 篇，新增窗口 0 个');
     assert.ok((await send('session', { id: 'science', connect: false })).ok);
     await open('settings');
     console.log('✓ Science 一次授权、无账号关窗、登录 401 停试、用户接口确认后记账号、列表 401 最小化续登，3 条只收 1 篇作者稿');
