@@ -198,7 +198,7 @@ async function detectHere(s) {
           const r = await send('ui:session', { id: sid, connect: true, url: tab.url, journal: tab.title });
           if (!r?.ok) return saveFailed();
           // eJournalPress、NESTOR、OpenReview、T&F 和 ACS：给这个页面补上页面脚本，你接着在这里登录就能记下账号
-          if (pxp || sid === 'openreview' || sid === 'nestor' || (sid === 'acs' && host === 'login.acs.org') || (sid === 'tandf' && host === 'accounts.taylorfrancis.com')) await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['content/login.js'] }).catch(() => {});
+          if (pxp || (sid === 'emsubmit' && host === 'id.editorialmanager.com') || sid === 'openreview' || sid === 'nestor' || (sid === 'acs' && host === 'login.acs.org') || (sid === 'tandf' && host === 'accounts.taylorfrancis.com')) await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['content/login.js'] }).catch(() => {});
           slim(L(`已连接 ${name}`, `${name} connected`), r?.checking ? L('正在查询', 'Checking now') : L(`登录 ${site} 后开始查询`, `Checking starts once you sign in at ${site}`));
         },
         () => {},

@@ -36,6 +36,7 @@
     : host === 'wiley.scienceconnect.io' ? 'wiley'
     : pageUrl.origin === 'https://openreview.net' && /^\/login\/?$/.test(pageUrl.pathname) ? 'openreview'
     : host === 'accounts.taylorfrancis.com' && location.pathname === '/identity/' ? 'tandf'
+    : pageUrl.origin === 'https://id.editorialmanager.com' && pageUrl.pathname === '/' ? 'emsubmit'
     : location.origin === 'https://login.acs.org' && /^\/u\/login\/?$/.test(location.pathname) ? 'acs'
     : pageUrl.origin === 'https://nestor.aanda.org' ? 'nestor'
     : host === 'auth.mdpi.com' ? 'mdpi'
@@ -77,7 +78,7 @@
   function setValue(el, value) {
     el.focus();
     // OpenReview 的 React 受控输入框要通过原生 setter 触发状态更新。
-    if (platform === 'openreview') Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, value);
+    if (platform === 'openreview' || platform === 'emsubmit') Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, value);
     else el.value = value;
     el.dispatchEvent(new Event('input', { bubbles: true }));
     el.dispatchEvent(new Event('change', { bubbles: true }));
@@ -157,6 +158,12 @@
   // （Wiley 是单页应用，同一页面里变；Springer Nature 跳到下一页）。spa：表单可能稍后才出现，要轮询。
   // orcid：登录页上「用 ORCID 登录」的入口（2026-12 实测；SIAM 的在期刊登录页上）。ORCID 自己的登录页（orcid.org）也是单页应用。
   const FORMS = {
+    // EM Identity 的入口由后台核对 provider、期刊和回跳地址。兼容同页和分步登录。
+    emsubmit: {
+      user: '#bdd-email, #username, input[name=username], input[type=email], input[autocomplete=username]',
+      pass: 'input[type=password]:not([autocomplete=new-password])',
+      submit: '#bdd-elsPrimaryBtn, button[type=submit], input[type=submit]', spa: true,
+    },
     acs: { user: '#username', pass: '#password', submit: 'button[type=submit][name=action]:not([aria-hidden=true])' },
     openreview: { user: '#email-input', pass: '#password-input', submit: 'button.btn-login', spa: true },
     nestor: { user: '#inputEmail', pass: '#inputPassword', submit: 'button[type=submit], input[type=submit]', orcid: 'a[href="/redirect/orcid/auth"], a[href="https://nestor.aanda.org/redirect/orcid/auth"]' },
@@ -170,9 +177,19 @@
   const shown = (el) => (el && (el.offsetParent || el.getClientRects().length) ? el : null);
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   function verification() {
-    if (platform !== 'openreview') return false;
+    if (platform !== 'openreview' && platform !== 'emsubmit') return false;
     return /^Just a moment/i.test(document.title) ||
       [...document.querySelectorAll('input[autocomplete=one-time-code], input[id*="code" i], input[name*="code" i], input[maxlength="6"], input[inputmode=numeric], input[id*="otp" i], input[name*="otp" i], .cf-turnstile, #challenge-form, iframe[src*="challenges.cloudflare.com"]')].some(shown);
+  }
+  function emSignInForm() {
+    if (location.href !== pageUrl.href || $('input[autocomplete=new-password]')) return false;
+    const f = FORMS.emsubmit;
+    const input = shown($(f.pass)) || shown($(f.user));
+    const form = input?.form;
+    const submit = form?.querySelector(f.submit);
+    if (!submit || form.method === 'dialog') return false;
+    const action = submit.hasAttribute('formaction') ? submit.formAction : form.action;
+    return URL.canParse(action) && new URL(action).origin === pageUrl.origin;
   }
   const submitOf = (el, f) => el.form?.querySelector(f.submit) || $(f.submit);
   const loginErrorText = () =>
@@ -265,7 +282,7 @@
     let userAt = 0;
     let submitted = false;
     for (let i = 0; i < 120 && alive(); i++) {
-      if (verification()) return send({ type: 'tracker:page', page: { kind: 'verification', url: location.href } });
+      if (verification()) return send({ type: 'tracker:page', page: { kind: platform === 'emsubmit' ? 'challenge' : 'verification', url: location.href } });
       if (platform === 'openreview' && !/^\/login\/?$/.test(location.pathname)) return;
       const user = shown($(f.user));
       const pass = shown($(f.pass));
@@ -279,11 +296,16 @@
         await wait(1000);
         continue;
       }
+      if (platform === 'emsubmit' && !emSignInForm()) {
+        await wait(1000);
+        continue;
+      }
       const submit = (pass || user) && submitOf(pass || user, f);
       if (pass && submit) {
         // 找到了提交按钮才算一次尝试（被拒两次就停，免得账号被锁）
-        const err = loginErrorText();
-        // OpenReview 只提交一次，继续观察随后才出现的验证码或密码错误。
+        const error = loginErrorText();
+        const err = platform === 'emsubmit' && error ? 'Sign-in failed' : error;
+        // OpenReview 和 EM Identity 只提交一次，继续观察随后才出现的验证码或密码错误。
         if (submitted && !err) {
           await wait(1000);
           continue;
@@ -293,12 +315,13 @@
         if (user && user.value !== info.username) setValue(user, info.username);
         setValue(pass, info.password);
         await wait(400);
-        if (verification()) return send({ type: 'tracker:page', page: { kind: 'verification', url: location.href } });
-        submitted = platform === 'openreview';
+        if (verification()) return send({ type: 'tracker:page', page: { kind: platform === 'emsubmit' ? 'challenge' : 'verification', url: location.href } });
+        if (platform === 'emsubmit' && !emSignInForm()) return;
+        submitted = platform === 'openreview' || platform === 'emsubmit';
         submit.click();
         // 普通页面会跳走（跳回登录页时脚本重新开始）；没跳走多半是要验证，留给你。单页应用还在这里时（多半密码错了）再看一轮
         if (!f.spa) return;
-        await wait(platform === 'openreview' ? 1000 : 8000);
+        await wait(submitted ? 1000 : 8000);
         continue;
       }
       // 两步登录的第一步（只有邮箱）：邮箱被拒就停，留给你
@@ -306,8 +329,9 @@
       if (platform !== 'openreview' && user && !pass && submit && Date.now() - userAt > 10000) {
         setValue(user, info.username);
         await wait(400);
+        if (platform === 'emsubmit' && !emSignInForm()) return;
         submit.click();
-        userAt = Date.now();
+        userAt = platform === 'emsubmit' ? Infinity : Date.now();
       }
       await wait(1000);
     }
@@ -359,9 +383,9 @@
   function captureOn(getValues, { clickSelector, formSelector, keySelector }) {
     let sent = '';
     const fire = () => {
-      if (!capture) return;
+      if (!capture || (platform === 'emsubmit' && !emSignInForm())) return;
       const v = getValues();
-      const twoStep = platform === 'snapp' || platform === 'wiley';
+      const twoStep = platform === 'snapp' || platform === 'wiley' || platform === 'emsubmit';
       if (!v || (twoStep ? !v.username && !v.password : !v.username || !v.password)) return;
       // 同一次提交会同时触发点击和回车：同样的账号密码 3 秒内只发一次；改了密码再提交时照发
       const sig = `${v.username}\n${v.password}`;

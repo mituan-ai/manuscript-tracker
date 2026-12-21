@@ -5,6 +5,7 @@ import rex from './adapters/rex.js';
 import scholarone from './adapters/scholarone.js';
 import paperplaza, { css, ras } from './adapters/paperplaza.js';
 import tcct from './adapters/tcct.js';
+import emsubmit, { emSignedIn } from './adapters/emsubmit.js';
 import elsevier, { trackRef } from './adapters/elsevier.js';
 import iop from './adapters/iop.js';
 import aps, { parseApsEntries } from './adapters/aps.js';
@@ -18,7 +19,7 @@ import openreview, { openreviewProfile } from './adapters/openreview.js';
 import nestor from './adapters/nestor.js';
 import web, { toItems, originPattern, rekeyLegacy } from './adapters/web.js';
 import { siteOf, listUrl, NATIVE_HOSTS } from './lib/scan.js';
-import { s1SiteOf, parseS1Site, S1_SITE, s1Pattern, s1NeedsGrant, PERMISSION, SITE_PERMISSION, SESSION_SITES, LOGIN_PERMISSION, platformOrigins, connectionOrigins, pxpSite, PXP_SITE, pxpNeedsGrant, pxpPattern, ORCID_PERMISSION, SIAM_PERMISSION, MSUBMIT_PERMISSION, orcidKeyOf, orcidReturnOf, tandfLogin, nestorJournal } from './lib/hosts.js';
+import { s1SiteOf, parseS1Site, S1_SITE, s1Pattern, s1NeedsGrant, PERMISSION, SITE_PERMISSION, SESSION_SITES, LOGIN_PERMISSION, platformOrigins, connectionOrigins, pxpSite, PXP_SITE, pxpNeedsGrant, pxpPattern, ORCID_PERMISSION, SIAM_PERMISSION, MSUBMIT_PERMISSION, orcidKeyOf, orcidReturnOf, tandfLogin, nestorJournal, emJournal, emJournalCode } from './lib/hosts.js';
 import { noteOrcidUse, orcidInfo } from './lib/orcid.js';
 import { extract } from './lib/dom.js';
 import { credentialOriginOk, sleep, request, formWith } from './lib/http.js';
@@ -32,7 +33,7 @@ import { familyOf, familyOfS1, makeS1Clues, FAMILY_CHOICES, ACCOUNT_LABEL, PLATF
 import { L, B, loc, pair, mapB, setLang, resolveLang } from './lib/i18n.js';
 
 // 顺序有意义：ReX 先跑，ScholarOne 才知道要查哪些站点
-const ADAPTERS = [rex, scholarone, paperplaza, css, ras, tcct, elsevier, iop, aps, mdpi, wiley, aip, snapp, tandf, acs, openreview, nestor, web];
+const ADAPTERS = [rex, scholarone, paperplaza, css, ras, tcct, elsevier, emsubmit, iop, aps, mdpi, wiley, aip, snapp, tandf, acs, openreview, nestor, web];
 const byId = Object.fromEntries(ADAPTERS.map((a) => [a.id, a]));
 const TICK_MINUTES = 10;
 
@@ -460,6 +461,7 @@ async function onContentMessage(msg, sender) {
   const tabId = sender.tab?.id;
   switch (msg.type) {
     case 'tracker:hello': {
+      if (msg.platform === 'emsubmit' && !credentialOriginOk('emsubmit', sender.url)) return null;
       if (msg.platform === 'acs' && !credentialOriginOk('acs', sender.url)) return null;
       if (msg.platform === 'openreview' && !credentialOriginOk('openreview', sender.url)) return null;
       if (msg.platform === 'tandf' && !tandfLogin(sender.url)) return null;
@@ -543,7 +545,8 @@ async function captureCredential(msg, sender) {
   if (SESSION_SITES[msg.platform] && (await getPlatformState(msg.platform)).off) return { ok: false };
   if (msg.platform === 'openreview' && !(await getPlatformState('openreview')).connected) return { ok: false };
   const key = `capture:${sender.tab.id}`;
-  if (['wiley', 'snapp'].includes(msg.platform)) {
+  if (msg.platform === 'emsubmit' && !(await getPlatformState('emsubmit')).connected) return { ok: false };
+  if (['wiley', 'snapp', 'emsubmit'].includes(msg.platform)) {
     if (msg.username && !msg.password) {
       await chrome.storage.session.set({ [key]: { platform: msg.platform, username: msg.username, at: Date.now() } });
       return { ok: true };
@@ -686,6 +689,8 @@ async function noticeAcsDashboard(tabId, tab) {
 // 你打开了 Wiley、MDPI、Springer Nature 登录后的稿件页（这些页面没有页面脚本）；AIP 由页面脚本报告（见 noticeSession）
 chrome.tabs.onUpdated.addListener(async (tabId, info, tab) => {
   if (clearing || isWorkerTab(tabId)) return;
+  if ((info.status === 'complete' || (info.url && tab.status === 'complete')) && SESSION_SITES.emsubmit.pages.test(tab.url))
+    return sessionPage('emsubmit', tab);
   if ((info.status === 'complete' || info.url) && SESSION_SITES.acs.pages.test(tab.url || '')) return noticeAcsDashboard(tabId, tab);
   // OpenReview 也会在同一页切换路由。首页允许匿名打开，必须确认已拿到登录档案才记账号。
   if ((info.status === 'complete' || (info.url && tab.status === 'complete')) && /^https:\/\/openreview\.net\//.test(tab.url || '')) {
@@ -721,8 +726,17 @@ const sessionPageOf = (url = '') => Object.keys(SESSION_SITES).find((k) => k !==
 // 打开了登录后的页面，说明你在用它：没连接的自动连上（你断开过的除外），新的 AIP、SIAM 期刊加进来，马上查询；
 // 已连接、而平台还停在「登录已过期」或「被拦截」时（AIP：打开的正是登录过期的那本期刊），一分钟后再查一次
 async function sessionPage(id, tab) {
+  const started = epoch;
   const st = await getPlatformState(id);
   if (st.off) return;
+  if (id === 'emsubmit') {
+    const journal = emJournal(tab.url);
+    if (!journal || !await chrome.permissions.contains({ origins: platformOrigins(id) })) return;
+    if (!await emSignedIn(request, journal).catch(() => false) || clearing || started !== epoch) return;
+    await settleCapture(tab.id, tab.url, false, false, id);
+    if (clearing || started !== epoch) return;
+    await updatePlatformState(id, (cur) => cur.off ? cur : { ...cur, journal });
+  }
   if (!st.connected || (id === 'aip' && !st.sites?.[pxpSite(tab.url)])) {
     await connectSession(id, [tab], `打开了 ${SESSION_SITES[id].name} 的页面`);
     return;
@@ -939,7 +953,7 @@ async function mergeWebRows(site, rows, { url, journal, family, first = false, c
 
 /** 你打开已添加网站的页面时，页面脚本把页面交过来识别。 */
 async function onWebPage(msg, sender) {
-  if (!sender.url || pxpSite(sender.url) || isWorkerTab(sender.tab?.id)) return { ok: false };
+  if (!sender.url || emJournal(sender.url) || pxpSite(sender.url) || isWorkerTab(sender.tab?.id)) return { ok: false };
   // 识别期间你移除了网站或全部清除：结果不再写回
   const gen = generation.web;
   const myEpoch = epoch;
@@ -973,6 +987,7 @@ async function collectBackup() {
     const st = await getPlatformState(k);
     // AIP 只带读成功过的期刊（只打开过登录页的不算）
     if (st.off) sessions[k] = { off: true };
+    else if (st.connected && k === 'emsubmit') sessions[k] = { connected: true, journal: emJournalCode(st.journal) };
     else if (st.connected) sessions[k] = { connected: true, sites: Object.fromEntries(Object.entries(st.sites || {}).filter(([, v]) => v.okAt).map(([site, v]) => [site, { journal: v.journal }])) };
   }
   const pages = Object.values((await getPlatformState('web')).pages || {}).map(({ site, url, journal, more, family }) =>
@@ -1021,7 +1036,8 @@ async function restoreBackup(b, alive, replace) {
         }
       }
       if (!st.connected) result.platforms.push(def.name);
-      patch[`state:${id}`] = { ...st, connected: true, off: false, ...(id === 'aip' && { sites }) };
+      patch[`state:${id}`] = { ...st, connected: true, off: false, ...(id === 'aip' && { sites }),
+        ...(id === 'emsubmit' && !st.journal && { journal: emJournalCode(src.journal) }) };
     }
 
     const webState = await getPlatformState('web');
@@ -1030,7 +1046,7 @@ async function restoreBackup(b, alive, replace) {
       if (!URL.canParse(p?.url)) continue;
       const u = new URL(p.url);
       const site = siteOf(u.href);
-      if (!/^https?:$/.test(u.protocol) || NATIVE_HOSTS.test(u.hostname) || Object.hasOwn(pages, site)) continue;
+      if (!/^https?:$/.test(u.protocol) || NATIVE_HOSTS.test(u.hostname) || emJournal(u.href) || Object.hasOwn(pages, site)) continue;
       pages[site] = { site, url: listUrl(u.href), journal: cut(p.journal || site, 120), more: strArr(p.more).filter((x) => sameOrigin(x, u.origin)).map(listUrl).slice(0, 5), addedAt: Date.now(), ...(FAMILY_CHOICES.web.includes(p.family) && { family: p.family }) };
       result.pages++;
     }
@@ -1139,7 +1155,7 @@ async function uiState() {
     }))),
     // 你断开过的（打开它的页面时不会自动连上）
     sessionOff: (await Promise.all(Object.keys(SESSION_SITES).map(async (k) => (await getPlatformState(k)).off && k))).filter(Boolean),
-    granted: Object.fromEntries(await Promise.all(Object.entries(SITE_PERMISSION).map(async ([k, o]) => [k, await chrome.permissions.contains({ origins: [o] })]))),
+    granted: Object.fromEntries(await Promise.all(Object.entries(SITE_PERMISSION).map(async ([k, o]) => [k, await chrome.permissions.contains({ origins: k === 'emsubmit' ? platformOrigins(k) : [o] })]))),
     loginGranted: Object.fromEntries(await Promise.all(Object.entries(LOGIN_PERMISSION).map(async ([k, o]) => [k, await chrome.permissions.contains({ origins: [o] })]))),
     s1Rejected: rejectedSites('scholarone', s1.rejected, creds.creds),
     web: await webPages(),
@@ -1251,9 +1267,10 @@ async function onUiMessage(msg) {
         const journal = id === 'aip' && pxpSite(msg.url);
         const origins = connectionOrigins(id, journal ? pxpPattern(journal) : undefined);
         if (!(await chrome.permissions.contains({ origins }))) return { ok: false };
-        if (id === 'tandf' || id === 'acs' || id === 'openreview' || id === 'nestor') await syncLoginScripts();
-        if (id === 'nestor') {
-          const code = nestorJournal(msg.url) || (await chrome.tabs.query({ url: SITE_PERMISSION.nestor })).map((t) => nestorJournal(t.url)).find(Boolean);
+        if (id === 'emsubmit' || id === 'tandf' || id === 'acs' || id === 'openreview' || id === 'nestor') await syncLoginScripts();
+        if (id === 'nestor' || id === 'emsubmit') {
+          const journalOf = id === 'nestor' ? nestorJournal : emJournal;
+          const code = journalOf(msg.url) || (await chrome.tabs.query({ url: SITE_PERMISSION[id] })).map((t) => journalOf(t.url)).find(Boolean);
           if (code) await patchPlatformState(id, { journal: code });
         }
         // AIP 按期刊加：在期刊网站上点的「连接」带着那个网址；在账号页点的，加上已经打开的 AIP 期刊
@@ -1264,7 +1281,7 @@ async function onUiMessage(msg) {
       invalidate(id);
       // off：你断开的，打开它的页面时不再自动连回去；还在暂存、没确认的登录也丢掉
       for (const [k, c] of Object.entries(await chrome.storage.session.get(null))) if (k.startsWith('capture:') && c?.platform === id) await chrome.storage.session.remove(k);
-      if (id === 'nestor') await patchPlatformState(id, { journal: null });
+      if (id === 'nestor' || id === 'emsubmit') await patchPlatformState(id, { journal: null });
       await patchPlatformState(id, id === 'aip' ? { connected: false, off: true, sites: null, expired: null, verify: null } : { connected: false, off: true });
       invalidate(id);
       // 保存的账号一起删掉（AIP 还有各期刊的）：断开就是不再用它
@@ -1295,7 +1312,7 @@ async function onUiMessage(msg) {
     }
     case 'ui:webAdd': {
       const u = new URL(String(msg.url));
-      if (!/^https?:$/.test(u.protocol) || NATIVE_HOSTS.test(u.hostname) || pxpSite(u.href)) return { ok: false, error: L('这个网站不需要这样添加', 'This site does not need to be added this way') };
+      if (!/^https?:$/.test(u.protocol) || NATIVE_HOSTS.test(u.hostname) || emJournal(u.href) || pxpSite(u.href)) return { ok: false, error: L('这个网站不需要这样添加', 'This site does not need to be added this way') };
       const site = siteOf(u.href);
       const first = !(await getPlatformState('web')).pages?.[site];
       const page = await mergeWebRows(site, Array.isArray(msg.rows) ? msg.rows : [], { url: u.href.split('#')[0], journal: cut(msg.journal, 120), family: msg.family, first, alive });

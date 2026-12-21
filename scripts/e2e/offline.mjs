@@ -67,6 +67,105 @@ try {
     globalThis.fetch = async (url) => new Response(JSON.stringify(url.includes('tracker/')
       ? { PubdNumber: 'DEMO-123', JournalName: 'Demo', Status: 3 } : { stage: 0 }), { headers: { 'Content-Type': 'application/json' } });
   });
+  // 新版 EM 同域的旧作者菜单仍走通用识别。这里让浏览器实际分发标签页事件、注入登录脚本。
+  const emSite = 'https://submit.editorialmanager.com';
+  const emBoard = emSite + '/DEMO/submissions';
+  const emApi = 'https://core.submit.editorialmanager.com/core/v1/user/';
+  const emId = 'https://id.editorialmanager.com';
+  const draft = { id: 'draft', journal: 'DEMO', status: 'INIT', submittedTime: null, metadata: null };
+  const emPaper = { id: 'paper', journal: 'OTHER', journalTitle: 'Other journal', status: 'SUBMITTED',
+    submittedTime: '2026-05-02T13:00:00Z', updatedTime: '2026-05-03T10:00:00Z',
+    emStatus: 'Under Review', emNumber: 'OTHER-D-26-00123', metadata: { title: 'An example paper' } };
+  await sw.evaluate(({ api, draft }) => {
+    const fetch = globalThis.fetch;
+    globalThis.em = { calls: [], signedIn: false, rows: [draft] };
+    globalThis.fetch = async (url, opts) => {
+      if (!url.startsWith(api)) return fetch(url, opts);
+      const path = url.slice(api.length);
+      em.calls.push([path, opts.method, opts.credentials]);
+      if (!em.signedIn) return new Response('{}', { status: 401 });
+      if (path === 'session/DEMO') return Response.json({ userId: 'private-user', emails: ['private@example.invalid'] });
+      if (path === 'submissions') return Response.json(em.rows);
+      return new Response('', { status: 404 });
+    };
+    const create = chrome.windows.create.bind(chrome.windows);
+    chrome.windows.create = (opts) => {
+      if (opts.url?.startsWith('https://submit.editorialmanager.com/')) em.window = [opts.url, opts.state];
+      return create(opts);
+    };
+  }, { api: emApi, draft });
+  await ctx.route(emBoard, (route) => route.fulfill({ contentType: 'text/html', body: '<main>Submissions</main>' }));
+  const emTab = await ctx.newPage();
+  await emTab.goto(emBoard);
+  await waitUntil(() => sw.evaluate(() => em.calls.length > 0), () => '未检查 EM 登录状态');
+  assert.equal((await send('state')).sessions.emsubmit, null);
+  await sw.evaluate(() => { em.signedIn = true; });
+  await emTab.evaluate(() => history.pushState({}, '', '?ready'));
+  await waitUntil(async () => (await send('state')).platforms.emsubmit?.status === 'ok', () => 'EM 登录后没有自动连接');
+  assert.equal((await send('state')).platforms.emsubmit.count, 0);
+  assert.deepEqual(await sw.evaluate(() => em.calls), [
+    ['session/DEMO', 'GET', 'include'], ['session/DEMO', 'GET', 'include'], ['submissions', 'GET', 'include'],
+  ]);
+  assert.ok((await send('session', { id: 'emsubmit', connect: false })).ok);
+  await emTab.goto(emBoard);
+  await emTab.close();
+  assert.equal((await send('state')).sessions.emsubmit, null);
+  await sw.evaluate((paper) => em.rows.push(paper), emPaper);
+  await p.goto(base + 'popup.html');
+  await p.evaluate(async (url) => {
+    chrome.tabs.query = async () => [{ id: 1, url }];
+    chrome.permissions.contains = async () => false;
+    globalThis.requests = [];
+    chrome.permissions.request = async ({ origins }) => { globalThis.requests.push(origins); return true; };
+    await import('./popup.js?mock-emsubmit');
+  }, emBoard);
+  await p.click('#hereSession');
+  await p.waitForSelector('#here .slim');
+  await idle();
+  assert.deepEqual(await p.evaluate(() => globalThis.requests), [[emSite + '/*', 'https://core.submit.editorialmanager.com/*', emId + '/*']]);
+  const emState = await send('state');
+  assert.equal(emState.platforms.emsubmit.count, 1);
+  assert.equal(emState.items['emsubmit:paper'].url, emSite + '/OTHER/submissions');
+  assert.equal(emState.items['emsubmit:paper'].status, 'Under Review');
+  assert.doesNotMatch(JSON.stringify(emState), /private-user|private@example|emsubmit:draft/);
+  await open('accounts/elsevier');
+  await p.waitForSelector('[data-session=emsubmit] [data-edit]');
+  await sw.evaluate(() => { em.signedIn = false; });
+  await ctx.route(emId + '/**', (route) => route.fulfill({ contentType: 'text/html', body: '<main>Sign in</main>' }));
+  await send('refresh', { id: 'emsubmit' });
+  await idle(12000);
+  assert.equal((await send('state')).platforms.emsubmit.status, 'need-human');
+  assert.deepEqual(await sw.evaluate(() => em.window), [emBoard, 'minimized']);
+  let emLogin;
+  await ctx.route(emId + '/**', (route) => {
+    emLogin = new URL(route.request().url());
+    return route.fulfill({ contentType: 'text/html', body: `<form method="post">
+      <input id="bdd-email" type="email"><button id="bdd-elsPrimaryBtn" type="submit">Continue</button>
+    </form><script>
+      document.querySelector('form').onsubmit = function (e) {
+        e.preventDefault();
+        if (this.elements[0].value === 'demo@example.invalid')
+          this.innerHTML = '<input type="password"><button type="submit">Sign in</button>';
+        else if (this.elements[0].value === 'offline-only') location.href = '${emSite}/DEMO/login-callback';
+      };
+    </script>` });
+  });
+  await ctx.route(emSite + '/DEMO/login-callback', async (route) => {
+    await sw.evaluate(() => { em.signedIn = true; em.rows[1].emStatus = 'Accepted'; });
+    return route.fulfill({ contentType: 'text/html', body: `<script>location.replace('${emBoard}')</script>` });
+  });
+  assert.ok((await send('saveCred', { id: 'emsubmit', username: 'demo@example.invalid', password: 'offline-only' })).ok);
+  await idle(15000);
+  assert.equal(emLogin.searchParams.get('provider'), 'ELSEVIER');
+  assert.equal(emLogin.searchParams.get('redirectUrl'), emSite + '/DEMO/login-callback');
+  const renewed = await send('state');
+  assert.equal(renewed.platforms.emsubmit.status, 'ok', renewed.platforms.emsubmit.message);
+  assert.equal(renewed.items['emsubmit:paper'].status, 'Accepted');
+  assert.ok(!ctx.pages().some((tab) => tab.url() === emBoard || tab.url().startsWith(emId)));
+  assert.ok((await send('session', { id: 'emsubmit', connect: false })).ok);
+  await open('settings');
+  console.log('✓ Elsevier 新版投稿会话确认、自动连接、三站授权、跨刊读取、排除草稿、401 续登和两步登录');
+
   const ids = ['AA-10000', 'BB-20000', 'CC-30000'];
   const add = (text) => send('setIds', { kind: 'iop', text, append: true });
   const results = await Promise.all(ids.map(add));
@@ -155,6 +254,8 @@ try {
   assert.equal((await send('state')).creds.trackCounts.iop, 1);
   console.log('✓ 并发追加、快照冲突、损坏库、密钥丢失、恢复和清空');
   await sw.evaluate(async () => {
+    // 清空和后台重启会重新创建定时检查，避免它与后面的手动连接同时查询。
+    await chrome.alarms.clear('tick');
     const row = (id, status) => ({ key: 'web:demo:' + id, platform: 'web', venue: 'Demo Journal', manuscriptId: id, status, lastChangedAt: Date.now() });
     const old = row('OLD-1', 'Major Revision');
     const result = row('NEW-2', 'Accepted');
