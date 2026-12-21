@@ -262,7 +262,7 @@ async function offerWeb(s, tab, journalName, rows, truncated, folders = [], fram
     // 已在追踪：顺手用当前页面更新
     const saved = await send('ui:webAdd', { url: tab.url, rows, folders });
     if (!saved?.ok) return saveFailed();
-    grantPattern = originPattern(tab.url);
+    grantPattern = originPattern(tracked.url);
     const grant = tracked.granted ? '' : ` · <a href="#" id="hereGrant">${L('允许后台更新', 'Allow background updates')}</a>`;
     return slim(L(`正在追踪「${esc(tracked.journal)}」`, `Tracking ${esc(tracked.journal)}`), L(`已根据本页更新 ${rows.length} 篇稿件`, `Updated ${rows.length} manuscript${rows.length === 1 ? '' : 's'} from this page`) + grant + limit);
   }

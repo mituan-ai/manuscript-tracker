@@ -355,7 +355,15 @@ try {
     const page = { site, url, journal: 'AGU Advances', more: [url], lastOkAt: 10 };
     const old = { key: oldKey, platform: 'web', site, url, venue: page.journal, manuscriptId: '2026AV000001', title: 'Synthetic title', submittedAt: 5,
       status: 'Submitted', history: [{ status: 'Submitted', at: 10, initial: true }], unseen: true, unlinked: ['EX-2'] };
-    await chrome.storage.local.set({ items: { [oldKey]: old }, 'state:web': { pages: { [site]: page } } });
+    const pages = { [site]: page }, items = { [oldKey]: old };
+    for (const [host, addedAt] of [['www', 20], ['submit', 10]]) {
+      const site = (host === 'www' ? '' : 'submit.') + 'editorialmanager.com/demo';
+      const url = 'https://' + host + '.editorialmanager.com/Demo/list';
+      pages[site] = { site, url, journal: 'Demo', addedAt };
+      const key = 'web:' + site + ':EM-1';
+      items[key] = { ...old, key, site, url, manuscriptId: 'EM-1', unseen: host === 'www' };
+    }
+    await chrome.storage.local.set({ items, 'state:web': { pages } });
   }, { site, aguHome, oldKey });
   const legacy = await send('exportBackup', { password });
   assert.ok(legacy.ok);
@@ -369,6 +377,17 @@ try {
   assert.equal(migrated.items[aguKey].unseen, true);
   assert.deepEqual(migrated.sessions.aip.sites, [[site, 'AGU Advances']]);
   assert.doesNotMatch(JSON.stringify(migrated.sessions.aip), /temporary/);
+  const em = 'editorialmanager.com/demo';
+  const repeat = await send('webAdd', { url: 'https://www.editorialmanager.com/DEMO/list',
+    folders: ['https://www.editorialmanager.com/DEMO/other'], rows: [{ id: 'EM-1', status: 'Submitted' }] });
+  assert.equal(repeat.first, false);
+  const refreshed = await send('state');
+  assert.deepEqual(refreshed.web.map((w) => [w.site, w.host, w.count, w.more || []]), [[em, 'submit.editorialmanager.com', 1, []]]);
+  const emRows = Object.values(refreshed.items).filter((it) => it.platform === 'web');
+  assert.deepEqual(emRows.map((it) => [it.key, it.history.length, !!it.unseen]), [['web:' + em + ':EM-1', 1, false]]);
+  assert.ok((await send('webRemove', { site: em })).ok);
+  assert.ok(!Object.values((await send('state')).items).some((it) => it.platform === 'web'));
+  console.log('✓ EM 旧站合并、跨入口更新、保留已读与同源授权、移除站点');
   await p.goto(base + 'popup.html');
   const agu = {
     home: '<div id="author-contents"><a href="?form_type=view_ms&ms_id=123">Check Status</a></div>',
