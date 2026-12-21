@@ -130,6 +130,18 @@
   const IEEE_PASS = 'input[name="pf.pass"], #password';
 
   async function workerIeee(info) {
+    // 只借会话时不点击、不填表。统一登录也会途经 ieee.org，看到表单才算需要账号。
+    if (!info.username) {
+      const report = (kind) => send({ type: 'tracker:page', page: { kind, url: location.href } });
+      const challenge = 'input[name*=captcha i], iframe[src*=captcha i], #captcha-container, #challenge-form, .cf-turnstile, input[autocomplete=one-time-code]';
+      for (let i = 0; i < 60 && alive(); i++) {
+        if ([...document.querySelectorAll(challenge)].some(shown)) return report('challenge');
+        if (platform === 'rex') return report('other');
+        if (shown($(IEEE_USER)) && shown($(IEEE_PASS))) return report('login');
+        await wait(1000); // 等稍后才显示的表单
+      }
+      return;
+    }
     await send({ type: 'tracker:page', page: { kind: 'other', url: location.href } });
     // ieee.org 的注册页：先切到登录
     const signinLink = $('a.ca-signin-link');
@@ -140,7 +152,7 @@
     }
     const user = $(IEEE_USER);
     const pass = $(IEEE_PASS);
-    if (!user || !pass || !info.username) return;
+    if (!user || !pass) return;
     const errEl = [...document.querySelectorAll('.error, .alert, [class*=error], [id*=error]')].find((e) => e.offsetParent && /incorrect|invalid|failed|not recogni|locked/i.test(textOf(e)));
     const ok = await send({ type: 'tracker:attempt', error: errEl ? textOf(errEl).slice(0, 160) : undefined });
     if (!ok?.ok) return;

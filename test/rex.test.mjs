@@ -1,7 +1,12 @@
 // IEEE Author Portal 的虚构看板。分别检查接口、适配器和面板三个环节的数量。
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
+import { parseHTML } from 'linkedom';
+import './fake.mjs';
 import rex from '../adapters/rex.js';
+import { getWorker, onWorkerPage, signInWindow } from '../lib/worker.js';
 import { snapshot } from '../lib/store.js';
 import { resolveItems } from '../lib/normalize.js';
 import { pair } from '../lib/i18n.js';
@@ -11,6 +16,86 @@ const card = (ref, state = 'Rejected', data = {}) => ({
   actualStage: { data: { editorialReferenceCode: ref, state, eeoSystem: 'S1M', ...data } },
 });
 const four = [1, 2, 3, 4].map((n) => card('DEMO-' + n));
+
+const loginScript = readFileSync(new URL('../content/login.js', import.meta.url), 'utf8');
+const ieee = 'https://services10.ieee.org/login';
+const form = '<input name="pf.username"><input name="pf.pass" type="password"><button type="submit">Sign in</button>';
+
+// 使用真实的窗口轮询和登录脚本，只替换浏览器 API、网络和等待时间。
+function expiredSession(t, pages, account = null) {
+  const events = [];
+  t.mock.method(globalThis, 'setTimeout', (fn) => setImmediate(fn));
+  chrome.windows = {
+    async create(opts) {
+      assert.deepEqual(opts, { url: rex.openUrl, state: 'minimized', focused: false, type: 'normal' });
+      events.push('open');
+      return { id: 10, tabs: [{ id: 11 }] };
+    },
+    async remove(id) { assert.equal(id, 10); events.push('close'); },
+  };
+  chrome.tabs = { async get(id) {
+    const page = pages.shift();
+    if (!page) { events.push('extra poll'); return null; }
+    const { url, html = '', delayed = false } = page;
+    events.push(url);
+    const { document, Event } = parseHTML('<html><body><form>' + html + '</form></body></html>');
+    let visible = !delayed;
+    for (const el of document.querySelectorAll('*')) el.getClientRects = () => visible ? [{}] : [];
+    document.addEventListener('click', () => events.push('click'));
+    const runtime = { id: 'demo', onMessage: { addListener() {} }, async sendMessage(msg) {
+      if (msg.type === 'tracker:hello') return { role: 'worker', ...(url === ieee ? account : null) };
+      if (msg.type === 'tracker:page') onWorkerPage(id, msg.page);
+      if (msg.type === 'tracker:attempt') events.push('attempt');
+      return { ok: true };
+    } };
+    const window = {};
+    window.top = window;
+    runInNewContext(loginScript, { chrome: { runtime }, window, document, location: new URL(url), URL, Event,
+      setTimeout(fn) { visible = true; fn(); } });
+    await new Promise(setImmediate);
+    return { url, status: 'complete' };
+  } };
+  t.after(() => { delete chrome.windows; delete chrome.tabs; assert.equal(getWorker(11), undefined); });
+  const ctx = {
+    platform: 'rex', getCred: async (id) => id === 'ieee' ? account : null,
+    getState: async () => ({}), setState() {}, log() {},
+    async request() {
+      events.push('search');
+      if (events.length === 1) return { status: 401 };
+      return { status: 200, contentType: 'application/json', text: JSON.stringify({ hits: four }) };
+    },
+    signIn(opts) {
+      assert.equal(opts.credId ?? null, account ? 'ieee' : null);
+      return signInWindow(ctx, opts);
+    },
+  };
+  return { events, ctx };
+}
+
+test('ReX 无账号时等统一登录跳回 ReX 域再查稿件，只开一次窗口', async (t) => {
+  const back = new URL('/api/dashboard/2/submissions/_search', rex.openUrl).href;
+  const { ctx, events } = expiredSession(t, [{ url: ieee }, { url: back }]);
+  assert.equal((await rex.run(ctx)).items.length, 4);
+  assert.deepEqual(events, ['search', 'open', ieee, back, 'search', 'close']);
+});
+
+test('ReX 无账号时识别稍后显示的 IEEE 登录表单，首次轮询即关窗并提示登录', async (t) => {
+  const { ctx, events } = expiredSession(t, [{ url: ieee, html: form, delayed: true }]);
+  await assert.rejects(rex.run(ctx), { code: 'need-credential', message: /请登录一次 IEEE/ });
+  assert.deepEqual(events, ['search', 'open', ieee, 'close']);
+});
+
+test('ReX 无账号遇到人机验证时留窗，不提交登录表单', async (t) => {
+  const { ctx, events } = expiredSession(t, [{ url: ieee, html: form + '<input name="captcha">' }]);
+  await assert.rejects(rex.run(ctx), { code: 'need-human', keep: true, windowId: 10 });
+  assert.deepEqual(events, ['search', 'open', ieee]);
+});
+
+test('ReX 有账号时仍自动提交 IEEE 登录表单后查稿件', async (t) => {
+  const { ctx, events } = expiredSession(t, [{ url: ieee, html: form }, { url: rex.openUrl }], { username: 'demo', password: 'test' });
+  assert.equal((await rex.run(ctx)).items.length, 4);
+  assert.deepEqual(events, ['search', 'open', ieee, 'attempt', 'click', rex.openUrl, 'search', 'close']);
+});
 
 async function run(pages, known = []) {
   const logs = [], requests = [], journals = [];
