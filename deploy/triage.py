@@ -6,7 +6,7 @@ import os
 import re
 import time
 
-CURRENT_VERSION = os.environ.get('MT_EXTENSION_VERSION', '1.5.0')
+CURRENT_VERSION = os.environ.get('MT_EXTENSION_VERSION', '1.5.1')
 TYPES = {
     'vault': ('P1', '账号库读取失败'),
     'empty': ('P2', '查询返回空列表'),
