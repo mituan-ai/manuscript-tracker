@@ -1980,7 +1980,7 @@ try {
         'wiley:TEST': { key: 'wiley:TEST', platform: 'wiley', status: 'Under Review' },
       },
     }));
-    await p.waitForSelector('#mine [data-family=ieee]');
+    await p.waitForSelector('#mine [data-family=ieee] [data-expand]');
     const checkDraft = async () => {
       await expandedRow('ieee');
       assert.deepEqual(await user.evaluate((input) => [input.value, document.activeElement === input, input.selectionStart, input.selectionEnd]),
@@ -1988,7 +1988,7 @@ try {
     };
     await checkDraft();
     await sw.evaluate(() => chrome.storage.local.set({ platforms: { wiley: { status: 'auth-rejected' } } }));
-    await p.waitForSelector('#mine .fam:first-child[data-family=wiley]');
+    await p.waitForSelector('#mine .fam:first-child[data-family=wiley] [data-expand]');
     await checkDraft();
     await p.evaluate(async () => {
       const { setCredential } = await import('../lib/vault.js');
@@ -2010,7 +2010,7 @@ try {
       const layout = await p.evaluate(async () => {
         await document.fonts.ready;
         const mine = document.querySelector('#mine');
-        const rows = [...mine.children];
+        const rows = [...mine.querySelectorAll('.summary')];
         const tiles = [...document.querySelectorAll('#more .platform-row')].filter((el) => el.offsetHeight);
         const heights = (els) => [...new Set(els.map((el) => el.offsetHeight))];
         const reasons = [...mine.querySelectorAll('[data-fix] button')].map((b) => {
@@ -2019,7 +2019,7 @@ try {
           return label.width > 0 && rect.left > label.right;
         });
         const aligned = rows.every((row) => {
-          const box = row.querySelector('.summary').getBoundingClientRect();
+          const box = row.getBoundingClientRect();
           const arrow = row.querySelector('.chevron').getBoundingClientRect();
           const fields = [...row.querySelectorAll('.platform-name,[data-user],[data-count],[data-reason],[data-fix],.chevron')]
             .filter((el) => el.offsetWidth).map((el) => el.getBoundingClientRect());
@@ -2040,13 +2040,23 @@ try {
       assert.ok(layout.aligned, '账号、状态、稿件数、操作和箭头应各自对齐且互不遮挡 ' + width);
       assert.ok(layout.overflow <= 0, '账号页横向溢出 ' + width);
       if (width >= 1100) {
-        const neighbor = p.locator('#mine .fam').nth(1);
-        const before = await neighbor.boundingBox();
-        await toggle('wiley').click();
-        await expandedRow('wiley');
-        assert.deepEqual(await neighbor.boundingBox(), before, '展开左列不改变右侧平台的位置和大小');
-        assert.ok((await row('wiley').boundingBox()).height > before.height);
-        await toggle('wiley').click();
+        const positions = () => p.locator('#mine .summary').evaluateAll((rows) =>
+          rows.map((el) => [el.parentElement.dataset.family, el.offsetLeft, el.getBoundingClientRect().top + scrollY, el.offsetWidth, el.offsetHeight]));
+        const before = await positions();
+        for (const [index, [id]] of before.entries()) {
+          await toggle(id).click();
+          await expandedRow(id);
+          const detail = await row(id).locator('.body').boundingBox();
+          const grid = await p.locator('#mine').boundingBox();
+          assert.equal(detail.x, grid.x);
+          assert.equal(detail.width, grid.width);
+          assert.equal(detail.y + await p.evaluate(() => scrollY), before[index][2] + before[index][4], '详情紧跟原行');
+          assert.deepEqual(await positions(), before.map(([family, x, y, w, h], i) =>
+            [family, x, y + (Math.floor(i / 2) > Math.floor(index / 2) ? detail.height : 0), w, h]),
+            '同排位置不变，后续行整体下移并保留顺序');
+          await toggle(id).click();
+          assert.deepEqual(await positions(), before, '收起后恢复两列');
+        }
       }
     }
     await row('wiley').locator('[data-resolve]').click();
@@ -2069,7 +2079,10 @@ try {
     await expandedRow('ieee');
     assert.ok(await row('ieee').locator('[data-papercept]').isVisible());
     assert.equal(await p.locator('#papercept-forms').isVisible(), false);
-    for (const alreadyOpen of [true, false, true]) {
+    assert.match(await row('ieee').locator('.adv summary').innerText(), /^(高级|Advanced)$/);
+    assert.equal(await p.locator('#view-accounts .hint, #view-accounts .opt').count(), 0);
+    for (const [width, alreadyOpen] of [[1440, true], [390, false], [1024, true]]) {
+      await p.setViewportSize({ width, height: 850 });
       if (!alreadyOpen) await toggle('ieee').click();
       assert.equal(await toggle('ieee').getAttribute('aria-expanded'), String(alreadyOpen));
       await p.locator('#conferences .shortcut').click();
@@ -2079,10 +2092,24 @@ try {
         assert.equal(await form.count(), 1);
         assert.ok(await form.isVisible());
       }
+      const css = await p.locator('form[data-id=css]').boundingBox();
+      const ras = await p.locator('form[data-id=ras]').boundingBox();
+      if (width === 390) assert.ok(css.y + css.height < ras.y && css.x === ras.x);
+      else assert.ok(css.x + css.width < ras.x && css.y === ras.y);
+      assert.equal((await row('ieee').locator('.body').boundingBox()).width, (await p.locator('#mine').boundingBox()).width);
+      assert.doesNotMatch(await row('ieee').innerText(), /css\.paperplaza|ras\.papercept|未填写|Not added|可选|Optional/);
       assert.ok(await p.locator('form[data-id=css] input[name=username]').evaluate((i) =>
         document.activeElement === i && i.getBoundingClientRect().top >= document.querySelector('.bar').getBoundingClientRect().bottom &&
         i.getBoundingClientRect().bottom <= innerHeight));
     }
+    const pin = p.locator('form[data-id=css] input[name=username]');
+    await pin.fill('12345');
+    await pin.evaluate((input) => input.setSelectionRange(1, 4));
+    await sw.evaluate(() => chrome.storage.local.set({ platforms: {} }));
+    await p.waitForSelector('#mine .fam:first-child[data-family=ieee] [data-expand]');
+    await expandedRow('ieee');
+    assert.deepEqual(await pin.evaluate((input) => [input.value, document.activeElement === input, input.selectionStart, input.selectionEnd]),
+      ['12345', true, 1, 4]);
     for (const id of ['css', 'ras']) {
       await p.evaluate(async (id) => {
         const { setCredential, removeCredential } = await import('../lib/vault.js');
@@ -2092,7 +2119,7 @@ try {
       await p.waitForSelector('[data-cred=' + id + '][data-saved="1"]');
       assert.equal(await p.locator('#conferences .shortcut').isVisible(), false);
     }
-    console.log('✓ 账号页双列和窄屏布局、添加平台网格、键盘、跨组刷新保留焦点和选区、旧链接、ScholarOne 改归属、PaperCept 共用表单');
+    console.log('✓ 账号页通栏详情、双列和窄屏布局、添加平台网格、键盘、跨组刷新保留焦点和选区、旧链接、ScholarOne 改归属、PaperCept 共用表单');
     await open('settings');
     await p.evaluate(async () => {
       globalThis.fetch = async (_url, o) => {

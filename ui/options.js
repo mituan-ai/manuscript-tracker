@@ -299,25 +299,21 @@ const SLOTS = {
   ieee: [
     {
       cred: 'scholarone', adapter: 'scholarone', label: L('ScholarOne 账号', 'ScholarOne account'), user: L('User ID（通常是邮箱）', 'User ID (usually your email)'),
-      hint: L('用于 mc.manuscriptcentral.com 上的 IEEE 期刊。其他站点可单独填写。', 'For IEEE journals on mc.manuscriptcentral.com. Other sites can use separate accounts.'),
     },
     {
       cred: 'ieee', adapter: 'rex', label: L('IEEE 账号', 'IEEE account'), optional: true, user: L('IEEE 账号邮箱', 'IEEE account email'),
-      hint: L('ieee.org 账号，用来找到你投稿的期刊。', 'Your ieee.org account, used to find the journals you submitted to.'),
     },
   ],
   papercept: [
     {
       cred: 'css', adapter: 'css', perm: PERMISSION.css, optional: true, label: L('IEEE CSS（TAC、CDC、ACC）', 'IEEE CSS (TAC, CDC, ACC)'), user: L('PIN / 邮箱', 'PIN / email'),
-      hint: L('css.paperplaza.net 的 PIN 和密码。', 'PIN and password for css.paperplaza.net.'),
     },
     {
       cred: 'ras', adapter: 'ras', perm: PERMISSION.ras, optional: true, label: L('IEEE RAS（RA-L、ICRA、IROS）', 'IEEE RAS (RA-L, ICRA, IROS)'), user: L('PIN / 邮箱', 'PIN / email'),
-      hint: L('使用 ras.papercept.net 单独的 PIN 和密码。', 'Use your separate login for ras.papercept.net.'),
     },
   ],
-  ifac: [{ cred: 'paperplaza', adapter: 'paperplaza', label: L('PaperPlaza 账号', 'PaperPlaza account'), user: L('PIN / 邮箱 / ORCID', 'PIN / email / ORCID'), hint: L('PIN、邮箱或 ORCID 都可以。', 'PIN, email or ORCID all work.') }],
-  tcct: [{ cred: 'tcct', adapter: 'tcct', label: L('TCCT 账号', 'TCCT account'), user: 'PIN', hint: L('TCCT 投稿系统的 PIN 和密码。', 'PIN and password for the TCCT submission system.') }],
+  ifac: [{ cred: 'paperplaza', adapter: 'paperplaza', label: L('PaperPlaza 账号', 'PaperPlaza account'), user: L('PIN / 邮箱 / ORCID', 'PIN / email / ORCID') }],
+  tcct: [{ cred: 'tcct', adapter: 'tcct', label: L('TCCT 账号', 'TCCT account'), user: 'PIN' }],
 };
 
 /** 按账号 id 找账号格（卡片里按接入块排，不再按卡片分组）。 */
@@ -327,7 +323,6 @@ const SLOT = Object.fromEntries(Object.values(SLOTS).flat().map((x) => [x.cred, 
 const ID_SLOTS = {
   elsevier: {
     label: L('投稿追踪链接', 'Tracking links'),
-    add: L('粘贴确认邮件里「Track your submission」的链接，可以多条。', 'Paste the "Track your submission" links from your confirmation emails.'),
     none: L('没认出链接。链接以 https://track.authorhub.elsevier.com 开头', 'No links recognised. They start with https://track.authorhub.elsevier.com'),
     placeholder: 'https://track.authorhub.elsevier.com/?uuid=…',
     count: (n) => L(`已添加 <b>${n}</b> 条链接`, `<b>${n}</b> link${n === 1 ? '' : 's'} added`),
@@ -336,7 +331,6 @@ const ID_SLOTS = {
   iop: {
     perm: PERMISSION.iop,
     label: L('稿件号', 'Manuscript IDs'),
-    add: L('填确认邮件里的稿件号，如 JPCM-123456，可以多个。', 'Enter the manuscript IDs from your confirmation emails, e.g. JPCM-123456.'),
     none: L('没认出稿件号。格式如 JPCM-123456', 'No manuscript IDs recognised. The format is like JPCM-123456'),
     placeholder: 'JPCM-123456',
     count: (n) => L(`已添加 <b>${n}</b> 篇稿件`, `<b>${n}</b> manuscript${n === 1 ? '' : 's'} added`),
@@ -344,7 +338,6 @@ const ID_SLOTS = {
   },
   ams: {
     label: L('AMS 期刊', 'AMS journals'),
-    add: L('每行一条邮件链接，或 AMS ID 和 Article ID。', 'One email link or AMS ID and Article ID per line.'),
     none: L('请核对 AMS 链接或编号', 'Check the AMS link or IDs'),
     placeholder: 'https://ams.msp.org/…',
     count: (n) => L(`已添加 <b>${n}</b> 篇稿件`, `<b>${n}</b> manuscript${n === 1 ? '' : 's'} added`),
@@ -353,14 +346,12 @@ const ID_SLOTS = {
   aps: {
     perm: PERMISSION.aps,
     label: L('稿件号和作者姓', 'Codes and surnames'),
-    add: L('每行一篇：稿件号加前三位作者之一的姓，如 LL12345 Smith。', 'One per line: the code and a surname of one of the first three authors, e.g. LL12345 Smith.'),
     none: L('没认出来。每行写稿件号和作者姓，如 LL12345 Smith', 'Nothing recognised. Write the code and a surname on each line, e.g. LL12345 Smith'),
     placeholder: 'LL12345 Smith',
     count: (n) => L(`已添加 <b>${n}</b> 篇稿件`, `<b>${n}</b> manuscript${n === 1 ? '' : 's'} added`),
     unit: (n) => L(`${n} 篇稿件`, `${n} manuscript${n === 1 ? '' : 's'}`),
   },
 };
-const EDIT_HINT = () => L('每行一条。删掉一行，就不再追踪那篇稿件。', 'One per line. Remove a line to stop tracking that manuscript.');
 const idCount = (fam) => (fam === 'elsevier' ? state.creds.elsevierCount : state.creds.trackCounts?.[fam]) || 0;
 
 function idSlotHtml(fam) {
@@ -368,7 +359,6 @@ function idSlotHtml(fam) {
     <div class="slot-head"><span class="label">${esc(ID_SLOTS[fam].label)}</span><span class="grow"></span><span class="row" data-acts></span></div>
     <div class="who" data-who></div>
     <form data-ids="${fam}">
-      <div class="hint" data-hint></div>
       <textarea name="links" aria-label="${esc(ID_SLOTS[fam].label)}" rows="2" spellcheck="false"></textarea>
       <div class="row"><button class="primary sm" type="submit" data-submit></button><button class="sm ghost" type="button" data-cancel-ids>${L('取消', 'Cancel')}</button></div>
     </form>
@@ -379,7 +369,6 @@ function idSlotHtml(fam) {
 function idMode(form, mode, cancellable) {
   const c = ID_SLOTS[form.dataset.ids];
   form.dataset.mode = mode;
-  $('[data-hint]', form).textContent = mode === 'edit' ? EDIT_HINT() : c.add;
   form.elements.links.placeholder = mode === 'edit' ? '' : c.placeholder;
   $('[data-submit]', form).textContent = mode === 'edit' ? L('保存', 'Save') : L('添加', 'Add');
   $('[data-cancel-ids]', form).hidden = !cancellable;
@@ -394,9 +383,8 @@ function closeIds(form) {
 
 const adapterUrl = (id) => state?.adapters.find((a) => a.id === id)?.openUrl || '#';
 
-function credFormHtml(id, hint, user, submit = L('保存并验证', 'Save and verify')) {
+function credFormHtml(id, user, submit = L('保存并验证', 'Save and verify')) {
   return `<form data-id="${id}" autocomplete="off" hidden>
-      ${hint ? `<div class="hint">${esc(hint)}</div>` : ''}
       ${id === 'aip' ? `<select name="site" aria-label="${L('期刊', 'Journal')}"></select>` : ''}
       <div class="two"><input name="username" aria-label="${esc(user)}" placeholder="${esc(user)}" autocomplete="off" required><input name="password" aria-label="${L('密码', 'Password')}" type="password" placeholder="${L('密码', 'Password')}" autocomplete="new-password" required></div>
       <div class="row"><button class="primary sm" type="submit">${submit}</button><button class="sm ghost" type="button" data-cancel>${L('取消', 'Cancel')}</button></div>
@@ -405,9 +393,9 @@ function credFormHtml(id, hint, user, submit = L('保存并验证', 'Save and ve
 
 function slotHtml(s) {
   return `<div class="slot" data-cred="${s.cred}" data-adapter="${s.adapter}"${s.optional ? ' data-optional="1"' : ''}>
-    <div class="slot-head"><span class="label">${esc(s.label)}</span>${s.optional ? `<span class="opt">${L('可选', 'Optional')}</span>` : ''}<span class="grow"></span><span class="row" data-acts></span></div>
+    <div class="slot-head"><span class="label">${esc(s.label)}</span><span class="grow"></span><span class="row" data-acts></span></div>
     <div class="who" data-who></div>
-    ${credFormHtml(s.cred, s.hint, s.user)}
+    ${credFormHtml(s.cred, s.user)}
   </div>`;
 }
 
@@ -416,19 +404,19 @@ function slotHtml(s) {
  * Accounts are saved at sign-in. Manual entry is a fallback.
  */
 const SESSION_CRED = {
-  emsubmit: { user: L('邮箱', 'Email'), hint: L('填写 Elsevier 账号。', 'Use your Elsevier account.') },
-  acs: { user: 'ACS ID', hint: '' },
-  inderscience: { user: L('用户名', 'Username'), hint: '' },
-  science: { user: L('邮箱', 'Email'), hint: '' },
-  frontiers: { user: L('邮箱', 'Email'), hint: '' },
-  easychair: { user: L('邮箱或用户名', 'Email or username'), hint: '' },
-  openreview: { user: L('邮箱', 'Email'), hint: '' },
-  nestor: { user: L('邮箱', 'Email'), hint: L('用 ORCID 登录的不用填。', 'Not needed if you sign in with ORCID.') },
-  tandf: { user: L('邮箱', 'Email'), hint: L('用 ORCID 登录的不用填。', 'Not needed if you sign in with ORCID.') },
-  wiley: { user: L('邮箱', 'Email'), hint: L('用 Google、ORCID 登录的不用填。', 'Not needed if you sign in with Google or ORCID.') },
-  mdpi: { user: L('邮箱', 'Email'), hint: '' },
-  aip: { user: 'Login Name', hint: '' },
-  snapp: { user: L('邮箱', 'Email'), hint: L('用 Google 登录的不用填。', 'Not needed if you sign in with Google.') },
+  emsubmit: L('邮箱', 'Email'),
+  acs: 'ACS ID',
+  inderscience: L('用户名', 'Username'),
+  science: L('邮箱', 'Email'),
+  frontiers: L('邮箱', 'Email'),
+  easychair: L('邮箱或用户名', 'Email or username'),
+  openreview: L('邮箱', 'Email'),
+  nestor: L('邮箱', 'Email'),
+  tandf: L('邮箱', 'Email'),
+  wiley: L('邮箱', 'Email'),
+  mdpi: L('邮箱', 'Email'),
+  aip: 'Login Name',
+  snapp: L('邮箱', 'Email'),
 };
 
 function sessionName(id, family) {
@@ -438,24 +426,23 @@ function sessionName(id, family) {
 }
 
 function sessionHtml(id, family) {
-  const c = SESSION_CRED[id];
+  const user = SESSION_CRED[id];
   const name = sessionName(id, family);
   return `<div class="slot" data-session="${id}">
     <div class="slot-head"><span class="label">${L(`${name} 账号`, `${name} account`)}</span><span class="grow"></span><span class="row" data-acts></span></div>
     <div class="who" data-who></div>
-    ${c ? credFormHtml(id, c.hint, c.user, L('保存', 'Save')) : ''}
+    ${user ? credFormHtml(id, user, L('保存', 'Save')) : ''}
   </div>`;
 }
 
 function ieeeAdvanced() {
-  return `<details class="adv"><summary>${L('高级：手动添加期刊站点、为单个期刊使用不同账号', 'Advanced: add journal sites manually or use a different account for one journal')}</summary><div>
-    <div class="small muted">${L('正在查询的期刊站点：', 'Journal sites being checked:')}</div>
+  return `<details class="adv"><summary>${L('高级', 'Advanced')}</summary><div>
     <div class="sites" data-sites></div>
-    <label class="small muted">${L('另外要查的期刊：填投稿网址，逗号分隔，如 <code>mc.manuscriptcentral.com/tii</code>', 'Other journals to check: their submission URLs, separated by commas, e.g. <code>mc.manuscriptcentral.com/tii</code>')}
-      <div class="row" style="margin-top:6px;flex-wrap:nowrap"><input data-manual-sites><button class="sm" type="button" data-save-sites>${L('保存', 'Save')}</button></div></label>
-    <div class="small muted" data-overrides></div>
+    <label>${L('期刊站点', 'Journal sites')}
+      <div class="row" style="margin-top:6px;flex-wrap:nowrap"><input data-manual-sites placeholder="mc.manuscriptcentral.com/tii, …"><button class="sm" type="button" data-save-sites>${L('保存', 'Save')}</button></div></label>
+    <div data-overrides></div>
     <form data-site-form autocomplete="off" class="slot">
-      <div class="hint">${L('某本期刊的账号不一样时，单独填：', 'A journal with a different account:')}</div>
+      <div class="blk-title">${L('单独账号', 'Separate account')}</div>
       <input name="site" placeholder="${L('投稿网址，如 mc.manuscriptcentral.com/tmm-ieee', 'Submission URL, e.g. mc.manuscriptcentral.com/tmm-ieee')}" required>
       <div class="two"><input name="username" aria-label="User ID" placeholder="User ID" required><input name="password" aria-label="${L('密码', 'Password')}" type="password" placeholder="${L('密码', 'Password')}" autocomplete="new-password" required></div>
       <div class="row"><button class="sm" type="submit">${L('保存该期刊的账号', 'Save account for this journal')}</button></div>
@@ -471,27 +458,23 @@ document.addEventListener('click', (e) => {
   }
 });
 
-/** 你在稿件列表页添加的网站：Editorial Manager 和其他网站各一份添加方法。还没有网站时展开，有了以后收起。 */
+/** 你在稿件列表页添加的网站：Editorial Manager 和其他网站各一份添加方法。按需展开。 */
 const HOWTO = {
   em: () => L(
     `<details class="howto"><summary>添加方法</summary><ol>
     <li>在 Editorial Manager 登录你投稿的期刊，打开作者主菜单（Author Main Menu）；</li>
-    <li>点浏览器工具栏上的 mituan 图标，选「追踪这些稿件」。</li></ol>
-    <div class="small">每本期刊添加一次。不用填密码，借用你在那个网站的登录。</div></details>`,
+    <li>点浏览器工具栏上的 mituan 图标，选「追踪这些稿件」。</li></ol></details>`,
     `<details class="howto"><summary>How to add</summary><ol>
     <li>Sign in to the journal on Editorial Manager and open the Author Main Menu.</li>
-    <li>Click the mituan icon in the browser toolbar and choose Track these manuscripts.</li></ol>
-    <div class="small">Add each journal once. No password needed; it uses your sign-in on that site.</div></details>`,
+    <li>Click the mituan icon in the browser toolbar and choose Track these manuscripts.</li></ol></details>`,
   ),
   other: () => L(
     `<details class="howto"><summary>添加方法</summary><ol>
     <li>登录投稿网站，打开列出你稿件的页面；</li>
-    <li>点浏览器工具栏上的 mituan 图标，选「追踪这些稿件」。</li></ol>
-    <div class="small">不用填密码，借用你在那个网站的登录。状态以投稿网站为准。</div></details>`,
+    <li>点浏览器工具栏上的 mituan 图标，选「追踪这些稿件」。</li></ol></details>`,
     `<details class="howto"><summary>How to add</summary><ol>
     <li>Sign in to the submission website and open the page that lists your manuscripts.</li>
-    <li>Click the mituan icon in the browser toolbar and choose Track these manuscripts.</li></ol>
-    <div class="small">No password needed; it uses your sign-in on that site. The submission website is authoritative.</div></details>`,
+    <li>Click the mituan icon in the browser toolbar and choose Track these manuscripts.</li></ol></details>`,
   ),
 };
 
@@ -522,7 +505,7 @@ function blockHtml(b, f) {
         <div id="papercept-forms" hidden>${slotHtml(SLOT.css)}${slotHtml(SLOT.ras)}</div>`
     : kind === 'ids' ? idSlotHtml(key)
     : kind === 'session' ? sessionHtml(key, f.id)
-    : kind === 's1' ? (f.id === 'ieee' ? ieeeAdvanced() : `<div class="webs" data-s1></div><div class="small muted">${L('打开一次该期刊的作者中心（Author Center）即可加入。', 'Open the journal\'s Author Center once to add it.')}</div>`)
+    : kind === 's1' ? (f.id === 'ieee' ? ieeeAdvanced() : `<div class="webs" data-s1></div>`)
     : kind === 'web' ? `<div class="webs" data-webs></div>${HOWTO[f.id === 'other-sites' ? 'other' : 'em']()}`
     : '';
   // s1 在 IEEE 卡里就是「高级」，自带标题
@@ -547,7 +530,7 @@ function buildFamilies() {
         <span data-reason id="reason-${f.id}"></span><span data-fix></span>
       </div>
       <div class="body" id="details-${f.id}" hidden>
-        <div class="found"><span data-found></span><button class="link" type="button" data-run>${L('立即查询', 'Check now')}</button>${f.open ? `<a data-open target="_blank">${L('打开投稿网站', 'Open website')}${ICON.external}</a>` : ''}</div>
+        <div class="found"><button class="link" type="button" data-run>${L('立即查询', 'Check now')}</button>${f.open ? `<a data-open target="_blank">${L('打开投稿网站', 'Open website')}${ICON.external}</a>` : ''}</div>
         <div class="msg" data-msg></div>
         ${f === orcid ? '<div id="orcidBox"></div>' : f.blocks.map((b) => blockHtml(b, f)).join('')}
         <button class="link more-ways" type="button" data-more-ways hidden>${L('添加其他接入方式', 'Add another way to connect')}</button>
@@ -735,7 +718,6 @@ function renderAccounts() {
     if (active.s1) adapters.add('scholarone');
     if (active.web) adapters.add('web');
     card.dataset.adapters = [...adapters].join(' ');
-    const last = Math.max(0, ...[...adapters].flatMap((id) => id === 'aip' ? ejp.checks.map((c) => c.lastRunAt || 0) : state.platforms[id]?.lastRunAt || 0));
     const issues = probs.filter((p) => p.family === fam.id);
     if (fam === orcid && (state.orcid.rejected || state.orcid.twoFactor || !state.orcid.granted)) {
       issues.push({ level: 'action', fix: state.orcid.rejected ? 'password' : 'account' });
@@ -755,7 +737,6 @@ function renderAccounts() {
     reason.classList.toggle('warn', !!issue && issue.level !== 'action');
     reason.textContent = issue ? issueText(issue) : '';
     setHtml($('[data-fix]', card), issue ? problemButton(issue, true) : '');
-    $('[data-found]', card).textContent = connected && last ? L(`${ago(last)}查询过`, `Checked ${ago(last)}`) : '';
     $('[data-run]', card).hidden = !connected || !adapters.size;
     const open = $('a[data-open]', card);
     if (open) {
@@ -778,13 +759,15 @@ function renderAccounts() {
         $('[data-papercept]', blk).hidden = visible;
       } else if (kind === 'ids') renderIdSlot(blk, key);
       else if (kind === 'session') renderSession(blk, key, fam.id);
-      else if (kind === 's1' && fam.id !== 'ieee') setHtml($('[data-s1]', blk), s1SitesOf(fam).map(s1Html).join(''));
-      else if (kind === 'web') {
+      else if (kind === 's1' && fam.id !== 'ieee') {
+        blk.hidden = !active.s1;
+        setHtml($('[data-s1]', blk), s1SitesOf(fam).map(s1Html).join(''));
+      } else if (kind === 'web') {
         const pages = pagesOf(fam);
         setHtml($('[data-webs]', blk), pages.map(webHtml).join(''));
       }
     }
-    $('[data-more-ways]', card).hidden = !$('.blk.unused', card) || card.classList.contains('all');
+    $('[data-more-ways]', card).hidden = !$('.blk.unused:not([hidden])', card) || card.classList.contains('all');
     renderCredSlots(card, fam);
   }
 
@@ -812,14 +795,14 @@ function renderOrcid() {
   if (!box.firstChild) box.innerHTML = `<div class="slot" data-orcid>
     <div class="slot-head"><span class="label">${L('ORCID 账号', 'ORCID account')}</span><span class="grow"></span><span class="row" data-acts></span></div>
     <div class="who" data-who></div>
-    ${credFormHtml('orcid', '', L('邮箱或 ORCID iD', 'Email or ORCID iD'), L('保存', 'Save'))}
+    ${credFormHtml('orcid', L('邮箱或 ORCID iD', 'Email or ORCID iD'), L('保存', 'Save'))}
   </div>`;
   const bad = [
     o.rejected && L('密码被拒绝，请更新', 'Password rejected; please update it'),
     o.twoFactor && L('需要验证码，无法自动登录', 'Needs a verification code; automatic sign-in is not possible'),
     !o.granted && L('允许访问 orcid.org，才能自动登录', 'Allow access to orcid.org for automatic sign-in'),
   ].filter(Boolean);
-  const who = c ? `<b>${esc(c.username)}</b> · ${c.source === 'captured' ? L('来自你的登录', 'from your sign-in') : c.source === 'backup' ? L('来自备份', 'from a backup') : L('手动填写', 'entered manually')}` : '';
+  const who = c ? `<b>${esc(c.username)}</b>` : '';
   $('[data-who]', box).innerHTML = [who, ...bad.map(badText)].filter(Boolean).join(' · ');
   setHtml($('[data-acts]', box), [
     !o.granted && `<button class="sm primary" type="button" data-orcid-grant>${L('允许', 'Allow')}</button>`,
@@ -857,7 +840,6 @@ function renderIdSlot(blk, kind) {
 const badText = (t) => `<span class="bad">${esc(t)}</span>`;
 
 function renderSession(blk, id, family) {
-  const { connectHint } = SESSION_SITES[id];
   const name = sessionName(id, family);
   const ejp = id === 'aip' && ejpSession(state, family);
   const session = ejp || state.sessions?.[id];
@@ -876,15 +858,8 @@ function renderSession(blk, id, family) {
   // 没允许访问登录页（MDPI 的 auth.mdpi.com，0.8.1 及以前连接时没申请）：没法自动填表，也记不下你的手动登录
   const loginPermission = session?.loginPermission || LOGIN_PERMISSION[id];
   const loginBlocked = (sessionOn || !!c) && loginPermission && !state.loginGranted?.[id];
-  // 一行说清现状；有问题时说怎么办（红字）。不讲原理
-  const conn = !sessionOn
-    ? (ejp ? state.ejpOff.includes(family) : state.sessionOff?.includes(id)) ? L('已断开', 'Disconnected')
-      : connectHint ? L(...connectHint)
-      : L(`登录 ${site} 后自动连接`, `Connects automatically once you sign in at ${site}`)
-    : !granted ? L(`浏览器收回了访问 ${site} 的权限`, `The browser has withdrawn access to ${site}`)
-    : journals?.length ? L(`期刊：${journals.join('、')}`, `Journals: ${journals.join(', ')}`)
-    : journals ? L('登录你投稿的期刊网站后点扩展图标即可加入', 'Sign in to your journal site, then click the extension icon')
-    : '';
+  const conn = sessionOn && !granted ? badText(L(`浏览器收回了访问 ${site} 的权限`, `The browser has withdrawn access to ${site}`))
+    : journals?.length ? esc(L(`期刊：${journals.join('、')}`, `Journals: ${journals.join(', ')}`)) : '';
   const account = c
     ? `${id === 'aip' ? L('AIP 通用账号：', 'AIP shared account: ') : ''}<b>${esc(c.username)}</b>${rejected ? ` · ${badText(L('密码被拒绝，请更新', 'Password rejected; please update it'))}` : ''}`
     : '';
@@ -895,13 +870,15 @@ function renderSession(blk, id, family) {
   const blockedLine = loginBlocked ? badText(id === 'aip'
     ? L('允许访问 CONNECT，才能自动登录', 'Allow access to CONNECT for automatic sign-in')
     : L(`允许访问 ${loginHost}，才能自动登录 ${name}`, `Allow access to ${loginHost} for automatic ${name} sign-in`)) : '';
-  setHtml($('[data-who]', blk), [sessionOn && !granted ? badText(conn) : esc(conn), account, ownLine, blockedLine].filter(Boolean).join('<br>'));
+  setHtml($('[data-who]', blk), [conn, account, ownLine, blockedLine].filter(Boolean).join('<br>'));
   const acts = [];
   if (loginBlocked && granted) acts.push(`<button class="sm primary" type="button" data-login-grant="${id}">${L('允许', 'Allow')}</button>`);
   const target = missing || (family === 'pnas' ? 'www.pnascentral.org' : '');
   if (sessionOn && !granted) acts.push(`<button class="sm primary" type="button" data-session-on="${id}" data-site="${esc(target)}">${L('允许', 'Allow')}</button>`);
   if (canSave && sessionOn) acts.push(c && id !== 'aip' ? `<button class="sm ghost" type="button" data-edit>${L('更换账号', 'Change account')}</button><button class="sm ghost danger" type="button" data-delete="${id}">${L('删除账号', 'Delete account')}</button>` : `<button class="sm ghost" type="button" data-edit>${L('填写账号', 'Add account')}</button>${c ? `<button class="sm ghost danger" type="button" data-delete="${id}">${L('删除通用账号', 'Delete shared account')}</button>` : ''}`);
   if (sessionOn || !ejp || family === 'aip' || target) acts.push(sessionOn ? `<button class="sm ghost danger" type="button" data-session-off="${id}">${L('断开', 'Disconnect')}</button>` : `<button class="sm primary" type="button" data-session-on="${id}" data-site="${esc(target)}">${L('连接', 'Connect')}</button>`);
+  // 只能从期刊网站发起连接的期刊，保留按需查看的操作入口。
+  if (!acts.length && ejp) acts.push(`<details class="howto"><summary>${L('添加方法', 'How to add')}</summary>${esc(L(...SESSION_SITES.aip.connectHint))}</details>`);
   setHtml($('[data-acts]', blk), acts.join(''));
   const form = $('form', blk);
   const pick = form && $('select[name=site]', form);
@@ -928,14 +905,9 @@ function renderCredSlots(card, fam) {
       : p.status === 'auth-rejected');
     slot.dataset.saved = c ? '1' : '';
     slot.dataset.rejected = rejected ? '1' : '';
-    const usesSession = !c && (s.adapter === 'rex' || s.adapter === 'tcct') && p.status === 'ok';
     $('[data-who]', slot).innerHTML = c
-      ? `<b>${esc(c.username)}</b> · ${c.source === 'captured' ? L('来自你的登录', 'from your sign-in') : c.source === 'backup' ? L('来自备份', 'from a backup') : L('手动填写', 'entered manually')}${rejected ? ` · <span class="bad">${L('密码被拒绝，请更新', 'Password rejected; please update it')}</span>` : ''}`
-      : usesSession ? L('已连接', 'Connected')
-      : !state.settings.captureLogins ? L('手动填写，已关闭自动保存', 'Add manually. Auto-save is off.')
-      : s.cred === 'ieee' ? L('可不填：在 IEEE 网站登录一次会自动记下', 'Optional: signing in on the IEEE site once saves it')
-      : s.optional ? L('用到时再填', 'Add it if you use it')
-      : L('未填写：在投稿网站登录一次会自动记下', 'Not added: sign in on the submission site once and it is saved');
+      ? `<b>${esc(c.username)}</b>${rejected ? ` · ${badText(L('密码被拒绝，请更新', 'Password rejected; please update it'))}` : ''}`
+      : '';
     setHtml($('[data-acts]', slot), c
       ? `<button class="sm ghost" type="button" data-edit>${L('更换', 'Change')}</button><button class="sm ghost danger" type="button" data-delete="${s.cred}">${L('删除', 'Delete')}</button>`
       : `<button class="sm${s.optional ? ' ghost' : ''}" type="button" data-edit>${L('填写', 'Add')}</button>`);
@@ -951,7 +923,7 @@ function renderCredSlots(card, fam) {
   const ungranted = new Set(state.discovered.s1Ungranted || []);
   setHtml($('[data-sites]', card), all.length
     ? all.map((x) => `<span>${names[x] ? `${esc(names[x])} ` : ''}<code>${esc(x)}</code>${ungranted.has(x) ? ` <button class="sm" type="button" data-grant-s1="${esc(x)}">${L('允许', 'Allow')}</button>` : ''} ${familySelect('s1', x, fam)}</span>`).join('')
-    : `<span class="muted">${L('暂无：打开一次期刊的作者中心即可加入', "None yet: open a journal's Author Center once")}</span>`);
+    : '');
   const overrides = Object.keys(creds).filter((k) => k.startsWith('scholarone:') && familyOfS1(k.slice(11), s1Clues(state)) === fam);
   setHtml($('[data-overrides]', card), overrides.length
     ? `${L('单独账号：', 'Separate accounts: ')}${overrides.map((k) => `<code>${esc(k.slice(11))}</code>${state.s1Rejected?.includes(k.slice(11)) ? ` <span class="bad">${L('密码被拒绝，在该期刊网站登录一次即可更新', 'Password rejected; sign in on the journal site once to update it')}</span>` : ''} <button class="sm ghost danger" type="button" data-delete="${esc(k)}">${L('删除', 'Delete')}</button>`).join(' ')}`
@@ -987,7 +959,7 @@ function s1Html(site) {
 
 function webHtml(w) {
   const when =
-    !w.granted ? L('只在你打开此页、点扩展图标时更新', 'Updates only when you open this page and click the extension icon')
+    !w.granted ? ''
     : w.status === 'expired' ? `<span class="bad">${L('登录已过期，打开一次该页面即可恢复', 'Sign-in expired; open the page once to resume')}</span>`
     : w.status === 'error' ? `<span class="bad">${esc(loc(w.message) || L('查询失败', 'Check failed'))}</span>`
     : w.lastOkAt ? L(`${ago(w.lastOkAt)}更新`, `updated ${ago(w.lastOkAt)}`) : '';
