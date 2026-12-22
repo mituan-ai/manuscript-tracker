@@ -2,7 +2,7 @@
 
 这份清单是「支持哪些期刊」的唯一底稿，供网站、扩展、README 和宣传文案取用。扩展按投稿系统接入，同一系统上的期刊都能用，所以表里列的是代表期刊，不是全部。
 
-最后更新：2026-12-21（1.2.1）
+最后更新：2026-12-21（1.3.0）
 
 **对外只说两种：支持、暂不支持。**「验证情况」一列只给自己看，用来决定宣传时点不点名、出问题先查哪里，不出现在网站和扩展里。
 
@@ -12,7 +12,7 @@
 | --- | --- | --- | --- |
 | IEEE ScholarOne、IEEE Author Portal | TPAMI、TNNLS、TII、TMI、TPWRS、T-ASE、TCYB 等绝大多数 IEEE 期刊 | 填一次 ScholarOne 账号，或在投稿网站登录一次 | ✅ 真实在审稿件跑通。Author Portal 无账号时借浏览器登录续登，2026-12-21 Edge 实测 |
 | ScholarOne 其他服务器（mc03、mc04…） | IEEE/CAA JAS；mc04 上的 SciELO 系、Duke UP 期刊 | 登录后打开一次该期刊的作者中心；或在 IEEE 卡片的「高级」里添加站点、单独填账号 | ⚠️ 代码和 mc 上的同一套，没用真实稿件跑过 |
-| 其他出版社的 ScholarOne 期刊 | Wiley、Taylor & Francis、SAGE、OUP、CUP、The BMJ 等仍用 ScholarOne 的期刊 | 打开一次该期刊的作者中心 | ⚠️ 同上 |
+| 其他出版社的 ScholarOne 期刊 | Wiley、Taylor & Francis、Sage、Oxford、Cambridge、The BMJ 等仍用 ScholarOne 的期刊 | 打开一次该期刊的作者中心 | ⚠️ 同上 |
 | IEEE PaperCept | TAC、TCST、L-CSS、CDC、ACC（控制系统学会）；RA-L、T-RL、ICRA、IROS、CASE（机器人与自动化学会） | 填一次 PaperCept 账号（PIN 和 IFAC 的不通用） | ⚠️ 和 IFAC PaperPlaza 同一套，入口页已核实，没用真实稿件跑过 |
 | IFAC PaperPlaza | Automatica、IFAC 世界大会等 | 填一次账号 | ✅ 真实稿件跑通 |
 | TCCT 会议系统 | CCDC、CCC | 填一次账号 | ✅ 真实稿件跑通 |
@@ -45,11 +45,26 @@
 
 ### 对外分组
 
-官网、扩展和 README 都按以下顺序展示，同一投稿系统可以服务多个分组。
+**主要出版社**　IEEE、Elsevier、Springer Nature、Science、PLOS、Frontiers、Wiley、MDPI、Taylor & Francis、ACS、PNAS、IOP、AIP、APS、Sage、Oxford
 
-- **主要出版社**按 IEEE、Elsevier、Springer Nature、Wiley、MDPI、Taylor & Francis、ACS、Science、PNAS、Frontiers、AIP、APS 的顺序排列。
-- **顶会**包括 ICLR、NeurIPS、ICML（OpenReview）和 ICRA、IROS、CDC、ACC（PaperCept）。
-- **更多平台**包括 Sage、Oxford、Cambridge、The BMJ、SciELO、Duke UP（限 ScholarOne 期刊），PLOS、Cell Press、Wolters Kluwer（限 Editorial Manager 期刊），以及 IOP、AMS、SIAM、AGU、ASM、GSA、A&A NESTOR、Inderscience、EasyChair、OpenReview 上的 TMLR、IFAC PaperPlaza、TCCT 和 OJS 等用表格列出稿件的网站。
+**会议**
+
+- **OpenReview**　ICLR、NeurIPS、ICML、TMLR
+- **PaperCept**　ICRA、IROS、CDC、ACC
+
+**其他**
+
+- **投稿系统**　ScholarOne、Editorial Manager、OJS、EasyChair
+- **出版社**　Cambridge、The BMJ、Cell Press、Wolters Kluwer、AMS、SIAM、AGU、ASM、GSA、A&A、Inderscience、IFAC、TCCT、SciELO、Duke UP
+
+**暂不支持**　知网、玛格泰克
+
+Sage、Oxford、Cambridge、The BMJ、SciELO 和 Duke UP 限使用 ScholarOne 的期刊。PLOS、Cell Press 和 Wolters Kluwer 限使用 Editorial Manager 的期刊。OJS 等网站需要用表格列出稿件。
+
+官网新增的 ScholarOne 示例已核对登录页刊名和出版社链接，未用真实稿件验证。
+
+- **Sage**　[Sage Open](https://mc.manuscriptcentral.com/sageopen)、[Journal of Management](https://mc.manuscriptcentral.com/jom)、[Organization Studies](https://mc.manuscriptcentral.com/orgstudies)、[Journal of Management Education](https://mc.manuscriptcentral.com/jome)
+- **Oxford**　[Bioinformatics](https://mc.manuscriptcentral.com/bioinformatics)、[Brain](https://mc.manuscriptcentral.com/brain)、[Systematic Biology](https://mc.manuscriptcentral.com/systbiol)、[MNRAS](https://mc.manuscriptcentral.com/mnras)
 
 ## 二、暂不支持
 
@@ -64,9 +79,9 @@
 
 改了这份清单，下面几处要一起改：
 
-- 官网 `site/index.html` 的 `#support` 先列 12 家主要出版社的标识和代表期刊，再列顶会、更多平台，末尾保留一行暂不支持的系统、申请入口和邮箱。
-- 扩展账号页（`lib/view.js`、`ui/options.html`）按相同分组展示连接入口，底部列出暂不支持的系统。
-- `README.md`、`README.en.md` 的支持范围按三组列出连接方法和期刊限制。
+- 官网 `site/index.html` 的 `#support` 展示 16 家出版社和代表期刊，下面并排列出 OpenReview 和 PaperCept，再并排列出「其他」和「暂不支持」。申请入口和邮箱放在「暂不支持」下方。
+- 扩展首次引导、账号页「添加平台」和反馈下拉框共用 `lib/view.js` 的 12 家主要出版社，依次为 IEEE、Elsevier、Springer Nature、Science、Frontiers、Wiley、MDPI、Taylor & Francis、ACS、PNAS、AIP、APS。其余入口按「会议」和「更多平台」分组。
+- `README.md`、`README.en.md` 采用官网分组，并列出连接方法和期刊限制。
 - 商店介绍 `dist/chrome-store/listing.md`、`dist/edge-store/listing.md`（含权限说明，「暂不支持」清单要和网站一致）。
 - 隐私政策 `site/privacy.html` 里列的平台。
 
@@ -114,12 +129,12 @@
 
 ### 扩展账号页的分卡
 
-账号页按出版社分卡：IEEE、Elsevier、Springer Nature、Wiley、MDPI，以及其他出版社、学会与会议、其他投稿网站。一种接入方式可能对应几家出版社，规则如下：
+已连接的账号显示在「我的平台」。其余入口分为「添加平台」「会议」和「更多平台」。同一投稿系统可以服务多家出版社。
 
 - ScholarOne：账号和「高级」里的站点放在 IEEE 卡。每本期刊归哪张卡，先看用户的选择，再看能不能认出是 IEEE 的（Author Portal 现在或以前发现的站点、期刊名或站点名含 IEEE）。期刊名来自稿件，或登录页、作者中心顶部的期刊名，没有稿件也有。知道期刊名而不是 IEEE 的归「其他出版社」；不知道期刊名的，在 IEEE 卡「高级」里加的留在 IEEE 卡，其余归「其他出版社」。后台记住手动登录的账号时用同一套规则：IEEE 期刊的存成默认账号，其他期刊的单独存在该站点上（显示在那本期刊的那一行，可以删除），不会变成 IEEE 的默认账号。
 - Editorial Manager：添加时弹窗里选出版社，默认按页面上指向出版社网站的链接识别（只认 Elsevier、Springer Nature，认不准就归「其他出版社」）。后台只在没有归属时补一次，不改用户选过的。
 - 账号页上的每个网站和 ScholarOne 期刊旁边都有下拉框，可以改归属。
-- PaperCept 账号只放在 IEEE 卡；「学会与会议」卡里有一行说明指过去。
+- PaperCept 账号只放在 IEEE 卡。「会议」里的 PaperCept 入口直接展开对应表单。
 
 防遗漏：稿件页不受分卡影响；每张卡有「没看到你的稿件？」提示，连上但没稿件时自动展开；诊断信息带各网站的归属和状态。`test/view.test.mjs` 检查每个查询平台都有卡、每个接入块都在某张卡上、旧链接 `#accounts/<旧 id>` 都能跳到现在的卡。
 

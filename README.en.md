@@ -39,16 +39,23 @@
 
 ## Supported platforms
 
-**Major publishers** IEEE, Elsevier, Springer Nature, Wiley, MDPI, Taylor & Francis, ACS, Science, PNAS, Frontiers, AIP, APS.
+**Major publishers** IEEE, Elsevier, Springer Nature, Science, PLOS, Frontiers, Wiley, MDPI, Taylor & Francis, ACS, PNAS, IOP, AIP, APS, Sage, Oxford
 
-**Top conferences** ICLR, NeurIPS, ICML (OpenReview) and ICRA, IROS, CDC, ACC (PaperCept).
+**Conferences**
 
-**More platforms**
+- **OpenReview** ICLR, NeurIPS, ICML, TMLR
+- **PaperCept** ICRA, IROS, CDC, ACC
 
-- Sage, Oxford, Cambridge, The BMJ, SciELO, Duke UP (ScholarOne journals only)
-- PLOS, Cell Press, Wolters Kluwer (Editorial Manager journals only)
-- IOP, AMS, SIAM, AGU, ASM, GSA, A&A NESTOR, Inderscience
-- EasyChair, OpenReview (TMLR), IFAC PaperPlaza, TCCT, OJS and other sites that list manuscripts in a table
+**Other**
+
+- **Submission systems** ScholarOne, Editorial Manager, OJS, EasyChair
+- **Publishers** Cambridge, The BMJ, Cell Press, Wolters Kluwer, AMS, SIAM, AGU, ASM, GSA, A&A, Inderscience, IFAC, TCCT, SciELO, Duke UP
+
+**Not yet supported** CNKI, Magtech
+
+### How to connect
+
+For Sage, Oxford, Cambridge, The BMJ, SciELO and Duke UP, only journals using ScholarOne are supported. For PLOS, Cell Press and Wolters Kluwer, only journals using Editorial Manager are supported.
 
 | Submission system | How to connect |
 | --- | --- |
@@ -57,9 +64,8 @@
 | PaperCept, IFAC PaperPlaza, TCCT | Enter your credentials under Accounts |
 | IOP, APS | Enter your manuscript ID. APS also needs an author’s surname |
 | Elsevier tracking links, AMS | Open the link in your submission email and click the extension icon |
+| OJS and other sites that list manuscripts in a table | Click the extension icon on the manuscript list page |
 | Other platforms | Click the extension icon on the author page |
-
-**Not yet supported**: Chinese systems such as CNKI and Magtech.
 
 Don't see your journal? Tell us on [GitHub](https://github.com/mituan-ai/manuscript-tracker/issues/new?template=journal.yml) or by [email](mailto:mituan@eonmaze.com?subject=Support%20request%3A%20%28journal%20name%29&body=Hi%2C%20I%20would%20like%20mituan%20Manuscript%20Tracker%20to%20support%20this%20journal.%0A%0AJournal%3A%0APublisher%3A%0ASubmission%20site%20URL%20%28the%20sign-in%20or%20home%20page%3B%20not%20a%20manuscript%20page%29%3A%0A%0AMy%20manuscripts%20on%20this%20site%20%28how%20many%2C%20under%20which%20tab%2C%20current%20status%29%3A%0A%0AWhat%20the%20popup%20said%20when%20I%20clicked%20the%20mituan%20icon%20on%20the%20manuscript%20list%3A%0A%0AA%20screenshot%20of%20the%20manuscript%20list%20%28please%20cover%20titles%2C%20names%20and%20manuscript%20IDs%29%3A%0A).
 
