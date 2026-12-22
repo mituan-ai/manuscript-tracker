@@ -8,6 +8,7 @@ import { chromium } from 'playwright-core';
 import { readNotes } from '../../adapters/openreview.js';
 import { readDashboard } from '../../adapters/tandf.js';
 import { naturePage } from '../../test/nature-page.mjs';
+import { classicEm } from './em-classic.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 // 与 browser.sh 一样，优先使用当前版本，缺失时可复用已安装的 Chrome for Testing。
@@ -72,6 +73,7 @@ try {
     globalThis.fetch = async (url) => new Response(JSON.stringify(url.includes('tracker/')
       ? { PubdNumber: 'DEMO-123', JournalName: 'Demo', Status: 3 } : { stage: 0 }), { headers: { 'Content-Type': 'application/json' } });
   });
+  await classicEm({ ctx, sw, p, open, send, waitUntil, idle });
   // 新版 EM 同域的旧作者菜单仍走通用识别。这里让浏览器实际分发标签页事件、注入登录脚本。
   const emSite = 'https://submit.editorialmanager.com';
   const emBoard = emSite + '/DEMO/submissions';

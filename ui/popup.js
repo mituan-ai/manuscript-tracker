@@ -7,6 +7,7 @@ import { trackRef } from '../adapters/elsevier.js';
 import { ejpFamily } from '../lib/ejp.js';
 import { isNatureSpd } from '../lib/nature.js';
 import { pagesSummary, pagePlatform } from '../lib/report.js';
+import { classicCode, emOrigins } from '../lib/em-login.js';
 import { scanPage, siteOf, originPattern, NATIVE_HOSTS } from '../lib/scan.js';
 import { MSTRACK, S1_HOST, s1SiteOf, s1NeedsGrant, s1Pattern, SESSION_SITES, UNSUPPORTED_SITES, publisherOfPage, platformOrigins, connectionOrigins, sessionSiteOf, pxpSite, pxpNeedsGrant, pxpPattern, isSiam, ORCID_PERMISSION } from '../lib/hosts.js';
 
@@ -293,7 +294,7 @@ async function offerWeb(s, tab, journalName, rows, truncated, folders = [], fram
     // 已在追踪：顺手用当前页面更新
     const saved = await send('ui:webAdd', { url: tab.url, rows, folders });
     if (!saved?.ok) return saveFailed();
-    grantPattern = originPattern(tracked.url);
+    grantPatterns = classicCode(tracked.url) ? emOrigins(tracked.emIdentity) : [originPattern(tracked.url)];
     const grant = tracked.granted ? '' : ` · <a href="#" id="hereGrant">${L('允许后台更新', 'Allow background updates')}</a>`;
     return slim(L(`正在追踪「${esc(tracked.journal)}」`, `Tracking ${esc(tracked.journal)}`), L(`已根据本页更新 ${rows.length} 篇稿件`, `Updated ${rows.length} manuscript${rows.length === 1 ? '' : 's'} from this page`) + grant + limit);
   }
@@ -313,7 +314,7 @@ async function offerWeb(s, tab, journalName, rows, truncated, folders = [], fram
     // 后台更新要能访问这个网站：权限请求必须在点击的同一时刻发起
     const name = esc(journal || journalName);
     const started = L(`已开始追踪「${name}」`, `Now tracking ${name}`);
-    const granted = chrome.permissions.request({ origins: [originPattern(tab.url)] }).catch(() => false);
+    const granted = chrome.permissions.request({ origins: classicCode(tab.url) ? emOrigins() : [originPattern(tab.url)] }).catch(() => false);
     Promise.all([saved, granted]).then(([r, ok]) => {
       if (!r?.ok) return saveFailed();
       slim(started, ok ? L('之后自动更新。', 'It will be updated automatically.') : L('只在你打开此页、点扩展图标时更新。', 'Updates only when you open this page and click the extension icon.'));
@@ -322,7 +323,7 @@ async function offerWeb(s, tab, journalName, rows, truncated, folders = [], fram
   $('#hereJournal').addEventListener('keydown', (e) => e.key === 'Enter' && $('#hereAdd').click());
 }
 
-let grantPattern = null; // 「允许后台更新」要请求的网站
+let grantPatterns = null; // 「允许后台更新」要请求的网站
 
 // Editorial Manager 期刊能归到的出版社
 const EM_FAMILIES = ['elsevier', 'springer-nature', 'other-publishers'];
@@ -389,7 +390,7 @@ async function elsevierHere(s, url) {
 $('#here').addEventListener('click', (e) => {
   if (e.target.id !== 'hereGrant') return;
   e.preventDefault();
-  chrome.permissions.request({ origins: [grantPattern] }).then((ok) => ok && slim(L('已允许后台更新', 'Background updates allowed'), L('该网站的稿件将在后台自动更新。', 'Manuscripts on this site will be updated in the background.')), () => {});
+  chrome.permissions.request({ origins: grantPatterns }).then((ok) => ok && slim(L('已允许后台更新', 'Background updates allowed'), L('该网站的稿件将在后台自动更新。', 'Manuscripts on this site will be updated in the background.')), () => {});
 });
 
 document.title = L('mituan · 投稿追踪', 'mituan · Manuscript Tracker');

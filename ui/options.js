@@ -11,6 +11,7 @@ import { ejpSession } from '../lib/view.js';
 import { INTERVALS } from '../lib/store.js';
 import { MIN_PASSWORD } from '../lib/backup.js';
 import { parseIds, trackingKeys } from '../lib/tracking.js';
+import { classicPageCode, emAccount, emOrigins } from '../lib/em-login.js';
 import { originPattern } from '../lib/scan.js';
 import { parseS1Site, s1NeedsGrant, s1Pattern, PERMISSION, SESSION_SITES, LOGIN_PERMISSION, platformOrigins, connectionOrigins, pxpNeedsGrant, pxpPattern, ORCID_PERMISSION } from '../lib/hosts.js';
 
@@ -780,7 +781,7 @@ function renderAccounts() {
         setHtml($('[data-s1]', blk), s1SitesOf(fam).map(s1Html).join(''));
       } else if (kind === 'web') {
         const pages = pagesOf(fam);
-        setHtml($('[data-webs]', blk), pages.map(webHtml).join(''));
+        if (!$('form[data-open="1"]', blk)) setHtml($('[data-webs]', blk), pages.map(webHtml).join(''));
       }
     }
     $('[data-more-ways]', card).hidden = !$('.blk.unused:not([hidden])', card) || card.classList.contains('all');
@@ -870,7 +871,7 @@ function renderSession(blk, id, family) {
   const p = state.platforms[id] || {};
   // AIP 各期刊分开记被拒：通用账号只看用它的期刊
   const rejectedSites = session?.rejected || [];
-  const rejected = !!c && !state.running.includes(id) && (id === 'aip' ? rejectedSites.some((x) => !state.creds.creds[`aip:${x}`]) : p.status === 'auth-rejected');
+  const rejected = !!c && !state.running.includes(id) && (id === 'aip' ? rejectedSites.some((x) => !state.creds.creds[`aip:${x}`]) : c.rejected || p.status === 'auth-rejected');
   // 没允许访问登录页（MDPI 的 auth.mdpi.com，0.8.1 及以前连接时没申请）：没法自动填表，也记不下你的手动登录
   const loginPermission = session?.loginPermission || LOGIN_PERMISSION[id];
   const loginBlocked = (sessionOn || !!c) && loginPermission && !state.loginGranted?.[id];
@@ -974,19 +975,27 @@ function s1Html(site) {
 }
 
 function webHtml(w) {
+  const code = classicPageCode(w);
+  const id = code && emAccount(code, w.emIdentity);
+  const account = id && state.creds.creds[id];
   const when =
+    account?.rejected ? badText(L('密码被拒绝，请更新', 'Password rejected. Please update it.')) :
     !w.granted ? ''
     : w.status === 'expired' ? `<span class="bad">${L('登录已过期，打开一次该页面即可恢复', 'Sign-in expired; open the page once to resume')}</span>`
     : w.status === 'error' ? `<span class="bad">${esc(loc(w.message) || L('查询失败', 'Check failed'))}</span>`
     : w.lastOkAt ? L(`${ago(w.lastOkAt)}更新`, `updated ${ago(w.lastOkAt)}`) : '';
   const n = w.count ?? 0;
-  return `<div class="web" data-site="${esc(w.site)}" data-pattern="${esc(originPattern(w.url))}">
-    <div class="grow"><b>${esc(w.journal)}</b><div class="small muted">${esc(w.host)} · ${L(`${n} 篇`, `${n} manuscript${n === 1 ? '' : 's'}`)}${when ? ` · ${when}` : ''}</div></div>
+  const row = `<div class="web" data-site="${esc(w.site)}" data-pattern="${esc(originPattern(w.url))}">
+    <div class="grow"><b>${esc(w.journal)}</b><div class="small muted">${esc(w.host)}${account ? ' · <b>' + esc(account.username) + '</b>' : ''} · ${L(`${n} 篇`, `${n} manuscript${n === 1 ? '' : 's'}`)}${when ? ` · ${when}` : ''}</div></div>
     ${w.granted ? '' : `<button class="sm" type="button" data-grant>${L('允许后台更新', 'Allow background updates')}</button>`}
+    ${id ? `<button class="sm ghost" type="button" data-edit>${account ? L('修改账号', 'Edit account') : L('填写账号', 'Add account')}</button>` : ''}
+    ${account ? `<button class="sm ghost danger" type="button" data-delete="${id}">${L('删除账号', 'Delete account')}</button>` : ''}
     ${familySelect('web', w.site, familyOfPage(w))}
     <a class="button sm ghost" href="${esc(w.url)}" target="_blank" rel="noopener">${L('打开', 'Open')}</a>
     <button class="sm ghost danger" type="button" data-remove-web>${L('移除', 'Remove')}</button>
   </div>`;
+  return !id ? row : `<div class="slot" data-em-site="${esc(w.site)}">${row}
+    ${credFormHtml(id, w.emIdentity ? SESSION_CRED.emsubmit : L('用户名', 'Username'), L('保存', 'Save'))}</div>`;
 }
 
 /** 申请访问权限：必须在点击或提交的同一时刻发起（之前不能有 await）。已允许时浏览器不会再问。 */
@@ -1013,7 +1022,9 @@ async function onSubmit(e) {
   const fd = new FormData(form);
   let id = form.dataset.id;
   let origins = [];
-  if (form.matches('[data-site-form]')) {
+  const emSite = form.closest('[data-em-site]')?.dataset.emSite;
+  if (emSite) origins = emOrigins(state.web.find((w) => w.site === emSite)?.emIdentity);
+  else if (form.matches('[data-site-form]')) {
     const site = parseS1Site(fd.get('site'));
     if (!site) return toast(L('没认出投稿网址', 'Submission URL not recognised'));
     id = `scholarone:${site}`;
@@ -1031,7 +1042,7 @@ async function onSubmit(e) {
     if (SLOT[id]?.perm) origins = [SLOT[id].perm];
   }
   if (!(await askAccess(origins))) return toast(L('没有允许访问，没有保存', 'Access not allowed; nothing was saved'));
-  const res = await send('ui:saveCred', { id, username: String(fd.get('username')), password: String(fd.get('password')) });
+  const res = await send('ui:saveCred', { id, emSite, username: String(fd.get('username')), password: String(fd.get('password')) });
   if (!res?.ok) return toast(res?.error || L('保存失败', 'Save failed'));
   if (form.matches('[data-site-form]')) {
     form.reset();
@@ -1040,7 +1051,7 @@ async function onSubmit(e) {
   else closeForm(form);
   // Wiley、MDPI、AIP、Springer Nature、ORCID 的密码要到登录过期时才用得上，现在验证不了
   toast(SESSION_CRED[id] || id === 'orcid' ? L('已保存', 'Saved') : L('已保存，正在验证…', 'Saved. Verifying…'));
-  if (id === 'orcid') return render();
+  if (id === 'orcid' || emSite) return render();
 }
 
 async function saveIds(form) {
@@ -1110,7 +1121,9 @@ async function onAccountClick(e) {
   }
   if (t.matches('[data-grant]')) {
     // 必须在点击的同一时刻请求权限；授权后后台会自动注册页面脚本并查询一次
-    const granted = await chrome.permissions.request({ origins: [t.closest('.web').dataset.pattern] }).catch(() => false);
+    const row = t.closest('.web');
+    const page = state.web.find((w) => w.site === row.dataset.site);
+    const granted = await chrome.permissions.request({ origins: classicPageCode(page) ? emOrigins(page.emIdentity) : [row.dataset.pattern] }).catch(() => false);
     toast(granted ? L('已允许，之后会在后台自动更新', 'Allowed. It will be updated in the background.') : L('没有允许访问：只在你打开此页、点扩展图标时更新', 'Access not allowed: updates only when you open this page and click the extension icon'));
     return render();
   }
@@ -1124,8 +1137,20 @@ async function onAccountClick(e) {
   if (t.matches('[data-run]')) {
     for (const id of (card.dataset.adapters || '').split(' ').filter(Boolean)) await send('ui:refresh', { id, family: card.dataset.family });
     toast(L('已开始查询', 'Check started'));
-  } else if (t.matches('[data-edit]')) openForm(t.closest('.slot'));
-  else if (t.matches('[data-cancel]')) closeForm(t.closest('form'));
+  } else if (t.matches('[data-edit]')) {
+    const slot = t.closest('.slot');
+    const site = slot.dataset.emSite;
+    if (site && state.web.find((w) => w.site === site)?.emIdentity == null) {
+      if (!await askAccess(emOrigins())) return;
+      if (!(await send('ui:emAccount', { site }))?.ok) return toast(L('无法识别登录页', 'Sign-in page not recognised'));
+      await render();
+      const current = $(`[data-em-site="${site}"]`);
+      if (current) openForm(current);
+    } else openForm(slot);
+  } else if (t.matches('[data-cancel]')) {
+    closeForm(t.closest('form'));
+    if (t.closest('[data-em-site]')) render(false);
+  }
   else if (t.matches('[data-delete]')) {
     if (confirm(L('删除此账号？之后将不再使用它自动查询。', 'Delete this account? It will no longer be used for automatic checks.'))) await send('ui:deleteCred', { id: t.dataset.delete });
   } else if (t.matches('[data-ids-add], [data-ids-edit]')) {

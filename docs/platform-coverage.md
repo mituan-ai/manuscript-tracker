@@ -19,7 +19,7 @@
 | OpenReview | ICLR、NeurIPS、ICML、TMLR | 在 openreview.net 点扩展图标连接，允许访问网站和接口。可记住邮箱密码，验证码由本人填写 | 🔶 真实账号仅核实登录和空列表。稿件字段依据 [API v2 接口定义](https://api2.openreview.net/docs/api.yml)，分页、状态和续登用模拟数据测试 |
 | Elsevier 新版投稿（Submit your manuscript） | Food Chemistry 等使用 `submit.editorialmanager.com` 新版投稿的期刊 | 登录后打开 Submissions，自动连接并跨刊查询。可保存 Elsevier 账号，旧版稿件单独添加 | 🔶 Food Chemistry 草稿和接口已核实，会话过期后借 Elsevier 登录自动续登已在 Edge 实测。正式稿字段和保存账号登录仅用离线模拟数据验证 |
 | Elsevier Track your submission | Pattern Recognition、Neural Networks、Applied Energy、Water Research 等 | 粘贴投稿确认邮件里的追踪链接，不用登录 | 🔶 接口用官方示例稿件核实，没有真实在审稿件 |
-| Editorial Manager | 大部分 Elsevier 期刊、Springer、PLOS、Cell Press、Wolters Kluwer 等 | 登录后在作者主菜单点扩展图标 →「追踪这些稿件」 | 🔶 菜单和文件夹页用真实账号核对过，缺审稿中稿件的样本 |
+| Editorial Manager | 大部分 Elsevier 期刊、Springer、PLOS、Cell Press、Wolters Kluwer 等 | 登录后在作者主菜单点扩展图标 →「追踪这些稿件」。已添加的期刊可记住登录并自动续登，独立账号按刊保存，统一登录与新版投稿共用账号，也可借用已有登录 | 🔶 菜单和文件夹页用真实账号核对过，缺审稿中稿件的样本。经典界面记账号、续登和多刊切换仅离线模拟验证 |
 | MDPI | Sensors、Applied Sciences、Remote Sensing、IJMS、Energies 等全部 MDPI 期刊，包括你作为共同作者的稿件 | 登录后打开稿件列表自动连接，可记住账号并自动续登 | 🔶 自己的稿件：接口和扩展后台查询用真实账号跑通；⚠️ 共同作者的稿件：页面没有接口，没有稿件时的页面已核实，有稿件时没有样本，按稿件号（如 jcm-4360823）识别，认不出时提示用户反馈 |
 | Taylor & Francis 新投稿门户 | 使用 `rp.tandfonline.com` 的期刊 | 在投稿门户点扩展图标连接，一次允许访问投稿和登录网站。可以保存邮箱密码，也可用 ORCID 自动登录，授权由本人确认 | ⚠️ 依据用户提供的看板结构和公开登录页实现，卡片和登录流程用模拟数据测试，未用真实账号验证 |
 | ACS Publishing Center | 使用 `publish.acs.org` 的 ACS 期刊 | 点扩展图标连接，一次允许投稿和登录网站。可保存 ACS ID 和密码，人机验证由本人完成 | 🔶 测试账号已在 Edge 验证手动登录和扩展读取空列表。自动续登修正仅离线测试。卡片字段按接口结构和常见命名模拟，未用真实稿件验证 |
@@ -69,7 +69,6 @@ Sage 和 Oxford 已核对 ScholarOne 登录页刊名和出版社链接，未用�
 | 平台 | 覆盖范围 | 对用户怎么说 | 原因与要做需要什么（自用） |
 | --- | --- | --- | --- |
 | 知网腾云、玛格泰克、勤云 | 大量中文期刊 | 暂不支持；表格形式的稿件页可以试试点扩展图标 | 每本期刊一个子域名，登录常带验证码；需要一本有稿件的期刊账号 |
-| Editorial Manager 填账号自动登录 | — | 不对外提（EM 已支持，只是用浏览器登录） | 每本期刊账号独立、常带验证码，收益小 |
 | Microsoft CMT、HotCRP | 各类会议 | 不对外提 | 通用识别够用 |
 | 微信小程序查询、Hindawi | — | 不对外提 | 扩展接不了；Hindawi 已并入 Wiley |
 
@@ -99,7 +98,7 @@ Sage 和 Oxford 已核对 ScholarOne 登录页刊名和出版社链接，未用�
 - 0.5.x 时 mc03、PaperCept、MDPI 还没有专门支持，用户可能把它们加成了「其他投稿网站」。升级后不做迁移：同一篇稿件在通用识别和专门支持的平台都有时，`hideDuplicates`（`lib/normalize.js`）只显示、只通知专门支持的那一条。
 - PaperCept 三个站点共用 `adapters/paperplaza.js` 的 `makePaperPlaza`，账号 id 分别是 `paperplaza`、`css`、`ras`。
 - MDPI 由 `adapters/mdpi.js` 处理。登录过期时，`listPage` 返回 null，`signInWindow` 在最小化窗口打开稿件页。`auth.mdpi.com` 的会话仍有效时直接跳回，否则使用已保存的账号。浏览器限制登录站访问时，已有 MDPI 账号的用户需先恢复权限。先打开 `/user/my_manuscripts/status` 取页面里的 `susy_csrf_token`，再从 `/user/ajax/get_api_jwt` 取令牌，然后带 `susy-auth-token: Bearer …` 和 `susy-csrf-token` 请求头调 `/restapi/my_manuscript/list?status_type=…`，少了这两个头会返回 403。MDPI 的 CDN 会拦无头浏览器（403「Access Denied」），扩展里提示「被拦截」，在 MDPI 页面上点扩展图标会马上重试。
-- Editorial Manager：`lib/scan.js` 的 `framesOf`（跟进同源 iframe）、`countAfter`（文件夹数字在旁边的 span 里）、`menuLike`（全是 0 篇的菜单不算登录过期）；弹窗读取所有同源框架。
+- Editorial Manager：`lib/scan.js` 的 `framesOf`（跟进同源 iframe）、`countAfter`（文件夹数字在旁边的 span 里）、`menuLike`（全是 0 篇的菜单不算登录过期）；弹窗读取所有同源框架。经典版由 `adapters/web.js` 先读完所有已加入网站，再逐刊续登并重读。按公开登录页的 `hdnUseIdentityLogin` 选择本刊账号或共用的 `emsubmit`。只在同刊作者菜单确认手动登录成功，验证码、条款或资料页交给本人处理。
 - Elsevier 新版投稿由 `adapters/emsubmit.js` 处理。打开 `/<期刊>/submissions` 时先查 `user/session/<期刊>`，登录后从 `user/submissions` 读取所有期刊的稿件，跳过 INIT 和未提交的草稿。连接时只请求投稿站、core 接口站和 id 登录站，现有 `*.editorialmanager.com` 权限已覆盖。过期后在最小化窗口打开上次的期刊，未知时以 FOODCHEM 为入口。仅在 EM Identity 指向该刊新版投稿回调的 Elsevier 登录表单使用保存的账号。同刊同稿号的追踪链接和旧版网页与新版合并显示。新旧 EM 有一边缺稿号时，只有同刊、完整标题、本地投稿日都相同且能双向唯一匹配才合并显示。升级或恢复备份时移除 submit 域名的通用网站配置，匹配到的旧记录合并历史和仍然有效的手动结束标记，同一状态任一来源已读就保留已读。暂时匹配不到的记录保留在面板，不再刷新，后续新版或旧版查到时再次匹配。
 - ACS Publishing Center 由 `adapters/acs.js` 处理。连接时申请 `publish.acs.org` 和 `login.acs.org` 两个可选权限。最小化窗口打开[作者看板](https://publish.acs.org/app/dashboard)，等网页刷新登录凭据。页面内用 `e-shop` 中的会话编号查询 `users/me`，再用 `platform_token` 查询 ChronosHub 的 `AuthorDashboard`，不读取审稿站 `acs.manuscriptcentral.com`。手动登录后用用户接口确认成功才保存账号。自动登录只点一次可见的提交按钮，隐藏的风险检测字段不算人机验证。出现可见的验证框才请用户处理，密码被拒则停止重试。分栏数量与返回的卡片数不符时提示该栏未查全，已读稿件保留。草稿跳过，已接收和已发表都算接收，处理中没有细分状态时按审稿中，其余按卡片状态判定。缺稿号、标题、期刊或决定栏状态时报错，诊断列出卡片键名，不带值。
 - Science 由 `adapters/science.js` 处理。只申请 `cts.sciencemag.org` 可选权限。用 `/scc` 下的 TOKEN 请求 `/scc/api/article/tasks/external`，只收 author，跳过未投出的草稿。修回、重投、校样和未完成转投标志都表示待作者处理，保留原状态。手动登录用 `/scc/api/security/user/info` 确认账号。密码被拒后停止重试。
