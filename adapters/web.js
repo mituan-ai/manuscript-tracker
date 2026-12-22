@@ -1,7 +1,9 @@
 // 其他期刊和会议：你在稿件列表页点扩展图标添加的网站（Editorial Manager 等），通用识别，未逐一实测。
-// 后台带着浏览器里的登录状态重新打开这些页面并识别稿件；不保存这些网站的密码，登录过期时等你再打开一次。
+// 后台带着浏览器里的登录状态重新打开这些页面并识别稿件；只有经典 EM 支持记账号和续登。
 // 需要你允许扩展访问该网站，否则只在你打开页面、点扩展图标时更新。
 
+import { classicCode, classicPageCode, classicLogin, emAccount, emOrigins, readEmIdentity } from '../lib/em-login.js';
+import { needHuman } from '../lib/errors.js';
 import { sleep } from '../lib/http.js';
 import { isSubmitUrl } from '../lib/em-match.js';
 import { parseDate } from '../lib/normalize.js';
@@ -96,10 +98,30 @@ async function scan(ctx, url, done, depth = 0, findPublisher = false) {
   return { rows, tables, menu, login, missed, publisher, truncated };
 }
 
+// 每轮先完成所有网站的会话读取。再逐刊开窗、关窗并重读，避免换刊时冲掉上一刊的会话。
+async function renew(ctx, page, status) {
+  const site = classicPageCode(page);
+  const identity = await readEmIdentity(ctx, site);
+  if (identity == null) return false;
+  status.emIdentity = identity;
+  if (identity && !await chrome.permissions.contains({ origins: emOrigins(true) })) return false;
+  const id = emAccount(site, identity);
+  const cred = await ctx.getCred(id);
+  if (cred?.rejected || (!identity && !cred)) return false;
+  // 需要本人处理时沿用网站行的打开入口，关掉本轮工作窗口再查下一刊。
+  const manual = () => needHuman(B('请在期刊网站完成登录', 'Finish signing in on the journal site'));
+  return ctx.signIn({
+    site, credId: cred ? id : null, url: classicLogin(site, identity), label: page.journal, maxAttempts: 1,
+    verificationError: manual, timeoutError: manual, timeoutMs: 45000,
+    ready: (w, tab) => w.page?.kind === 'author' && classicCode(tab.url) === site,
+    check: () => true,
+  });
+}
+
 export default {
   id: 'web',
   label: B('其他投稿网站', 'Other sites'),
-  credIds: [],
+  credIds: ['em'],
   openUrl: null,
 
   async enabled(ctx) {
@@ -111,10 +133,11 @@ export default {
     const items = [];
     const warnings = [];
     const status = {};
-    for (const page of pages) {
+    const expired = [];
+    async function read(page, retry = false) {
       if (!(await chrome.permissions.contains({ origins: [originPattern(page.url)] }))) {
         status[page.site] = { status: 'no-permission' };
-        continue;
+        return;
       }
       try {
         const rows = [];
@@ -145,12 +168,16 @@ export default {
         }
         if ((!tables && !menu) || missed) {
           // 打开的是登录页或别的页面：多半是登录过期了
-          status[page.site] = { status: 'expired' };
+          status[page.site] = { ...status[page.site], status: 'expired' };
+          if (!retry && classicPageCode(page)) {
+            expired.push(page);
+            return;
+          }
           ctx.log(B(`${page.journal}：${login ? '登录已过期' : '没有识别到稿件列表'}，等你再打开一次`, `${page.journal}: ${login ? 'sign-in expired' : 'list not found'}. Open the site again.`));
-          continue;
+          return;
         }
         items.push(...toItems(page, rows));
-        status[page.site] = { status: 'ok', lastOkAt: Date.now(), count: new Set(rows.map((r) => r.id || r.title)).size };
+        status[page.site] = { ...status[page.site], status: 'ok', lastOkAt: Date.now(), count: new Set(rows.map((r) => r.id || r.title)).size };
         // 认不出的记为「其他出版社」，以后不再识别；写回时只补空的，你选过的不改
         if (findPublisher) status[page.site].family = publisher || 'other-publishers';
         ctx.log(B(`${page.journal}：${status[page.site].count} 篇`, `${page.journal}: ${status[page.site].count} manuscripts`));
@@ -159,6 +186,23 @@ export default {
         warnings.push(prefixB(page.journal, e.message));
         ctx.log(prefixB(page.journal, e.message), 'error');
       }
+    }
+    for (const page of pages) await read(page);
+    for (const page of expired) {
+      if (ctx.alive && !ctx.alive()) break;
+      try {
+        if (await renew(ctx, page, status[page.site])) {
+          await read(page, true);
+          continue;
+        }
+      } catch (e) {
+        // 网站可能把用户名写在错误里，登录过程不记录原文。
+        if (e.code === 'auth-rejected') {
+          ctx.log(prefixB(page.journal, B('密码被拒绝', 'Password rejected')), 'warn');
+          continue;
+        }
+      }
+      ctx.log(prefixB(page.journal, B('请在期刊网站完成登录', 'Finish signing in on the journal site')));
     }
     // 查询期间你可能添加或移除了网站：只更新还在的
     await ctx.updateState((st) => {

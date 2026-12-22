@@ -10,7 +10,7 @@
   // 安装或更新扩展时会补注入到已打开的标签页：已有一份还活着就不重复运行。
   // 扩展重新加载后旧的那份失效（chrome.runtime.id 变成 undefined），这时要让新的接手。
   const prev = window.__submissionTracker;
-  if (window.top !== window || (typeof prev === 'function' && prev())) return;
+  if (typeof prev === 'function' && prev()) return;
   const alive = () => {
     try {
       return !!chrome.runtime?.id;
@@ -22,6 +22,20 @@
   // 清单里按通配网址注入（*.manuscriptcentral.com、*.papercept.net 等），这里只认支持的站点
   // 和 lib/hosts.js 的 pxpSite 保持一致，见 test/ejp.test.mjs。
   const pageUrl = new URL(location.href);
+  const emOrigin = 'https://www.editorialmanager.com';
+  const emCode = (u) => u.origin === emOrigin && !u.username && !u.password &&
+    /^\/([a-z0-9][\w-]{0,63})\//i.exec(u.pathname)?.[1].toLowerCase();
+  const journal = emCode(pageUrl);
+  const classicLogin = journal && /^\/[^/]+\/login\.asp$/i.test(pageUrl.pathname);
+  function sameJournal() {
+    try {
+      return journal && emCode(new URL(location.href)) === journal && emCode(new URL(top.location.href)) === journal;
+    } catch { return false; }
+  }
+  if (window.top !== window && !sameJournal()) return;
+  // 统一登录的期刊和回跳地址由后台从消息来源再次核对。
+  const emIdentityPage = pageUrl.origin === 'https://id.editorialmanager.com' &&
+    pageUrl.searchParams.get('redirectUrl')?.startsWith(emOrigin + '/');
   // 与 lib/hosts.js 的 ejpConnectHost 保持一致。CONNECT 只在 eJP 工作窗口中按需注入。
   const isConnect = pageUrl.protocol === 'https:' && !pageUrl.port && !pageUrl.username && !pageUrl.password &&
     /^(?!(?:wiley|ieee-rex)\.)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.scienceconnect\.io$/.test(host) && /^\/login(?:\/|$)/.test(pageUrl.pathname);
@@ -40,6 +54,7 @@
     : isConnect ? 'connect'
     : pageUrl.origin === 'https://openreview.net' && /^\/login\/?$/.test(pageUrl.pathname) ? 'openreview'
     : host === 'accounts.taylorfrancis.com' && location.pathname === '/identity/' ? 'tandf'
+    : journal || emIdentityPage ? 'em'
     : pageUrl.origin === 'https://id.editorialmanager.com' && pageUrl.pathname === '/' ? 'emsubmit'
     : location.origin === 'https://login.acs.org' && /^\/u\/login\/?$/.test(location.pathname) ? 'acs'
     : pageUrl.origin === 'https://www.frontiersin.org' && /^\/people\/login\/?$/.test(pageUrl.pathname) ? 'frontiers'
@@ -228,6 +243,11 @@
     snapp: { twoStep: true, user: '#login-email, input[type=email]', pass: 'input[type=password]', submit: 'button[type=submit], input[type=submit]', orcid: '#login-via-orcid-url' },
     orcid: { user: '#username-input', pass: '#password', submit: '#signin-button', spa: true },
   };
+  if (platform === 'em') FORMS.em = emIdentityPage
+    ? { ...FORMS.emsubmit, verify: emChallenge }
+    : { user: '#username', pass: '#passwordTextbox[type=password]', submit: '[name=authorLogin], #authorLogin',
+      spa: true, once: true, requirePassword: true, valid: classicForm, verify: emChallenge, errorMessage: 'Sign-in failed' };
+
   const shown = (el) => (el && (el.offsetParent || el.getClientRects().length) ? el : null);
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   function verification() {
@@ -307,6 +327,34 @@
   function matchesOrcid(f, el) {
     return !f.orcidText || f.orcidText.test(textOf(el)) || f.orcidText.test(el.getAttribute('aria-label') || '');
   }
+  function emMode() {
+    const fields = document.querySelectorAll('input#hdnUseIdentityLogin');
+    const value = fields.length === 1 && fields[0].value.toLowerCase();
+    return value === 'true' ? true : value === 'false' ? false : null;
+  }
+  function classicForm() {
+    const f = FORMS.em;
+    const form = $(f.pass)?.form;
+    if (!classicLogin || !sameJournal() || location.href !== pageUrl.href || emMode() !== false || !form || $(f.user)?.form !== form) return false;
+    const button = form.querySelector(f.submit);
+    const selected = form.querySelector('[name=loginJournalCode]')?.value;
+    if (!button || (selected && selected.toLowerCase() !== journal)) return false;
+    const action = button.hasAttribute('formaction') ? button.formAction : form.action;
+    return URL.canParse(action) && emCode(new URL(action)) === journal;
+  }
+  function emChallenge() {
+    return verification() || [...document.querySelectorAll(
+      'input[name*=captcha i], input[id*=captcha i], img[src*=captcha i], iframe[src*=captcha i], .g-recaptcha, .h-captcha, input[autocomplete=new-password], input[type=checkbox][required], [id*=consent i], [name*=agree i]'
+    )].some(shown) || /verify (?:that )?you are human|complete your (?:profile|registration)|accept the terms|人机验证|请完善资料/i.test(document.body?.innerText || '');
+  }
+  function emAuthorPage() {
+    if (!sameJournal()) return false;
+    const headings = [document.title, ...[...document.querySelectorAll('h1,h2,.title')].map(textOf)].join(' ');
+    if (/\b(?:editor|reviewer) (?:main menu|dashboard)/i.test(headings)) return false;
+    return /\bauthor (?:main menu|dashboard)\b/i.test(headings) ||
+      /\bAuthorMainMenu\.aspx?$/i.test(location.pathname) && !!$('a[href*="Submission" i], a[href*="logout" i]') ||
+      [...document.querySelectorAll('a,span,li,td')].filter((e) => /^(?:submissions|revisions) (?:being processed|with a decision|needing revision)/i.test(textOf(e))).length >= 2;
+  }
   function emSignInForm() {
     if (location.href !== pageUrl.href || $('input[autocomplete=new-password]')) return false;
     const f = FORMS.emsubmit;
@@ -319,6 +367,7 @@
   }
   const submitOf = (el, f) => el.form?.querySelector(f.submit) || $(f.submit);
   const loginErrorText = () =>
+    platform === 'em' ? /(?:incorrect|invalid|wrong|unrecognized) (?:user ?name|password|credentials|login)|(?:user ?name|password|credentials|login information).{0,70}(?:incorrect|invalid|not (?:correct|match|recognized)|do not match)|(?:login|authentication|sign.in) failed|密码错误|用户名或密码不正确/i.test(document.body?.innerText || '') ? 'Sign-in failed' : '' :
     platform === 'science' ? /the email or password entered is incorrect/i.exec(document.body?.innerText || '')?.[0] || '' :
     platform === 'nestor' && /Email could not be found/i.test(textOf(document.body)) ? 'Email could not be found.' : textOf(
       [...document.querySelectorAll('[role=alert], .alert, .error, [class*=error], font[color=red], app-alert-message, #passwordError, #invalidMailError')].find(
@@ -453,7 +502,9 @@
         }
         const ok = await send({ type: 'tracker:attempt', error: err || undefined });
         if (!ok?.ok || leftLogin()) return;
+        if (platform === 'em' && (!f.valid() || f.verify())) return;
         if (user && user.value !== info.username) setValue(user, info.username);
+        if (platform === 'em' && !f.valid()) return;
         setValue(pass, info.password);
         await wait(400);
         if (leftLogin()) return;
@@ -582,7 +633,7 @@
       // 两步登录：填邮箱提交时记在这个标签页里（下一步可能没有邮箱框了），填密码登录时一起交给后台
       const f = FORMS[platform];
       captureOn(() => ({ username: $(f.user)?.value.trim(), password: $(f.pass)?.value }), {
-        clickSelector: f.submit,
+        clickSelector: platform === 'em' && journal ? f.submit + ', #loginButton' : f.submit,
         formSelector: f.formSelector || 'form',
         keySelector: `${f.user}, ${f.pass}`,
       });
@@ -616,10 +667,15 @@
     /^\s*error/i.test(document.title) ||
     !!loginErrorText() ||
     /login information is incorrect|incorrect (user|password|pin)|invalid (user ?id|password|login)|密码错误|用户名或密码/i.test((document.body?.textContent || '').slice(0, 20000));
-  const authorPage = indPage ? indPage === 'signed-in'
+  // 补资料页可能也含用户名、密码框。既不填，也不把它当成返回登录页。
+  const challenge = platform === 'em' && emChallenge();
+  if (journal && !classicLogin && loginForm && !loginError && !challenge) return;
+  const authorPage = platform === 'em' ? !challenge && !loginForm && !loginError && emAuthorPage()
+    : indPage ? indPage === 'signed-in'
     : platform === 'nestor' ? !nestorChallenge && [...document.querySelectorAll('.card .card-header h4')].some((h) => textOf(h) === 'To-do list') && !!$('.card ul.list-group')
     : platform === 'scholarone' && ['dashboard', 'menu'].includes(s1Info().kind);
-  send({ type: 'tracker:hello', platform, loginForm, loginError, authorPage, signedIn }).then((info) => {
+  send({ type: 'tracker:hello', platform, loginForm, loginError, authorPage, signedIn,
+    ...(platform === 'em' && { challenge, emIdentity: emMode() }) }).then((info) => {
     if (!info) {
       if (indPage || platform === 'nestor' || platform === 'easychair' || platform === 'science') delete window.__submissionTracker; // 断开后在当前页重新连接时允许补注入
       return;

@@ -27,6 +27,7 @@ import inderscience from './adapters/inderscience.js';
 import nestor from './adapters/nestor.js';
 import web, { toItems, originPattern, rekeyLegacy } from './adapters/web.js';
 import { siteOf, listUrl, NATIVE_HOSTS } from './lib/scan.js';
+import { EM_CLASSIC, classicCode, classicPageCode, classicIdentityCode, emAccount, emOrigins, readEmIdentity } from './lib/em-login.js';
 import { isSubmitUrl } from './lib/em-match.js';
 import { emSite, migrateEm } from './lib/em.js';
 import { s1SiteOf, parseS1Site, S1_SITE, s1Pattern, s1NeedsGrant, PERMISSION, SITE_PERMISSION, SESSION_SITES, LOGIN_PERMISSION, platformOrigins, queryOrigins, connectionOrigins, pxpSite, PXP_SITE, pxpNeedsGrant, pxpPattern, ORCID_PERMISSION, SIAM_PERMISSION, MSUBMIT_PERMISSION, orcidKeyOf, orcidReturnOf, nestorJournal, emJournal, emJournalCode } from './lib/hosts.js';
@@ -142,7 +143,7 @@ async function makeCtx(adapter, { signal, alive = () => true } = {}) {
 }
 
 /** 账号属于哪个平台：IEEE 账号用在 IEEE Author Portal（rex）；scholarone:<站点>、aip:<网站> 取冒号前。 */
-const adapterOfCred = (id) => (id === 'ieee' ? 'rex' : id.split(':')[0]);
+const adapterOfCred = (id) => (id === 'ieee' ? 'rex' : id.startsWith('em:') ? 'web' : id.split(':')[0]);
 
 // 断开平台、替换稿件号、删除账号时加一：在那之前发出的查询，结果不再写回（否则刚删的稿件会被写回来）
 const generation = {};
@@ -494,6 +495,57 @@ chrome.alarms.onAlarm.addListener((a) => {
 
 // ───────────────────────── 页面脚本的消息 ─────────────────────────
 
+// 已添加的期刊才参与登录。页面上的账号类型只用于显示和手动登录，自动登录前重新读公开表单。
+async function identifyEm(page, identity) {
+  const code = classicPageCode(page);
+  if (!code || !await chrome.permissions.contains({ origins: emOrigins(false) })) return null;
+  identity ??= await readEmIdentity({ request, extract }, code);
+  if (typeof identity !== 'boolean') return null;
+  if (page.emIdentity !== identity) await updatePlatformState('web', (st) => {
+    const cur = st.pages?.[page.site];
+    if (classicPageCode(cur) !== code) return st;
+    return { ...st, pages: { ...st.pages, [page.site]: { ...cur, emIdentity: identity } } };
+  });
+  return emAccount(code, identity);
+}
+
+function emSender(sender) {
+  const code = classicCode(sender.url) || classicIdentityCode(sender.url);
+  // 只允许本刊自己的内嵌页面。统一登录只在顶层页面。
+  if (!code || (sender.frameId && (classicCode(sender.url) !== code || classicCode(sender.tab.url) !== code))) return null;
+  return code;
+}
+
+async function emHello(msg, sender, w) {
+  const code = emSender(sender);
+  if (!code) return null;
+  const tabId = sender.tab.id;
+  const identity = !!classicIdentityCode(sender.url);
+  const id = emAccount(code, identity);
+  if (w) {
+    if (w.platform !== 'web' || w.site !== code || !w.alive()) return null;
+    if (!identity && msg.authorPage && !msg.loginForm && !msg.loginError) onWorkerPage(tabId, { kind: 'author' });
+    if (msg.loginError && w.attempts) onWorkerAttempt(tabId, { error: 'Sign-in failed' });
+    if (!identity && !msg.loginForm && !msg.challenge) return null;
+    const base = { role: 'worker', platform: 'web', site: code };
+    if (!w.credId) return base;
+    if (id !== w.credId || !credentialOriginOk(id, sender.url, code) || (!identity && msg.emIdentity !== false)) return null;
+    const cred = await getCredential(id, false);
+    if (!cred || cred.rejected || !w.alive() || getWorker(tabId) !== w) return null;
+    return { ...base, username: cred.username, password: cred.password };
+  }
+  const page = (await getPlatformState('web')).pages?.['editorialmanager.com/' + code];
+  if (classicPageCode(page) !== code) return null;
+  if (!identity) {
+    await settleCapture(tabId, sender.url, msg.loginForm, msg.loginError, 'em', msg.authorPage);
+    if (msg.authorPage && page.status === 'expired') retrySoon('web', 1);
+    if (typeof msg.emIdentity !== 'boolean') return null;
+    await identifyEm(page, msg.emIdentity);
+    if (msg.emIdentity) return null; // 统一账号只在 Identity 表单记
+  } else if (await identifyEm(page, page.emIdentity) !== 'emsubmit') return null;
+  return { role: 'normal', capture: (await getSettings()).captureLogins };
+}
+
 async function onContentMessage(msg, sender) {
   const tabId = sender.tab?.id;
   switch (msg.type) {
@@ -501,6 +553,8 @@ async function onContentMessage(msg, sender) {
       const site = SESSION_SITES[msg.platform];
       if (site?.connectFirst && LOGIN_PERMISSION[msg.platform] && !credentialOriginOk(msg.platform, sender.url)) return null;
       const w = getWorker(tabId);
+      if (msg.platform === 'em') return emHello(msg, sender, w);
+      if (w?.platform === 'web') return null;
       // CONNECT 只在这本期刊发起的工作窗口里填表。不在普通标签页记账号，也不放宽通用凭据来源检查。
       if (msg.platform === 'connect') {
         const host = ejpConnectHost(sender.url);
@@ -604,22 +658,30 @@ async function onContentMessage(msg, sender) {
 async function captureCredential(msg, sender) {
   if (isWorkerTab(sender.tab?.id) || !(await getSettings()).captureLogins) return { ok: false };
   // 页面上手动登录用该期刊的账号标识核对。通用 aip 账号只允许发往 Peer X-Press。
-  const credential = msg.platform === 'aip' ? `aip:${pxpSite(sender.url)}` : msg.platform;
-  if (!credentialOriginOk(credential, sender.url)) return { ok: false };
+  let credential = msg.platform === 'aip' ? `aip:${pxpSite(sender.url)}` : msg.platform;
+  let emSite;
+  if (msg.platform === 'em') {
+    const code = emSender(sender);
+    emSite = 'editorialmanager.com/' + code;
+    const page = (await getPlatformState('web')).pages?.[emSite];
+    if (!code || classicPageCode(page) !== code || typeof page.emIdentity !== 'boolean') return { ok: false };
+    credential = emAccount(code, page.emIdentity);
+    if (!credentialOriginOk(credential, sender.url, code)) return { ok: false };
+  } else if (!credentialOriginOk(credential, sender.url)) return { ok: false };
   const def = SESSION_SITES[msg.platform];
   if (def) {
     const state = await getPlatformState(msg.platform);
     if (state.off || (msg.platform === 'aip' && ejpOff(state).includes(ejpCredFamily(credential))) || (def.connectFirst && !state.connected)) return { ok: false };
   }
   const key = `capture:${sender.tab.id}`;
-  if (def?.twoStep) {
+  if (def?.twoStep || (emSite && credential === 'emsubmit')) {
     if (msg.username && !msg.password) {
-      await chrome.storage.session.set({ [key]: { platform: msg.platform, username: msg.username, at: Date.now() } });
+      await chrome.storage.session.set({ [key]: { platform: msg.platform, emSite, username: msg.username, at: Date.now() } });
       return { ok: true };
     }
     if (!msg.username) {
       const staged = (await chrome.storage.session.get(key))[key];
-      if (staged?.platform === msg.platform && Date.now() - staged.at < 300000) msg.username = staged.username;
+      if (staged?.platform === msg.platform && staged.emSite === emSite && Date.now() - staged.at < 300000) msg.username = staged.username;
     }
   }
   if (!msg.username || !msg.password) return { ok: false };
@@ -629,7 +691,7 @@ async function captureCredential(msg, sender) {
   if (SESSION_SITES[orcid]?.connectFirst && !(await getPlatformState(orcid)).connected) return { ok: false };
   const site = msg.platform === 'scholarone' ? s1SiteOf(sender.url) : msg.platform === 'aip' ? pxpSite(sender.url) : undefined;
   if (site === null) return { ok: false };
-  const staged = { platform: msg.platform, site, orcid, journal: cut(msg.journal, 120), username: msg.username, password: msg.password, host: new URL(sender.url).host, at: Date.now() };
+  const staged = { platform: msg.platform, ...(emSite && { emSite, credential }), site, orcid, journal: cut(msg.journal, 120), username: msg.username, password: msg.password, host: new URL(sender.url).host, at: Date.now() };
   await chrome.storage.session.set({ [key]: staged });
   return { ok: true, pending: true };
 }
@@ -645,6 +707,11 @@ async function settleCapture(tabId, url, loginForm, loginError, platform, author
   // ORCID：登录后同一个标签页到了授权页（还是 orcid.org），或回到了它在给登录的平台
   const same = c.platform === platform || (c.platform === 'ieee' && platform === 'rex') || (c.platform === 'orcid' && c.orcid?.split(':')[0] === platform);
   if (!same || (c.platform === 'aip' && new URL(url).host !== c.host)) return;
+  if (platform === 'em') {
+    const code = classicCode(url) || classicIdentityCode(url);
+    if (!code || c.emSite !== 'editorialmanager.com/' + code) return;
+    if (!loginError && !loginForm && (!authorPage || !classicCode(url))) return;
+  }
   const fresh = Date.now() - c.at < 5 * 60000;
   if (fresh && !loginError) {
     if (!c.password) return;
@@ -945,11 +1012,17 @@ async function isIeeeS1Site(site) {
 
 async function saveCaptured(c) {
   if (c.platform === 'orcid') return await ejpCredOff(c.orcid) ? undefined : saveOrcid(c);
-  const adapterId = adapterOfCred(c.platform);
+  const adapterId = c.emSite ? 'web' : adapterOfCred(c.platform);
   const myEpoch = epoch;
   const myGen = generation[adapterId];
   const { creds = {} } = await readVault();
   let id = c.platform;
+  if (c.emSite) {
+    const page = (await getPlatformState('web')).pages?.[c.emSite];
+    const code = classicPageCode(page);
+    if (!code || emAccount(code, page.emIdentity) !== c.credential) return;
+    id = c.credential;
+  }
   if (c.platform === 'scholarone') {
     // 默认的 ScholarOne 账号是 IEEE 期刊用的（在 IEEE 卡里）：别的出版社的期刊（Wiley、Taylor & Francis……）上的登录
     // 存成这本期刊自己的账号，免得没投过 IEEE 的人在 IEEE 卡里看到自己的账号
@@ -964,13 +1037,14 @@ async function saveCaptured(c) {
     } else if (def || own || !shared) id = `scholarone:${c.site}`;
   } else if (c.platform === 'aip') id = `aip:${c.site}`; // 各期刊账号分开：记在这本期刊上，不当通用账号
   const cur = creds[id];
-  const changed = !(cur && cur.username === c.username && cur.password === c.password);
+  const changed = cur?.rejected || !(cur && cur.username === c.username && cur.password === c.password);
   // 写入前再看一次：这期间你断开了它、删了账号或全部清除，就不记了
   if (SESSION_SITES[c.platform] && ((await getPlatformState(c.platform)).off || await ejpCredOff(id))) return;
   if (myEpoch !== epoch || myGen !== generation[adapterId]) return;
   // 记下账号不发通知（不用你做什么），账号页里能看到
   if (changed) {
     invalidate(adapterId);
+    if (id === 'emsubmit') invalidate(c.emSite ? 'emsubmit' : 'web');
     await setCredential(id, c.username, c.password, 'captured');
     await log(B('账号', 'Account'), B(`已记住 ${id} 的账号（来自你的手动登录）`, `Saved ${id} from manual sign-in`));
   }
@@ -1036,6 +1110,8 @@ async function syncWebScripts() {
   // GEMS 同一页可能有多种身份，不能用只含表格的页面快照更新。
   const matches = await granted([...new Set(Object.values(pages).filter((p) => !pxpSite(p.url) && !isSubmitUrl(p.url)).map((p) => originPattern(p.url)))]);
   await syncScript({ id: WEB_SCRIPT, matches, js: ['content/capture.js'], runAt: 'document_idle', allFrames: true });
+  const classic = matches.filter((o) => o === EM_CLASSIC + '/*');
+  await syncScript({ id: 'em-login', matches: classic, js: ['content/login.js'], runAt: 'document_idle', allFrames: true });
 }
 
 // eJournalPress 只给已授权的期刊注入。SIAM 和 msubmit 的通配权限来自清单，其他站点逐个申请。
@@ -1136,12 +1212,22 @@ async function onWebPage(msg, sender) {
   return { ok: !!merged, rows: merged ? scan.rows.length : 0 };
 }
 
+async function clearEmPending(match) {
+  for (const [key, c] of Object.entries(await chrome.storage.session.get(null)))
+    if (key.startsWith('capture:') && c?.emSite && match(c)) await chrome.storage.session.remove(key);
+}
+
 async function removeWebSite(site) {
   invalidate('web'); // 先于任何 await：正在进行的查询和页面识别里有这个网站，结果不再写回
+  const code = classicPageCode((await getPlatformState('web')).pages?.[site]);
   await updatePlatformState('web', (cur) => {
     const { [site]: _, ...pages } = cur.pages || {};
     return { ...cur, pages };
   });
+  if (code) {
+    await clearEmPending((c) => c.emSite === site);
+    await removeCredential('em:' + code);
+  }
   await deleteItems((k) => k.startsWith(`web:${site}:`));
   await syncWebScripts();
 }
@@ -1420,6 +1506,17 @@ async function onUiMessage(msg) {
         await retryOrcidUsers();
         return { ok: true };
       }
+      if (msg.emSite || id.startsWith('em:')) {
+        const site = msg.emSite || 'editorialmanager.com/' + id.slice(3);
+        const page = (await getPlatformState('web')).pages?.[site];
+        if (!page || await identifyEm(page) !== id || !alive()) return { ok: false };
+        invalidate('web');
+        if (id === 'emsubmit') invalidate('emsubmit');
+        await setCredential(id, msg.username.trim(), msg.password, 'manual');
+        enqueue('web', { reason: '保存账号后验证' });
+        return { ok: true };
+      }
+      if (id === 'emsubmit') invalidate('web');
       if (id.startsWith('aip:') && await ejpCredOff(id)) return { ok: false };
       // 正在用旧密码查的那次作废：它被拒时不能把新密码记成「被拒」
       invalidate(adapterOfCred(id));
@@ -1446,6 +1543,10 @@ async function onUiMessage(msg) {
         await removeCredential(id);
         await log(B('账号', 'Account'), B('已删除 ORCID 账号', 'Removed the ORCID account'));
         return { ok: true };
+      }
+      if (id === 'emsubmit' || id.startsWith('em:')) {
+        if (id === 'emsubmit') invalidate('web');
+        await clearEmPending((c) => c.credential === id || (!c.credential && id === 'emsubmit'));
       }
       const pid = adapterOfCred(id);
       invalidate(pid);
@@ -1515,6 +1616,10 @@ async function onUiMessage(msg) {
       invalidate(id);
       // off：你断开的，打开它的页面时不再自动连回去；还在暂存、没确认的登录也丢掉
       for (const [k, c] of Object.entries(await chrome.storage.session.get(null))) if (k.startsWith('capture:') && c?.platform === id) await chrome.storage.session.remove(k);
+      if (id === 'emsubmit') {
+        invalidate('web');
+        await clearEmPending((c) => !c.credential || c.credential === id);
+      }
       if (SESSION_SITES[id].journalOf) await patchPlatformState(id, { journal: null });
       await patchPlatformState(id, { connected: false, off: true,
         ...(id === 'easychair' && { failure: null }),
@@ -1550,6 +1655,10 @@ async function onUiMessage(msg) {
       await addS1Site(site);
       return { ok: true, site };
     }
+    case 'ui:emAccount': {
+      const page = (await getPlatformState('web')).pages?.[msg.site];
+      return { ok: !!await identifyEm(page) };
+    }
     case 'ui:webAdd': {
       const u = new URL(String(msg.url));
       if (!/^https?:$/.test(u.protocol) || NATIVE_HOSTS.test(u.hostname) || u.href.startsWith(MSTRACK) || emJournal(u.href) || pxpSite(u.href)) return { ok: false, error: L('这个网站不需要这样添加', 'This site does not need to be added this way') };
@@ -1565,6 +1674,7 @@ async function onUiMessage(msg) {
         });
       if (first) await log(web.label, B(`已添加 ${page.journal}（${u.hostname}）`, `Added ${page.journal} (${u.hostname})`));
       await syncWebScripts();
+      if (classicPageCode(page) && page.emIdentity == null) await identifyEm(page);
       return { ok: true, first, journal: page.journal };
     }
     case 'ui:setFamily': {
