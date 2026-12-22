@@ -164,7 +164,7 @@ test('缺账号、要登录：有在审稿件时要你处理（指到账号页�
 
 test('账号分组：按出版社，网站和 ScholarOne 期刊按归属分卡', () => {
   assert.deepEqual(FAMILIES.filter((f) => f.main).map((f) => f.id),
-    ['ieee', 'elsevier', 'springer-nature', 'wiley', 'mdpi', 'tandf', 'acs', 'science', 'pnas', 'frontiers', 'aip', 'aps']);
+    ['ieee', 'elsevier', 'springer-nature', 'science', 'frontiers', 'wiley', 'mdpi', 'tandf', 'acs', 'pnas', 'aip', 'aps']);
   assert.deepEqual(FAMILIES.filter((f) => !f.main).map((f) => f.id),
     ['openreview', 'other-publishers', 'iop', 'ams', 'siam', 'agu', 'asm', 'gsa', 'nestor', 'inderscience', 'easychair', 'paperplaza', 'tcct', 'other-sites']);
   for (const [id, family] of Object.entries({ springer: 'springer-nature', snapp: 'springer-nature', papercept: 'ieee',

@@ -188,7 +188,7 @@ function platformOptions(adapters, selected) {
       `<option value="${esc(value)}" ${value === selected ? 'selected' : ''}>${esc(name)}</option>`).join('');
     return options ? `<optgroup label="${label}">${options}</optgroup>` : '';
   };
-  return group(L('主要出版社', 'Major publishers'), main) + group(L('顶会', 'Top conferences'), conferences)
+  return group(L('主要出版社', 'Major publishers'), main) + group(L('会议', 'Conferences'), conferences)
     + group(L('更多平台', 'More platforms'), more);
 }
 
