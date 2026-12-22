@@ -83,7 +83,7 @@ test('Inderscience 会话失效只尝试一次，错密、超时和无账号分�
     let windows = 0;
     ctx.signIn = async (opts) => {
       windows++;
-      assert.equal(opts.url, host + '/');
+      assert.equal(opts.url, host + '/index.php');
       assert.equal(opts.credId, 'inderscience');
       assert.equal(opts.maxAttempts, 1);
       assert.equal(await opts.ready({ page: { kind: 'login' } }), false);

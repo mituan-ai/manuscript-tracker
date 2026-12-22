@@ -80,8 +80,9 @@ export default {
   },
   async run(ctx) {
     await requireAccess('inderscience', B('请允许访问 Inderscience', 'Allow access to Inderscience'));
+    // 根路径会跳到不带 www 的域名，登录脚本不在那里运行
     const result = await submissions(ctx, (url) => ctx.request(url, { allowDown: true })) || await ctx.signIn({
-      credId: 'inderscience', url: INDERSCIENCE + '/', label: 'Inderscience', maxAttempts: 1,
+      credId: 'inderscience', url: INDERSCIENCE + '/index.php', label: 'Inderscience', maxAttempts: 1,
       timeoutError: () => parseError(B('等待 Inderscience 登录超时', 'Inderscience sign-in timed out')),
       ready: async (w) => {
         if (w.page?.kind === 'rejected' && w.attempts) throw authRejected();
