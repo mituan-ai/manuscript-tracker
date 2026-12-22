@@ -9,7 +9,7 @@ import { isNatureSpd } from '../lib/nature.js';
 import { pagesSummary, pagePlatform } from '../lib/report.js';
 import { classicCode, emOrigins } from '../lib/em-login.js';
 import { scanPage, siteOf, originPattern, NATIVE_HOSTS } from '../lib/scan.js';
-import { MSTRACK, S1_HOST, s1SiteOf, s1NeedsGrant, s1Pattern, SESSION_SITES, UNSUPPORTED_SITES, publisherOfPage, platformOrigins, connectionOrigins, sessionSiteOf, pxpSite, pxpNeedsGrant, pxpPattern, isSiam, ORCID_PERMISSION } from '../lib/hosts.js';
+import { MSTRACK, S1_HOST, s1SiteOf, s1NeedsGrant, s1Pattern, SESSION_SITES, UNSUPPORTED_SITES, publisherOfPage, platformOrigins, connectionOrigins, sessionSiteOf, esJournal, pxpSite, pxpNeedsGrant, pxpPattern, isSiam, ORCID_PERMISSION } from '../lib/hosts.js';
 
 const $ = (s) => document.querySelector(s);
 
@@ -157,7 +157,8 @@ async function detectHere(s) {
     return;
   }
   const status = (id) => id === 'aip' ? s.sessions.aip?.checks?.[host]?.status : s.platforms[id]?.status;
-  if (platform && status(platform) === 'parse-error')
+  const newJournal = sid === 'editorialsystem' && !s.sessions?.[sid]?.sites.some(([code]) => code === esJournal(tab.url));
+  if (!newJournal && platform && status(platform) === 'parse-error')
     return slim(L('没能读出稿件列表', "Couldn't read the manuscript list"), L(`打开稿件列表后，${reportLink()}`, `Open the manuscript list, then ${reportLink()}`), '!');
   if (host === 'track.authorhub.elsevier.com') return elsevierHere(s, tab.url);
   if (S1_HOST.test(host)) {
@@ -198,7 +199,7 @@ async function detectHere(s) {
     const origins = pxp && pxpNeedsGrant(pxp) ? [pxpPattern(pxp), ...(isSiam(pxp) ? [ORCID_PERMISSION] : [])] : platformOrigins(sid);
     const required = connectionOrigins(sid, origins[0]);
     const allowed = await chrome.permissions.contains({ origins: required });
-    if (s.sessions?.[sid] && allowed && !s.ejpOff?.includes(family)) {
+    if (!newJournal && s.sessions?.[sid] && allowed && !s.ejpOff?.includes(family)) {
       // AIP 按期刊加：这本期刊还没加进来（连接之前就打开的）就加上；在等你登录的，马上再查
       if (sid === 'aip') {
         const r = await send('ui:aipSite', { url: tab.url, journal: tab.title });

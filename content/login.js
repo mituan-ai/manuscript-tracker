@@ -58,6 +58,7 @@
     : pageUrl.origin === 'https://id.editorialmanager.com' && pageUrl.pathname === '/' ? 'emsubmit'
     : location.origin === 'https://login.acs.org' && /^\/u\/login\/?$/.test(location.pathname) ? 'acs'
     : pageUrl.origin === 'https://www.frontiersin.org' && /^\/people\/login\/?$/.test(pageUrl.pathname) ? 'frontiers'
+    : /^https:\/\/www\.editorialsystem\.com\/[a-z0-9][\w-]{0,63}\//.test(pageUrl.href) ? 'editorialsystem'
     : pageUrl.origin === 'https://easychair.org' ? 'easychair'
     : /^https:\/\/(?:www\.)?indersciencesubmissions\.com\//.test(pageUrl.href) ? 'inderscience'
     : pageUrl.origin === 'https://cts.sciencemag.org' && /^\/scc\/?$/.test(pageUrl.pathname) ? 'science'
@@ -225,6 +226,11 @@
       guardPath: /^\/account\/signin\/?$/, valid: easychairForm, beforeLogin: beforeEasychairLogin,
       verify: () => verification() || !!$('.g-recaptcha, .h-captcha, iframe[src*=captcha i], input[name*=captcha i]:not([type=hidden])'),
     },
+    editorialsystem: {
+      user: '#loginForm input[name=email]', pass: '#loginForm input[name=password][type=password]',
+      submit: 'a[onclick*="loginForm"], #loginForm input[type=image], #loginForm [type=submit]', formSelector: '#loginForm',
+      valid: esForm, worker: workerEditorialSystem,
+    },
     inderscience: {
       user: 'input[name=txtUsername]', pass: 'input[type=password][name=txtPassword]',
       submit: 'input[type=submit][name=cmdSubmit][value="Log in"]', formSelector: 'form:has(input[name=txtPassword])',
@@ -273,6 +279,40 @@
     else if (!easychairForm()) report('missing-form');
     else return true;
     return false;
+  }
+
+  function esChallenge() {
+    return verification() || !!$('.g-recaptcha, .h-captcha, iframe[src*=captcha i], input[name*=captcha i]');
+  }
+
+  function esForm() {
+    const f = FORMS.editorialsystem;
+    const form = $('form#loginForm');
+    return !!form && location.href === pageUrl.href && /^\/[^/]+\/$/.test(location.pathname) &&
+      form.method === 'post' && form.action === pageUrl.origin + pageUrl.pathname &&
+      shown($(f.user))?.form === form && shown($(f.pass))?.form === form && !esChallenge();
+  }
+
+  function esPage() {
+    if (esChallenge()) return 'verification';
+    const logout = '/' + pageUrl.pathname.split('/')[1] + '/logout/';
+    if ($('a[href="' + logout + '"], a[href="' + pageUrl.origin + logout + '"]')) return 'signed-in';
+    const visible = (document.body?.innerText || '').replace(/\s+/g, ' ');
+    if (/(?:incorrect|invalid|wrong|unknown|bad).{0,40}(?:e-?mail|password|login|credentials)|(?:e-?mail|password|login|credentials).{0,50}(?:incorrect|invalid|wrong|failed|not (?:match|correct|found|valid))|authentication failed/i.test(visible)) return 'rejected';
+    return esForm() ? 'login' : 'missing-form';
+  }
+
+  async function workerEditorialSystem(info, f) {
+    const report = (kind) => send({ type: 'tracker:page', page: { kind, url: location.href } });
+    await report(esKind);
+    if (esKind !== 'login' || !info.username || !(await send({ type: 'tracker:attempt' }))?.ok) return;
+    if (!esForm()) return report(esPage());
+    setValue($(f.user), info.username);
+    if (!esForm()) return report(esPage());
+    setValue($(f.pass), info.password);
+    // 公开页的登录按钮在表单外，用原表单提交，保留隐藏字段且不跟随按钮改写的地址。
+    if (esForm()) $('form#loginForm').requestSubmit();
+    else await report(esPage());
   }
 
   function inderscienceForm() {
@@ -647,6 +687,7 @@
   }
 
   // ───────── 启动 ─────────
+  const esKind = platform === 'editorialsystem' && esPage();
   const indPage = platform === 'inderscience' && indersciencePage();
   const nestorChallenge = platform === 'nestor' && /captcha-delivery\.com|geo\.captcha|datadome.*(?:captcha|challenge)|(?:captcha|challenge).*datadome/i.test(document.documentElement.outerHTML);
   // 原表单提交，保留站点的防伪令牌。重设密码页和其他站点的表单不参与。
@@ -654,7 +695,8 @@
   const nestorForm = login && login.querySelector('#inputEmail') && login.querySelector('input[name="_csrf_token"]')?.value &&
     login.querySelector(FORMS.nestor.submit) && new URL(login.getAttribute('action') || location.href, location.href).origin === pageUrl.origin;
   // ORCID 的登录表单晚于页面出现：看网址
-  const loginForm = indPage ? indPage === 'login' || (indPage === 'rejected' && inderscienceForm())
+  const loginForm = esKind ? esKind === 'login' || (esKind === 'rejected' && esForm())
+    : indPage ? indPage === 'login' || (indPage === 'rejected' && inderscienceForm())
     : platform === 'orcid' ? location.pathname.startsWith('/signin') : [...document.querySelectorAll('input[type=password]')].some((el) => el.offsetParent || el.getClientRects().length);
   // 登录失败后的错误页（PaperPlaza 是一个没有密码框的 "Error message" 页），不能当成登录成功
   const easychairChallenge = platform === 'easychair' && FORMS.easychair.verify();
@@ -663,6 +705,7 @@
       (FORMS.easychair.guardPath.test(location.pathname) && /you are already logged in/i.test(textOf(document.body))));
   const loginError = platform === 'easychair' ? !signedIn && !easychairChallenge && (!!loginErrorText() ||
     /(?:incorrect|invalid|wrong|unknown|bad) (?:user\s*name|email|e-mail|password|credentials|login)|(?:password|user\s*name|email|e-mail).{0,50}(?:incorrect|invalid|wrong|not (?:found|match|correct|recognised|recognized))|(?:sign.in|login|authentication) failed/i.test(textOf(document.body))) :
+    esKind ? esKind === 'rejected' :
     indPage ? indPage === 'rejected' :
     /^\s*error/i.test(document.title) ||
     !!loginErrorText() ||
@@ -671,13 +714,14 @@
   const challenge = platform === 'em' && emChallenge();
   if (journal && !classicLogin && loginForm && !loginError && !challenge) return;
   const authorPage = platform === 'em' ? !challenge && !loginForm && !loginError && emAuthorPage()
+    : esKind ? esKind === 'signed-in'
     : indPage ? indPage === 'signed-in'
     : platform === 'nestor' ? !nestorChallenge && [...document.querySelectorAll('.card .card-header h4')].some((h) => textOf(h) === 'To-do list') && !!$('.card ul.list-group')
     : platform === 'scholarone' && ['dashboard', 'menu'].includes(s1Info().kind);
   send({ type: 'tracker:hello', platform, loginForm, loginError, authorPage, signedIn,
     ...(platform === 'em' && { challenge, emIdentity: emMode() }) }).then((info) => {
     if (!info) {
-      if (indPage || platform === 'nestor' || platform === 'easychair' || platform === 'science') delete window.__submissionTracker; // 断开后在当前页重新连接时允许补注入
+      if (esKind || indPage || platform === 'nestor' || platform === 'easychair' || platform === 'science') delete window.__submissionTracker; // 断开后在当前页重新连接时允许补注入
       return;
     }
     role = info.role;
@@ -694,7 +738,7 @@
       return;
     }
     if (platform === 'easychair' && !easychairForm()) return;
-    if (indPage && !loginForm) return;
+    if ((esKind || indPage) && !loginForm) return;
     if (platform === 'nestor' && (!nestorForm || nestorChallenge)) return;
     capture = info.capture;
     setupCapture();

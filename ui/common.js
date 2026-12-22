@@ -59,6 +59,7 @@ const PLATFORM_LABEL = {
   frontiers: 'Frontiers',
   easychair: 'EasyChair',
   inderscience: 'Inderscience',
+  editorialsystem: 'Editorial System',
   science: 'Science',
   aip: PLATFORM_NAME.aip,
   snapp: 'Springer Nature Snapp',

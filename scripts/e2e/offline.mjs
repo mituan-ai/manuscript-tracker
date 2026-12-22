@@ -8,6 +8,7 @@ import { chromium } from 'playwright-core';
 import { readNotes } from '../../adapters/openreview.js';
 import { readDashboard } from '../../adapters/tandf.js';
 import { naturePage } from '../../test/nature-page.mjs';
+import { editorialSystem } from './editorialsystem.mjs';
 import { classicEm } from './em-classic.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
@@ -23,7 +24,7 @@ function browserPath() {
   }
   throw new Error('请安装 Chrome for Testing 或设置 CHROME_BIN');
 }
-// 在一次性副本里预授 ACS、Frontiers、EasyChair、Inderscience、Science 和 CONNECT 权限，让浏览器实际注入登录脚本、分发带网址的标签页事件。
+// 在一次性副本里预授 ACS、Frontiers、EasyChair、Inderscience、Editorial System、Science 和 CONNECT 权限，让浏览器实际注入登录脚本、分发带网址的标签页事件。
 const extension = mkdtempSync(join(tmpdir(), 'tracker-offline-'));
 let ctx;
 try {
@@ -34,7 +35,7 @@ try {
   const frontiersOrigins = ['https://myfrontiers.frontiersin.org/*', 'https://ebhub-api.frontiersin.org/*', 'https://www.frontiersin.org/*'];
   const inderscienceOrigins = ['https://www.indersciencesubmissions.com/*', 'https://indersciencesubmissions.com/*'];
   manifest.host_permissions.push(...frontiersOrigins, 'https://easychair.org/*', ...inderscienceOrigins);
-  manifest.host_permissions.push('https://cts.sciencemag.org/*');
+  manifest.host_permissions.push('https://cts.sciencemag.org/*', 'https://www.editorialsystem.com/*');
   writeFileSync(join(extension, 'manifest.json'), JSON.stringify(manifest));
   ctx = await chromium.launchPersistentContext('', {
     headless: true, executablePath: browserPath(),
@@ -598,6 +599,8 @@ try {
     await open('settings');
     console.log('✓ Inderscience 仅授权本站、无账号关窗、错密停试、手动登录确认身份、最小化续登、2 行只存 1 篇作者稿');
   }
+
+  await editorialSystem({ ctx, sw, base, p, open, send, waitUntil, idle });
 
   // Science 单页路由不刷新文档。登录表单用 XMLHttpRequest，浏览器实际写入 /scc Cookie。
   {
