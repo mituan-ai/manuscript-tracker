@@ -85,29 +85,32 @@
     .platform-row { width: 100%; background: none; box-shadow: none; padding: 0; }
     .platform-row:active { transform: none; }
     .platform-name { display: flex; align-items: center; font-weight: 600; white-space: normal; line-height: 1.2; }
-    .platform-name:has(svg) { width: 120px; height: 22px; flex: none; justify-content: center; }
+    .platform-name:has(svg) { width: 138px; max-width: 100%; height: 22px; flex: none; justify-content: center; }
     .chevron { width: 8px; height: 8px; border: solid var(--muted); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
     [aria-expanded="true"] .chevron { transform: rotate(225deg); }
 
     #mine { display: grid; align-items: start; column-gap: 32px; border-top: 1px solid var(--line-strong); }
     @media (min-width: 1100px) {
-      #mine { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      /* 左侧展开时，右侧标题补回原行的空位，详情紧跟同排两个标题。 */
+      #mine { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-flow: row dense; }
+      #mine .fam { display: contents; }
+      #mine .body { grid-column: 1 / -1; }
     }
-    #mine .fam { border-bottom: 1px solid var(--line); }
+    #mine .summary, #mine .body { border-bottom: 1px solid var(--line); }
     #mine .summary { position: relative; display: flex; align-items: center; min-height: 43px; padding: 0 34px 0 6px; }
     #mine .summary:hover, #mine .open .summary { background: var(--hover); }
-    #mine .platform-row { border: 0; border-radius: 0; min-width: 0; flex: 1; justify-content: start; gap: 12px; min-height: 43px; }
+    #mine .platform-row { border: 0; border-radius: 0; min-width: 0; flex: 1; justify-content: start; gap: 8px; min-height: 43px; }
     #mine .platform-row::after { content: ""; position: absolute; inset: 0; }
-    #mine .platform-name { width: 120px; flex: none; font-size: 13px; text-align: left; }
+    #mine .platform-name { width: 138px; flex: none; font-size: 13px; text-align: left; }
     #mine .platform-name:has(svg) { justify-content: start; }
     #mine .chevron { position: absolute; right: 10px; top: calc(50% - 4px); }
     [data-user], [data-count] { color: var(--muted); font-size: 13px; }
     [data-user] { overflow: hidden; text-overflow: ellipsis; }
     [data-count] { margin-left: auto; }
     .summary :is([data-user], [data-count], [data-reason], [data-fix]):empty { display: none; }
-    .summary [data-reason] { font-size: 12.5px; color: var(--bad); margin-left: 12px; }
+    .summary [data-reason] { font-size: 12.5px; color: var(--bad); margin-left: 8px; }
     .summary [data-reason].warn { color: var(--warn); }
-    .summary [data-fix] { position: relative; margin-left: 10px; }
+    .summary [data-fix] { position: relative; margin-left: 8px; }
     .summary [data-fix] .sm { height: 26px; padding: 3px 8px; }
 
     /* 接入表单仍留在对应平台内，保持键盘顺序和输入焦点。视觉上排到整个网格下方。 */
@@ -123,24 +126,25 @@
     .fam .found { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; font-size: 13px; color: var(--muted); }
     .fam .found a { display: inline-flex; align-items: center; gap: 4px; font-weight: 500; }
     .fam .found a svg { width: 12px; height: 12px; }
-    .fam .found [data-found]:empty { display: none; }
     [data-blk="papercept"] { scroll-margin-top: 128px; }
-    #papercept-forms { display: grid; gap: 20px; min-width: 0; }
-    .slot[data-cred]:has(form:not([hidden])) :is(.opt, [data-edit]),
-    .slot[data-cred]:not([data-saved="1"]):has(form:not([hidden])) [data-who] { display: none; }
+    #papercept-forms { display: grid; align-items: start; gap: 16px 32px; min-width: 0; }
+    @media (min-width: 760px) {
+      #papercept-forms { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    .slot:has(form:not([hidden])) [data-edit] { display: none; }
     /* 出版社 Logo：和官网同一套 SVG，品牌原色；暗色主题下接近黑色的部分换成文字色。文字只留给读屏和页面查找 */
     .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
     svg.pub-logo { display: block; width: auto; height: 20px; max-width: 100%; }
     svg.pub-logo--elsevier { height: 14px; }
-    svg.pub-logo--science { height: 17px; }
+    svg.pub-logo--science { height: 15px; }
     svg.pub-logo--wiley { height: 16px; }
     svg.pub-logo--frontiers { height: 19px; }
-    svg.pub-logo--ieee { height: 21px; } svg.pub-logo--springer-nature { height: 11px; } svg.pub-logo--mdpi { height: 26px; }
+    svg.pub-logo--ieee { height: 21px; } svg.pub-logo--springer-nature { height: 13px; } svg.pub-logo--mdpi { height: 26px; }
     svg.pub-logo--taylor-francis { height: 25px; }
-    svg.pub-logo--acs { height: 21px; }
+    svg.pub-logo--acs { height: 17px; }
     svg.pub-logo--pnas { height: 22px; }
     svg.pub-logo--aip { height: 22px; --logo-ink: var(--text); }
-    svg.pub-logo--aps { height: 27px; }
+    svg.pub-logo--aps { height: 23px; }
     .picks svg.pub-logo { height: 28px; }
     .picks svg.pub-logo--springer-nature { height: 18px; }
     .picks svg.pub-logo--elsevier { height: 22px; }
@@ -166,12 +170,10 @@
     .slot-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
     .slot-head .label { font-weight: 600; font-size: 13.5px; min-width: 0; }
     .slot-head [data-acts] { max-width: 100%; }
-    .slot-head .opt { font-size: 11.5px; color: var(--faint); border: 1px solid var(--line); border-radius: 6px; padding: 0 6px; }
     .slot .who { font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
     .slot .who:empty { display: none; }
     .slot .who b { color: var(--text); font-weight: 600; }
     .slot .who .bad { color: var(--bad); font-weight: 600; }
-    .slot .hint { font-size: 12.5px; color: var(--muted); }
     .slot form { display: grid; gap: 8px; }
     .slot form .two, form.slot .two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
     .slot textarea { font: 12.5px/1.6 var(--mono); resize: vertical; }
@@ -184,7 +186,7 @@
     .sites { display: flex; flex-wrap: wrap; gap: 6px; }
     .sites span { font-size: 12px; border: 1px solid var(--line); border-radius: 8px; padding: 2px 8px; background: var(--card-solid); }
     .webs { display: grid; gap: 8px; }
-    .webs:empty { display: none; }
+    .webs:empty, .sites:empty, [data-overrides]:empty { display: none; }
     .web { display: flex; align-items: center; gap: 10px; padding-block: 5px; overflow-wrap: anywhere; }
     .web b { font-size: 13.5px; font-weight: 600; }
     .web .small { margin-top: 2px; overflow-wrap: anywhere; }
@@ -206,7 +208,8 @@
       #more .platform-name { font-size: 12px; }
       #conferences .platform-name { font-weight: 500; letter-spacing: -.02em; }
       #mine .summary { padding: 0 24px 0 2px; }
-      #mine .platform-row { min-height: 47px; gap: 8px; }
+      #mine .platform-name { width: min(132px, 44%); }
+      #mine .platform-row { min-height: 47px; }
       #mine .chevron { right: 5px; }
       #mine .summary:has([data-fix]:not(:empty)) { flex-wrap: wrap; padding-bottom: 6px; }
       #mine .summary:has([data-fix]:not(:empty)) .platform-row { flex-basis: 100%; min-height: 36px; }
