@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import webAdapter, { toItems } from '../adapters/web.js';
 import { NATIVE_HOSTS, siteOf } from '../lib/scan.js';
-import { resolveItems, sameSubmission, sameVersion } from '../lib/normalize.js';
+import { resolveItems, sameSubmission, sameVersion, workId } from '../lib/normalize.js';
+import { msRow } from '../ui/common.js';
 import { emSite, migrateEm } from '../lib/em.js';
 import { applyResults, setManualEnd, snapshot } from '../lib/store.js';
 
@@ -109,7 +110,7 @@ const track = { platform: 'elsevier', key: 'elsevier:DEMO-D-26-001', manuscriptI
   title: current.title, venue: current.venue, submittedAt: new Date(2026, 4, 2, 2).getTime(),
   status: 'Under Review', extra: { reviewSummary: { ReviewsCompleted: 3 } } };
 
-test('Track 与无稿号新版 EM 跨日合并，保留新版和审稿人数，经典 EM 仍限同日', () => {
+test('Track 与无稿号新版 EM 跨日合并，保留新版和审稿人数', () => {
   const web = row(page, track.manuscriptId);
   for (const date of [0, 1, 2]) {
     const link = { ...track, submittedAt: new Date(2026, 4, date, 2).getTime() };
@@ -118,8 +119,67 @@ test('Track 与无稿号新版 EM 跨日合并，保留新版和审稿人数，�
     assert.deepEqual(shown[0].extra.reviewSummary, track.extra.reviewSummary);
     assert.ok(sameSubmission(current, link) && sameVersion(link, current));
   }
-  assert.equal(resolveItems(records({ ...web, submittedAt: track.submittedAt }, current)).length, 2);
+  assert.equal(resolveItems(records({ ...web, submittedAt: track.submittedAt }, current)).length, 1);
   assert.equal(resolveItems(records({ ...track, venue: 'DEMO' }, current)).length, 1);
+});
+
+const classic = row(page, 'DEMO-D-26-00042', { venue: current.venue, status: 'With Editor' });
+for (const offset of [-1, 0, 1]) {
+  test(`经典 EM 与新版相差 ${offset} 天，只显示新版审稿状态，不判重投`, () => {
+    const web = { ...classic, submittedAt: new Date(2026, 4, 1 + offset).getTime() };
+    const shown = resolveItems(records(web, current));
+    assert.deepEqual(shown.map((it) => [it.key, it.stage, it.supersededBy]), [[current.key, 'reviewing', undefined]]);
+    assert.ok(sameVersion(web, current));
+  });
+}
+
+test('经典 EM 跨日仍要求同刊同题、相差至多一天、双向唯一', () => {
+  const earlier = { ...classic, submittedAt: new Date(2026, 3, 30).getTime() };
+  for (const extra of [row(page, 'DEMO-D-26-00043'), api()]) {
+    assert.equal(resolveItems(records(earlier, current, extra)).length, 3);
+  }
+  for (const change of [{ site: 'editorialmanager.com/other' }, { title: earlier.title + ' II' },
+    { submittedAt: new Date(2026, 3, 29).getTime() }])
+    assert.equal(resolveItems(records({ ...earlier, ...change }, current)).length, 2);
+});
+
+for (const source of [classic, { ...track, manuscriptId: 'DEMO-D-26-00042R1' }]) {
+  test(`新版 EM 面板显示 ${source.platform} 正式稿号，保留原键和「不是同一篇」`, () => {
+    const items = records(source, current);
+    const [shown] = resolveItems(items);
+    assert.ok(msRow(shown).includes(`class="id">${source.manuscriptId}</span>`));
+    assert.equal(shown.key, current.key);
+    assert.equal(items[current.key].manuscriptId, uuid);
+    assert.equal(workId(shown), workId(current));
+    for (const excluded of [workId(current), workId(source)]) {
+      const old = row(page, 'DEMO-D-25-00001', { venue: current.venue, submittedAt: new Date(2025, 0, 1).getTime(), unlinked: [excluded] });
+      assert.equal(resolveItems(records(old, source, current)).find((it) => it.key === old.key).supersededBy, undefined);
+    }
+  });
+}
+
+test('只有新版或其他来源没有 EM 正式稿号时仍显示 UUID', () => {
+  for (const other of [[], [row(page, '12345')], [row(page, 'DEMO-X-26-00042')], [{ ...track, manuscriptId: 'temporary' }]]) {
+    const [shown] = resolveItems(records(current, ...other));
+    assert.ok(msRow(shown).includes(`class="id">${uuid}</span>`));
+  }
+});
+
+test('跨日首次补入新版不重复通知，同状态同步已读、手动结束和排除关系', async () => {
+  const now = new Date();
+  const prev = { ...classic, status: current.status, unlinked: ['OLD'], submittedAt: new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1).getTime() };
+  const next = { ...current, submittedAt: now.getTime() };
+  const mem = { items: records(prev) };
+  globalThis.chrome = { storage: { local: { get: async () => structuredClone(mem), set: async (v) => Object.assign(mem, v) } } };
+  assert.deepEqual((await applyResults([next], { firstRun: false })).map((c) => c.type), []);
+  assert.ok(!mem.items[next.key].unseen);
+  assert.deepEqual(mem.items[next.key].unlinked, prev.unlinked);
+  assert.ok(await setManualEnd({ key: next.key, status: next.status, stage: 'expired' }));
+  assert.deepEqual(mem.items[prev.key].manualEnd, mem.items[next.key].manualEnd);
+  const accepted = { ...next, status: 'Accepted' };
+  assert.deepEqual((await applyResults([accepted], { firstRun: false })).map((c) => c.type), ['status']);
+  assert.deepEqual(await applyResults([accepted], { firstRun: false }), []);
+  assert.equal(resolveItems(mem.items)[0].stage, 'accepted');
 });
 
 test('Track 与新版 EM 双向唯一才合并，不跨刊、跨两日或覆盖不同正式稿号', () => {
@@ -221,7 +281,7 @@ test('新版列表跨刊迁移按行内刊名，稿号冲突、同日同题多�
   }
 });
 
-test('新版和旧版都在查时按完整稿号优先，无号要求同刊同题同日双向唯一，原记录各自保留', () => {
+test('新版和旧版都在查时按完整稿号优先，无号要求同刊同题双向唯一，原记录各自保留', () => {
   const full = row(page, 'X-1');
   const both = records(full, api());
   assert.deepEqual(resolveItems(both).map((it) => it.platform), ['emsubmit']);
