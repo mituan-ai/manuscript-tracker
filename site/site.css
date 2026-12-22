@@ -142,15 +142,15 @@ html[data-lang="en"] .mock-top .brand .product { font-size: 14px; }
 
 /* ───── 支持范围 ───── */
 #support h2 { line-height: 1.4; text-wrap: balance; }
-.pubs, .support-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; background: var(--line); border-block: 1px solid var(--line-strong); }
-.pubs { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-.pub { background: var(--bg); padding: 24px 18px; }
+.pubs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1px; background: var(--line); border-block: 1px solid var(--line-strong); }
+.pub { background: var(--bg); padding: 24px 16px; }
 .pub-logo { display: flex; align-items: center; height: 48px; margin-bottom: 12px; }
 .pub-logo svg { display: block; width: auto; max-width: 100%; }
 .pub-logo--ieee svg { height: 32px; }
 .pub-logo--elsevier svg { height: 24px; }
 .pub-logo--springer-nature svg { height: 21px; }
 .pub-logo--science svg { height: 32px; }
+.pub-logo--cell-press svg { height: 28px; --logo-ink: var(--text); } /* 原图为白色 */
 .pub-logo--plos svg { height: 38px; }
 .pub-logo--frontiers svg { height: 32px; }
 .pub-logo--wiley svg { height: 27px; }
@@ -163,21 +163,40 @@ html[data-lang="en"] .mock-top .brand .product { font-size: 14px; }
 .pub-logo--aps svg { height: 48px; }
 .pub-logo--sage svg { height: 32px; }
 .pub-logo--oxford svg { height: 40px; }
-:root[data-theme="dark"] .pub-logo { --logo-ink: var(--text); }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .pub-logo { --logo-ink: var(--text); } }
+.pub-logo--cambridge svg { height: 33px; }
+.pub-logo--ifac svg { height: 48px; }
+:root[data-theme="dark"] #support { --logo-ink: var(--text); --logo-paper: var(--bg); --logo-filter: invert(1) hue-rotate(180deg) brightness(1.5); --duke-overlay: ""; --duke-crop: inset(0 0 50%); }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) #support { --logo-ink: var(--text); --logo-paper: var(--bg); --logo-filter: invert(1) hue-rotate(180deg) brightness(1.5); --duke-overlay: ""; --duke-crop: inset(0 0 50%); }
+}
 .jlist { list-style: none; margin: 0; padding: 0; font: 600 15.5px/1.55 var(--serif); overflow-wrap: anywhere; text-wrap: balance; }
 .jlist li { padding-left: .8em; text-indent: -.8em; }
 .jlist li + li { margin-top: 5px; }
-.conference-title { margin: 36px 0 16px; }
-.conferences { border-bottom: 0; }
-.conferences .pub-logo { font: 600 24px/1.25 var(--display); margin-top: 0; }
-.other-sites { margin: 16px 0 0; }
-.other-sites dt { font: 600 15.5px/1.5 var(--display); }
-.other-sites dd { margin: 4px 0 0; line-height: 2; text-wrap: balance; }
-.other-sites dd + dt { margin-top: 16px; }
-.other-sites dd span { display: inline-block; font: 600 15.5px/1.55 var(--serif); padding: 1px 7px; background: var(--soft); border-radius: 4px; }
-.nosup p { margin: 16px 0 0; }
-.ask-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
+/* 每格占两列，末行少一格时留出左右各半格。 */
+.pub-marks { display: grid; grid-template-columns: repeat(14, minmax(0, 1fr)); list-style: none; margin: 0; padding: 0; border-bottom: 1px solid var(--line-strong); }
+.pub-marks li { grid-column: span 2; height: 72px; display: flex; align-items: center; justify-content: center; font: 600 22px/1 var(--display); }
+.pub-marks svg, .pub-marks img { width: auto; max-width: 86%; object-fit: contain; }
+.pub-marks svg { height: 30px; }
+.pub-marks svg[aria-label="AMS"] { height: 45px; }
+.pub-marks svg[aria-label="SIAM"] { height: 32px; }
+.pub-marks svg[aria-label="ASM"], .pub-marks svg[aria-label="A&A"] { height: 34px; }
+.pub-marks .gsa { gap: 6px; font-size: 25px; }
+.pub-marks .gsa svg { height: 32px; }
+.pub-marks img[alt="EasyChair"], .pub-marks img[alt="SciELO"] { filter: var(--logo-filter, none); }
+/* Duke 上半部为黑底白字，深色主题只反相下半部的白底黑字。 */
+.duke { position: relative; width: min(86%, 90px); }
+.duke img { display: block; width: 100%; max-width: none; clip-path: var(--duke-crop, none); }
+.duke::after { content: var(--duke-overlay, none); position: absolute; inset: 0; background: url("img/publishers/duke.png") center / contain no-repeat; clip-path: inset(55% 3% 5% 27%); filter: invert(1); mix-blend-mode: screen; }
+@media (min-width: 981px) {
+  .pub-marks li:nth-child(8) { grid-column: 2 / span 2; }
+}
+@media (min-width: 641px) and (max-width: 980px) {
+  .pub-marks { grid-template-columns: repeat(10, minmax(0, 1fr)); }
+  .pub-marks li:nth-child(11) { grid-column: 3 / span 2; }
+}
+.ask-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; margin-top: 24px; }
+.ask-row p { margin: 0 auto 0 0; }
+
 /* 首屏下的出版社与投稿平台剪影。宽字标留出更多空间，按视觉大小微调高度。 */
 .logoband { margin-top: -88px; margin-bottom: 132px; }
 .logoband .logos { --logo-ink: var(--text); display: grid; grid-template-columns: .9fr 1.2fr 1.2fr .9fr 1fr 1.2fr .9fr;
@@ -354,15 +373,21 @@ footer { display: block; border-top: 1px solid var(--line); padding: 28px 0 40px
   .links { display: none; }
   .navin .tools { margin-left: auto; }
 }
+@media (max-width: 760px) {
+  .ask-row { column-gap: 12px; font-size: 14px; }
+  .ask-row .btn { padding-inline: 10px; }
+}
 @media (max-width: 640px) {
   .wrap { padding-left: 16px; padding-right: 16px; }
   .hero { padding-top: 32px; gap: 40px; margin-bottom: 88px; }
   .head { margin-bottom: 24px; }
-  .pubs, .support-pair { grid-template-columns: minmax(0, 1fr); }
+  .pubs { grid-template-columns: minmax(0, 1fr); }
   .pub { padding: 18px 0; }
   .pub-logo { margin-bottom: 8px; }
-  .conference-title { margin: 28px 0 12px; }
-  .ask-row { column-gap: 12px; font-size: 14px; }
+  .pub-marks { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .pub-marks li { height: 64px; }
+  .pub-marks li:nth-child(10), .pub-marks li:nth-child(12) { grid-column: 2 / span 2; }
+  .ask-row p { width: 100%; }
   h1, html[data-lang="en"] h1 { font-size: 38px; }
   h2 { font-size: 27px; }
   .lead { font-size: 16.5px; }

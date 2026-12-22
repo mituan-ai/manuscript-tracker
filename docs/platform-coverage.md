@@ -45,23 +45,21 @@
 
 ### 对外分组
 
-**主要出版社**　IEEE、Elsevier、Springer Nature、Science、PLOS、Frontiers、Wiley、MDPI、Taylor & Francis、ACS、PNAS、IOP、AIP、APS、Sage、Oxford
+**IEEE**（TPAMI、TII、ICRA、CDC）、**Elsevier**、**Springer Nature**、**Science**、**Cell Press**、**PLOS**、**Frontiers**、**Wiley**、**MDPI**、**Taylor & Francis**、**ACS**、**PNAS**、**OpenReview**（ICLR、NeurIPS、ICML、TMLR）、**IOP**、**AIP**、**APS**、**Sage**、**Oxford**、**Cambridge**、**IFAC**（Automatica、Control Engineering Practice、IFAC World Congress、IFAC SYSID）。
 
-**会议**
-
-- **OpenReview**　ICLR、NeurIPS、ICML、TMLR
-- **PaperCept**　ICRA、IROS、CDC、ACC
-
-**其他**
-
-- **投稿系统**　ScholarOne、Editorial Manager、OJS、EasyChair
-- **出版社**　Cambridge、The BMJ、Cell Press、Wolters Kluwer、AMS、SIAM、AGU、ASM、GSA、A&A、Inderscience、IFAC、TCCT、SciELO、Duke UP
+还支持 The BMJ、Wolters Kluwer、AMS、SIAM、AGU、ASM、GSA、A&A、Inderscience、TCCT（中国控制会议）、EasyChair、SciELO 和 Duke UP。
 
 **暂不支持**　知网、玛格泰克
 
 Sage、Oxford、Cambridge、The BMJ、SciELO 和 Duke UP 限使用 ScholarOne 的期刊。PLOS、Cell Press 和 Wolters Kluwer 限使用 Editorial Manager 的期刊。OJS 等网站需要用表格列出稿件。
 
-官网新增的 ScholarOne 示例已核对登录页刊名和出版社链接，未用真实稿件验证。
+官网示例的核实依据如下。核对公开入口不代表已用真实稿件验证。
+
+- **Cell Press**　用 curl 跟随重定向，核对 Editorial Manager 页面中的刊名和 Cell Press 链接。[Cell](https://www.editorialmanager.com/cell/)、[Joule](https://www.editorialmanager.com/joule/)、[Cell Reports](https://www.editorialmanager.com/cell-reports/)、[iScience](https://www.editorialmanager.com/iscience/)
+- **Cambridge**　通过 r.jina.ai 读取 ScholarOne 登录页，核对刊名和 Cambridge 的 Journal Home 链接。[Journal of Fluid Mechanics](https://mc.manuscriptcentral.com/jfm)、[Robotica](https://mc.manuscriptcentral.com/robotica)、[Data-Centric Engineering](https://mc.manuscriptcentral.com/dce)、[The ANZIAM Journal](https://mc.manuscriptcentral.com/anziam)
+- **IFAC**　[Automatica](https://ifac-sms.org/conferences/scripts/start.pl) 的投稿页要求登录 IFAC 工作区，未确认 Editorial Manager 入口。[Control Engineering Practice](https://www.editorialmanager.com/conengprac/) 的 Editorial Manager [作者说明](https://www.editorialmanager.com/conengprac/mainpage.html)指向 Elsevier 期刊主页。[IFAC World Congress](https://ifac2026.org/pages/GuideToAuthors.html) 和 [IFAC SYSID](https://conferences.ifac-control.org/sysid2027/participate/) 的投稿指南均指向 IFAC PaperPlaza，[现用入口为 IFAC SMS](https://ifac-control.org/about-ifac/ifac-papercept-is-now-ifac-sms/)。
+
+Sage 和 Oxford 已核对 ScholarOne 登录页刊名和出版社链接，未用真实稿件验证。
 
 - **Sage**　[Sage Open](https://mc.manuscriptcentral.com/sageopen)、[Journal of Management](https://mc.manuscriptcentral.com/jom)、[Organization Studies](https://mc.manuscriptcentral.com/orgstudies)、[Journal of Management Education](https://mc.manuscriptcentral.com/jome)
 - **Oxford**　[Bioinformatics](https://mc.manuscriptcentral.com/bioinformatics)、[Brain](https://mc.manuscriptcentral.com/brain)、[Systematic Biology](https://mc.manuscriptcentral.com/systbiol)、[MNRAS](https://mc.manuscriptcentral.com/mnras)
@@ -79,7 +77,7 @@ Sage、Oxford、Cambridge、The BMJ、SciELO 和 Duke UP 限使用 ScholarOne �
 
 改了这份清单，下面几处要一起改：
 
-- 官网 `site/index.html` 的 `#support` 展示 16 家出版社和代表期刊，下面并排列出 OpenReview 和 PaperCept，再并排列出「其他」和「暂不支持」。申请入口和邮箱放在「暂不支持」下方。
+- 官网 `site/index.html` 的 `#support` 按上述顺序展示 20 格代表期刊和会议，下方列出 13 个标识。末行放暂不支持的网站、申请入口和邮箱。
 - 扩展首次引导、账号页「添加平台」和反馈下拉框共用 `lib/view.js` 的 12 家主要出版社，依次为 IEEE、Elsevier、Springer Nature、Science、Frontiers、Wiley、MDPI、Taylor & Francis、ACS、PNAS、AIP、APS。其余入口按「会议」和「更多平台」分组。
 - `README.md`、`README.en.md` 采用官网分组，并列出连接方法和期刊限制。
 - 商店介绍 `dist/chrome-store/listing.md`、`dist/edge-store/listing.md`（含权限说明，「暂不支持」清单要和网站一致）。
