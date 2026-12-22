@@ -868,6 +868,8 @@ try {
   assert.equal(await p.locator('.ms').count(), 2);
   await p.click('.ms[data-key="web:demo:OLD-1"]');
   await p.click('[data-end=show]');
+  assert.deepEqual(await p.locator('[data-end=show] + span button').evaluateAll((buttons) => buttons.map((b) => b.dataset.end)),
+    ['accepted', 'rejected', 'transferred', 'resubmitted', 'expired']);
   await p.click('[data-end=resubmitted]');
   await p.waitForSelector('[data-end=undo]');
   assert.equal((await send('state')).items['web:demo:OLD-1'].manualEnd.stage, 'resubmitted');
@@ -890,6 +892,28 @@ try {
   await p.waitForSelector('.ms:not(.done)');
   assert.equal((await send('state')).items['web:demo:OLD-1'].manualEnd, undefined);
   console.log('✓ 弹窗已读后 2 → 1，面板保留 2 篇，手动已重投及撤销后进行中 1 → 0 → 1');
+  const oldRow = p.locator('.ms[data-key="web:demo:OLD-1"]');
+  for (const stage of ['accepted', 'rejected']) {
+    await p.click('[data-end=show]');
+    const choice = p.locator(`[data-end=${stage}]`);
+    const label = await choice.innerText();
+    await choice.click();
+    await p.waitForSelector('[data-end=undo]');
+    assert.equal((await send('state')).items['web:demo:OLD-1'].manualEnd.stage, stage);
+    await p.click('[data-filter=ended]');
+    await p.click(`[data-ended=${stage}]`);
+    assert.equal(await oldRow.locator('.stage').innerText(), label);
+    assert.equal(await p.locator('.ms.done').count(), stage === 'accepted' ? 2 : 1);
+    await p.goto(base + 'popup.html');
+    assert.equal(await p.innerText('#summary b'), '0');
+    assert.equal(await p.locator('a.ms').count(), 0);
+    await open('all');
+    await oldRow.click();
+    await p.click('[data-end=undo]');
+    await p.waitForSelector('.ms:not(.done)');
+    assert.equal(await p.innerText('[data-filter=active] b'), '1');
+  }
+  console.log('✓ 手动接收、拒稿分别筛出 2、1 篇，弹窗进行中均为 0，撤销后面板进行中恢复为 1');
   await open('settings');
   await sw.evaluate(async () => {
     const items = {};
