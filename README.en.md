@@ -41,7 +41,7 @@
 
 **IEEE** (TPAMI, TII, ICRA, CDC), **Elsevier**, **Springer Nature**, **Science**, **Cell Press**, **PLOS**, **Frontiers**, **Wiley**, **MDPI**, **Taylor & Francis**, **ACS**, **PNAS**, **OpenReview** (ICLR, NeurIPS, ICML, TMLR), **IOP**, **AIP**, **APS**, **Sage**, **Oxford**, **Cambridge**, **IFAC** (Automatica, Control Engineering Practice, IFAC World Congress, IFAC SYSID).
 
-Also supported are The BMJ, Wolters Kluwer, AMS, SIAM, AGU, ASM, GSA, A&A, Inderscience, Editorial System, TCCT (Chinese Control Conference), EasyChair, SciELO and Duke UP.
+Also supported are The BMJ, Wolters Kluwer, AMS, SIAM, AGU, ASM, GSA, A&A, Inderscience, Editorial System, Dove Medical Press, TCCT (Chinese Control Conference), EasyChair, SciELO and Duke UP.
 
 **Not yet supported** CNKI, Magtech
 

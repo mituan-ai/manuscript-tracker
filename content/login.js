@@ -60,6 +60,7 @@
     : pageUrl.origin === 'https://www.frontiersin.org' && /^\/people\/login\/?$/.test(pageUrl.pathname) ? 'frontiers'
     : /^https:\/\/www\.editorialsystem\.com\/[a-z0-9][\w-]{0,63}\//.test(pageUrl.href) ? 'editorialsystem'
     : pageUrl.origin === 'https://easychair.org' ? 'easychair'
+    : /^https:\/\/www\.dovepress\.com\//.test(pageUrl.href) ? 'dove'
     : /^https:\/\/(?:www\.)?indersciencesubmissions\.com\//.test(pageUrl.href) ? 'inderscience'
     : pageUrl.origin === 'https://cts.sciencemag.org' && /^\/scc\/?$/.test(pageUrl.pathname) ? 'science'
     : pageUrl.origin === 'https://nestor.aanda.org' ? 'nestor'
@@ -231,6 +232,11 @@
       submit: 'a[onclick*="loginForm"], #loginForm input[type=image], #loginForm [type=submit]', formSelector: '#loginForm',
       valid: esForm, worker: workerEditorialSystem,
     },
+    dove: {
+      user: 'form[name=login] input[name=email]', pass: 'form[name=login] input[name=password][type=password]',
+      submit: 'form[name=login] input[type=submit][name=submit][value=Login]', formSelector: 'form[name=login]',
+      valid: doveForm, worker: workerDove,
+    },
     inderscience: {
       user: 'input[name=txtUsername]', pass: 'input[type=password][name=txtPassword]',
       submit: 'input[type=submit][name=cmdSubmit][value="Log in"]', formSelector: 'form:has(input[name=txtPassword])',
@@ -281,7 +287,7 @@
     return false;
   }
 
-  function esChallenge() {
+  function formChallenge() {
     return verification() || !!$('.g-recaptcha, .h-captcha, iframe[src*=captcha i], input[name*=captcha i]');
   }
 
@@ -290,11 +296,11 @@
     const form = $('form#loginForm');
     return !!form && location.href === pageUrl.href && /^\/[^/]+\/$/.test(location.pathname) &&
       form.method === 'post' && form.action === pageUrl.origin + pageUrl.pathname &&
-      shown($(f.user))?.form === form && shown($(f.pass))?.form === form && !esChallenge();
+      shown($(f.user))?.form === form && shown($(f.pass))?.form === form && !formChallenge();
   }
 
   function esPage() {
-    if (esChallenge()) return 'verification';
+    if (formChallenge()) return 'verification';
     const logout = '/' + pageUrl.pathname.split('/')[1] + '/logout/';
     if ($('a[href="' + logout + '"], a[href="' + pageUrl.origin + logout + '"]')) return 'signed-in';
     const visible = (document.body?.innerText || '').replace(/\s+/g, ' ');
@@ -313,6 +319,39 @@
     // 公开页的登录按钮在表单外，用原表单提交，保留隐藏字段且不跟随按钮改写的地址。
     if (esForm()) $('form#loginForm').requestSubmit();
     else await report(esPage());
+  }
+
+  function doveForm() {
+    const f = FORMS.dove;
+    const form = $(f.formSelector);
+    const button = $(f.submit);
+    const action = 'https://www.dovepress.com/login.php';
+    if (location.href !== action && !(role === 'normal' && location.href === pageUrl.origin + '/login_required.php')) return false;
+    return !!form && form.action === action && form.method === 'post' &&
+      button?.form === form && !button.hasAttribute('formaction') && !button.hasAttribute('formmethod') &&
+      form.elements.namedItem('pa')?.value === 'login' && form.querySelectorAll('[name=pa]').length === 1 &&
+      shown($(f.user))?.form === form && shown($(f.pass))?.form === form && !formChallenge();
+  }
+
+  function dovePage() {
+    if (formChallenge()) return 'verification';
+    if (!$('form[name=login]') && $('a[href="logout.php"], a[href="/logout.php"], a[href="https://www.dovepress.com/logout.php"]')) return 'signed-in';
+    const visible = (document.body?.innerText || '').replace(/\s+/g, ' ');
+    if (/(?:incorrect|invalid|wrong|unknown|unrecognised).{0,40}(?:user ?name|e-?mail|password|login|credentials)|(?:user ?name|e-?mail|password|login|credentials).{0,60}(?:incorrect|invalid|wrong|failed|not (?:match|correct|recognised|recognized|found|valid))|authentication failed/i.test(visible)) return 'rejected';
+    return doveForm() ? 'login' : 'missing-form';
+  }
+
+  async function workerDove(info, f) {
+    const report = (kind) => send({ type: 'tracker:page', page: { kind, url: location.href } });
+    const kind = dovePage();
+    await report(kind);
+    if (kind !== 'login' || !info.username || !(await send({ type: 'tracker:attempt' }))?.ok) return;
+    if (!doveForm()) return report(dovePage());
+    setValue($(f.user), info.username);
+    if (!doveForm()) return report(dovePage());
+    setValue($(f.pass), info.password);
+    if (!doveForm()) return report(dovePage());
+    $(f.formSelector).requestSubmit($(f.submit));
   }
 
   function inderscienceForm() {
@@ -688,6 +727,7 @@
 
   // ───────── 启动 ─────────
   const esKind = platform === 'editorialsystem' && esPage();
+  const doveKind = platform === 'dove' && dovePage();
   const indPage = platform === 'inderscience' && indersciencePage();
   const nestorChallenge = platform === 'nestor' && /captcha-delivery\.com|geo\.captcha|datadome.*(?:captcha|challenge)|(?:captcha|challenge).*datadome/i.test(document.documentElement.outerHTML);
   // 原表单提交，保留站点的防伪令牌。重设密码页和其他站点的表单不参与。
@@ -696,6 +736,7 @@
     login.querySelector(FORMS.nestor.submit) && new URL(login.getAttribute('action') || location.href, location.href).origin === pageUrl.origin;
   // ORCID 的登录表单晚于页面出现：看网址
   const loginForm = esKind ? esKind === 'login' || (esKind === 'rejected' && esForm())
+    : doveKind ? doveKind === 'login' || (doveKind === 'rejected' && doveForm())
     : indPage ? indPage === 'login' || (indPage === 'rejected' && inderscienceForm())
     : platform === 'orcid' ? location.pathname.startsWith('/signin') : [...document.querySelectorAll('input[type=password]')].some((el) => el.offsetParent || el.getClientRects().length);
   // 登录失败后的错误页（PaperPlaza 是一个没有密码框的 "Error message" 页），不能当成登录成功
@@ -706,6 +747,7 @@
   const loginError = platform === 'easychair' ? !signedIn && !easychairChallenge && (!!loginErrorText() ||
     /(?:incorrect|invalid|wrong|unknown|bad) (?:user\s*name|email|e-mail|password|credentials|login)|(?:password|user\s*name|email|e-mail).{0,50}(?:incorrect|invalid|wrong|not (?:found|match|correct|recognised|recognized))|(?:sign.in|login|authentication) failed/i.test(textOf(document.body))) :
     esKind ? esKind === 'rejected' :
+    doveKind ? doveKind === 'rejected' :
     indPage ? indPage === 'rejected' :
     /^\s*error/i.test(document.title) ||
     !!loginErrorText() ||
@@ -715,13 +757,14 @@
   if (journal && !classicLogin && loginForm && !loginError && !challenge) return;
   const authorPage = platform === 'em' ? !challenge && !loginForm && !loginError && emAuthorPage()
     : esKind ? esKind === 'signed-in'
+    : doveKind ? doveKind === 'signed-in'
     : indPage ? indPage === 'signed-in'
     : platform === 'nestor' ? !nestorChallenge && [...document.querySelectorAll('.card .card-header h4')].some((h) => textOf(h) === 'To-do list') && !!$('.card ul.list-group')
     : platform === 'scholarone' && ['dashboard', 'menu'].includes(s1Info().kind);
   send({ type: 'tracker:hello', platform, loginForm, loginError, authorPage, signedIn,
     ...(platform === 'em' && { challenge, emIdentity: emMode() }) }).then((info) => {
     if (!info) {
-      if (esKind || indPage || platform === 'nestor' || platform === 'easychair' || platform === 'science') delete window.__submissionTracker; // 断开后在当前页重新连接时允许补注入
+      if (esKind || doveKind || indPage || platform === 'nestor' || platform === 'easychair' || platform === 'science') delete window.__submissionTracker; // 断开后在当前页重新连接时允许补注入
       return;
     }
     role = info.role;
@@ -738,7 +781,7 @@
       return;
     }
     if (platform === 'easychair' && !easychairForm()) return;
-    if ((esKind || indPage) && !loginForm) return;
+    if ((esKind || doveKind || indPage) && !loginForm) return;
     if (platform === 'nestor' && (!nestorForm || nestorChallenge)) return;
     capture = info.capture;
     setupCapture();

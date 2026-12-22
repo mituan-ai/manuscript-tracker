@@ -41,7 +41,7 @@
 
 **IEEE**（TPAMI、TII、ICRA、CDC）、**Elsevier**、**Springer Nature**、**Science**、**Cell Press**、**PLOS**、**Frontiers**、**Wiley**、**MDPI**、**Taylor & Francis**、**ACS**、**PNAS**、**OpenReview**（ICLR、NeurIPS、ICML、TMLR）、**IOP**、**AIP**、**APS**、**Sage**、**Oxford**、**Cambridge**、**IFAC**（Automatica、Control Engineering Practice、IFAC World Congress、IFAC SYSID）。
 
-还支持 The BMJ、Wolters Kluwer、AMS、SIAM、AGU、ASM、GSA、A&A、Inderscience、Editorial System、TCCT（中国控制会议）、EasyChair、SciELO 和 Duke UP。
+还支持 The BMJ、Wolters Kluwer、AMS、SIAM、AGU、ASM、GSA、A&A、Inderscience、Editorial System、Dove Medical Press、TCCT（中国控制会议）、EasyChair、SciELO 和 Duke UP。
 
 **暂不支持**　知网、玛格泰克
 

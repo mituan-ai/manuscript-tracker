@@ -411,6 +411,7 @@ const SESSION_CRED = {
   acs: 'ACS ID',
   inderscience: L('用户名', 'Username'),
   editorialsystem: L('邮箱', 'Email'),
+  dove: L('用户名或邮箱', 'Username or email'),
   science: L('邮箱', 'Email'),
   frontiers: L('邮箱', 'Email'),
   easychair: L('邮箱或用户名', 'Email or username'),
