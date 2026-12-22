@@ -1,5 +1,5 @@
 import { L, esc, BRAND, FAMILIES, PLATFORM_NAME, prepareItems, isActive, cleanStatus, STAGES } from './common.js';
-import { buildReport, sendReport, REPORT_URL, pagePlatform, submissionUrl, reportRedactor, scrub } from '../lib/report.js';
+import { buildReport, sendReport, isIssueNumber, REPORT_URL, pagePlatform, submissionUrl, reportRedactor, scrub } from '../lib/report.js';
 
 const categories = {
   auto: ['选择问题类型（选填）', 'Issue type (optional)'],
@@ -27,6 +27,10 @@ function dialog(title, body) {
 }
 const done = () => `<button class="sm" data-close>${L('完成', 'Done')}</button>`;
 
+function issueLink(number, prefix = '') {
+  return `<a href="${BRAND.github}/issues/${number}" target="_blank" rel="noopener">${prefix}#${number}</a>`;
+}
+
 export async function showReceipts() {
   const { receipts = [] } = await chrome.storage.local.get('receipts');
   const d = dialog(L('反馈进度', 'Feedback status'), `<div data-list></div>${done()}`);
@@ -38,19 +42,16 @@ export async function showReceipts() {
     if (res.ok) result = await res.json();
   } catch { /* 查不到时照样列出本机记下的日期和编号 */ }
   d.querySelector('[data-list]').textContent = '';
-  for (const { id, at, category } of receipts) {
+  for (const { id, at, category, issue: localIssue } of receipts) {
     const row = document.createElement('p');
     const { state, issue } = result[id] || {};
+    const number = isIssueNumber(issue) ? issue : localIssue;
     const status = states[state] || (Date.now() - at > 90 * 86400000 ? states.expired : [ '暂时无法查询', 'Unavailable' ]);
     const label = category === 'auto' ? L('反馈','Feedback') : L(...categories[category]);
-    row.textContent = new Date(at).toLocaleDateString() + ' · ' + label + ' · ';
-    const link = document.createElement(issue ? 'a' : 'span');
-    if (issue) Object.assign(link, { href: `${BRAND.github}/issues/${issue}`, target: '_blank', rel: 'noopener' });
-    link.textContent = L(...status);
-    row.append(link);
+    row.textContent = new Date(at).toLocaleDateString() + ' · ' + label + ' · ' + L(...status);
     const sub = document.createElement('div');
     sub.className = 'small';
-    sub.textContent = id;
+    sub.innerHTML = isIssueNumber(number) ? issueLink(number) : esc(id);
     row.append(sub);
     d.querySelector('[data-list]').append(row);
   }
@@ -294,18 +295,21 @@ export async function openReport({ state, pages = [], category = 'auto', platfor
       const payload = { ...snapshot, ...fields };
       payload.image = image(1024 * 1024 - new Blob([JSON.stringify(payload)]).size - 32);
       if (new Blob([JSON.stringify(payload)]).size > 1024 * 1024) throw { status: 413 };
-      const { id, key } = await sendReport(payload);
+      const receipt = await sendReport(payload);
+      const { id, key, issue } = receipt;
       let saved = false;
       if (key) {
         try {
           const { receipts = [] } = await chrome.storage.local.get('receipts');
-          await chrome.storage.local.set({ receipts: [{ id, key, category: payload.category, at: Date.now() }, ...receipts].slice(0, 10) });
+          await chrome.storage.local.set({ receipts: [{ ...receipt, category: payload.category, at: Date.now() }, ...receipts].slice(0, 10) });
           saved = true;
         } catch { /* 服务器已收到，本机记不下也不让你重复提交 */ }
       }
-      d.innerHTML = `<b id="reportTitle">${L('已收到反馈','Feedback received')}</b><code>${esc(id)}</code>
-        <div class="row">${saved ? `<button class="sm primary" data-status>${L('查看进度','Track feedback')}</button>` : ''}${done()}</div>`;
-      if (saved) q('[data-status]').onclick = () => { d.close(); showReceipts(); };
+      const track = saved && !issue;
+      d.innerHTML = `<b id="reportTitle">${L('已收到反馈','Feedback received')}</b>
+        ${issue ? issueLink(issue, 'GitHub ') : `<code>${esc(id)}</code>`}
+        <div class="row">${track ? `<button class="sm primary" data-status>${L('查看进度','Track feedback')}</button>` : ''}${done()}</div>`;
+      if (track) q('[data-status]').onclick = () => { d.close(); showReceipts(); };
       q('[data-close]').focus();
     } catch (e) {
       error.textContent = e.status === 413 ? L('超过 1 MB，请移除截图或取消附带诊断。', 'Over 1 MB. Remove the screenshot or diagnostics.')

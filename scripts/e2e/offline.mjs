@@ -846,7 +846,20 @@ try {
   await p.waitForTimeout(3200);
   assert.equal(Object.values((await send('state')).items).filter((i) => i.unseen).length, 8);
   // 诊断报告：稿件状态可用于排查，标题和稿件号不出现；提交后直接查进度
-  await p.evaluate(() => { globalThis.sent = null; globalThis.fetch = async (_, o) => { globalThis.sent = JSON.parse(o.body); return new Response('{"id":"20261212-abcdef","key":"fake","20261212-abcdef":{"state":"received","issue":7}}'); }; });
+  await p.evaluate(() => {
+    const replies = [
+      { id: '20261212-abcdef', key: 'fake' },
+      { id: '20261221-abcdef', key: 'fake', issue: 84 },
+      { id: '20261221-aaaaaa', key: 'fake' },
+      { id: '20261221-bbbbbb', key: 'fake' },
+    ];
+    globalThis.progress = { '20261212-abcdef': { state: 'received' }, '20261221-abcdef': { state: 'closed', issue: null } };
+    globalThis.fetch = async (url, o) => {
+      if (url.endsWith('/status')) return Response.json(globalThis.progress);
+      globalThis.sent = JSON.parse(o.body);
+      return Response.json(replies.shift());
+    };
+  });
   await p.click('#sendReport');
   await p.fill('dialog textarea', 'e2e note');
   await p.setInputFiles('dialog [type=file]', join(root, 'icons/128.png'));
@@ -864,6 +877,9 @@ try {
   assert.equal(await pixels(), original);
   await p.click('dialog [data-send]');
   await p.waitForSelector('dialog [data-status]');
+  assert.equal(await p.innerText('dialog code'), '20261212-abcdef');
+  assert.equal(await p.locator('dialog button').count(), 2);
+  assert.equal(await p.locator('dialog a').count(), 0);
   const sent = await p.evaluate(() => globalThis.sent);
   assert.equal(sent.from, 'settings');
   assert.ok(!sent.focus && !sent.siteUrl);
@@ -872,21 +888,43 @@ try {
   assert.equal(sent.manuscripts.length, 8);
   assert.ok(sent.manuscripts.every((m) => m.idShape === 'AAAAAAA-A-99-99999' && m.status));
   assert.doesNotMatch(JSON.stringify(sent), /Synthetic manuscript|JOURNAL-D-26/);
-  await p.click("dialog [data-status]");
-  await p.waitForFunction(() => /已收到|Received/.test(document.querySelector("dialog p a")?.textContent));
-  assert.match(await p.getAttribute('dialog p a', 'href'), /manuscript-tracker\/issues\/7$/);
+  await p.click('dialog [data-status]');
+  const rows = p.locator('dialog [data-list] p');
+  assert.equal(await rows.locator('.small').innerText(), '20261212-abcdef');
+  assert.match(await rows.innerText(), / · (反馈|Feedback) · (已收到|Received)/);
+  assert.equal(await rows.locator('a').count(), 0);
   await p.click('dialog [data-close]');
   await p.click('#sendReport');
   await platform.selectOption('scholarone');
+  await p.selectOption('dialog [name=category]', 'missing');
   await p.uncheck('dialog [type=checkbox]');
   await p.fill('dialog textarea', 'manual');
   await p.click('dialog [data-send]');
-  await p.waitForSelector('dialog [data-status]');
+  const issueUrl = 'https://github.com/mituan-ai/manuscript-tracker/issues/84';
+  const link = p.getByRole('link', { name: 'GitHub #84', exact: true });
+  assert.equal(await link.innerText(), 'GitHub #84');
+  assert.equal(await link.getAttribute('href'), issueUrl);
+  assert.equal(await link.getAttribute('target'), '_blank');
+  assert.match(await p.innerText('dialog #reportTitle'), /^(已收到反馈|Feedback received)$/);
+  assert.doesNotMatch(await p.innerText('dialog'), /20261221-abcdef/);
+  assert.match(await p.locator('dialog button').innerText(), /^(完成|Done)$/);
   const limited = await p.evaluate(() => globalThis.sent);
   assert.ok(limited.version && limited.browser && limited.os && limited.uiLang);
   assert.equal(limited.platform, 'scholarone');
   assert.deepEqual(limited.platforms, {});
   assert.ok(!limited.logs && !limited.manuscripts && !limited.connections && !limited.image);
+  await p.click('dialog [data-close]');
+  await p.waitForSelector('dialog.report', { state: 'detached' });
+  await p.click('#receipts');
+  assert.equal(await rows.first().locator('.small a').innerText(), '#84');
+  assert.equal(await rows.first().locator('a').getAttribute('href'), issueUrl);
+  assert.match(await rows.first().innerText(), / · (查不到稿件|Missing manuscript) · (已处理|Resolved)/);
+  assert.equal(await rows.nth(1).locator('.small').innerText(), '20261212-abcdef');
+  await p.click('dialog [data-close]');
+  await p.waitForSelector('dialog.report', { state: 'detached' });
+  await p.evaluate(() => { globalThis.progress['20261221-abcdef'].issue = 85; });
+  await p.click('#receipts');
+  assert.equal(await rows.first().locator('.small a').innerText(), '#85');
   await p.click('dialog [data-close]');
   await p.waitForSelector('dialog.report', { state: 'detached' });
   await p.evaluate(async () => {

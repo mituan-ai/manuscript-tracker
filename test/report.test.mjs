@@ -96,6 +96,14 @@ test('报告的 HTTP 错误无需解析响应体', async () => {
   await assert.rejects(sendReport({}), { status: 413 });
 });
 
+test('反馈回执只接受正整数 Issue 号', async () => {
+  const receipt = { id: '20261221-abcdef', key: 'fake' };
+  for (const issue of [undefined, null, 0, -1, 1.5, '84', true, 84]) {
+    globalThis.fetch = async () => Response.json({ ...receipt, issue });
+    assert.deepEqual(await sendReport({}), issue === 84 ? { ...receipt, issue } : receipt);
+  }
+});
+
 test('反馈网站按所在页面识别，申请支持网址不带凭据、查询和片段', () => {
   for (const [host, id] of Object.entries({
     'rp.tandfonline.com': 'tandf', 'advances-submit.agu.org': 'aip', 'demo.msubmit.net': 'aip', 'x.demo.msubmit.net': 'web', 'mc03.manuscriptcentral.com': 'scholarone',
