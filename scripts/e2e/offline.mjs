@@ -694,6 +694,32 @@ try {
     console.log('✓ Science 一次授权、无账号关窗、登录 401 停试、用户接口确认后记账号、列表 401 最小化续登，3 条只收 1 篇作者稿');
   }
 
+  {
+    const portalPopup = async () => {
+      await p.goto(base + 'popup.html');
+      await p.evaluate(async () => {
+        chrome.tabs.query = async () => [{ id: 1, url: 'https://publishingportal.ieee.org/app/dashboard' }];
+        globalThis.scans = 0;
+        chrome.scripting.executeScript = async () => { globalThis.scans++; return []; };
+        await import('./popup.js?mock-ieee-portal');
+      });
+      await p.waitForSelector('#footer [data-report="auto"]');
+      assert.equal(await p.evaluate(() => globalThis.scans), 0);
+    };
+    await portalPopup();
+    await p.waitForSelector('#here .card [data-panel="#accounts/ieee"]');
+    assert.match(await p.locator('#here .small').innerText(), /IEEE (账号|account)/);
+    await p.evaluate(async () => {
+      const { setCredential } = await import('../lib/vault.js');
+      await setCredential('ieee', 'demo@example.invalid', 'offline-only');
+    });
+    await portalPopup();
+    assert.equal(await p.locator('#here').innerHTML(), '');
+    await p.evaluate(async () => (await import('../lib/vault.js')).removeCredential('ieee'));
+    await open('settings');
+    console.log('✓ IEEE Publishing Portal 未保存账号时引导到 IEEE 卡，已保存时不显示入口，两种情况都跳过通用识别');
+  }
+
   const ids = ['AA-10000', 'BB-20000', 'CC-30000'];
   const add = (text) => send('setIds', { kind: 'iop', text, append: true });
   const results = await Promise.all(ids.map(add));
