@@ -10,6 +10,7 @@ import { readDashboard } from '../../adapters/tandf.js';
 import { naturePage } from '../../test/nature-page.mjs';
 import { editorialSystem } from './editorialsystem.mjs';
 import { classicEm } from './em-classic.mjs';
+import { ojs } from './ojs.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 // 与 browser.sh 一样，优先使用当前版本，缺失时可复用已安装的 Chrome for Testing。
@@ -36,6 +37,7 @@ try {
   const inderscienceOrigins = ['https://www.indersciencesubmissions.com/*', 'https://indersciencesubmissions.com/*'];
   manifest.host_permissions.push(...frontiersOrigins, 'https://easychair.org/*', ...inderscienceOrigins);
   manifest.host_permissions.push('https://cts.sciencemag.org/*', 'https://www.editorialsystem.com/*');
+  manifest.host_permissions.push('https://journals.example/*');
   writeFileSync(join(extension, 'manifest.json'), JSON.stringify(manifest));
   ctx = await chromium.launchPersistentContext('', {
     headless: true, executablePath: browserPath(),
@@ -74,6 +76,7 @@ try {
     globalThis.fetch = async (url) => new Response(JSON.stringify(url.includes('tracker/')
       ? { PubdNumber: 'DEMO-123', JournalName: 'Demo', Status: 3 } : { stage: 0 }), { headers: { 'Content-Type': 'application/json' } });
   });
+  await ojs({ ctx, sw, send, waitUntil, idle });
   await classicEm({ ctx, sw, p, open, send, waitUntil, idle });
   // 新版 EM 同域的旧作者菜单仍走通用识别。这里让浏览器实际分发标签页事件、注入登录脚本。
   const emSite = 'https://submit.editorialmanager.com';

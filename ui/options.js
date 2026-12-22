@@ -13,6 +13,7 @@ import { MIN_PASSWORD } from '../lib/backup.js';
 import { parseIds, trackingKeys } from '../lib/tracking.js';
 import { classicPageCode, emAccount, emOrigins } from '../lib/em-login.js';
 import { originPattern } from '../lib/scan.js';
+import { ojsPage } from '../lib/ojs.js';
 import { parseS1Site, s1NeedsGrant, s1Pattern, PERMISSION, SESSION_SITES, LOGIN_PERMISSION, platformOrigins, connectionOrigins, pxpNeedsGrant, pxpPattern, ORCID_PERMISSION } from '../lib/hosts.js';
 
 // 界面文字用 L(中文, English)。切换语言会重新加载页面，所以模块顶层的 L() 也总是当前语言。
@@ -977,11 +978,12 @@ function s1Html(site) {
 
 function webHtml(w) {
   const code = classicPageCode(w);
-  const id = code && emAccount(code, w.emIdentity);
+  const id = ojsPage(w) ? 'ojs:' + w.site : code && emAccount(code, w.emIdentity);
   const account = id && state.creds.creds[id];
   const when =
     account?.rejected ? badText(L('密码被拒绝，请更新', 'Password rejected. Please update it.')) :
     !w.granted ? ''
+    : ojsPage(w) && w.status === 'expired' ? badText(L('需要登录', 'Sign in required'))
     : w.status === 'expired' ? `<span class="bad">${L('登录已过期，打开一次该页面即可恢复', 'Sign-in expired; open the page once to resume')}</span>`
     : w.status === 'error' ? `<span class="bad">${esc(loc(w.message) || L('查询失败', 'Check failed'))}</span>`
     : w.lastOkAt ? L(`${ago(w.lastOkAt)}更新`, `updated ${ago(w.lastOkAt)}`) : '';
@@ -989,13 +991,13 @@ function webHtml(w) {
   const row = `<div class="web" data-site="${esc(w.site)}" data-pattern="${esc(originPattern(w.url))}">
     <div class="grow"><b>${esc(w.journal)}</b><div class="small muted">${esc(w.host)}${account ? ' · <b>' + esc(account.username) + '</b>' : ''} · ${L(`${n} 篇`, `${n} manuscript${n === 1 ? '' : 's'}`)}${when ? ` · ${when}` : ''}</div></div>
     ${w.granted ? '' : `<button class="sm" type="button" data-grant>${L('允许后台更新', 'Allow background updates')}</button>`}
-    ${id ? `<button class="sm ghost" type="button" data-edit>${account ? L('修改账号', 'Edit account') : L('填写账号', 'Add account')}</button>` : ''}
+    ${code ? `<button class="sm ghost" type="button" data-edit>${account ? L('修改账号', 'Edit account') : L('填写账号', 'Add account')}</button>` : ''}
     ${account ? `<button class="sm ghost danger" type="button" data-delete="${id}">${L('删除账号', 'Delete account')}</button>` : ''}
     ${familySelect('web', w.site, familyOfPage(w))}
     <a class="button sm ghost" href="${esc(w.url)}" target="_blank" rel="noopener">${L('打开', 'Open')}</a>
     <button class="sm ghost danger" type="button" data-remove-web>${L('移除', 'Remove')}</button>
   </div>`;
-  return !id ? row : `<div class="slot" data-em-site="${esc(w.site)}">${row}
+  return !code ? row : `<div class="slot" data-em-site="${esc(w.site)}">${row}
     ${credFormHtml(id, w.emIdentity ? SESSION_CRED.emsubmit : L('用户名', 'Username'), L('保存', 'Save'))}</div>`;
 }
 
