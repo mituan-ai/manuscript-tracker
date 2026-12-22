@@ -10,6 +10,17 @@ import { getWorker, onWorkerPage, signInWindow } from '../lib/worker.js';
 import { snapshot } from '../lib/store.js';
 import { resolveItems } from '../lib/normalize.js';
 import { pair } from '../lib/i18n.js';
+import { NATIVE_HOSTS } from '../lib/scan.js';
+import { pagePlatform } from '../lib/report.js';
+
+test('IEEE Publishing Portal 仅在正式 HTTPS 站点归到 ReX', () => {
+  const host = 'publishingportal.ieee.org';
+  assert.ok(NATIVE_HOSTS.test(host));
+  assert.ok(!NATIVE_HOSTS.test(host + '.evil.test'));
+  assert.equal(pagePlatform('https://' + host + '/app/dashboard'), 'rex');
+  assert.equal(pagePlatform('https://' + host + '.evil.test/app/dashboard'), 'web');
+  assert.equal(pagePlatform('http://' + host + '/app/dashboard'), 'web');
+});
 
 const card = (ref, state = 'Rejected', data = {}) => ({
   journal: { id: 'j1', productCode: 'DEMO', name: 'Demo Journal' },

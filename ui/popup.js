@@ -236,10 +236,10 @@ async function detectHere(s) {
   if (NATIVE_HOSTS.test(host)) {
     // 已有专门支持，连上就会自动更新；要填账号、还没填的，指到账号页
     const need = ACCOUNT_HOSTS.find(([re]) => re.test(host));
-    if (need && !s.creds.creds[need[1]]) {
+    if (need && platform && !s.creds.creds[need[1]]) {
       const fam = familyById(need[2]);
       here(`<div class="card here">
-        <div class="here-head"><span class="ico">${ICON.search}</span><div class="grow"><b>${L(`追踪这个网站上的稿件`, `Track your manuscripts on this site`)}</b><div class="small">${L(`在这里登录一次，或在追踪面板「${esc(fam.name)}」卡里填写${esc(ACCOUNT_LABEL[need[1]])}。`, `Sign in here once, or add your ${esc(ACCOUNT_LABEL[need[1]])} on the ${esc(fam.name)} card in the dashboard.`)}</div></div></div>
+        <div class="here-head"><span class="ico">${ICON.search}</span><div class="grow"><b>${L(`追踪这个网站上的稿件`, `Track your manuscripts on this site`)}</b><div class="small">${L(`在这里登录一次，或在追踪面板「${esc(fam.name)}」卡里填写${esc(ACCOUNT_LABEL[platform])}。`, `Sign in here once, or add your ${esc(ACCOUNT_LABEL[platform])} on the ${esc(fam.name)} card in the dashboard.`)}</div></div></div>
         <button class="primary" type="button" data-panel="#accounts/${fam.id}">${L('去填写', 'Add it')}</button>
       </div>`);
     }
@@ -325,6 +325,7 @@ const EM_FAMILIES = ['elsevier', 'springer-nature', 'other-publishers'];
 // 要填账号的平台：网站 → [账号 id, 所在的卡]（账号的叫法用 ACCOUNT_LABEL，和账号页一致）
 const ACCOUNT_HOSTS = [
   [/^(ifac-sms\.org|ifac\.papercept\.net)$/i, 'paperplaza', 'societies'],
+  [/^publishingportal\.ieee\.org$/i, 'ieee', 'ieee'],
   [/^css\.paperplaza\.net$/i, 'css', 'ieee'],
   [/^ras\.papercept\.net$/i, 'ras', 'ieee'],
 ];
