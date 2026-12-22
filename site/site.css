@@ -1,6 +1,6 @@
 /* 官网专用样式；变量、按钮、期刊卡片和稿件行来自扩展的 ui/style.css（构建时复制为 base.css），保证两边长得一样。
    风格：期刊排版。暖纸白底、衬线标题、细线分隔；只有能看能点的“物件”（弹窗示意、安装面板）才是卡片，文字内容直接排在纸面上。
-   古金色只用在细线上；全页只有一处动效：首屏示意里的稿件状态变化和随后的桌面通知。 */
+   古金色只用在细线上；首屏动效包括稿件状态变化、桌面通知和滚动标识带。 */
 
 /* 标题字体：西文用 Mituan Serif，中文用 Mituan Serif SC（思源宋体里只保留标题用到的字，scripts/make-font-sc.py 生成）。
    只用在 h1、h2、h3、summary、dt、th、strong 上，这些元素里的中文改了要重新生成字体 */
@@ -197,27 +197,36 @@ html[data-lang="en"] .mock-top .brand .product { font-size: 14px; }
 .ask-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; margin-top: 24px; }
 .ask-row p { margin: 0 auto 0 0; }
 
-/* 首屏下的出版社与投稿平台剪影。宽字标留出更多空间，按视觉大小微调高度。 */
-.logoband { margin-top: -88px; margin-bottom: 132px; }
-.logoband .logos { --logo-ink: var(--text); display: grid; grid-template-columns: .9fr 1.2fr 1.2fr .9fr 1fr 1.2fr .9fr;
-                   place-items: center; gap: 24px 18px; opacity: .46; }
-.logoband .openreview { font: 16px/1 Arial, sans-serif; color: var(--logo-ink); white-space: nowrap; }
-.logoband .easychair { font: italic 700 min(18px, 4.75vw)/1 Arial, sans-serif; color: var(--logo-ink); }
-.logoband img { height: 17px; max-width: 100%; object-fit: contain; filter: grayscale(1) brightness(.7) contrast(1.5) invert(var(--invert, 0)); }
-.logoband img[src$="acs.svg"] { height: 19px; }
-.logoband img[src$="aps.svg"] { height: 27px; }
-.logoband img[src$="aip.svg"] { height: 25px; filter: brightness(0) invert(var(--invert, 0)); } /* 官方白色版 */
-.logoband img[src$="agu.svg"] { height: 21px; }
-.logoband img[src$="mdpi.svg"] { height: 24px; }
-.logoband img[src$="springer-nature.svg"] { height: 14px; }
-.logoband img[src$="elsevier.svg"] { height: 15px; }
-.logoband img[src$="cambridge.svg"] { height: 19px; }
-.logoband img[src$="oxford.svg"] { height: 21px; }
-.logoband img[src$="taylor-francis.svg"] { height: 19px; }
-.logoband img[src$="/science.svg"] { height: 22px; }
-.logoband img[src$="frontiers.svg"] { height: 20px; }
-.logoband img[src$="ams.svg"] { height: 26px; }
-.logoband img[src$="inderscience.svg"] { height: 11px; }
+/* 每组两侧各留半个间距，移动一组的宽度后与起点重合。 */
+.logoband { margin-top: -88px; margin-bottom: 132px; overflow: hidden;
+            mask-image: linear-gradient(to right, transparent, #000 9%, #000 91%, transparent); }
+.logos { display: flex; width: max-content; opacity: .5; font-size: 20px; }
+.logo-set { display: flex; align-items: center; gap: 2.6em; padding-inline: 1.3em; }
+@keyframes scroll-logos { to { transform: translateX(-50%); } }
+@media (prefers-reduced-motion: no-preference) {
+  .logos:has(.logo-set + .logo-set) { animation: scroll-logos 76s linear infinite; }
+  .logoband:hover .logos { animation-play-state: paused; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .logoband { mask-image: none; }
+  .logos { width: auto; }
+  .logo-set { flex-wrap: wrap; justify-content: center; max-height: 1.9em; padding: 0; }
+  .logo-set[aria-hidden] { display: none; }
+}
+
+/* 按字标的可见高度校准。反白字保留底色与字形间的亮度差。 */
+.logos img { height: 1em; filter: grayscale(1) brightness(var(--brightness, .6)) contrast(2.5) invert(var(--invert, 0)); }
+.logos img[src$="cell-press.svg"], .logos img[src$="aip.svg"] { filter: brightness(0) invert(var(--invert, 0)); }
+.logos img[src$="springer-nature.svg"] { height: .75em; }
+.logos img[src$="elsevier.svg"] { height: .85em; }
+.logos img[src$="/science.svg"], .logos img[src$="oxford.svg"], .logos img[src$="agu.svg"], .logos img[src$="siam.svg"] { height: 1.15em; }
+.logos img[src$="mdpi.svg"], .logos img[src$="aip.svg"], .logos img[src$="pnas.svg"],
+.logos img[src$="aa.svg"], .logos img[src$="asm.svg"] { height: 1.3em; }
+.logos img[src$="aps.svg"], .logos img[src$="ams.svg"] { height: 1.5em; }
+.logos img[src$="ifac.svg"], .logos img[src$="openreview.png"], .logos img[src$="the-bmj.png"] { height: 1.7em; --brightness: .8; }
+.logos img[src$="inderscience.svg"] { height: .65em; }
+.logos img[src$="easychair.png"], .logos img[src$="duke.png"] { height: 1.85em; }
+.logos img[src$="scielo.png"] { height: 1.9em; }
 :root[data-theme="dark"] .logoband { --invert: 1; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .logoband { --invert: 1; } }
 .addr { font-size: 14px; color: var(--text); user-select: all; }
@@ -345,7 +354,8 @@ footer { display: block; border-top: 1px solid var(--line); padding: 28px 0 40px
 .foot { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px 24px; }
 .foot-meta, .foot-links { display: flex; flex-wrap: wrap; gap: 4px 18px; }
 
-@media (max-width: 1100px) {
+/* 四列时给长刊名留出至少 240px。 */
+@media (max-width: 1160px) {
   .pubs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 980px) {
@@ -358,8 +368,6 @@ footer { display: block; border-top: 1px solid var(--line); padding: 28px 0 40px
   .feat:nth-child(odd) { border-left: 0; }
   .feat:nth-child(n+3) { border-top: 1px solid var(--line); }
   .logoband { margin-top: -64px; margin-bottom: 104px; }
-  .logoband .logos { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  .logoband img[src$="springer-nature.svg"], .logoband .openreview, .logoband img[src$="inderscience.svg"] { grid-column: span 2; }
   .flow { grid-template-columns: minmax(0, 1fr); justify-items: start; }
   .link { width: 1.5px; height: 52px; margin-left: 38px; place-items: center start; }
   .link::before { left: 0; right: auto; top: 0; bottom: 0; width: 1.5px; height: auto; background: linear-gradient(var(--accent-text), rgba(201, 169, 107, .9)); }
@@ -399,7 +407,7 @@ footer { display: block; border-top: 1px solid var(--line); padding: 28px 0 40px
   .points { grid-template-columns: minmax(0, 1fr); gap: 24px; }
   .flow { margin: 36px 0 40px; }
   .logoband { margin-top: -48px; margin-bottom: 72px; }
-  .logoband .logos { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+  .logos { font-size: 17px; }
   .foot { justify-content: center; text-align: center; }
   .foot-meta, .foot-links { justify-content: center; }
   .brand .product { display: none; }
