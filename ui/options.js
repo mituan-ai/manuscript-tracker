@@ -14,7 +14,7 @@ import { parseIds, trackingKeys } from '../lib/tracking.js';
 import { classicPageCode, emAccount, emOrigins } from '../lib/em-login.js';
 import { originPattern } from '../lib/scan.js';
 import { ojsPage } from '../lib/ojs.js';
-import { stageSource } from '../lib/normalize.js';
+import { END_CHOICES, stageSource } from '../lib/normalize.js';
 import { parseS1Site, s1NeedsGrant, s1Pattern, PERMISSION, SESSION_SITES, LOGIN_PERMISSION, platformOrigins, connectionOrigins, pxpNeedsGrant, pxpPattern, ORCID_PERMISSION } from '../lib/hosts.js';
 
 // 界面文字用 L(中文, English)。切换语言会重新加载页面，所以模块顶层的 L() 也总是当前语言。
@@ -192,9 +192,10 @@ function endActions(it) {
   return `<span class="row" ${attrs}>
     <button class="sm ghost" data-end="show" aria-expanded="false">${L('已结束', 'Mark as ended')}</button>
     <span class="row" hidden>
-      <button class="sm ghost" data-end="transferred">${L('已转投', 'Transferred')}</button>
-      <button class="sm ghost" data-end="resubmitted">${STAGES.resubmitted.label}</button>
-      <button class="sm ghost" data-end="expired">${L('不再修改', 'No further revisions')}</button>
+      ${END_CHOICES.map((stage) => {
+        const label = stage === 'expired' ? L('不再修改', 'No further revisions') : STAGES[stage].label;
+        return `<button class="sm ghost" data-end="${stage}">${label}</button>`;
+      }).join('')}
     </span>
   </span>`;
 }

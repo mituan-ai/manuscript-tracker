@@ -45,7 +45,7 @@ test('手动结束与撤销：保留原文、历史和日期，退出进行中�
   const records = () => ({ [key]: mem.items[key] });
   const need = () => needsYou('scholarone', { status: 'need-human' }, records());
   assert.ok(need());
-  for (const stage of ['transferred', 'resubmitted', 'expired']) {
+  for (const stage of ['accepted', 'rejected', 'transferred', 'resubmitted', 'expired']) {
     assert.ok(await setManualEnd({ key, status, stage }));
     const { at } = mem.items[key].manualEnd;
     assert.ok(Number.isFinite(at));
@@ -59,6 +59,29 @@ test('手动结束与撤销：保留原文、历史和日期，退出进行中�
     assert.ok(await setManualEnd({ key, status, at, stage: null }));
     assert.deepEqual(mem.items[key], before);
     assert.ok(FILTERS.revision.test(prepareItems(records())[0]) && need());
+  }
+});
+
+test('手动接收和拒稿不关联同题新稿，网站状态变化后恢复提醒，变回原文也不复用标记', async () => {
+  for (const stage of ['accepted', 'rejected']) {
+    const paper = { title: 'Synthetic manuscript about ' + stage, venue: 'Demo Journal' };
+    const row = item('OLD-' + stage, 'Major Revision', { ...paper, submittedAt: Date.now() - DAY });
+    const { key, status } = row;
+    const current = () => prepareItems({ [key]: mem.items[key] })[0];
+    await applyResults([row], { firstRun: false });
+    assert.ok(await setManualEnd({ key, status, stage }));
+    await applyResults([row], { firstRun: false });
+    const next = item('NEW-' + stage, 'Submitted', { ...paper, submittedAt: Date.now() });
+    assert.equal(prepareItems({ [key]: row, [next.key]: next })[0].supersededBy, next.key);
+    const ended = prepareItems({ [key]: mem.items[key], [next.key]: next })[0];
+    assert.equal(ended.stage, stage);
+    assert.equal(ended.supersededBy, undefined);
+    assert.ok(!ended.unseen && !canNotify(ended) && !showInPopup(ended));
+    await applyResults([{ ...row, status: 'Under Review' }], { firstRun: false });
+    assert.equal(current().stage, 'reviewing');
+    assert.ok(current().unseen && canNotify(current()));
+    await applyResults([row], { firstRun: false });
+    assert.equal(current().stage, 'revision');
   }
 });
 
