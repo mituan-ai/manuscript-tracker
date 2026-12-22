@@ -37,6 +37,7 @@
 | SIAM（eJournalPress） | SIAM 各期刊，每本期刊一个网站（simax.siam.org…），和 AIP 共用 `adapters/aip.js` | 登录期刊网站后点扩展图标连接，可按期刊保存账号 | ⚠️ 主页、草稿详情页、登录页用真实账号核实；投出的稿件在「Live Manuscripts」文件夹里，只有 status_details 链接（依据用户截图） |
 | AGU GEMS（eJournalPress） | AGU 各期刊（`*-submit.agu.org`） | 在期刊网站点扩展图标连接，按期刊允许访问，可保存该刊账号并自动登录 | ⚠️ 详情页按用户提供的结构测试。旧版 AGU Advances 迁移、刷新及自动登录用模拟数据验证，未用真实账号 |
 | ASM、PNAS、GSA 等 eJournalPress 期刊 | `*.msubmit.net`、`www.pnascentral.org` 及其他独立子域名的 `/cgi-bin/main.plex` | 在期刊网站点扩展图标连接，按期刊保存账号，登录过期时自动登录 | 🔶 ASM 的零稿件主页和会话过期后经 CONNECT 自动续登已在 Edge 实测；PNAS 连接和读取已在 Edge 实测。未用 GSA 真实账号 |
+| Microsoft CMT | `cmt3.research.microsoft.com` 作者控制台 | 在稿件列表页点扩展图标 →「追踪这些稿件」 | ⚠️ 通用网站读取 Paper ID 和标题，按 [Status 列](https://cmt3.research.microsoft.com/docs/help/author/author-notification.html)读取状态，无此列时记为 Submitted。仅离线验证 |
 | 其他用表格列出稿件的网站 | OJS、部分中文期刊采编系统 | 在稿件列表页点扩展图标 →「追踪这些稿件」 | ⚠️ 通用识别，未逐一核对；识别不到时不显示 |
 
 图例：✅ 真实在审稿件跑通；🔶 接口或页面已核实，缺真实在审稿件；⚠️ 没用真实稿件跑过。
@@ -69,7 +70,7 @@ Sage 和 Oxford 已核对 ScholarOne 登录页刊名和出版社链接，未用�
 | 平台 | 覆盖范围 | 对用户怎么说 | 原因与要做需要什么（自用） |
 | --- | --- | --- | --- |
 | 知网腾云、玛格泰克、勤云 | 大量中文期刊 | 暂不支持；表格形式的稿件页可以试试点扩展图标 | 每本期刊一个子域名，登录常带验证码；需要一本有稿件的期刊账号 |
-| Microsoft CMT、HotCRP | 各类会议 | 不对外提 | 通用识别够用 |
+| HotCRP | 各类会议 | 不对外提 | 通用识别够用 |
 | 微信小程序查询、Hindawi | — | 不对外提 | 扩展接不了；Hindawi 已并入 Wiley |
 
 ## 三、对外呈现在哪里
@@ -100,7 +101,7 @@ Sage 和 Oxford 已核对 ScholarOne 登录页刊名和出版社链接，未用�
 - MDPI 由 `adapters/mdpi.js` 处理。登录过期时，`listPage` 返回 null，`signInWindow` 在最小化窗口打开稿件页。`auth.mdpi.com` 的会话仍有效时直接跳回，否则使用已保存的账号。浏览器限制登录站访问时，已有 MDPI 账号的用户需先恢复权限。先打开 `/user/my_manuscripts/status` 取页面里的 `susy_csrf_token`，再从 `/user/ajax/get_api_jwt` 取令牌，然后带 `susy-auth-token: Bearer …` 和 `susy-csrf-token` 请求头调 `/restapi/my_manuscript/list?status_type=…`，少了这两个头会返回 403。MDPI 的 CDN 会拦无头浏览器（403「Access Denied」），扩展里提示「被拦截」，在 MDPI 页面上点扩展图标会马上重试。
 - Editorial Manager：`lib/scan.js` 的 `framesOf`（跟进同源 iframe）、`countAfter`（文件夹数字在旁边的 span 里）、`menuLike`（全是 0 篇的菜单不算登录过期）；弹窗读取所有同源框架。经典版的 `Default.aspx` 和 `default2.aspx` 可能只提供一个未设置 src 的框架。`adapters/web.js` 每轮按原刊代码直接读取 `AuthorMainMenu.aspx` 和菜单中当前有稿件的文件夹，忽略添加时记下的旧文件夹。先读完所有已加入网站，再逐刊续登并重读。按公开登录页的 `hdnUseIdentityLogin` 选择本刊账号或共用的 `emsubmit`。只在同刊作者菜单确认手动登录成功，验证码、条款或资料页交给本人处理。
 - Elsevier 新版投稿由 `adapters/emsubmit.js` 处理。打开 `/<期刊>/submissions` 时先查 `user/session/<期刊>`，登录后从 `user/submissions` 读取所有期刊的稿件，跳过 INIT 和未提交的草稿。连接时只请求投稿站、core 接口站和 id 登录站，现有 `*.editorialmanager.com` 权限已覆盖。过期后在最小化窗口打开上次的期刊，未知时以 FOODCHEM 为入口。续登窗口从列表跳回本刊首页时也检查会话，仍未登录就只跳一次登录入口。首页不触发自动连接。仅在 EM Identity 指向该刊新版投稿回调的 Elsevier 登录表单使用保存的账号。正式稿可能只有内部编号，单缺稿号不警告。`Author Agrees to Transfer` 算已转投，`Transfer Pending` 算本刊拒稿。
-- 同刊同稿号的追踪链接和经典 EM 网页与新版合并显示。缺稿号时，两种来源各自与新版按同刊、完整标题和本地投稿日双向唯一匹配。经典网页限同日，Track 追踪链接允许相差一天，保留新版记录并补入审稿人数。升级或恢复备份时移除 submit 域名的通用网站配置，匹配到的旧记录合并历史和仍然有效的手动结束标记，同一状态任一来源已读就保留已读。暂时匹配不到的记录保留在面板，不再刷新，后续新版或旧版查到时再次匹配。
+- 同刊同稿号的追踪链接和经典 EM 网页与新版合并显示。缺稿号时，经典网页和 Track 各自与新版按同刊、完整标题相同、本地投稿日相差至多一天双向唯一匹配。保留新版记录和状态，显示经典网页或 Track 提供的正式稿号，补入 Track 的审稿人数。升级或恢复备份时移除 submit 域名的通用网站配置，匹配到的旧记录合并历史和仍然有效的手动结束标记，同一状态任一来源已读就保留已读。暂时匹配不到的记录保留在面板，不再刷新，后续新版或旧版查到时再次匹配。
 - ACS Publishing Center 由 `adapters/acs.js` 处理。连接时申请 `publish.acs.org` 和 `login.acs.org` 两个可选权限。最小化窗口打开[作者看板](https://publish.acs.org/app/dashboard)，等网页刷新登录凭据。页面内用 `e-shop` 中的会话编号查询 `users/me`，再用 `platform_token` 查询 ChronosHub 的 `AuthorDashboard`，不读取审稿站 `acs.manuscriptcentral.com`。手动登录后用用户接口确认成功才保存账号。自动登录只点一次可见的提交按钮，隐藏的风险检测字段不算人机验证。出现可见的验证框才请用户处理，密码被拒则停止重试。分栏数量与返回的卡片数不符时提示该栏未查全，已读稿件保留。草稿跳过，已接收和已发表都算接收，处理中没有细分状态时按审稿中，其余按卡片状态判定。缺稿号、标题、期刊或决定栏状态时报错，诊断列出卡片键名，不带值。
 - Science 由 `adapters/science.js` 处理。只申请 `cts.sciencemag.org` 可选权限。用 `/scc` 下的 TOKEN 请求 `/scc/api/article/tasks/external`，只收 author，跳过未投出的草稿。修回、重投、校样和未完成转投标志都表示待作者处理，保留原状态。手动登录用 `/scc/api/security/user/info` 确认账号。密码被拒后停止重试。
 - Frontiers 由 `adapters/frontiers.js` 处理。连接时一起申请 `myfrontiers.frontiersin.org`、`ebhub-api.frontiersin.org` 和 `www.frontiersin.org`。后台读取 `GET /v2/projects`，只收 `authoring`，按 `status` 文字或 `stage` 枚举判断阶段。会话失效时打开最小化看板。登录接口返回 HTTP 412 且 Code 为 6 时停止使用该密码。
@@ -120,7 +121,7 @@ Sage 和 Oxford 已核对 ScholarOne 登录页刊名和出版社链接，未用�
   - SIAM：`*.siam.org/cgi-bin/main.plex`，仅在网站访问受限时按期刊申请权限。Cloudflare 常拦后台请求、也拦窗口里页面代发的请求（2026-12-20 在 Edge 实测 403），不拦正常打开的网页：被拦时在最小化窗口里逐页打开期刊页面、由页面脚本交回 HTML 读取（`lib/worker.js` 的 `readViaTab`）。页面脚本通过退出链接、作者区或稿件详情表识别已登录状态，人机验证页和 ORCID 跳转页报 `between`。
 - Springer Nature Snapp：`adapters/snapp.js` 加 `lib/extract.js` 的 `snappPage`。列表页 `submission.springernature.com/your-submissions` 由服务器渲染，只靠 Cookie。登录在会话 Cookie `idp_session` 里：后台请求续不上，真实页面里能（2026-12 实测），所以过期时走 `signInWindow`；登录页先填邮箱（`#login-email`），下一页填密码（密码页结构还没实测）；没登录时经 `idp.springernature.com` 跳到 `idp-personal-authenticator.springernature.com` 的登录页（只有邮箱框，没有密码框，所以按最终域名判断）；没有稿件时 `.c-submissions-list` 里是「No records found」。草稿不在列表里，草稿的详情页返回 500，所以至今没见过有稿件时的列表。详情页 `/submission-details/<uuid>`（地址来自第三方扩展 doctorqing/manuscript-tracker）都按文字找、限定在各自那一节：状态取「Current status」之后、下一节之前的第一个标题，备选「Progress so far」后面列表里带 `aria-current` 的一步（这一节只列走过的步骤，没有标记时取最后一项）；Title、Type、Journal 在「Your submission」之后找。列表页既不是空列表、又找不到详情页链接时报改版，不当成 0 篇；有下一页时提示只查了第一页；单篇详情页出错不影响其他稿件。拿到第一份真实稿件后，核对列表页的链接和详情页。
 - Springer Nature 统一后台与 Snapp 在同一轮查询中读取。一边失败时保留另一边的结果。`link.springernature.com/home/submissions` 的稿件卡片有标题、期刊、状态就读取，没有链接也保留。原有 HTTPS 卡片沿用旧键。按入口域名、期刊和完整标题区分稿件，同刊同题再看链接，仍分不清时按组内顺序编号。链接不访问、不入库，只保存统一后台地址。来源不明时不与原投稿系统合并。页面标注的篇数和读到的篇数不符时，警告日志只记两个数量。入口指向 Snapp 或 Nature MTS 的卡片，分别与 Snapp 详情或 AIP 平台记录按同期刊、完整标题双向唯一匹配，匹配后显示原投稿系统的记录。
-- OpenReview 由 `adapters/openreview.js` 处理。连接时一次申请 openreview.net 和 api2.openreview.net。最小化窗口从网站页面带登录会话查询 `/notes`，按 `openreview.user` 中的 `profile.id` 筛作者，按全部作品数翻页，只保留 `invitations` 里有以 `/-/Submission` 结尾的投稿。状态取 `content.venue.value`，稿号用会议名加编号，内部按作品 id 跟踪。空列表允许没有 count，缺字段或分页不完整报错。账号在「学会与会议」里填写，也可在连接后手动登录让扩展记住。会话过期只自动提交一次，遇到验证留窗口给本人。
+- OpenReview 由 `adapters/openreview.js` 处理。连接时一次申请 openreview.net 和 api2.openreview.net。最小化窗口从网站页面带登录会话查询 `/notes`，按 `openreview.user` 中的 `profile.id` 筛作者，按全部作品数翻页，只保留 `invitations` 里有以 `/-/Submission` 结尾的投稿。状态取 `content.venue.value`，会议名后接 `Conference Submission` 或 `Submission` 算已投稿，撤稿、拒稿和盲审等标签仍按原规则处理。稿号用会议名加编号，内部按作品 id 跟踪。空列表允许没有 count，缺字段或分页不完整报错。账号在「学会与会议」里填写，也可在连接后手动登录让扩展记住。会话过期只自动提交一次，遇到验证留窗口给本人。
 - 弹窗里的「暂不支持」提示：`lib/hosts.js` 的 `UNSUPPORTED_SITES`（当前为空）；中文期刊系统各用各的域名，不在里面。只在没识别到稿件、又不是已添加的网站时显示；邮件模板只带网站首页，期刊名留给用户填（页面上猜出来的可能是稿件标题）。
 - 备份与恢复：`lib/backup.js`（PBKDF2-SHA256 60 万次派生 AES-GCM 密钥加密，格式 `mituan-backup` v1）和 `background.js` 的 `collectBackup`、`restoreBackup`。备份含凭证库、设置、已连接的平台（AIP 带期刊）、添加的网站和稿件记录，不含日志、会话和 ScholarOne 令牌。文件不可信：文件头（哈希、迭代次数 10 万到 200 万、各段编码和长度）严格校验，内容按白名单重建（`cleanVault`、`cleanSettings`、`newItems`）。恢复是合并：同一账号保留保存时间更晚的（一样新时保留本机的），链接和稿件号取并集，本机已有的稿件不被覆盖；恢复前作废正在进行的查询，设置、密文与稿件一次提交。本机已断开的平台保持断开，关闭的登录捕获不会被恢复操作开启。
 - 升级验证情况：用真实稿件跑一次，把页面样本放进 `test/fixtures.local/`（不入库），在测试里加用例。APS 尤其需要一份查到稿件时的结果页。

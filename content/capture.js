@@ -16,8 +16,9 @@
 
   function check() {
     if (sent >= 5) return;
-    const grids = [...document.querySelectorAll('table, [role=table], [role=grid]')];
-    if (!grids.some((g) => HINT.test(g.textContent))) return;
+    const cmt = location.hostname === 'cmt3.research.microsoft.com' && document.querySelector('#authorSubmissionsList');
+    const grids = [...(cmt || document).querySelectorAll('table, [role=table], [role=grid]')];
+    if (!grids.length || (!cmt && !grids.some((g) => HINT.test(g.textContent)))) return;
     // 内容没变就不重复发送（单页应用会反复改动页面）
     const sig = grids.map((g) => g.textContent).join('\n');
     if (sig === last) return;
@@ -27,7 +28,14 @@
     const headings = (d) => [d.title, ...[...d.querySelectorAll('h1, h2, .title')].map((el) => el.textContent)].join(' ');
     const title = document.createElement('h1');
     title.textContent = headings(document) + (window === top ? '' : ' ' + headings(top.document));
-    const html = title.outerHTML + grids.filter((g) => !g.parentElement.closest('table, [role=grid], [role=table]')).map((g) => g.outerHTML).join('');
+    let tables = grids.filter((g) => !g.parentElement.closest('table, [role=grid], [role=table]')).map((g) => g.outerHTML).join('');
+    if (cmt) {
+      const conference = document.createElement('span');
+      conference.id = 'conferenceDropdownMenuButton';
+      conference.textContent = document.getElementById(conference.id)?.textContent || '';
+      tables = conference.outerHTML + '<div id="authorSubmissionsList">' + tables + '</div>';
+    }
+    const html = title.outerHTML + tables;
     chrome.runtime.sendMessage({ type: 'tracker:webpage', html }).then((r) => {
       if (!r?.ok) mo.disconnect();
     }).catch(() => mo.disconnect());

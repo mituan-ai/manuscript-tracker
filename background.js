@@ -300,7 +300,7 @@ async function notifyChanges(changes) {
   // 和列表一样：同一篇稿件在两处都有时（IEEE Author Portal 和 ScholarOne、通用识别和专门支持的平台）只按一处通知；
   // 已经重投、交了修改稿的旧记录不再通知（它的变化你不用处理，新的那条才是当前进度）
   const { items = {} } = await chrome.storage.local.get('items');
-  const shown = new Set(resolveItems(items).filter(canNotify).map((i) => i.key));
+  const shown = new Map(resolveItems(items).filter(canNotify).map((i) => [i.key, i.manuscriptId]));
   const total = changes.length;
   changes = changes.filter((c) => shown.has(c.item.key));
   const dup = total - changes.length;
@@ -309,7 +309,7 @@ async function notifyChanges(changes) {
   await syncLang();
   const lines = changes.map((c) => {
     const it = c.item;
-    const head = `${it.venue || it.platform} ${it.manuscriptId || ''}`.trim();
+    const head = `${it.venue || it.platform} ${shown.get(it.key) || ''}`.trim();
     if (c.type === 'new') return L(`新稿件 ${head}：${it.status}`, `New manuscript ${head}: ${it.status}`);
     // 状态没变：审稿进度变了（Elsevier）
     if (c.from === it.status) return L(`${head}：审稿进度有变化（${it.status}）`, `${head}: review progress changed (${it.status})`);
