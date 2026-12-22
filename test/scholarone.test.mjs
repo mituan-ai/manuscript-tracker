@@ -157,3 +157,30 @@ test('ScholarOne 使用中：用令牌查询，不登录', async () => {
   assert.equal((await scholarone.run(ctx)).skipped, true);
   assert.deepEqual(urls, []);
 });
+
+test('归属取本刊 XIK_CUR_USER_ID，换会话不按默认账号猜测', async () => {
+  const ctx = siteContext({ tokens: { demo: { pairs: [['X', '1']], roleId: 'r' } }, account: true });
+  const read = async (id) => {
+    ctx.respond = () => '<form><input name="XIK_CUR_USER_ID" value="' + id + '"></form>' + dashboard;
+    return (await scholarone.run(ctx)).items[0].owner;
+  };
+  const first = await read('Actor-A');
+  assert.match(first.accountId, /^[0-9a-f]{64}$/);
+  assert.equal(first.shortName, undefined);
+  assert.equal((await read('actor-a')).accountId, first.accountId);
+  assert.notEqual((await read('actor-b')).accountId, first.accountId);
+  assert.equal(await read(''), undefined);
+});
+
+test('归属缺编号只用本次登录账号，有编号时同时关联用户名', async (t) => {
+  t.mock.method(globalThis, 'setTimeout', (fn) => setImmediate(fn));
+  for (const id of ['', 'Actor-A']) {
+    const ctx = siteContext({ account: true });
+    ctx.respond = (form) => !form ? '<form></form>' : form.has('PASSWORD')
+      ? '<form><input name="XIK_CUR_USER_ID" value="' + id + '"></form>' + dashboard : login();
+    const { owner } = (await scholarone.run(ctx)).items[0];
+    assert.equal(owner.shortName, 'test');
+    assert.match(owner.accountId, /^[0-9a-f]{64}$/);
+    assert.equal(!!owner.loginId, !!id);
+  }
+});

@@ -10,7 +10,7 @@
 
 | 投稿系统 | 代表期刊 / 会议 | 用户怎么连接 | 验证情况（自用） |
 | --- | --- | --- | --- |
-| IEEE ScholarOne、IEEE Author Portal | TPAMI、TNNLS、TII、TMI、TPWRS、T-ASE、TCYB 等绝大多数 IEEE 期刊 | 填一次 ScholarOne 账号，或在投稿网站登录一次 | ✅ 真实在审稿件及浏览器续登已验证。Author Portal 查到的正式稿始终显示，完整查询并确认账号后才隐藏其他账号的稿件。已识别的草稿不影响完整性，合著稿可归多个账号。仅由它发现且无登录方式的 ScholarOne 站点静默跳过。换账号和跳过逻辑已离线验证 |
+| IEEE ScholarOne、IEEE Author Portal | TPAMI、TNNLS、TII、TMI、TPWRS、T-ASE、TCYB 等绝大多数 IEEE 期刊 | 填一次 ScholarOne 账号，或在投稿网站登录一次 | ✅ 真实在审稿件及浏览器续登已验证。Author Portal 同时显示各账号已读到的正式稿，跳过草稿。合著稿可归多个账号。仅由它发现且无登录方式的 ScholarOne 站点静默跳过。换账号和跳过逻辑已离线验证 |
 | ScholarOne 其他服务器（mc03、mc04…） | IEEE/CAA JAS；mc04 上的 SciELO 系、Duke UP 期刊 | 登录后打开一次该期刊的作者中心；或在 IEEE 卡片的「高级」里添加站点、单独填账号 | ⚠️ 代码和 mc 上的同一套，没用真实稿件跑过 |
 | 其他出版社的 ScholarOne 期刊 | Wiley、Taylor & Francis、Sage、Oxford、Cambridge、The BMJ 等仍用 ScholarOne 的期刊 | 打开一次该期刊的作者中心 | ⚠️ 自动登录按首页选择 LOGIN 或 SAGE_LOGIN，Sage 仅做过离线验证 |
 | IEEE PaperCept | TAC、TCST、L-CSS、CDC、ACC（控制系统学会）；RA-L、T-RL、ICRA、IROS、CASE（机器人与自动化学会） | 填一次 PaperCept 账号（PIN 和 IFAC 的不通用） | ⚠️ 和 IFAC PaperPlaza 同一套，入口页已核实，没用真实稿件跑过 |
@@ -128,7 +128,9 @@ Sage 和 Oxford 已核对 ScholarOne 登录页刊名和出版社链接，未用�
 - Springer Nature 统一后台与 Snapp 在同一轮查询中读取。一边失败时保留另一边的结果。`link.springernature.com/home/submissions` 的稿件卡片有标题、期刊、状态就读取，没有链接也保留。原有 HTTPS 卡片沿用旧键。按入口域名、期刊和完整标题区分稿件，同刊同题再看链接，仍分不清时按组内顺序编号。链接不访问、不入库，只保存统一后台地址。来源不明时不与原投稿系统合并。页面标注的篇数和读到的篇数不符时，警告日志只记两个数量。入口指向 Snapp 或 Nature MTS 的卡片，分别与 Snapp 详情或 AIP 平台记录按同期刊、完整标题双向唯一匹配，匹配后显示原投稿系统的记录。
 - OpenReview 由 `adapters/openreview.js` 处理。连接时一次申请 openreview.net 和 api2.openreview.net。最小化窗口从网站页面带登录会话查询 `/notes`，按 `openreview.user` 中的 `profile.id` 筛作者，按全部作品数翻页，只保留 `invitations` 里有以 `/-/Submission` 结尾的投稿。状态取 `content.venue.value`，会议名后接 `Conference Submission` 或 `Submission` 算已投稿，撤稿、拒稿和盲审等标签仍按原规则处理。稿号用会议名加编号，内部按作品 id 跟踪。空列表允许没有 count，缺字段或分页不完整报错。账号在「学会与会议」里填写，也可在连接后手动登录让扩展记住。会话过期只自动提交一次，遇到验证留窗口给本人。
 - 弹窗里的「暂不支持」提示：`lib/hosts.js` 的 `UNSUPPORTED_SITES`（当前为空）；中文期刊系统各用各的域名，不在里面。只在没识别到稿件、又不是已添加的网站时显示；邮件模板只带网站首页，期刊名留给用户填（页面上猜出来的可能是稿件标题）。
-- 备份与恢复：`lib/backup.js`（PBKDF2-SHA256 60 万次派生 AES-GCM 密钥加密，格式 `mituan-backup` v1）和 `background.js` 的 `collectBackup`、`restoreBackup`。备份含凭证库、设置、已连接的平台（AIP 带期刊）、添加的网站和稿件记录，不含日志、会话和 ScholarOne 令牌。文件不可信：文件头（哈希、迭代次数 10 万到 200 万、各段编码和长度）严格校验，内容按白名单重建（`cleanVault`、`cleanSettings`、`newItems`）。恢复是合并：同一账号保留保存时间更晚的（一样新时保留本机的），链接和稿件号取并集，本机已有的稿件不被覆盖；恢复前作废正在进行的查询，设置、密文与稿件一次提交。本机已断开的平台保持断开，关闭的登录捕获不会被恢复操作开启。
+- 稿件归属与移除（离线验证）：同一记录键只保留一份，合并读到它的账号。IEEE Author Portal 翻页前后核对本人接口 `/api/rex/v2/user` 的 `userId`，兼容旧版 `rexOwners`。ScholarOne 按期刊取作者页的 `XIK_CUR_USER_ID`。经典 EM 作者菜单还没有可确认的用户编号，按刊记录本次会话已确认的独立或统一登录。优先用网站编号，其次用本次登录名，转小写后按来源做 SHA-256 摘要。短名取邮箱前缀或用户名。无法识别的会话不猜归属，旧稿也不自动算在已保存账号下。
+- 账号页移除上述账号时默认同时删独有稿，共享稿保留。取消勾选会保留最后一次记录。能认出的已移除账号不写入稿件、不通知、不再记住密码，手动重新添加同一账号后解除。已有移除记录且同站会话完全无法识别时暂停写入。其他平台仅删除凭据。所有平台均可在详情选择「不再追踪」，按键保留最后的本地记录，同版已合并来源一起移出列表和通知，在设置底部逐篇恢复。暂不轮换账号。
+- 备份与恢复：`lib/backup.js`（PBKDF2-SHA256 60 万次派生 AES-GCM 密钥加密，格式 `mituan-backup` v1）和 `background.js` 的 `collectBackup`、`restoreBackup`。备份含凭证库、设置、已连接的平台（AIP 带期刊）、添加的网站、稿件记录及其归属、已移除账号和已移除稿件，不含日志、会话和 ScholarOne 令牌。文件不可信：文件头（哈希、迭代次数 10 万到 200 万、各段编码和长度）严格校验，内容按白名单重建（`cleanVault`、`cleanSettings`、`newItems`）。恢复是合并：同一账号保留保存时间更晚的（一样新时保留本机的），链接和稿件号取并集，本机已有的稿件不被覆盖；恢复前作废正在进行的查询，设置、密文与稿件一次提交。本机已断开的平台保持断开，关闭的登录捕获不会被恢复操作开启。
 - 升级验证情况：用真实稿件跑一次，把页面样本放进 `test/fixtures.local/`（不入库），在测试里加用例。APS 尤其需要一份查到稿件时的结果页。
 
 ### 扩展账号页的分卡

@@ -1,0 +1,70 @@
+import assert from 'node:assert/strict';
+
+// 两站的本人页面都只给编号，没有用户名。另一次打开作者页会更新令牌，不能丢掉已确认的对应关系。
+export async function manualOwners({ ctx, sw, send, waitUntil, idle }) {
+  const s1 = 'https://mc.manuscriptcentral.com/demo';
+  const ieee = 'https://services10.ieee.org/login';
+  const rex = 'https://ieee.submission.researchexchange.com/submission/dashboard';
+  const dash = `<form><input name="XIK_CUR_USER_ID" value="user-demo">
+    <a href="javascript:go('AUTHOR_VIEW_MANUSCRIPTS','XIK_CUR_ROLE_ID','role')">Author</a>
+    <table id="authorDashboardQueue"><tr><td data-label="id">S-5</td><td data-label="status">Submitted</td></tr></table></form>`;
+  await sw.evaluate(({ s1, dash }) => {
+    globalThis.ownerTest = { fetch: globalThis.fetch, user: 'test-id' };
+    globalThis.fetch = async (url, opts) => {
+      if (url === s1) return Object.defineProperty(new Response(dash), 'url', { value: url });
+      if (url.endsWith('/api/rex/v2/user')) return Response.json({ userId: ownerTest.user });
+      if (url.includes('/submissions/_search')) return Response.json({ total: 1,
+        hits: [{ actualStage: { data: { editorialReferenceCode: 'R-9', state: 'Submitted' } } }] });
+      return ownerTest.fetch(url, opts);
+    };
+  }, { s1, dash });
+  const tab = await ctx.newPage();
+  const pending = () => sw.evaluate(async () => Object.keys(await chrome.storage.session.get(null)).some((k) => k.startsWith('capture:')));
+  for (const [id, platform, login, board, key] of [
+    ['ieee', 'rex', ieee, rex, 'rex:R-9'],
+    ['scholarone:demo', 'scholarone', s1 + '?login', s1, 'scholarone:demo:S-5'],
+  ]) {
+    const form = '<form onsubmit="return false"><input name="USERID" id="username"><input type="password" name="PASSWORD" id="password">' +
+      '<button type="submit" id="logInButton">Login</button></form>';
+    await tab.route(login, (r) => r.fulfill({ contentType: 'text/html', body: form }));
+    await tab.route(board, (r) => r.fulfill({ contentType: 'text/html', body: platform === 'rex' ? '<main>Dashboard</main>' : dash }));
+    const enter = async () => {
+      await tab.goto(login);
+      await tab.fill('#username', 'sample@example.invalid');
+      await tab.fill('#password', 'offline-only');
+      await tab.click('button');
+      await waitUntil(pending, () => '未暂存 ' + id);
+      await tab.goto(board);
+      await waitUntil(async () => !await pending(), () => '未确认 ' + id);
+    };
+    await enter();
+    await waitUntil(async () => (await send('state')).creds.creds[id], () => '未记住 ' + id);
+    if (platform === 'scholarone') {
+      const tokenTime = () => sw.evaluate(async () => (await chrome.storage.local.get('state:scholarone'))['state:scholarone']?.tokens?.demo?.at);
+      await waitUntil(tokenTime, () => '未读取令牌');
+      const before = await tokenTime();
+      await tab.reload();
+      await waitUntil(async () => await tokenTime() > before, () => '未刷新令牌');
+    }
+    await send('refresh', { id: platform });
+    await idle();
+    const state = await send('state');
+    assert.equal(state.items[key]?.owners?.[0].shortName, 'sample', id);
+    assert.equal(state.creds.creds[id].exclusive, 1);
+    await send('deleteCred', { id });
+    await idle();
+    await enter();
+    await send('refresh', { id: platform });
+    await idle();
+    const after = await send('state');
+    assert.ok(!after.items[key] && !after.creds.creds[id]);
+  }
+  await tab.close();
+  await sw.evaluate(async () => {
+    globalThis.fetch = ownerTest.fetch;
+    delete globalThis.ownerTest;
+    await chrome.alarms.clearAll();
+    await chrome.storage.local.remove(['state:rex', 'state:scholarone', 'platforms', 'accountLinks', 'removedAccounts', 'items']);
+  });
+  console.log('✓ IEEE 与 ScholarOne 手动登录后只凭编号识别归属，移除后再次登录不记密码、不写稿');
+}

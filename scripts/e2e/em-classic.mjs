@@ -40,9 +40,9 @@ export async function classicEm({ ctx, sw, p, open, send, waitUntil, idle }) {
       return respond('<iframe name="content" src="login.asp?frame"></iframe>');
     return respond(form + (mode === 'captcha' ? '<input name="captcha">' : '') +
       '<script>document.querySelector("[name=authorLogin]").onclick = () => {' +
-      'if (username.value !== "private-user" || passwordTextbox.value !== "private-pass") return;' +
+      'if (username.value !== "sample@example.invalid" || passwordTextbox.value !== "private-pass") return;' +
       (mode === 'manual' ? '' : 'window.top.postMessage("author","*");') +
-      (mode === 'wrong' ? 'document.body.insertAdjacentHTML("beforeend","<div class=error>Incorrect password private-user</div>");'
+      (mode === 'wrong' ? 'document.body.insertAdjacentHTML("beforeend","<div class=error>Incorrect password sample@example.invalid</div>");'
         : mode === 'success' ? 'top.location.href = "' + board + '";' : '') + '}</script>');
   };
   await ctx.addInitScript(() => addEventListener('message', (e) => { if (e.data === 'author') console.log('classic-author'); }));
@@ -53,7 +53,7 @@ export async function classicEm({ ctx, sw, p, open, send, waitUntil, idle }) {
   const manual = async (url) => {
     await tab.goto(url);
     const frame = tab.frameLocator('iframe');
-    await frame.locator('#username').fill('private-user');
+    await frame.locator('#username').fill('sample@example.invalid');
     await frame.locator('#passwordTextbox').fill('private-pass');
     await frame.locator('[name=authorLogin]').click();
   };
@@ -81,23 +81,67 @@ export async function classicEm({ ctx, sw, p, open, send, waitUntil, idle }) {
   };
   await refresh('success');
   assert.equal((await send('state')).items['web:editorialmanager.com/local:E-5']?.status, 'Submitted');
+  const key = 'web:editorialmanager.com/local:E-5';
+  assert.equal((await send('state')).items[key].owners[0].shortName, 'sample');
   await refresh('captcha');
   await refresh('wrong');
   await refresh('wrong');
   assert.deepEqual(attempts, ['success', 'wrong']);
   assert.deepEqual(await sw.evaluate(() => classic.windows), Array(3).fill('minimized'));
-  assert.doesNotMatch(JSON.stringify(await sw.evaluate(() => chrome.storage.local.get(null))), /private-pass|private-user/);
+  assert.doesNotMatch(JSON.stringify(await sw.evaluate(() => chrome.storage.local.get(null))), /private-pass|sample@example.invalid/);
   assert.ok(!ctx.pages().some((page) => page.url().startsWith(origin)));
   await open('accounts/other-publishers');
   await p.click(row + ' [data-edit]');
   const edit = p.locator('form[data-id="em:local"]');
-  await edit.locator('[name=username]').fill('private-user');
+  await edit.locator('[name=username]').fill('sample@example.invalid');
   await edit.locator('[name=password]').fill('private-pass');
   mode = 'success';
   await edit.locator('[type=submit]').click();
   await waitUntil(async () => (await account())?.source === 'manual', () => '账号页未更新按刊密码');
   await idle(13000);
   assert.deepEqual(attempts, ['success', 'wrong', 'success']);
+  await open('accounts/other-publishers');
+  await p.click(row + ' [data-delete]');
+  assert.ok(await p.isChecked('#removePapers'));
+  assert.match(await p.innerText('#removeAccount'), /1/);
+  await p.click('#removeAccount [value=remove]');
+  await waitUntil(async () => !await account(), () => '移除后仍有凭据');
+  await idle();
+  assert.ok(!(await send('state')).items[key]);
+  const again = await ctx.newPage();
+  mode = 'manual';
+  await again.goto(login);
+  const frame = again.frameLocator('iframe');
+  await frame.locator('#username').fill('sample@example.invalid');
+  await frame.locator('#passwordTextbox').fill('private-pass');
+  await frame.locator('[name=authorLogin]').click();
+  await waitUntil(pending, () => '未识别已移除账号的登录动作');
+  assert.doesNotMatch(JSON.stringify(await sw.evaluate(() => chrome.storage.session.get(null))), /private-pass/);
+  await again.goto(board);
+  await waitUntil(async () => !await pending(), () => '未确认已移除账号的登录');
+  await send('refresh', { id: 'web' });
+  await idle();
+  assert.equal(await account(), undefined);
+  assert.ok(!(await send('state')).items[key]);
+  await again.close();
+  const password = 'demo-offline';
+  const backup = await send('exportBackup', { password });
+  await sw.evaluate(() => chrome.storage.local.remove('removedAccounts'));
+  assert.ok((await send('importBackup', { text: backup.text, password })).ok);
+  await idle(13000);
+  assert.ok(!(await send('state')).items[key]);
+  assert.equal(Object.keys(await sw.evaluate(async () => (await chrome.storage.local.get('removedAccounts')).removedAccounts)).length, 1);
+  await send('saveCred', { id: 'em:local', username: 'SAMPLE@example.invalid', password: 'private-pass' });
+  await idle();
+  assert.equal((await send('state')).items[key].status, 'Submitted');
+  await open('accounts/other-publishers');
+  await p.click(row + ' [data-delete]');
+  await p.uncheck('#removePapers');
+  await p.click('#removeAccount [value=remove]');
+  await waitUntil(async () => !await account(), () => '未删除账号');
+  await idle();
+  assert.equal((await send('state')).items[key].status, 'Submitted');
+  console.log('✓ 经典 EM 移除后不记密码、不写稿，备份恢复拦截，重新添加解除，可选保留稿件');
   await send('webRemove', { site: 'editorialmanager.com/local' });
   assert.equal(await account(), undefined);
 
@@ -107,7 +151,7 @@ export async function classicEm({ ctx, sw, p, open, send, waitUntil, idle }) {
   let useForm = false;
   await ctx.route(id, (route) => route.fulfill({ contentType: 'text/html', body: useForm
     ? '<form method="post"><input id="username"><input type="password"><button type="submit">Sign in</button></form>' +
-      '<script>document.forms[0].onsubmit = function(e) {e.preventDefault(); if(this.elements[0].value === "private-user" && this.elements[1].value === "private-pass") location.href="' + shared + '"}</script>'
+      '<script>document.forms[0].onsubmit = function(e) {e.preventDefault(); if(this.elements[0].value === "sample@example.invalid" && this.elements[1].value === "private-pass") location.href="' + shared + '"}</script>'
     : '<script>location.replace("' + shared + '")</script>' }));
   await send('webAdd', { url: origin + 'shared/default2.aspx', rows: [] });
   await refresh('borrow');
@@ -116,10 +160,11 @@ export async function classicEm({ ctx, sw, p, open, send, waitUntil, idle }) {
   await refresh('form');
   assert.equal((await send('state')).web[0].status, 'expired');
   assert.ok(!ctx.pages().some((page) => page.url().startsWith('https://id.editorialmanager.com/')));
-  await send('saveCred', { id: 'emsubmit', emSite: 'editorialmanager.com/shared', username: 'private-user', password: 'private-pass' });
+  await send('saveCred', { id: 'emsubmit', emSite: 'editorialmanager.com/shared', username: 'sample@example.invalid', password: 'private-pass' });
   await idle(13000);
   const state = await send('state');
   assert.equal(state.web[0].status, 'ok');
+  assert.equal(state.items['web:editorialmanager.com/shared:E-5'].owners[0].shortName, 'sample');
   assert.equal(state.sessions.emsubmit, null);
   assert.deepEqual(Object.keys(state.creds.creds), ['emsubmit']);
   await send('webRemove', { site: 'editorialmanager.com/shared' });

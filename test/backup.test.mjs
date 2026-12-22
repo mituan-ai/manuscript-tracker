@@ -109,3 +109,33 @@ test('旧记录迁移保留关联，普通稿件不带完整追踪链接和作�
   assert.doesNotMatch(JSON.stringify(restored), /12345678-aaaa|author=Example/);
   assert.deepEqual(trackingKeys('aps', ['LL12345|A']), trackingKeys('aps', ['LL12345|B']));
 });
+
+test('移除备份往返保留归属、移除选择，旧备份不能找回本机移除的稿件或凭据', async () => {
+  const { restoreAccounts, restoreItems } = await import('../lib/backup.js');
+  const { loginOwner, siteOwner } = await import('../lib/accounts.js');
+  const cred = { username: 'Sample@example.invalid', password: 'offline' };
+  const login = await loginOwner('ieee', cred.username);
+  const a = await siteOwner('rex', 'actor', login);
+  const b = await siteOwner('rex', 'other');
+  const row = (key, ...owners) => ({ key, platform: 'rex', status: 'Submitted', owners });
+  const original = {
+    items: { 'rex:ab': row('rex:ab', b) }, removedItems: { 'rex:stop': row('rex:stop', b) },
+    accountLinks: { [a.accountId]: a }, removedAccounts: { [login.accountId]: 'ieee' },
+  };
+  const data = await openBackup(await sealBackup(original, 'sample-123'), 'sample-123');
+  const known = new Set(['rex']);
+  const state = await restoreAccounts({}, data, {}, {});
+  const { add, removedItems } = restoreItems({}, data, known, state.accountLinks);
+  assert.deepEqual(add['rex:ab'].owners, [b]);
+  assert.deepEqual(removedItems['rex:stop'].owners, [b]);
+  assert.deepEqual(state.removedAccounts, original.removedAccounts);
+  assert.deepEqual(state.accountLinks, original.accountLinks);
+  const local = { ...state, items: add, removedItems };
+  const incoming = { ieee: cred };
+  const old = { items: { 'rex:a': row('rex:a', a), 'rex:ab': row('rex:ab', a), 'rex:stop': row('rex:stop', b) } };
+  await restoreAccounts(local, old, {}, incoming);
+  assert.deepEqual(incoming, {});
+  assert.deepEqual(restoreItems(local, old, known, state.accountLinks).add, {});
+  assert.deepEqual(local.items['rex:ab'].owners, [b]);
+  assert.deepEqual((await restoreAccounts({}, data, { ieee: cred }, {})).removedAccounts, {});
+});

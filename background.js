@@ -1,8 +1,8 @@
 // mituan 投稿追踪 · 后台（service worker）
 // 定时调度各平台适配器，合并结果，状态变化时发通知。
 
-import rex from './adapters/rex.js';
-import scholarone from './adapters/scholarone.js';
+import rex, { currentOwner } from './adapters/rex.js';
+import scholarone, { s1UserOf } from './adapters/scholarone.js';
 import paperplaza, { css, ras } from './adapters/paperplaza.js';
 import tcct from './adapters/tcct.js';
 import emsubmit, { emSignedIn } from './adapters/emsubmit.js';
@@ -37,12 +37,13 @@ import { s1SiteOf, parseS1Site, S1_SITE, s1Pattern, s1NeedsGrant, PERMISSION, SI
 import { noteOrcidUse, orcidInfo } from './lib/orcid.js';
 import { extract } from './lib/dom.js';
 import { credentialOriginOk, sleep, request, trackedRequest, formWith } from './lib/http.js';
-import { CRED_ID, getCredential, setCredential, removeCredential, credentialSummary, getTrackIds, readVault, updateVault, clearVault } from './lib/vault.js';
+import { supportsOwners, loginOwner, siteOwner, emLogin, setEmLogin, exclusiveCount, mergeOwners } from './lib/accounts.js';
+import { removeAccount, CRED_ID, getCredential, setCredential, removeCredential, credentialSummary, getTrackIds, readVault, updateVault, clearVault } from './lib/vault.js';
 import { saveTracking, trackingLines, trackingUrl, stripTrackingUrls } from './lib/tracking.js';
-import { sealBackup, openBackup, mergeVault, newItems, cleanVault, cleanSettings, strArr, isObj, isRexOwner, mergeRexOwners } from './lib/backup.js';
-import { serial, getSettings, saveSettings, getPlatformState, patchPlatformState, updatePlatformState, setPlatformStatus, snapshot, applyResults, markSeen, setManualEnd, deleteItems, updateItems, clearLocal, log } from './lib/store.js';
+import { sealBackup, openBackup, mergeVault, cleanVault, cleanSettings, strArr, isObj, restoreAccounts, restoreItems } from './lib/backup.js';
+import { serial, getSettings, saveSettings, getPlatformState, patchPlatformState, updatePlatformState, setPlatformStatus, snapshot, applyResults, trackItem, markSeen, setManualEnd, deleteItems, updateItems, clearLocal, log } from './lib/store.js';
 import { getWorker, isWorkerTab, onWorkerPage, onWorkerAttempt, closeAllWorkers, closeHandedWindow, signInWindow } from './lib/worker.js';
-import { stageOf, STAGES, resolveItems, workId, sameSubmission, duplicatePairs, canNotify, inCurrentAccount } from './lib/normalize.js';
+import { stageOf, STAGES, resolveItems, workId, sameSubmission, duplicatePairs, canNotify } from './lib/normalize.js';
 import { familyOf, familyOfS1, s1ProblemFamily, makeS1Clues, FAMILY_CHOICES, ACCOUNT_LABEL, PLATFORM_NAME, needsYou, problems } from './lib/view.js';
 import { L, B, loc, pair, mapB, setLang, resolveLang } from './lib/i18n.js';
 
@@ -135,7 +136,10 @@ async function makeCtx(adapter, { signal, alive = () => true } = {}) {
     credIds: async () => Object.keys((await credentialSummary()).creds),
     getState: (id = adapter.id) => getPlatformState(id),
     // 列表忽然空了时，适配器据此判断是不是登错了账号
-    known: async () => Object.values((await chrome.storage.local.get('items')).items || {}).filter((it) => it.platform === adapter.id),
+    known: async () => {
+      const { items = {}, removedItems = {} } = await chrome.storage.local.get(['items', 'removedItems']);
+      return Object.values(adapter.id === 'rex' ? { ...items, ...removedItems } : items).filter((it) => it.platform === adapter.id);
+    },
     // 作废后（断开、全部清除）不再写状态，否则会把刚清掉的期刊、令牌写回去；在队列里判断，排队期间作废的也不写
     setState: (patch) => updatePlatformState(adapter.id, (cur) => (alive() ? { ...cur, ...patch } : cur)),
     updateState: (fn) => updatePlatformState(adapter.id, (cur) => (alive() ? fn(cur) : cur)),
@@ -209,7 +213,6 @@ async function runPlatform(id, { reason = '定时', families, scheduled } = {}) 
     }
     const changes = await applyResults(batch, {
       firstRun: before ? (it) => !before.sites?.[it.site]?.okAt : !prev.lastOkAt, alive: ctx.alive,
-      rexOwner: res.rexOwner, rexComplete: res.rexComplete,
     });
     if (!ctx.alive()) return; // 写入期间作废：刚写的稿件会被随后排队的删除清掉，不再记状态、发通知
     if (!before && prev.windowId && prev.windowId !== res.attention?.windowId) closeHandedWindow(prev.windowId);
@@ -438,6 +441,7 @@ async function migrate() {
   // 一次写回，避免旧网站和新期刊同时刷新同一篇。
   await serial(async () => {
     const { items = {}, 'state:web': web = {}, 'state:aip': aip = {} } = await chrome.storage.local.get(['items', 'state:web', 'state:aip']);
+    for (const it of Object.values(items)) if (it.platform === 'rex') mergeOwners(it, []);
     rekeyLegacy(items);
     await stripTrackingUrls(items);
     const em = migrateEm(items, web);
@@ -542,6 +546,7 @@ async function emHello(msg, sender, w) {
   }
   const page = (await getPlatformState('web')).pages?.['editorialmanager.com/' + code];
   if (classicPageCode(page) !== code) return null;
+  if (msg.loginForm) await setEmLogin(page.site, null);
   if (!identity) {
     await settleCapture(tabId, sender.url, msg.loginForm, msg.loginError, 'em', msg.authorPage);
     if (msg.authorPage && page.status === 'expired') retrySoon('web', 1);
@@ -631,7 +636,10 @@ async function onContentMessage(msg, sender) {
             await retrySoonIfStuck('nestor', 1);
           }
         }
-        await settleCapture(tabId, sender.url, !!msg.loginForm, !!msg.loginError, msg.platform, msg.authorPage);
+        const login = await settleCapture(tabId, sender.url, !!msg.loginForm, !!msg.loginError, msg.platform, msg.authorPage);
+        if (login && msg.platform === 'rex' && sender.url.startsWith('https://ieee.submission.researchexchange.com/'))
+          await rememberLogin(await currentOwner(request, login));
+        if (msg.platform === 'scholarone' && login) await chrome.storage.session.set({ ['s1Login:' + tabId]: { login, site: s1SiteOf(sender.url), at: Date.now() } });
         if (!msg.loginForm && !msg.loginError) await noticeSession(sender.tab);
         return { role: 'normal', capture: (await getSettings()).captureLogins };
       }
@@ -674,10 +682,15 @@ async function onContentMessage(msg, sender) {
     case 'tracker:s1tokens': {
       const site = s1SiteOf(sender.url);
       if (isWorkerTab(tabId) || !site || !msg.roleId) return { ok: false };
+      const key = 's1Login:' + tabId;
+      const recent = (await chrome.storage.session.get(key))[key];
+      await chrome.storage.session.remove(key);
+      const login = recent?.site === site && Date.now() - recent.at < 60000 ? recent.login : undefined;
+      if (login) await rememberLogin(await siteOwner('scholarone:' + site, s1UserOf(msg), login));
       let added = false;
       await updatePlatformState('scholarone', (st) => {
         added = !st.tokens?.[site];
-        return { ...st, tokens: { ...st.tokens, [site]: { pairs: msg.pairs, roleId: msg.roleId, at: Date.now() } } };
+        return { ...st, tokens: { ...st.tokens, [site]: { pairs: msg.pairs, roleId: msg.roleId, login, at: Date.now() } } };
       });
       await rememberS1Name(site, msg.journal);
       // 新期刊马上查（用这个页面的令牌，不会登出你）
@@ -735,7 +748,9 @@ async function captureCredential(msg, sender) {
   const site = msg.platform === 'scholarone' ? s1SiteOf(sender.url) : msg.platform === 'aip' ? pxpSite(sender.url)
     : msg.platform === 'editorialsystem' ? esJournal(sender.url) : undefined;
   if (site === null) return { ok: false };
-  const staged = { platform: msg.platform, ...(emSite && { emSite, credential }), site, orcid, journal: cut(msg.journal, 120), username: msg.username, password: msg.password, host: new URL(sender.url).host, at: Date.now() };
+  // 已移除的账号连临时密码也不保留。仍需等作者页确认，以便拦住这个会话的稿件。
+  const blocked = await removedLogin(credential, msg.username, site);
+  const staged = { platform: msg.platform, ...(emSite && { emSite, credential }), site, orcid, journal: cut(msg.journal, 120), username: msg.username, ...(blocked ? { blocked } : { password: msg.password }), host: new URL(sender.url).host, at: Date.now() };
   await chrome.storage.session.set({ [key]: staged });
   return { ok: true, pending: true };
 }
@@ -759,7 +774,7 @@ async function settleCapture(tabId, url, loginForm, loginError, platform, author
   }
   const fresh = Date.now() - c.at < 5 * 60000;
   if (fresh && !loginError) {
-    if (!c.password) return;
+    if (!c.password && !c.blocked) return;
     if (c.platform === 'orcid' && platform === 'orcid' && !/^\/oauth\//.test(new URL(url).pathname)) return;
     if (platform === 'scholarone' && (s1SiteOf(url) !== c.site || !authorPage)) return;
     if (SESSION_SITES[platform] && !SESSION_SITES[platform].pages.test(url)) return;
@@ -770,10 +785,10 @@ async function settleCapture(tabId, url, loginForm, loginError, platform, author
   await chrome.storage.session.remove(key);
   // 又回到登录页，或出现登录错误页（PaperPlaza 密码错时是一个没有密码框的错误页），多半是密码错了；太久没有结果也丢弃
   if (!fresh || loginForm || loginError || !(await getSettings()).captureLogins) return;
-  await saveCaptured(c);
+  return saveCaptured(c);
 }
 
-chrome.tabs.onRemoved.addListener((tabId) => chrome.storage.session.remove(`capture:${tabId}`));
+chrome.tabs.onRemoved.addListener((tabId) => chrome.storage.session.remove([`capture:${tabId}`, 's1Login:' + tabId]));
 
 /** 你在已登录的页面上（ReX 看板、TCCT 作者工作区）时，说明浏览器里又有会话了，下一轮可以再试。 */
 async function noticeSession(tab) {
@@ -1055,6 +1070,27 @@ async function isIeeeS1Site(site) {
   return familyOfS1(site, clues).id === 'ieee';
 }
 
+// 手动登录刚确认时保存对应关系，避免随后打开的页面覆盖令牌，丢掉这次登录的身份。
+async function rememberLogin(owner) {
+  if (!owner?.loginId) return;
+  await serial(async () => {
+    const { accountLinks = {} } = await chrome.storage.local.get('accountLinks');
+    accountLinks[owner.accountId] = owner;
+    await chrome.storage.local.set({ accountLinks });
+  });
+}
+
+async function removedLogin(id, username, site) {
+  if (!supportsOwners(id)) return;
+  const { removedAccounts = {} } = await chrome.storage.local.get('removedAccounts');
+  if (!Object.keys(removedAccounts).length) return;
+  const ids = id === 'scholarone' ? ['scholarone:' + site, ...(!site.includes('/') && await isIeeeS1Site(site) ? [id] : [])] : [id];
+  for (const key of ids) {
+    const login = await loginOwner(key, username);
+    if (login && removedAccounts[login.accountId]) return login;
+  }
+}
+
 async function saveCaptured(c) {
   if (c.platform === 'orcid') return await ejpCredOff(c.orcid) ? undefined : saveOrcid(c);
   const adapterId = c.emSite ? 'web' : adapterOfCred(c.platform);
@@ -1069,6 +1105,9 @@ async function saveCaptured(c) {
     if (!code || emAccount(code, page.emIdentity) !== c.credential) return;
     id = c.credential;
   }
+  const blocked = c.blocked || await removedLogin(id, c.username, c.site);
+  if (c.emSite) await setEmLogin(c.emSite, blocked || await loginOwner(id, c.username));
+  if (blocked) return blocked;
   if (c.platform === 'scholarone') {
     // 默认的 ScholarOne 账号是 IEEE 期刊用的（在 IEEE 卡里）：别的出版社的期刊（Wiley、Taylor & Francis……）上的登录
     // 存成这本期刊自己的账号，免得没投过 IEEE 的人在 IEEE 卡里看到自己的账号
@@ -1091,7 +1130,7 @@ async function saveCaptured(c) {
   if (changed) {
     invalidate(adapterId);
     if (id === 'emsubmit') invalidate(c.emSite ? 'emsubmit' : 'web');
-    await setCredential(id, c.username, c.password, 'captured');
+    if (!await setCredential(id, c.username, c.password, 'captured')) return;
     await log(B('账号', 'Account'), B(`已记住 ${id} 的账号（来自你的手动登录）`, `Saved ${id} from manual sign-in`));
   }
   // 这个密码刚刚登录成功：之前"被拒"的记录作废
@@ -1104,6 +1143,7 @@ async function saveCaptured(c) {
   const p = platforms[adapterId] || {};
   if (p.rejectedStamp) await setPlatformStatus(adapterId, { rejectedStamp: null });
   if (changed || p.status !== 'ok') chrome.alarms.create(`soon:${adapterId}`, { delayInMinutes: 1 });
+  return loginOwner(id, c.username);
 }
 
 /** 用 ORCID 账号登录的平台（你用 ORCID 登录过的，加上 SIAM：它没有密码时本来就走 ORCID）。 */
@@ -1231,7 +1271,7 @@ async function mergeWebRows(site, rows, { url, journal, family, first = false, c
   });
   const page = st.pages?.[site];
   if (!page || !alive()) return null;
-  const visible = toItems(page, clean);
+  const visible = toItems(page, clean, classicPageCode(page) && await emLogin(site));
   // 新版 OJS 可见表格不含日期，点图标时保留接口上次读到的日期。
   if (ojsPage(page)) for (const it of visible) {
     if (!it.submittedAt) delete it.submittedAt;
@@ -1287,6 +1327,7 @@ async function removeWebSite(site) {
   });
   if (code) {
     await clearEmPending((c) => c.emSite === site);
+    await setEmLogin(site, null);
     await removeCredential('em:' + code);
   }
   if (ojsPage(page)) {
@@ -1301,7 +1342,8 @@ async function removeWebSite(site) {
 
 /** 备份内容：账号、设置、已连接的平台、添加的网站和稿件记录。不含日志和各网站的登录会话（换台电脑本来就要重新登录）。 */
 async function collectBackup() {
-  const { items = {}, rexAccount } = await chrome.storage.local.get(['items', 'rexAccount']);
+  const { items = {}, removedItems = {}, removedAccounts = {}, accountLinks = {} } =
+    await chrome.storage.local.get(['items', 'removedItems', 'removedAccounts', 'accountLinks']);
   const sessions = {};
   for (const k of Object.keys(SESSION_SITES)) {
     const st = await getPlatformState(k);
@@ -1318,9 +1360,9 @@ async function collectBackup() {
   }
   const pages = Object.values((await getPlatformState('web')).pages || {}).map(({ site, url, journal, more, family }) =>
     ({ site, url: listUrl(url), journal, more: (more || []).map(listUrl), family }));
-  for (const it of Object.values(items)) if (it.platform === 'web' && it.url) it.url = listUrl(it.url);
+  for (const it of [...Object.values(items), ...Object.values(removedItems)]) if (it.platform === 'web' && it.url) it.url = listUrl(it.url);
   const s1Families = (await getPlatformState('scholarone')).families || {};
-  return { app: 'mituan', version: chrome.runtime.getManifest().version, exportedAt: Date.now(), vault: await readVault(), settings: await getSettings(), sessions, pages, s1Families, items, rexAccount };
+  return { app: 'mituan', version: chrome.runtime.getManifest().version, exportedAt: Date.now(), vault: await readVault(), settings: await getSettings(), sessions, pages, s1Families, items, removedItems, removedAccounts, accountLinks };
 }
 
 function restoreEjp(st, src, creds, items) {
@@ -1357,7 +1399,9 @@ async function restoreBackup(b, alive, replace) {
     for (const id of Object.keys(SESSION_SITES)) {
       if ((await getPlatformState(id)).off) disconnected.add(id);
     }
-    const { items = {}, rexAccount } = await chrome.storage.local.get(['items', 'rexAccount']);
+    const stored = await chrome.storage.local.get(['items', 'removedItems', 'removedAccounts', 'accountLinks']);
+    const { items = {} } = stored;
+    Object.assign(patch, await restoreAccounts(stored, b, v.creds, backup.creds));
     const local = await getPlatformState('aip');
     const srcEjp = b.sessions?.aip;
     const ejp = srcEjp ? restoreEjp(local, srcEjp, v.creds || {}, items) : local;
@@ -1419,9 +1463,9 @@ async function restoreBackup(b, alive, replace) {
       patch['state:scholarone'] = { ...st, families: { ...Object.fromEntries(chosen), ...st.families } };
     }
     for (const id of disconnected) known.delete(id);
-    const add = newItems(items, b.items, known);
-    if (!rexAccount && isRexOwner(b.rexAccount)) patch.rexAccount = b.rexAccount;
-    mergeRexOwners(items, add, b.items, rexAccount);
+    const { add, removedItems } = restoreItems(stored, b, known, patch.accountLinks);
+    patch.removedItems = removedItems;
+    await stripTrackingUrls(removedItems);
     for (const [key, it] of Object.entries(add)) {
       if (it.platform === 'aip' && off.includes(ejpFamily(ejpItemSite(it)))) delete add[key];
       if (it.platform === 'web' && blockedPages.has(it.site)) delete add[key];
@@ -1481,7 +1525,7 @@ function rejectedSites(platform, rejected, creds) {
 }
 
 async function uiState() {
-  const all = await chrome.storage.local.get(['items', 'platforms', 'state:aip']);
+  const all = await chrome.storage.local.get(['items', 'platforms', 'state:aip', 'removedItems', 'accountLinks']);
   const journals = all['state:aip'] || {};
   const settings = await getSettings();
   const s1 = await getPlatformState('scholarone');
@@ -1496,9 +1540,15 @@ async function uiState() {
     return {};
   });
   const creds = await credentialSummary(vault);
+  for (const [id, c] of Object.entries(creds.creds)) {
+    const owner = await loginOwner(id, vault.creds[id].username);
+    if (owner) c.exclusive = exclusiveCount(all.items || {}, all.accountLinks || {}, owner.accountId);
+  }
   const ownSites = Object.keys(creds.creds).filter((k) => k.startsWith('scholarone:')).map((k) => k.slice(11));
   return {
-    items: Object.fromEntries(Object.entries(all.items || {}).filter(([, it]) => inCurrentAccount(it))),
+    items: all.items || {},
+    removedItems: Object.values(all.removedItems || {}).filter((it) => !it.removedWith)
+      .map(({ key, venue, manuscriptId, title }) => ({ key, venue, manuscriptId, title })),
     platforms: all.platforms || {},
     settings,
     creds,
@@ -1614,6 +1664,7 @@ async function onUiMessage(msg) {
     }
     case 'ui:deleteCred': {
       const id = String(msg.id);
+      if (!CRED_ID.test(id)) return { ok: false };
       if (id.startsWith('ojs:')) await clearPending(id);
       if (id === 'orcid') {
         await removeCredential(id);
@@ -1626,7 +1677,9 @@ async function onUiMessage(msg) {
       }
       const pid = adapterOfCred(id);
       invalidate(pid);
-      await removeCredential(id);
+      if (supportsOwners(id)) {
+        if (!await removeAccount(id, msg.savedAt, msg.removePapers !== false)) return { ok: false };
+      } else await removeCredential(id);
       await log(B('账号', 'Account'), B(`已删除 ${id} 的账号`, `Removed ${id} account`));
       // 删掉了这个平台的最后一个账号、又不是靠连接查询的平台：当作不再用它，以后缺账号时不再提醒（见 runPlatform）
       if (!SESSION_SITES[pid] && !credStamp(byId[pid], (await credentialSummary()).creds)) await setPlatformStatus(pid, { lastOkAt: null });
@@ -1637,6 +1690,8 @@ async function onUiMessage(msg) {
       const next = await saveSettings(msg.patch || {});
       return { ok: true, settings: next };
     }
+    case 'ui:trackItem':
+      return { ok: await trackItem(msg.key, msg.restore === true) };
     case 'ui:manualEnd':
       return { ok: await setManualEnd(msg) };
     case 'ui:unlink': {
@@ -1645,10 +1700,10 @@ async function onUiMessage(msg) {
       if (!other) return { ok: false };
       await updateItems((all) => {
         const old = all[msg.key];
-        if (!old || !inCurrentAccount(old)) return;
+        if (!old) return;
         const pairs = duplicatePairs(Object.values(all));
         for (const [k, it] of Object.entries(all)) {
-          if (inCurrentAccount(it) && (k === msg.key || (old.manuscriptId && sameSubmission(it, old, pairs)))) it.unlinked = [...new Set([...(it.unlinked || []), other])];
+          if (k === msg.key || (old.manuscriptId && sameSubmission(it, old, pairs))) it.unlinked = [...new Set([...(it.unlinked || []), other])];
         }
       });
       return { ok: true };

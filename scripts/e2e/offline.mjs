@@ -10,6 +10,7 @@ import { readDashboard } from '../../adapters/tandf.js';
 import { naturePage } from '../../test/nature-page.mjs';
 import { dove } from './dove.mjs';
 import { editorialSystem } from './editorialsystem.mjs';
+import { manualOwners } from './accounts.mjs';
 import { classicEm } from './em-classic.mjs';
 import { ojs } from './ojs.mjs';
 
@@ -77,6 +78,31 @@ try {
     globalThis.fetch = async (url) => new Response(JSON.stringify(url.includes('tracker/')
       ? { PubdNumber: 'DEMO-123', JournalName: 'Demo', Status: 3 } : { stage: 0 }), { headers: { 'Content-Type': 'application/json' } });
   });
+  await manualOwners({ ctx, sw, send, waitUntil, idle });
+  assert.ok(await p.isHidden('#removedItems'));
+  await sw.evaluate(async () => {
+    const key = 'web:demo:STOP';
+    const row = { key, platform: 'web', status: 'Submitted', manuscriptId: 'STOP', venue: 'Demo' };
+    await chrome.storage.local.set({ items: { [key]: row } });
+  });
+  await open('all');
+  await p.click('.ms[data-key="web:demo:STOP"]');
+  assert.equal(await p.locator('[data-stop]').count(), 1);
+  assert.equal(await p.locator('.ms [data-delete], .ms [data-account]').count(), 0);
+  await p.click('[data-stop]');
+  await p.waitForSelector('.ms[data-key="web:demo:STOP"]', { state: 'detached' });
+  const removedBackup = await send('exportBackup', { password: 'sample-123' });
+  await sw.evaluate(() => chrome.storage.local.remove('removedItems'));
+  assert.ok((await send('importBackup', { password: 'sample-123', text: removedBackup.text })).ok);
+  await idle();
+  await open('settings');
+  await p.click('#removedItems summary');
+  assert.match(await p.innerText('#removedItems'), /STOP/);
+  await p.click('[data-restore]');
+  await p.waitForSelector('#removedItems', { state: 'hidden' });
+  assert.equal((await send('state')).items['web:demo:STOP'].status, 'Submitted');
+  await sw.evaluate(() => chrome.storage.local.remove('items'));
+  console.log('✓ 单账号详情仅增加不再追踪，设置按需显示，备份后逐篇恢复');
   await ojs({ ctx, sw, send, waitUntil, idle });
   await classicEm({ ctx, sw, p, open, send, waitUntil, idle });
   // 新版 EM 同域的旧作者菜单仍走通用识别。这里让浏览器实际分发标签页事件、注入登录脚本。
@@ -1870,7 +1896,7 @@ try {
         const total = rexTest.id === 'A' ? 11 : 4;
         const hits = Array.from({ length: total }, (_, i) => ({
           journal: { id: 'demo', name: 'Demo Journal' },
-          actualStage: { data: { editorialReferenceCode: rexTest.id + '-' + i, state: 'Under Review', eeoSystem: 'S1M', dateSubmitted: Date.now() } },
+          actualStage: { data: { editorialReferenceCode: rexTest.id + '-' + i, state: rexTest.changed && !i ? 'Accepted' : 'Under Review', eeoSystem: 'S1M', dateSubmitted: Date.now() } },
         }));
         return Response.json({ total, hits });
       };
@@ -1883,35 +1909,40 @@ try {
     };
     assert.equal(Object.keys((await refreshRex('A')).items).length, 11);
     const second = await refreshRex('B');
-    assert.equal(Object.keys(second.items).length, 4);
+    assert.equal(Object.keys(second.items).length, 15);
     assert.deepEqual(second.discovered.ieeeSites, ['demo']);
     await send('refresh', { id: 'scholarone' });
     await idle();
     assert.equal((await send('state')).platforms.scholarone.status, 'disabled');
-    await waitUntil(() => sw.evaluate(async () => await chrome.action.getBadgeText({}) === '4'), () => '换账号后角标不是 4');
+    await waitUntil(() => sw.evaluate(async () => await chrome.action.getBadgeText({}) === '15'), () => '换账号后角标不是 15');
     await p.goto(base + 'popup.html');
     await p.waitForSelector('a.ms');
-    assert.equal(await p.locator('a.ms').count(), 4);
+    assert.equal(await p.locator('a.ms').count(), 15);
     await open('all');
     await p.waitForSelector('.ms');
-    assert.equal(await p.locator('.ms').count(), 4);
+    assert.equal(await p.locator('.ms').count(), 15);
     const saved = await send('exportBackup', { password });
     assert.ok(saved.ok);
     await open('settings');
     await sw.evaluate(() => chrome.storage.local.clear());
     assert.ok((await send('importBackup', { password, text: saved.text })).ok);
     await idle();
-    assert.equal(Object.keys((await send('state')).items).length, 4);
+    assert.equal(Object.keys((await send('state')).items).length, 15);
     assert.equal(await sw.evaluate(async () => Object.keys((await chrome.storage.local.get('items')).items).length), 15);
     await sw.evaluate(() => chrome.storage.local.set({ 'state:rex': { noSession: false } }));
-    assert.equal(Object.keys((await refreshRex('A')).items).length, 11);
+    assert.equal(Object.keys((await refreshRex('A')).items).length, 15);
+    assert.ok((await send('trackItem', { key: 'rex:A-0' })).ok);
+    await sw.evaluate(() => { rexTest.changed = true; });
+    const stopped = await refreshRex('A');
+    assert.ok(!stopped.items['rex:A-0']);
+    assert.equal(Object.keys(stopped.items).length, 14);
     const notices = await sw.evaluate(() => {
       chrome.notifications.create = rexTest.create;
       return rexTest.notices;
     });
     assert.equal(notices.length, 2);
     assert.doesNotMatch(notices[1], /A-\d/);
-    console.log('✓ IEEE 换账号 11 → 4，角标、弹窗、面板均为 4，备份保留 15 篇，换回 11 篇无重复通知');
+    console.log('✓ IEEE 换账号 11 → 15，角标、弹窗、面板和备份恢复均为 15，换回不重复通知，停止追踪后无新通知');
   }
   {
     const peer = 'jap.peerx-press.org', pnas = 'www.pnascentral.org';

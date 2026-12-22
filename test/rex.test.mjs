@@ -8,7 +8,7 @@ import './fake.mjs';
 import rex from '../adapters/rex.js';
 import { getWorker, onWorkerPage, signInWindow } from '../lib/worker.js';
 import { snapshot, applyResults, setManualEnd } from '../lib/store.js';
-import { newItems, mergeRexOwners } from '../lib/backup.js';
+import { newItems, mergeItemOwners } from '../lib/backup.js';
 import { showInPopup, canNotify } from '../lib/view.js';
 import { resolveItems } from '../lib/normalize.js';
 import { pair } from '../lib/i18n.js';
@@ -127,7 +127,8 @@ async function run(pages, known = [], users = []) {
       const { pathname, searchParams } = new URL(url);
       let data;
       if (pathname === '/api/rex/v2/user') {
-        data = { userId: users.shift(), email: 'private@example.invalid', name: 'private-name' };
+        const userId = users.shift();
+        data = { userId, email: userId && 'reader@example.invalid', name: 'private-name' };
       } else if (pathname.endsWith('/_search')) {
         requests.push(searchParams);
         data = pages[Number(searchParams.get('page'))];
@@ -166,7 +167,7 @@ function accountStore(t) {
 
 const activeCard = (ref) => card(ref, 'Under Review', { dateSubmitted: new Date().toISOString(), name: 'Example manuscript ' + ref });
 
-test('R2 ReX 切换 11 → 4 → 11 篇，未读、通知、历史和手动选择按账号恢复', async (t) => {
+test('R2 ReX 切换 11 + 4 篇均可见，切换不重复通知，保留未读、历史和手动选择', async (t) => {
   const { mem, query, visible } = accountStore(t);
   const a = Array.from({ length: 11 }, (_, i) => activeCard('A-' + i));
   const b = Array.from({ length: 4 }, (_, i) => activeCard('B-' + i));
@@ -176,16 +177,17 @@ test('R2 ReX 切换 11 → 4 → 11 篇，未读、通知、历史和手动选�
   assert.ok(await setManualEnd({ key, status: 'Under Review', stage: 'expired' }));
   const before = structuredClone(mem.items[key]);
   await query('private-b', b);
-  assert.equal(visible().length, 4);
+  assert.equal(visible().length, 15);
   assert.equal(Object.keys(mem.items).length, 15);
-  assert.equal(visible().filter(showInPopup).length, 4);
-  assert.equal(visible().filter((it) => it.unseen && canNotify(it)).length, 4);
-  assert.match(mem.items[key].rexOwners[0], /^[a-f0-9]{64}$/);
+  assert.equal(visible().filter(showInPopup).length, 14);
+  assert.equal(visible().filter((it) => it.unseen && canNotify(it)).length, 14);
+  assert.equal(mem.items[key].owners[0].shortName, 'reader');
+  assert.match(mem.items[key].owners[0].accountId, /^[a-f0-9]{64}$/);
   mem.items = newItems({}, mem.items, new Set(['rex']));
-  assert.equal(visible().length, 4);
+  assert.equal(visible().length, 15);
   assert.deepEqual(await query('private-a', a), []);
-  assert.equal(visible().length, 11);
-  for (const field of ['history', 'unlinked', 'manualEnd', 'firstSeenAt', 'rexOwners'])
+  assert.equal(visible().length, 15);
+  for (const field of ['history', 'unlinked', 'manualEnd', 'firstSeenAt', 'owners'])
     assert.deepEqual(mem.items[key][field], before[field]);
 });
 
@@ -194,65 +196,64 @@ test('R2 ReX 合著者都拥有共同稿件，换回时即使它不在当次结�
   const shared = activeCard('AB');
   await query('private-a', [shared, activeCard('A')]);
   await query('private-b', [shared, activeCard('B')]);
-  assert.deepEqual(visible().map((it) => it.manuscriptId), ['AB', 'B']);
+  assert.deepEqual(visible().map((it) => it.manuscriptId), ['AB', 'A', 'B']);
   await query('private-a', [activeCard('A')]);
-  assert.deepEqual(visible().map((it) => it.manuscriptId), ['AB', 'A']);
-  assert.equal(mem.items['rex:AB'].rexOwners.length, 2);
+  assert.deepEqual(visible().map((it) => it.manuscriptId), ['AB', 'A', 'B']);
+  assert.equal(mem.items['rex:AB'].owners.length, 2);
 });
 
-test('ReX 跨账号合并备份按本机账号展示，只合并合法的归属标记', () => {
+test('ReX 跨账号合并备份显示两边的稿件，只合并合法的归属标记', () => {
   const a = 'a'.repeat(64), b = 'b'.repeat(64);
   const row = (key, ...rexOwners) => ({ key, platform: 'rex', status: 'Submitted', rexOwners });
   const local = { 'rex:A': row('rex:A', a), 'rex:AB': row('rex:AB', a) };
   const backup = { 'rex:B': row('rex:B', b), 'rex:AB': row('rex:AB', b, 'invalid'), 'rex:A': { ...row('rex:A', a), rexHidden: true } };
   const add = newItems(local, backup, new Set(['rex']));
-  mergeRexOwners(local, add, backup, a);
-  assert.deepEqual(local['rex:AB'].rexOwners, [a, b]);
-  assert.deepEqual(resolveItems({ ...local, ...add }).map((it) => it.key), ['rex:A', 'rex:AB']);
+  mergeItemOwners(local, backup);
+  assert.deepEqual(local['rex:AB'].owners.map((o) => o.accountId), [a, b]);
+  assert.deepEqual(resolveItems({ ...local, ...add }).map((it) => it.key), ['rex:A', 'rex:AB', 'rex:B']);
 });
 
-test('ReX 换号时 34 条里含 1 篇草稿，显示 B 的 33 篇正式稿并隐藏 A', async (t) => {
+test('ReX 换号时 34 条里含 1 篇草稿，显示 B 的 33 篇正式稿和 A 的 1 篇', async (t) => {
   const { mem, query, visible } = accountStore(t);
   await query('a', [card('A')]);
-  const accountA = mem.rexAccount;
+  const accountA = mem.items['rex:A'].owners[0].accountId;
   const papers = Array.from({ length: 33 }, (_, i) => card('B-' + i));
   await query('b', [...papers, card('draft', 'Draft')]);
-  assert.equal(visible().length, 33);
-  assert.notEqual(mem.rexAccount, accountA);
-  assert.ok(mem.items['rex:A'].rexHidden);
+  assert.equal(visible().length, 34);
+  assert.notEqual(mem.items['rex:B-0'].owners[0].accountId, accountA);
+  assert.ok(!mem.items['rex:A'].rexHidden);
   assert.ok(!mem.items['rex:draft']);
-  assert.ok(visible().every((it) => it.rexOwners.includes(mem.rexAccount)));
+  assert.ok(visible().every((it) => it.owners.length === 1));
 });
 
-test('ReX 换号时 B 有缺字段行，显示全部可读稿件，不切换账号或改归属', async (t) => {
+test('ReX 换号时 B 有缺字段行，显示全部可读稿件，按稳定的用户编号记录归属', async (t) => {
   const { mem, query, visible } = accountStore(t);
   await query('a', [card('A'), card('AB')]);
-  const accountA = mem.rexAccount;
+  const accountA = mem.items['rex:A'].owners[0].accountId;
   await query('b', [card('B-1'), {}, card('AB'), card('B-2')]);
   assert.deepEqual(visible().map((it) => it.manuscriptId), ['A', 'AB', 'B-1', 'B-2']);
-  assert.equal(mem.rexAccount, accountA);
-  assert.deepEqual(mem.items['rex:AB'].rexOwners, [accountA]);
-  assert.equal(mem.items['rex:B-1'].rexOwners, undefined);
-  assert.equal(mem.items['rex:B-2'].rexOwners, undefined);
+  const accountB = mem.items['rex:B-1'].owners[0].accountId;
+  assert.deepEqual(mem.items['rex:AB'].owners.map((o) => o.accountId), [accountA, accountB]);
+  assert.equal(mem.items['rex:B-2'].owners[0].accountId, accountB);
 });
 
-test('ReX 换号时不完整查询恢复读到的 B 旧稿，不恢复未读到的 B 稿件', async (t) => {
+test('ReX 换号时不完整查询也保留未读到的 B 旧稿', async (t) => {
   const { mem, query, visible } = accountStore(t);
   await query('b', [card('B-1'), card('B-2')]);
-  const accountB = mem.rexAccount;
+  const accountB = mem.items['rex:B-1'].owners[0];
   await query('a', [card('A')]);
-  const accountA = mem.rexAccount;
-  assert.deepEqual(visible().map((it) => it.manuscriptId), ['A']);
+  assert.deepEqual(visible().map((it) => it.manuscriptId), ['B-1', 'B-2', 'A']);
   assert.deepEqual(await query('b', [card('B-1'), card('B-1')]), []);
-  assert.deepEqual(visible().map((it) => it.manuscriptId), ['B-1', 'A']);
-  assert.equal(mem.rexAccount, accountA);
-  assert.deepEqual(mem.items['rex:B-1'].rexOwners, [accountB]);
+  assert.deepEqual(visible().map((it) => it.manuscriptId), ['B-1', 'B-2', 'A']);
+  assert.deepEqual(mem.items['rex:B-1'].owners, [accountB]);
 });
 
-test('R2 ReX 只有账号稳定且完整的非空结果能隐藏无标记旧稿，读到的旧稿始终可见', async (t) => {
+test('R2 ReX 无标记旧稿始终可见，换号中的查询不猜归属', async (t) => {
   const { mem, query, visible } = accountStore(t);
   const old = card('old'), fresh = card('fresh');
   await query(undefined, [old]);
+  await query('a', [old], 1, 'b');
+  assert.equal(mem.items['rex:old'].owners, undefined);
   const hasOld = () => visible().some((it) => it.manuscriptId === 'old');
   for (const args of [
     [undefined, [fresh]], ['a', []], ['a', [fresh], null], ['a', [fresh], 2], ['a', [fresh, {}]],
@@ -264,31 +265,31 @@ test('R2 ReX 只有账号稳定且完整的非空结果能隐藏无标记旧稿�
   }
   await query('a', [fresh]);
   await query('b', []);
-  assert.deepEqual(visible().map((it) => it.manuscriptId), ['fresh']);
+  assert.deepEqual(visible().map((it) => it.manuscriptId), ['old', 'fresh', 'last']);
   for (const args of [['b', [old], 2], [undefined, [old]]]) {
-    assert.equal(hasOld(), false);
+    assert.equal(hasOld(), true);
     await query(...args);
-    assert.deepEqual(visible().map((it) => it.manuscriptId), ['old', 'fresh']);
-    assert.equal(mem.items['rex:old'].rexOwners, undefined);
+    assert.deepEqual(visible().map((it) => it.manuscriptId), ['old', 'fresh', 'last']);
+    assert.equal(mem.items['rex:old'].owners.length, 1);
     await query('a', [fresh]);
   }
   assert.deepEqual(await query('b', [old]), []);
   assert.equal(hasOld(), true);
 });
 
-test('R2 隐藏的 ReX 稿件不向 ScholarOne 转移标记、补标题或关联修订稿', async (t) => {
+test('R2 其他账号的 ReX 稿件仍参与 ScholarOne 去重、补标题和修订关联', async (t) => {
   const { mem, query, visible } = accountStore(t);
   await query('a', [activeCard('J-1'), activeCard('J-1.R1')]);
   mem.items['rex:J-1'].unlinked = ['EX-42'];
   await query('b', [card('J-2')]);
   const s1 = { platform: 'scholarone', key: 'scholarone:demo:J-1', manuscriptId: 'J-1', venue: 'Demo Journal', status: 'Major Revision', submittedAt: Date.now() };
   const changes = await applyResults([s1], { firstRun: false });
-  assert.equal(changes.length, 1);
+  assert.equal(changes.length, 0);
   const it = visible().find((x) => x.key === s1.key);
-  assert.equal(it.title, undefined);
-  assert.equal(it.unlinked, undefined);
-  assert.equal(it.supersededBy, undefined);
-  assert.ok(await setManualEnd({ key: it.key, status: it.status, stage: 'expired' }));
+  assert.equal(it.title, 'Example manuscript J-1');
+  assert.deepEqual(it.unlinked, ['EX-42']);
+  assert.equal(it.supersededBy, 'rex:J-1.R1');
+  assert.ok(!await setManualEnd({ key: it.key, status: it.status, stage: 'expired' }));
   assert.equal(mem.items['rex:J-1'].manualEnd, undefined);
 });
 

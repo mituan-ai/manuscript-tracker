@@ -2,6 +2,7 @@
 // 后台带着浏览器里的登录状态重新打开这些页面并识别稿件；经典 EM 和 OJS 支持按刊记账号和续登。
 // 需要你允许扩展访问该网站，否则只在你打开页面、点扩展图标时更新。
 
+import { emLogin, loginOwner, setEmLogin } from '../lib/accounts.js';
 import { EM_CLASSIC, classicCode, classicPageCode, classicLogin, emAccount, emOrigins, readEmIdentity } from '../lib/em-login.js';
 import { needHuman } from '../lib/errors.js';
 import { sleep } from '../lib/http.js';
@@ -38,10 +39,12 @@ const legacyHash = hashBy(/\W+/g);
 const titleKey = (site, title, h = hash) => `web:${site}:t${h(title)}`;
 
 /** 页面上识别出的行 → 稿件。同一网站多个页面里的同一篇稿件，键相同。 */
-export function toItems(page, rows) {
+export function toItems(page, rows, owner) {
   return rows.map((r) => ({
     key: r.id ? `web:${page.site}:${r.id}` : titleKey(page.site, r.title),
     platform: 'web',
+    ...(owner && { owner }),
+    ...(page.emIdentity != null && { emIdentity: page.emIdentity }),
     site: page.site,
     venue: r.journal || page.journal,
     manuscriptId: r.id || '',
@@ -116,7 +119,10 @@ async function renew(ctx, page, status) {
     site, credId: cred ? id : null, url: classicLogin(site, identity), label: page.journal, maxAttempts: 1,
     verificationError: manual, timeoutError: manual, timeoutMs: 45000,
     ready: (w, tab) => w.page?.kind === 'author' && classicCode(tab.url) === site,
-    check: () => true,
+    check: async (w) => {
+      await setEmLogin(page.site, w.attempts && cred ? await loginOwner(id, cred.username) : null);
+      return true;
+    },
   });
 }
 
@@ -186,13 +192,14 @@ export default {
           // 打开的是登录页或别的页面：多半是登录过期了
           status[page.site] = { ...status[page.site], status: 'expired' };
           if (!retry && journal) {
+            await setEmLogin(page.site, null);
             expired.push(page);
             return;
           }
           ctx.log(B(`${page.journal}：${login ? '登录已过期' : '没有识别到稿件列表'}，等你再打开一次`, `${page.journal}: ${login ? 'sign-in expired' : 'list not found'}. Open the site again.`));
           return;
         }
-        items.push(...toItems(page, rows));
+        items.push(...toItems(page, rows, journal && await emLogin(page.site)));
         status[page.site] = { ...status[page.site], status: 'ok', lastOkAt: Date.now(), count: new Set(rows.map((r) => r.id || r.title)).size };
         // 认不出的记为「其他出版社」，以后不再识别；写回时只补空的，你选过的不改
         if (findPublisher) status[page.site].family = publisher || 'other-publishers';
