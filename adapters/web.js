@@ -2,7 +2,7 @@
 // 后台带着浏览器里的登录状态重新打开这些页面并识别稿件；只有经典 EM 支持记账号和续登。
 // 需要你允许扩展访问该网站，否则只在你打开页面、点扩展图标时更新。
 
-import { classicCode, classicPageCode, classicLogin, emAccount, emOrigins, readEmIdentity } from '../lib/em-login.js';
+import { EM_CLASSIC, classicCode, classicPageCode, classicLogin, emAccount, emOrigins, readEmIdentity } from '../lib/em-login.js';
 import { needHuman } from '../lib/errors.js';
 import { sleep } from '../lib/http.js';
 import { isSubmitUrl } from '../lib/em-match.js';
@@ -52,7 +52,7 @@ export function toItems(page, rows) {
 }
 
 /**
- * 打开一个页面并识别。是文件夹菜单页时，再打开里面的稿件文件夹；稿件在同源框架里时（EM 的 default2.aspx），
+ * 打开一个页面并识别。是文件夹菜单页时，再打开里面的稿件文件夹；稿件在有 src 的同源框架里时，
  * 顺着框架打开一层。done：本轮已经打开过的网址。
  */
 async function scan(ctx, url, done, depth = 0, findPublisher = false) {
@@ -146,15 +146,17 @@ export default {
         let login = false;
         let missed = false;
         const done = new Set();
-        // Editorial Manager 期刊还没有归到哪家出版社：用首页识别一次
+        // 经典 EM 的外壳由脚本设置框架地址，more 也只记得添加时的文件夹。
+        // 每轮直接读当前作者菜单，保留原路径的刊代码大小写，账号和稿件仍用原来的键。
+        const journal = classicPageCode(page) && new URL(page.url).pathname.split('/')[1];
+        const urls = journal ? [`${EM_CLASSIC}/${journal}/AuthorMainMenu.aspx`] : [page.url, ...(page.more || [])].slice(0, 6);
         const findPublisher = !page.family && isEditorialManager(page.url);
         let publisher = null;
-        const urls = [page.url, ...(page.more || [])].slice(0, 6);
         for (const url of urls) {
           if (done.has(url)) continue;
-          const r = await scan(ctx, url, done, 0, findPublisher && url === page.url);
+          const r = await scan(ctx, url, done, 0, findPublisher && url === urls[0]);
           if (r.skipped) {
-            if (url === page.url) throw new Error(B('请打开作者投稿列表', 'Open your author dashboard'));
+            if (url === urls[0]) throw new Error(B('请打开作者投稿列表', 'Open your author dashboard'));
             continue;
           }
           if (r.truncated) warnings.push(prefixB(page.journal, B('列表较长，可能未查全', 'Long list, results may be incomplete')));
@@ -166,10 +168,15 @@ export default {
           missed ||= r.missed;
           await sleep(600);
         }
-        if ((!tables && !menu) || missed) {
+        // 菜单明确有稿件但文件夹没读全：保留已读到的稿件，不报零篇或重复登录。
+        if (journal && missed) {
+          const message = B('部分稿件文件夹未能读取', 'Some manuscript folders could not be read');
+          if (!rows.length) throw new Error(message);
+          warnings.push(prefixB(page.journal, message));
+        } else if ((!tables && !menu) || missed) {
           // 打开的是登录页或别的页面：多半是登录过期了
           status[page.site] = { ...status[page.site], status: 'expired' };
-          if (!retry && classicPageCode(page)) {
+          if (!retry && journal) {
             expired.push(page);
             return;
           }
