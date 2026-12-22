@@ -165,12 +165,18 @@ async function dashboardItems(ctx, page, warnings) {
   }
   if (!cards.length && (!empty || count > 0))
     throw parseError(B('没有认出 Springer Nature 统一后台的稿件列表', 'The Springer Nature dashboard was not recognised'));
-  const identity = (card) => card.site + ':' + snLinkIdentity(card);
+  // 新读到的卡片单独计数，避免把原来的 HTTPS 单篇变成多篇而换键。
+  const identity = (card) => (card.validUrl ? '' : 'other:') + card.site + ':' + snLinkIdentity(card);
   const counts = new Map();
   for (const card of cards) counts.set(identity(card), (counts.get(identity(card)) || 0) + 1);
+  const seen = new Map();
   return Promise.all(cards.map(async (card) => {
     const base = identity(card);
-    const key = counts.get(base) > 1 ? base + ':' + card.target : base;
+    const target = counts.get(base) > 1 ? base + ':' + card.target : base;
+    // 连入口也一样时，只能按组内出现顺序编号。首张仍沿用原键。
+    const index = seen.get(target) || 0;
+    seen.set(target, index + 1);
+    const key = index ? JSON.stringify([target, index]) : target;
     const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(key));
     const id = Array.from(new Uint8Array(hash), (n) => n.toString(16).padStart(2, '0')).join('');
     return { platform: 'snapp', key: 'snapp:link:' + id, site: card.site, venue: card.venue, title: card.title,

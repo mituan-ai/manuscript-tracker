@@ -62,6 +62,18 @@ test('新版 EM 查到 0 篇时区分空列表、草稿、缺字段和非列表�
   assert.equal(await stats(rows), 'Submit your manuscript total=8 drafts=2 skipped=6 parsed=0 init=1 emptySubmittedTime=1 missingSubmittedTime=2 missingId=1 invalidJournal=1 missingStatus=1 invalidSubmittedTime=1');
 });
 
+test('新版 EM 正式稿只缺稿号不警告，缺标题、刊名、更新时间或跳过异常行仍警告', () => {
+  const { emManuscriptNumber, ...row } = { ...paper, metadata: { abstract: 'Demo', keywords: [], title: 'Example paper' } };
+  const [item] = parseSubmissions([row], (message) => assert.fail(message));
+  assert.equal(item.manuscriptId, row.id);
+  for (const missing of [{ metadata: {} }, { journalTitle: '' }, { emUpdatedTime: null, updatedTime: null }, { id: '' }]) {
+    const warnings = [];
+    const items = parseSubmissions([{ ...row, ...missing }], (_, level) => warnings.push(level));
+    assert.deepEqual(warnings, ['warn']);
+    assert.equal(items.length, missing.id === '' ? 0 : 1);
+  }
+});
+
 test('新版 EM 未知字段只警告字段名，标题留空，无稿号时保留稳定 ID', () => {
   const logs = [];
   const log = (s, level) => { assert.equal(level, 'warn'); logs.push(s); };

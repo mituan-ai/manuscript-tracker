@@ -1,6 +1,7 @@
 // 依据脱敏骨架手写。标题、刊名、稿号和入口参数均为虚构。
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { parseHTML } from 'linkedom';
 import './fake.mjs';
 import snapp from '../adapters/snapp.js';
@@ -126,13 +127,48 @@ test('统一后台：数量不符时日志只记录预期数和读取数，部�
   assert.doesNotMatch(JSON.stringify(failure), /secret|Violet|Blue|nature\.com|Flight|Lanterns|12345678/i);
 });
 
-test('统一后台：入口不安全或卡片外层改版时先存限长骨架，即使全部漏读也不带内容', async () => {
-  const invalid = mts.replace('https:', 'http:').replace('Peer review', '<button id="Jane">Jane jane@example.org</button>');
+test('统一后台：21 张完整卡片含 7 种非标准或缺失链接，旧 HTTPS 键不变', async () => {
+  const https = Array.from({ length: 14 }, (_, i) => direct.replace('Blue Lanterns', 'Blue Lanterns ' + i));
+  const first = https[0];
+  const cards = [...https, first.replace(detail, '/relative?private=1'), first.replace('https:', 'http:'),
+    first.replace('.com/', '.com:8443/'), first.replace(detail, 'javascript:private()'),
+    first.replace(detail, 'bad link'), first.replace(` href="${detail}"`, ''), first.replace(/<\/?a\b[^>]*>/g, '')];
+  const { items, warnings } = await run({ [list]: snappEmpty, [dashboard]: board(cards) });
+  assert.equal(items.length, 21);
+  assert.deepEqual(warnings, []);
+  assert.equal(snapshot(items).items.length, 21);
+  const legacy = 'submission.springernature.com:["blue journal","ice in blue lanterns 0"]';
+  assert.equal(items[0].key, 'snapp:link:' + createHash('sha256').update(legacy).digest('hex'));
+  for (const i of [14, 17, 18, 19, 20]) assert.notEqual(items[i].site, 'submission.springernature.com');
+  assert.ok(items.every((it) => it.url === dashboard));
+  assert.doesNotMatch(JSON.stringify(items), /private|bad link|12345678|relative/);
+});
+
+test('统一后台：相同链接或都没链接的同题稿各自保留，换状态不换键', async () => {
+  const bare = direct.replace(` href="${detail}"`, '');
+  const read = async (cards) => (await run({ [list]: snappEmpty, [dashboard]: board(cards) })).items;
+  const cards = [mts, mts, bare, bare];
+  const items = await read(cards);
+  assert.equal(shown(...items).length, 4);
+  const again = await read(cards.map((card) => card.replace('Peer review', 'Accepted').replace('Submission rejected', 'With Editor')));
+  assert.deepEqual(again.map((it) => it.key), items.map((it) => it.key));
+  const legacy = 'mts-demo.nature.com:["journal of violet forests","flight of violet leaves"]:https://mts-demo.nature.com/?el=secret';
+  assert.equal(items[0].key, 'snapp:link:' + createHash('sha256').update(legacy).digest('hex'));
+});
+
+test('统一后台：缺字段或外层改版时先存限长骨架，即使全部漏读也不带内容', async () => {
+  const invalid = mts.replace('https:', 'http:').replace('Journal of Violet Forests', '').replace('Peer review', '<button id="Jane">Jane jane@example.org</button>');
   const changed = direct.replace('rp-c-research-content-card', 'new-card');
+  const untitled = mts.replace('https:', 'http:').replace('Flight of <i>violet</i> leaves', '');
   let failure;
-  await assert.rejects(run({ [list]: login, [dashboard]: board([changed, ...Array(6).fill(invalid)]) },
+  await assert.rejects(run({ [list]: login, [dashboard]: board([changed, untitled, ...Array(5).fill(invalid)]) },
     { setState: (s) => { failure = s.dashboardFailure; } }), { code: 'need-credential' });
   assert.deepEqual([failure.parsed, failure.missed, failure.samples.length], [0, 7, 5]);
+  const outer = snappPage(parseHTML(board([changed])).document, dashboard).failure;
+  assert.equal(outer.missed, 1);
+  assert.equal(outer.samples[0].article, false);
+  assert.ok(failure.samples.some((s) => !s.title));
+  assert.ok(failure.samples.some((s) => !s.journal));
   assert.ok(failure.samples.every((s) => !s.validUrl && s.outline.length <= 1200));
   assert.doesNotMatch(JSON.stringify(failure), /secret|Jane|example|Violet|Blue|nature\.com/i);
 });
