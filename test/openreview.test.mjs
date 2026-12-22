@@ -8,7 +8,7 @@ import openreview, { openreviewProfile, readNotes } from '../adapters/openreview
 import { connectionOrigins, platformOrigins, sessionSiteOf, UNSUPPORTED_SITES } from '../lib/hosts.js';
 import { credentialOriginOk, trackedRequest } from '../lib/http.js';
 import { NATIVE_HOSTS } from '../lib/scan.js';
-import { stageOf } from '../lib/normalize.js';
+import { resolveItems, stageOf } from '../lib/normalize.js';
 import { cleanVault } from '../lib/backup.js';
 import { signInWindow } from '../lib/worker.js';
 import { problems } from '../lib/view.js';
@@ -97,6 +97,31 @@ test('OpenReview 无 count 的整页继续翻，状态只有决定词时用 venu
   assert.equal(calls[1].searchParams.get('offset'), '100');
   assert.equal(items[0].venue, 'Example 2026');
   assert.equal(items[0].status, 'Withdrawn');
+});
+
+test('OpenReview 会议名加 Submission 归为已投稿，保留会议名、稿号和原始状态', async (t) => {
+  const statuses = ['CVPR 2027 Conference Submission', 'CVPR 2026 Conference Submission', 'Example 2028 Submission'];
+  const groups = ['thecvf.com/CVPR/2027', 'thecvf.com/CVPR/2026', 'Example.cc/2028'];
+  const notes = statuses.map((status, i) => ({
+    ...note, id: 'demo' + i, content: { ...note.content, venue: { value: status }, venueid: { value: groups[i] + '/Conference/Submission' } },
+  }));
+  const { ctx } = mock(t, [{ notes }]);
+  const { items } = await openreview.run(ctx);
+  assert.deepEqual(items.map((it) => it.status), statuses);
+  assert.deepEqual(items.map((it) => [it.venue, it.manuscriptId]), [
+    ['thecvf CVPR 2027', 'thecvf CVPR 2027 #27'], ['thecvf CVPR 2026', 'thecvf CVPR 2026 #27'], ['Example 2028', 'Example 2028 #27'],
+  ]);
+  const shown = resolveItems(Object.fromEntries(items.map((it) => [it.key, it])));
+  assert.deepEqual(shown.map((it) => it.stage), ['submitted', 'submitted', 'submitted']);
+});
+
+test('OpenReview 保留决定、盲审和其他状态，会议投稿规则不影响通用网站', () => {
+  for (const [status, stage] of Object.entries({
+    'Withdrawn Submission': 'withdrawn', 'Desk Rejected Submission': 'rejected', 'Example 2027 Rejected Submission': 'rejected',
+    'Blind Submission': 'unknown', 'Example 2027 Blind Submission': 'unknown', 'Example 2027 Poster': 'accepted',
+    'Submitted to Example 2027': 'submitted', 'Example 2027 Submission Pending': 'unknown', Submission: 'unknown',
+  })) assert.equal(stageOf(status, null, 'openreview'), stage, status);
+  assert.equal(stageOf('Example 2027 Conference Submission', null, 'web'), 'unknown');
 });
 
 test('会议海报、口头报告、重点报告算接收，投稿、撤稿、拒稿和等待决定不混淆', () => {
