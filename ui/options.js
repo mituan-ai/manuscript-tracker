@@ -514,6 +514,7 @@ function blockHtml(b, f) {
 
 const orcid = { id: 'orcid', name: 'ORCID', adapters: [], blocks: [], tips: [] };
 const accountRows = [...FAMILIES, orcid];
+const chevron = '<svg class="chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 5.75 8 10.25 12.5 5.75"/></svg>';
 const conferenceNames = (names) => names.join(' · ');
 const shortcut = (name, id) => `<button class="platform-row shortcut" type="button" ${id === 'papercept' ? 'data-papercept aria-controls="papercept-forms"' : `data-goto="#accounts/${id}" aria-controls="details-${id}"`}>
   <span class="platform-name">${esc(name)}</span></button>`;
@@ -523,28 +524,42 @@ function buildFamilies() {
     const tips = f.tips.length ? `<details class="tips"><summary>${L('没看到你的稿件？', 'Manuscripts missing?')}</summary><ul>${f.tips.map((t) => `<li>${esc(t)}</li>`).join('')}</ul></details>` : '';
     return `<div class="fam" data-family="${f.id}">
       <div class="summary">
-        <button class="platform-row" type="button" data-expand aria-expanded="false" aria-controls="details-${f.id}" aria-describedby="reason-${f.id}">
+        <button class="platform-row" type="button" data-expand aria-expanded="false" aria-controls="details-${f.id}" aria-describedby="count-${f.id} reason-${f.id}">
           <span class="platform-name">${f.logo ? logoHtml(f) : esc(f.name)}</span>
-          <span data-user></span><span data-count></span><span class="chevron" aria-hidden="true"></span>
+          <span data-user></span>
         </button>
         <span data-reason id="reason-${f.id}"></span><span data-fix></span>
+        <span data-count id="count-${f.id}"></span>${chevron}
       </div>
-      <div class="body" id="details-${f.id}" hidden>
+      <div class="disclosure" id="details-${f.id}" inert><div class="body"><div class="body-content">
         <div class="found"><button class="link" type="button" data-run>${L('立即查询', 'Check now')}</button>${f.open ? `<a data-open target="_blank">${L('打开投稿网站', 'Open website')}${ICON.external}</a>` : ''}</div>
         <div class="msg" data-msg></div>
         ${f === orcid ? '<div id="orcidBox"></div>' : f.blocks.map((b) => blockHtml(b, f)).join('')}
         <button class="link more-ways" type="button" data-more-ways hidden>${L('添加其他接入方式', 'Add another way to connect')}</button>
         ${tips}
-      </div>
+      </div></div></div>
     </div>`;
   }).join('');
   $('#conferences').innerHTML = shortcut(conferenceNames(['ICRA', 'IROS', 'CDC', 'ACC']), 'papercept');
   $('#extra').innerHTML = shortcut(L('OpenReview（TMLR）', 'OpenReview (TMLR)'), 'openreview');
   $('#accountFoot').innerHTML = askLine();
   const root = $('#view-accounts');
+  $('#extraToggle').insertAdjacentHTML('beforeend', chevron);
   $('#extraToggle').addEventListener('click', () => showExtra($('#extra').hidden));
   root.addEventListener('submit', onSubmit);
   root.addEventListener('click', onAccountClick);
+  // 上一项同时收起时，当前行可能移到固定顶栏上方。只校正本次操作仍聚焦的目标。
+  root.addEventListener('transitionend', (e) => {
+    if (e.propertyName !== 'grid-template-rows') return;
+    const card = e.target.closest('.fam.open:focus-within');
+    if (!card) return;
+    const focus = document.activeElement;
+    if (focus.matches('[data-expand]')) revealDetails(card);
+    else if (focus.matches('input')) {
+      const rect = focus.getBoundingClientRect();
+      if (rect.top < $('.bar').getBoundingClientRect().bottom || rect.bottom > innerHeight) focus.scrollIntoView({ block: 'center' });
+    }
+  });
   if (!root.moveBefore) root.addEventListener('focusout', () => {
     queueMicrotask(() => {
       if (!root.matches(':focus-within')) renderAccounts();
@@ -575,7 +590,7 @@ function expand(card, open) {
   if (open && previous && previous !== card) expand(previous, false);
   card.classList.toggle('open', open);
   $('[data-expand]', card).setAttribute('aria-expanded', String(open));
-  $('.body', card).hidden = !open;
+  $('.disclosure', card).inert = !open;
   if (!open) return;
   if (card.closest('#extra')) showExtra(true);
   const required = $$('.slot[data-cred]:not([data-optional])', card);
@@ -585,9 +600,10 @@ function expand(card, open) {
 // 仅响应主动展开或旧链接。窄屏展开「更多」后，表单可能在整屏按钮下方。
 function revealDetails(card) {
   const body = $('.body', card);
-  const top = body.getBoundingClientRect().top;
+  const target = card.closest('#mine') ? $('.summary', card) : body;
+  const top = target.getBoundingClientRect().top;
   if (top < $('.bar').getBoundingClientRect().bottom || top > innerHeight - 120) {
-    body.scrollIntoView({ block: 'start' });
+    target.scrollIntoView({ block: 'start' });
   }
 }
 
