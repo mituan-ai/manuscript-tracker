@@ -139,3 +139,15 @@ test('移除备份往返保留归属、移除选择，旧备份不能找回本�
   assert.deepEqual(local.items['rex:ab'].owners, [b]);
   assert.deepEqual((await restoreAccounts({}, data, { ieee: cred }, {})).removedAccounts, {});
 });
+
+test('移除账号的删除键随备份合并，不能跨刊拦截或复活旧备份里的无归属稿', async () => {
+  const { restoreAccounts, restoreItems } = await import('../lib/backup.js');
+  const key = 'a'.repeat(64), id = 'scholarone:demo';
+  const old = 'scholarone:demo:OLD', fresh = 'scholarone:demo:NEW';
+  const local = { removedAccounts: { [key]: { id, keys: [old] } } };
+  const backup = { removedAccounts: { [key]: { id, keys: [fresh, old, 'scholarone:other:X', 'rex:Y', 3] } } };
+  const state = await restoreAccounts(local, backup, {}, {});
+  assert.deepEqual(state.removedAccounts[key], { id, keys: [old, fresh] });
+  const rows = { items: { [old]: { platform: 'scholarone', status: 'Submitted' } } };
+  assert.deepEqual(restoreItems(state, rows, new Set(['scholarone']), {}).add, {});
+});

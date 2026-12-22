@@ -78,7 +78,7 @@ try {
     globalThis.fetch = async (url) => new Response(JSON.stringify(url.includes('tracker/')
       ? { PubdNumber: 'DEMO-123', JournalName: 'Demo', Status: 3 } : { stage: 0 }), { headers: { 'Content-Type': 'application/json' } });
   });
-  await manualOwners({ ctx, sw, send, waitUntil, idle });
+  await manualOwners({ ctx, sw, p, send, waitUntil, idle });
   assert.ok(await p.isHidden('#removedItems'));
   await sw.evaluate(async () => {
     const key = 'web:demo:STOP';

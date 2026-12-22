@@ -44,7 +44,6 @@ export function toItems(page, rows, owner) {
     key: r.id ? `web:${page.site}:${r.id}` : titleKey(page.site, r.title),
     platform: 'web',
     ...(owner && { owner }),
-    ...(page.emIdentity != null && { emIdentity: page.emIdentity }),
     site: page.site,
     venue: r.journal || page.journal,
     manuscriptId: r.id || '',

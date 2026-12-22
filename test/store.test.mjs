@@ -301,3 +301,23 @@ test('不再追踪同时移走已折叠的同版来源，逐篇恢复且不动�
   await trackItem(s1.key, true);
   assert.equal(mem.items[rex.key].status, 'Submitted');
 });
+
+for (const [id, platform, site] of [['emsubmit', 'web', 'editorialmanager.com/demo'], ['scholarone:demo', 'scholarone', 'demo']]) {
+  test(id + ' 借会话只跳过已删除键，已识别的其他账号仍可读同键', async (t) => {
+    t.after(() => { delete mem.removedAccounts; });
+    const row = (manuscriptId) => ({ platform, site, manuscriptId, key: [platform, site, manuscriptId].join(':'),
+      submittedAt: Date.now(), status: 'Submitted' });
+    const old = row('OLD-7'), fresh = row('NEW-8');
+    const a = { accountId: 'a'.repeat(64) }, b = { accountId: 'b'.repeat(64) };
+    mem.items = {};
+    mem.removedAccounts = { [a.accountId]: { id, keys: [old.key] } };
+    const read = (rows) => applyResults(rows, { firstRun: false });
+    assert.deepEqual(await read([{ ...fresh, owner: a }]), []);
+    const changes = await read([old, fresh]);
+    assert.deepEqual(changes.map((c) => c.item.key), [fresh.key]);
+    assert.equal(mem.items[old.key], undefined);
+    assert.equal(mem.items[fresh.key].owners, undefined);
+    await read([{ ...old, owner: b }]);
+    assert.deepEqual(mem.items[old.key].owners, [b]);
+  });
+}

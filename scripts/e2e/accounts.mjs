@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 
 // 两站的本人页面都只给编号，没有用户名。另一次打开作者页会更新令牌，不能丢掉已确认的对应关系。
-export async function manualOwners({ ctx, sw, send, waitUntil, idle }) {
+export async function manualOwners({ ctx, sw, p, send, waitUntil, idle }) {
   const s1 = 'https://mc.manuscriptcentral.com/demo';
   const ieee = 'https://services10.ieee.org/login';
   const rex = 'https://ieee.submission.researchexchange.com/submission/dashboard';
@@ -60,6 +60,34 @@ export async function manualOwners({ ctx, sw, send, waitUntil, idle }) {
     assert.ok(!after.items[key] && !after.creds.creds[id]);
   }
   await tab.close();
+  // 用真实凭据库移除并重新添加。匿名读取同批出现旧稿和新稿，核对入库与通知候选。
+  const results = await p.evaluate(async () => {
+    const { setCredential, removeAccount } = await import('../lib/vault.js');
+    const { loginOwner } = await import('../lib/accounts.js');
+    const { applyResults } = await import('../lib/store.js');
+    const out = [];
+    for (const [id, platform, site] of [['emsubmit', 'web', 'editorialmanager.com/demo'], ['scholarone:demo', 'scholarone', 'demo']]) {
+      const username = 'borrowed@example.invalid';
+      const owner = await loginOwner(id, username);
+      const row = (manuscriptId) => ({ platform, site, manuscriptId, key: [platform, site, manuscriptId].join(':'),
+        status: 'Submitted', submittedAt: Date.now() });
+      const old = row('OLD-1'), fresh = row('NEW-2');
+      await setCredential(id, username, 'offline');
+      await applyResults([{ ...old, owner }], { firstRun: true });
+      await removeAccount(id, null, true);
+      const changes = await applyResults([old, fresh], { firstRun: false });
+      const { items, removedItems } = await chrome.runtime.sendMessage({ type: 'ui:state' });
+      await setCredential(id, username, 'offline');
+      const restored = await applyResults([old], { firstRun: false });
+      out.push([id, !!items[fresh.key], !!items[old.key], removedItems.length,
+        changes.map((c) => c.item.manuscriptId), restored.map((c) => c.item.manuscriptId)]);
+      await removeAccount(id, null, false);
+      await chrome.storage.local.remove('items'); // 两组虚构稿号相同，避免被当成跨来源补录
+    }
+    return out;
+  });
+  assert.deepEqual(results, ['emsubmit', 'scholarone:demo'].map((id) => [id, true, false, 0, ['NEW-2'], ['OLD-1']]));
+  console.log('✓ 经典 EM 统一登录与 ScholarOne 借会话各写入新稿 1 篇，旧稿 0 篇、0 通知，重新添加后各恢复 1 篇');
   await sw.evaluate(async () => {
     globalThis.fetch = ownerTest.fetch;
     delete globalThis.ownerTest;
