@@ -26,6 +26,7 @@
 | Science | Science、Science Advances、Science Immunology、Science Robotics、Science Signaling、Science Translational Medicine | 在 cts.sciencemag.org 点扩展图标连接 | 🔶 真实账号核实了登录表单、密码错误、用户接口和草稿列表；2026-12-22 在 Edge 实测手动登录记账号和过期后最小化窗口自动续登。正式稿件和待作者处理仅离线验证 |
 | Frontiers | Frontiers 期刊 | 在 My Frontiers 点扩展图标连接 | 🔶 真实账号核实了项目接口、登录表单，以及用身份字段排除草稿和审稿任务的依据。作者已投稿件未见实样，字段和阶段按接口结构与前端枚举模拟 |
 | EasyChair | 使用 EasyChair 的会议 | 在 easychair.org 点扩展图标连接 | 🔶 真实账号核实了登录表单、空会议列表、登录超时页（`/account/signin_timeout`）、手动登录记账号和过期自动续登（2026-12-22 Edge）。作者表格参考 #66 的脱敏页面骨架。非空会议列表、单篇决定和密码错误仅用合成数据离线验证 |
+| Editorial System | Psychiatria Polska 等 | 在各刊作者列表页点扩展图标连接 | ⚠️ 已核对公开登录表单和已投列表骨架。多刊查询、手动记账号、错密、验证和续登用自造页面离线测试。其他作者列表的链接、空页和日期标签待真机核实 |
 | Inderscience Submissions | Inderscience 期刊 | 在投稿网站点扩展图标连接 | 🔶 真实账号核实了用户名登录、空列表、草稿行、状态说明、手动登录记账号，以及没有会话时跳到不带 www 的站点后自动续登（2026-12-22 Edge）。正式稿件、详情日期和错密仅用合成页面离线验证 |
 | A&A NESTOR | Astronomy & Astrophysics（A&A） | 在 nestor.aanda.org 点扩展图标连接，允许访问本站。可保存邮箱密码或用 ORCID，授权由本人确认 | ⚠️ 真实账号核实了邮箱登录、自动续登、空看板和未提交的草稿行。正式稿件按[作者指南](https://doc.nestor-edp.org/books/user-guide/page/what-is-the-status-of-my-article)和空看板结构模拟，ORCID 回跳地址待实测 |
 | Wiley 作者看板 | Advanced Science、Advanced Functional Materials、Laser & Photonics Reviews 等在 Wiley 投稿系统（Research Exchange）上的期刊，录用后的出版进度也在 | 登录一次、打开作者看板就自动连接，记住账号、过期自动登录 | 🔶 接口用真实账号和一份草稿核实，没有在审稿件 |
@@ -47,7 +48,7 @@
 
 **IEEE**（TPAMI、TII、ICRA、CDC）、**Elsevier**、**Springer Nature**、**Science**、**Cell Press**、**PLOS**、**Frontiers**、**Wiley**、**MDPI**、**Taylor & Francis**、**ACS**、**PNAS**、**OpenReview**（ICLR、NeurIPS、ICML、TMLR）、**IOP**、**AIP**、**APS**、**Sage**、**Oxford**、**Cambridge**、**IFAC**（Automatica、Control Engineering Practice、IFAC World Congress、IFAC SYSID）。
 
-还支持 The BMJ、Wolters Kluwer、AMS、SIAM、AGU、ASM、GSA、A&A、Inderscience、TCCT（中国控制会议）、EasyChair、SciELO 和 Duke UP。
+还支持 The BMJ、Wolters Kluwer、AMS、SIAM、AGU、ASM、GSA、A&A、Inderscience、Editorial System、TCCT（中国控制会议）、EasyChair、SciELO 和 Duke UP。
 
 **暂不支持**　知网、玛格泰克
 
@@ -105,6 +106,7 @@ Sage 和 Oxford 已核对 ScholarOne 登录页刊名和出版社链接，未用�
 - Science 由 `adapters/science.js` 处理。只申请 `cts.sciencemag.org` 可选权限。用 `/scc` 下的 TOKEN 请求 `/scc/api/article/tasks/external`，只收 author，跳过未投出的草稿。修回、重投、校样和未完成转投标志都表示待作者处理，保留原状态。手动登录用 `/scc/api/security/user/info` 确认账号。密码被拒后停止重试。
 - Frontiers 由 `adapters/frontiers.js` 处理。连接时一起申请 `myfrontiers.frontiersin.org`、`ebhub-api.frontiersin.org` 和 `www.frontiersin.org`。后台读取 `GET /v2/projects`，只收 `authoring`，按 `status` 文字或 `stage` 枚举判断阶段。会话失效时打开最小化看板。登录接口返回 HTTP 412 且 Code 为 6 时停止使用该密码。
 - EasyChair 只申请 `https://easychair.org/*`。从 `/my/conferences` 选择作者身份的会议，再读 `/conferences/overview` 和必要的单篇页。不按行颜色推断决定。每次最多 20 个作者会议，会议和单篇页合计最多 60 次请求，相邻请求间隔至少 750 毫秒。超限报错，保留上次结果。
+- Editorial System 由 `adapters/editorialsystem.js` 处理，只申请 `https://www.editorialsystem.com/*`。按[注册提示](https://www.editorialsystem.com/ppen/register/)和[用户协议](https://www.editorialsystem.com/User-agreement/)共用平台账号，逐刊连接。读取 `/<刊>/dashboard/`、`/<刊>/author/sent/`，跟随同刊作者列表和分页链接，排除草稿、编辑和审稿任务。[规格第 9 页](https://www.editorialsystem.com/docs/EditorialSystem_Specification_EN.pdf#page=9)列有待修改、已修回、最终决定和共同作者栏目，未列出网址。退修日只记作状态更新日。缺字段的诊断只留标签结构。
 - Inderscience 由 `adapters/inderscience.js` 处理。申请 `https://www.indersciencesubmissions.com/*` 和 `https://indersciencesubmissions.com/*` 两个可选权限：没有会话时网站常跳到不带 www 的站点，在那里登录后两个主机都有会话。读取作者已投稿列表 `/track/index.php?mode=c`，缺投稿日期时只跟随本站只读详情链接。草稿和审稿任务不收。登录后用页面上的登录身份和退出链接确认会话，遇到 Imperva 验证交给用户。
 - A&A NESTOR 由 `adapters/nestor.js` 处理。只申请 `https://nestor.aanda.org/*` 可选权限。期刊代码来自用户打开的登录页或稿件页，未知时从 `/dashboard` 进入。后台先读 `/<期刊代码>/dashboard`，收到登录页后在最小化窗口打开看板，直接读取窗口里的页面。遇到 DataDome 验证交给本人。To-do list 算待作者处理，In progress 按状态归类，Finished 保留明确的接收、拒稿等结果，否则标为已结束。未提交的草稿跳过。三栏都明确为空或只有草稿时返回零篇。正式稿件从详情链接编号或行内稿号、状态文字识别，缺稿号或状态会报错，日志记录所在栏和不含文字的标签结构。
 - Taylor & Francis 新投稿门户由 `adapters/tandf.js` 处理。连接时申请 `rp.tandfonline.com` 和 `accounts.taylorfrancis.com` 的可选权限。后台用最小化窗口打开 [投稿看板](https://rp.tandfonline.com/dashboard/)，登录过期时在投稿门户跳转到的统一登录页填表。手动登录后回到看板，等列表出现再确认门户账号。看板在浏览器里渲染后按每张卡的 SUBMISSION、TITLE、JOURNAL、STATUS 标签读取。`Revision Incomplete` 和 `Submission Returned to Author` 算需修改。只有出现明确的空列表提示才记为零篇，加载失败、等待超时或字段缺失都会报错。

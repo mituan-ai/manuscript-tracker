@@ -14,7 +14,7 @@ import mdpi from './adapters/mdpi.js';
 import wiley from './adapters/wiley.js';
 import { EJP_FAMILIES, ejpFamily, ejpItemSite, ejpCredFamily, ejpOff, peerConnected, connectEjp, disconnectEjp, ejpChecks } from './lib/ejp.js';
 import aip, { migrateEjp, pxpHome } from './adapters/aip.js';
-import { MSTRACK, ejpConnectHost, ejpConnectPermission, isMsubmit } from './lib/hosts.js';
+import { MSTRACK, ejpConnectHost, ejpConnectPermission, isMsubmit, esJournal, esJournalCode } from './lib/hosts.js';
 import { NATURE_SPD, isNatureSpd, readNatureSites } from './lib/nature.js';
 import snapp from './adapters/snapp.js';
 import acs, { acsInTab } from './adapters/acs.js';
@@ -24,6 +24,7 @@ import science, { scienceSignedIn } from './adapters/science.js';
 import frontiers, { frontiersProjects } from './adapters/frontiers.js';
 import easychair from './adapters/easychair.js';
 import inderscience from './adapters/inderscience.js';
+import editorialsystem from './adapters/editorialsystem.js';
 import nestor from './adapters/nestor.js';
 import web, { toItems, originPattern, rekeyLegacy } from './adapters/web.js';
 import { siteOf, listUrl, NATIVE_HOSTS } from './lib/scan.js';
@@ -44,7 +45,7 @@ import { familyOf, familyOfS1, s1ProblemFamily, makeS1Clues, FAMILY_CHOICES, ACC
 import { L, B, loc, pair, mapB, setLang, resolveLang } from './lib/i18n.js';
 
 // 顺序有意义：ReX 先跑，ScholarOne 才知道要查哪些站点
-const ADAPTERS = [rex, scholarone, paperplaza, css, ras, tcct, elsevier, emsubmit, iop, aps, ams, mdpi, wiley, aip, snapp, tandf, acs, openreview, nestor, frontiers, easychair, inderscience, science, web];
+const ADAPTERS = [rex, scholarone, paperplaza, css, ras, tcct, elsevier, emsubmit, iop, aps, ams, mdpi, wiley, aip, snapp, tandf, acs, openreview, nestor, frontiers, easychair, inderscience, editorialsystem, science, web];
 const byId = Object.fromEntries(ADAPTERS.map((a) => [a.id, a]));
 const TICK_MINUTES = 10;
 
@@ -576,8 +577,10 @@ async function onContentMessage(msg, sender) {
           if (msg.signedIn && !msg.loginForm && !msg.loginError) await retrySoonIfStuck('easychair', 1);
           else if (!msg.loginForm && !msg.loginError) return null;
         }
-        if (msg.platform === 'inderscience') {
-          if (!site.pages.test(sender.url) || !(await getPlatformState(msg.platform)).connected) return null;
+        if (msg.platform === 'inderscience' || msg.platform === 'editorialsystem') {
+          const state = await getPlatformState(msg.platform);
+          if (!site.pages.test(sender.url) || !state.connected) return null;
+          if (msg.platform === 'editorialsystem' && (sender.frameId || !Object.hasOwn(state.sites || {}, esJournal(sender.url)))) return null;
           // 登录后仍可能有隐藏的登录表单。只在页面确认登录后才保存并重查。
           if (msg.authorPage) await retrySoonIfStuck(msg.platform, 1);
           else if (!msg.loginForm && !msg.loginError) return null;
@@ -605,6 +608,7 @@ async function onContentMessage(msg, sender) {
       const credId = w.platform === 'scholarone' ? `scholarone:${w.site}` : w.credId || (w.platform === 'rex' ? 'ieee' : w.platform);
       const base = { role: 'worker', platform: w.platform, via: w.orcid ? 'orcid' : undefined };
       // ORCID 账号：还要这个 orcid.org 页面是在给本次登录的平台登录（redirect_uri 对得上）
+      if (w.platform === 'editorialsystem' && (msg.platform !== w.platform || sender.frameId || !msg.loginForm || w.site !== esJournal(sender.url))) return base;
       const allowed = (credId !== 'inderscience' || msg.loginForm) && credentialOriginOk(credId, sender.url) && (credId !== 'orcid' || (!!w.orcid && orcidReturnOf(sender.url) === w.orcid));
       if ((w.alive && !w.alive()) || !allowed) return base;
       const cred = w.credId ? await getCredential(w.credId) : null;
@@ -674,6 +678,7 @@ async function captureCredential(msg, sender) {
   const def = SESSION_SITES[msg.platform];
   if (def) {
     const state = await getPlatformState(msg.platform);
+    if (msg.platform === 'editorialsystem' && (sender.frameId || !Object.hasOwn(state.sites || {}, esJournal(sender.url)))) return { ok: false };
     if (state.off || (msg.platform === 'aip' && ejpOff(state).includes(ejpCredFamily(credential))) || (def.connectFirst && !state.connected)) return { ok: false };
   }
   const key = `capture:${sender.tab.id}`;
@@ -692,7 +697,8 @@ async function captureCredential(msg, sender) {
   const orcid = msg.platform === 'orcid' ? orcidReturnOf(sender.url) : null;
   if (msg.platform === 'orcid' && (!orcid || await ejpCredOff(orcid))) return { ok: false };
   if (SESSION_SITES[orcid]?.connectFirst && !(await getPlatformState(orcid)).connected) return { ok: false };
-  const site = msg.platform === 'scholarone' ? s1SiteOf(sender.url) : msg.platform === 'aip' ? pxpSite(sender.url) : undefined;
+  const site = msg.platform === 'scholarone' ? s1SiteOf(sender.url) : msg.platform === 'aip' ? pxpSite(sender.url)
+    : msg.platform === 'editorialsystem' ? esJournal(sender.url) : undefined;
   if (site === null) return { ok: false };
   const staged = { platform: msg.platform, ...(emSite && { emSite, credential }), site, orcid, journal: cut(msg.journal, 120), username: msg.username, password: msg.password, host: new URL(sender.url).host, at: Date.now() };
   await chrome.storage.session.set({ [key]: staged });
@@ -710,6 +716,7 @@ async function settleCapture(tabId, url, loginForm, loginError, platform, author
   // ORCID：登录后同一个标签页到了授权页（还是 orcid.org），或回到了它在给登录的平台
   const same = c.platform === platform || (c.platform === 'ieee' && platform === 'rex') || (c.platform === 'orcid' && c.orcid?.split(':')[0] === platform);
   if (!same || (c.platform === 'aip' && new URL(url).host !== c.host)) return;
+  if (platform === 'editorialsystem' && (esJournal(url) !== c.site || (!loginError && !loginForm && !authorPage))) return;
   if (platform === 'em') {
     const code = classicCode(url) || classicIdentityCode(url);
     if (!code || c.emSite !== 'editorialmanager.com/' + code) return;
@@ -1121,7 +1128,7 @@ async function syncWebScripts() {
 async function syncLoginScripts() {
   const { sites } = await getPlatformState('aip');
   const journals = Object.keys(sites || {}).filter((site) => PXP_SITE.test(site) && pxpNeedsGrant(site)).map(pxpPattern);
-  const origins = [...Object.values(LOGIN_PERMISSION), SITE_PERMISSION.nestor, SITE_PERMISSION.easychair, ...platformOrigins('inderscience'), SITE_PERMISSION.science, ORCID_PERMISSION, SIAM_PERMISSION, MSUBMIT_PERMISSION, ...journals];
+  const origins = [...Object.values(LOGIN_PERMISSION), SITE_PERMISSION.nestor, SITE_PERMISSION.easychair, SITE_PERMISSION.editorialsystem, ...platformOrigins('inderscience'), SITE_PERMISSION.science, ORCID_PERMISSION, SIAM_PERMISSION, MSUBMIT_PERMISSION, ...journals];
   const matches = await granted([...new Set(origins)]);
   await syncScript({ id: LOGIN_SCRIPT, matches, js: ['content/login.js'], runAt: 'document_idle' });
   // 只有登录页能看到密码被拒的响应，在网站保存 fetch 引用前开始监听。
@@ -1250,6 +1257,7 @@ async function collectBackup() {
         sites: Object.fromEntries(Object.entries(st.sites || {}).filter(([, v]) => v.okAt).map(([site, v]) => [site, { journal: v.journal }])),
       };
     } else if (st.off) sessions[k] = { off: true };
+    else if (st.connected && k === 'editorialsystem') sessions[k] = { connected: true, journals: Object.keys(st.sites || {}) };
     else if (st.connected && k === 'emsubmit') sessions[k] = { connected: true, journal: emJournalCode(st.journal) };
     else if (st.connected) sessions[k] = { connected: true, sites: Object.fromEntries(Object.entries(st.sites || {}).filter(([, v]) => v.okAt).map(([site, v]) => [site, { journal: v.journal }])) };
   }
@@ -1319,6 +1327,13 @@ async function restoreBackup(b, alive, replace) {
       if (st.off) continue;
       if (src.off && !st.connected) patch[`state:${id}`] = { ...st, off: true, connected: false };
       if (src.connected !== true || src.off) continue;
+      if (id === 'editorialsystem') {
+        const sites = { ...st.sites };
+        if (Array.isArray(src.journals)) for (const code of src.journals.filter(esJournalCode))
+          if (!Object.hasOwn(sites, code)) sites[code] = { journal: code.toUpperCase() };
+        if (!Object.keys(sites).length) continue;
+        st.sites = sites;
+      }
       if (!st.connected) result.platforms.push(def.name);
       patch[`state:${id}`] = { ...st, connected: true, off: false,
         ...(id === 'emsubmit' && !st.journal && { journal: emJournalCode(src.journal) }) };
@@ -1610,6 +1625,12 @@ async function onUiMessage(msg) {
         if (!(await chrome.permissions.contains({ origins }))) return { ok: false };
         const { connectFirst, journalOf } = SESSION_SITES[id];
         if (connectFirst) await syncLoginScripts();
+        if (id === 'editorialsystem') {
+          const code = msg.url ? esJournal(msg.url) : (await chrome.tabs.query({ url: SITE_PERMISSION[id] })).map((t) => esJournal(t.url)).find(Boolean);
+          if (!code && (msg.url || !Object.keys((await getPlatformState(id)).sites || {}).length)) return { ok: false, noJournal: true };
+          if (code) await updatePlatformState(id, (st) => Object.hasOwn(st.sites || {}, code) ? st :
+            { ...st, sites: { ...st.sites, [code]: { journal: code.toUpperCase() } } });
+        }
         if (journalOf) {
           const code = journalOf(msg.url) || (await chrome.tabs.query({ url: SITE_PERMISSION[id] })).map((t) => journalOf(t.url)).find(Boolean);
           if (code) await patchPlatformState(id, { journal: code });
@@ -1631,6 +1652,7 @@ async function onUiMessage(msg) {
       await patchPlatformState(id, { connected: false, off: true,
         ...(id === 'easychair' && { failure: null }),
         ...(id === 'inderscience' && { failure: null }),
+        ...(id === 'editorialsystem' && { sites: {}, failure: null }),
         ...(id === 'science' && { failure: null }),
         ...(id === 'snapp' && { dashboardFailure: null }) });
       invalidate(id);

@@ -408,6 +408,7 @@ const SESSION_CRED = {
   emsubmit: L('邮箱', 'Email'),
   acs: 'ACS ID',
   inderscience: L('用户名', 'Username'),
+  editorialsystem: L('邮箱', 'Email'),
   science: L('邮箱', 'Email'),
   frontiers: L('邮箱', 'Email'),
   easychair: L('邮箱或用户名', 'Email or username'),
@@ -863,7 +864,7 @@ function renderSession(blk, id, family) {
   const sessionOn = ejp ? ejp.connected : !!session;
   const missing = ejp && ejp.checks.find((c) => c.status === 'need-credential')?.site;
   const site = missing || L(...SESSION_SITES[id].site);
-  const journals = ejp && sessionOn ? ejp.journals : null;
+  const journals = id === 'editorialsystem' ? session?.journals : ejp && sessionOn ? ejp.journals : null;
   const granted = ejp && family !== 'aip' ? !missing : !!state.granted?.[id];
   const canSave = !!SESSION_CRED[id] && (!ejp || family === 'aip' || ejp.sites.length);
   const c = canSave && (!ejp || family === 'aip') && state.creds.creds[id];
@@ -1180,6 +1181,7 @@ async function onAccountClick(e) {
     if (!(await askAccess(origins)) && !(await chrome.permissions.contains({ origins: connectionOrigins(id, host ? origins[0] : undefined) })))
       return toast(L(`没有允许访问 ${L(...SESSION_SITES[id].site)}，连接不上`, `Access to ${L(...SESSION_SITES[id].site)} was not allowed`));
     const r = await send('ui:session', { id, connect: true, url: host ? ejpHome(host) : undefined });
+    if (r?.noJournal) return toast(L(...SESSION_SITES[id].connectHint));
     if (!r?.ok) return toast(L('未能连接', 'Could not connect'));
     if (!r.checking) {
       render(); // 可能只是重新允许了访问，存储没变，不会自己重绘
