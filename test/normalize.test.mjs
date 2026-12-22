@@ -1,7 +1,7 @@
 // 状态归类、日期、合并逻辑和导出。不依赖真实样本。
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { stageOf, parseDate, fmtDate, baseManuscriptId } from '../lib/normalize.js';
+import { stageOf, parseDate, fmtDate, baseManuscriptId, titleMatch } from '../lib/normalize.js';
 import { prepareItems, isActive, toMarkdown } from '../ui/common.js';
 import { setLang } from '../lib/i18n.js';
 
@@ -122,6 +122,28 @@ test('区分单独结束、明确决定、分派审稿人和建议转投', () =>
     'Transfer completed': 'transferred',
   };
   for (const [s, want] of Object.entries(cases)) assert.equal(stageOf(s), want, s);
+});
+
+for (const [status, stage] of [
+  ['Revision Incomplete', 'revision'], ['Submission Returned to Author', 'revision'],
+  ['Author Agrees to Transfer', 'transferred'],
+]) test('完整状态 ' + status, () => {
+  assert.equal(stageOf(status), stage);
+  assert.equal(stageOf('Not ' + status), 'unknown');
+  assert.equal(stageOf(status + ' Tomorrow'), 'unknown');
+});
+
+test('完整状态 Transfer Pending 只有 Elsevier 确认本刊已拒，Springer 保持未知', () => {
+  for (const platform of ['emsubmit', 'elsevier']) {
+    assert.equal(stageOf('Transfer Pending', undefined, platform), 'rejected');
+    assert.equal(stageOf('Not Transfer Pending', undefined, platform), 'unknown');
+    assert.equal(stageOf('Transfer Pending Tomorrow', undefined, platform), 'unknown');
+  }
+  assert.equal(stageOf('Transfer Pending', undefined, 'snapp'), 'unknown');
+});
+
+test('退回作者且未送审仍算拒稿', () => {
+  assert.equal(stageOf('Submission Returned to Author Without Review'), 'rejected');
 });
 
 test('平台明确标注已重投时，单独的旧稿也退出进行中，保留原文', () => {
@@ -361,6 +383,41 @@ const rex = (id, o = {}) => ({ platform: 'rex', venue: 'IEEE TRANSACTIONS ON IND
 const OLD = { status: 'Reject with the Option to Resubmit', submittedAt: ago(100), decidedAt: ago(40) };
 const NEW = { status: 'Assigning Reviewers', submittedAt: ago(10) };
 const byId = (items) => Object.fromEntries(prepareItems(items).map((i) => [i.key, i]));
+
+test('ScholarOne 明确已重投，无新稿也结束，找到新稿时保留关联', () => {
+  for (const decision of ['Revise and Resubmit', 'Reject & Resubmit']) {
+    const status = decision + ' (03-Jun-2022) / a resubmission has been submitted';
+    const o = s1('TII-22-101', { ...OLD, status });
+    const n = s1('TII-22-102', NEW);
+    const alone = byId({ o }).o;
+    assert.equal(alone.stage, 'resubmitted');
+    assert.ok(!isActive(alone));
+    const linked = byId({ o, n }).o;
+    assert.equal(linked.status, status);
+    assert.deepEqual([linked.stage, linked.supersededBy, linked.resubmittedAs, linked.relation],
+      ['resubmitted', 'n', n.manuscriptId, 'resubmission']);
+    assert.equal(byId({ o: { ...o, unlinked: [n.manuscriptId] }, n }).o.supersededBy, undefined);
+    assert.equal(stageOf(status.replace('a resubmission', 'a revision')), 'revised');
+    assert.equal(stageOf(status.replace('a resubmission', 'no resubmission')), 'revision');
+  }
+});
+
+test('同题重投忽略标点、空格和连字符，保留数字、编号、单字母和编程语言符号', () => {
+  assert.equal(titleMatch('Multi-Agent', 'Multiagent'), 'same');
+  const title = 'Multi-Agent Control: Case Studies';
+  const other = 'Multiagent control, case-studies';
+  assert.equal(titleMatch(title, other), 'same');
+  const o = s1('TII-22-1', { ...OLD, title, status: 'Reject & Resubmit (03-Jun-2022) / a resubmission has been submitted' });
+  const n = s1('TII-22-2', { ...NEW, title: other });
+  assert.equal(byId({ o, n }).o.supersededBy, 'n');
+  const short = { ...o, title: 'Multi-Agent' };
+  const next = { ...n, title: 'Multiagent' };
+  assert.equal(byId({ short, next }).short.supersededBy, 'next');
+  assert.equal(byId({ short: { ...short, status: 'Under Review' }, next }).short.stage, 'reviewing');
+  for (const [a, b] of [['2', '3'], ['1.2', '12'], ['II', 'III'], ['Part A', 'Part B'], ['Part One', 'Part Two'],
+    ['Cohort A', 'Cohort B'], ['C', 'C++'], ['C++', 'C#'], ['Model+', 'Model'], ['Model#', 'Model']])
+    assert.equal(titleMatch(T + ' ' + a, T + ' ' + b), null, a);
+});
 
 test('旧稿仍显示已投稿、编辑处理或审稿中时，同刊同题的后投新稿使旧稿退出进行中', () => {
   for (const make of [rex, s1]) {

@@ -29,7 +29,7 @@ export async function emSignedIn(request, journal) {
   return !!text(id) || Number.isInteger(id) && id > 0;
 }
 
-// 正式稿的字段尚待实测。诊断只记字段名，不记内容、稿号或作者。
+// 正式稿可能没有稿号。诊断只记字段名，不记内容、稿号或作者。
 const fields = (obj) => obj && typeof obj === 'object'
   ? Object.keys(obj).filter((k) => /^[a-z][a-z0-9_]{0,39}$/i.test(k)).slice(0, 32).join(',') : '';
 
@@ -80,7 +80,7 @@ export function parseSubmissions(data, log, stats = {}) {
       warn(row);
       continue;
     }
-    if (!number || !title || !venue || !updatedAt) warn(row);
+    if (!title || !venue || !updatedAt) warn(row);
     // UUID 不随分配稿号而改变，避免下一次查询把同一篇当作新稿。
     items.push({ platform: 'emsubmit', key: 'emsubmit:' + id, manuscriptId: number || id,
       title, venue, status, submittedAt, updatedAt, url: dashboard({ journal }) });

@@ -38,7 +38,7 @@ import { saveTracking, trackingLines, trackingUrl, stripTrackingUrls } from './l
 import { sealBackup, openBackup, mergeVault, newItems, cleanVault, cleanSettings, strArr, isObj } from './lib/backup.js';
 import { serial, getSettings, saveSettings, getPlatformState, patchPlatformState, updatePlatformState, setPlatformStatus, snapshot, applyResults, markSeen, setManualEnd, deleteItems, updateItems, clearLocal, log } from './lib/store.js';
 import { getWorker, isWorkerTab, onWorkerPage, onWorkerAttempt, closeAllWorkers, closeHandedWindow, signInWindow } from './lib/worker.js';
-import { stageOf, STAGES, resolveItems, workId, sameSubmission, canNotify } from './lib/normalize.js';
+import { stageOf, STAGES, resolveItems, workId, sameSubmission, duplicatePairs, canNotify } from './lib/normalize.js';
 import { familyOf, familyOfS1, s1ProblemFamily, makeS1Clues, FAMILY_CHOICES, ACCOUNT_LABEL, PLATFORM_NAME, needsYou, problems } from './lib/view.js';
 import { L, B, loc, pair, mapB, setLang, resolveLang } from './lib/i18n.js';
 
@@ -1469,7 +1469,8 @@ async function onUiMessage(msg) {
       await updateItems((all) => {
         const old = all[msg.key];
         if (!old) return;
-        for (const [k, it] of Object.entries(all)) if (k === msg.key || (old.manuscriptId && sameSubmission(it, old))) it.unlinked = [...new Set([...(it.unlinked || []), other])];
+        const pairs = duplicatePairs(Object.values(all));
+        for (const [k, it] of Object.entries(all)) if (k === msg.key || (old.manuscriptId && sameSubmission(it, old, pairs))) it.unlinked = [...new Set([...(it.unlinked || []), other])];
       });
       return { ok: true };
     }

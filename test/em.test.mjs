@@ -2,9 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import webAdapter, { toItems } from '../adapters/web.js';
 import { NATIVE_HOSTS, siteOf } from '../lib/scan.js';
-import { resolveItems } from '../lib/normalize.js';
+import { resolveItems, sameSubmission, sameVersion } from '../lib/normalize.js';
 import { emSite, migrateEm } from '../lib/em.js';
-import { applyResults, snapshot } from '../lib/store.js';
+import { applyResults, setManualEnd, snapshot } from '../lib/store.js';
 
 const site = 'editorialmanager.com/demo';
 const alias = 'www.editorialmanager.com/DEMO';
@@ -101,6 +101,66 @@ const submit = { site: 'submit.editorialmanager.com/demo', url: 'https://submit.
 const api = (props = {}) => ({
   key: 'emsubmit:uuid', platform: 'emsubmit', url: submit.url, venue: 'Demo Journal', manuscriptId: 'uuid',
   title: 'Example manuscript title', status: 'Under Review', submittedAt: new Date(2026, 4, 1, 12).getTime(), ...props,
+});
+
+const uuid = '00000000-1111-2222-3333-444444444444';
+const current = api({ key: 'emsubmit:' + uuid, manuscriptId: uuid, submittedAt: new Date(2026, 4, 1, 22).getTime() });
+const track = { platform: 'elsevier', key: 'elsevier:DEMO-D-26-001', manuscriptId: 'DEMO-D-26-001',
+  title: current.title, venue: current.venue, submittedAt: new Date(2026, 4, 2, 2).getTime(),
+  status: 'Under Review', extra: { reviewSummary: { ReviewsCompleted: 3 } } };
+
+test('Track 与无稿号新版 EM 跨日合并，保留新版和审稿人数，经典 EM 仍限同日', () => {
+  const web = row(page, track.manuscriptId);
+  for (const date of [0, 1, 2]) {
+    const link = { ...track, submittedAt: new Date(2026, 4, date, 2).getTime() };
+    const shown = resolveItems(records(link, current, web));
+    assert.deepEqual(shown.map((it) => it.platform), ['emsubmit']);
+    assert.deepEqual(shown[0].extra.reviewSummary, track.extra.reviewSummary);
+    assert.ok(sameSubmission(current, link) && sameVersion(link, current));
+  }
+  assert.equal(resolveItems(records({ ...web, submittedAt: track.submittedAt }, current)).length, 2);
+  assert.equal(resolveItems(records({ ...track, venue: 'DEMO' }, current)).length, 1);
+});
+
+test('Track 与新版 EM 双向唯一才合并，不跨刊、跨两日或覆盖不同正式稿号', () => {
+  const second = api({ key: 'emsubmit:other', manuscriptId: 'other' });
+  const another = { ...track, key: 'elsevier:DEMO-D-26-002', manuscriptId: 'DEMO-D-26-002' };
+  for (const extra of [second, another]) {
+    const shown = resolveItems(records(current, track, extra));
+    assert.equal(shown.length, 3);
+    assert.equal(shown.find((it) => it.key === current.key).extra, undefined);
+  }
+  for (const change of [{ venue: 'Other Journal' }, { venue: '' }, { title: 'Another title' }, { title: '' },
+    { submittedAt: null }, { submittedAt: new Date(2026, 4, 3).getTime() }])
+    assert.equal(resolveItems(records({ ...track, ...change }, current)).length, 2);
+  assert.equal(resolveItems(records(track, { ...current, manuscriptId: another.manuscriptId })).length, 2);
+});
+
+for (const [first, next] of [[track, current], [current, track]]) {
+  test('首次从 ' + next.platform + ' 读到同稿，不重复提醒，保留未读和排除关系', async () => {
+    const now = Date.now();
+    const old = { ...first, submittedAt: now, unseen: true, unlinked: ['DEMO-D-26-999'] };
+    const incoming = { ...next, submittedAt: now - 4 * 3600000 };
+    const mem = { items: records(old) };
+    globalThis.chrome = { storage: { local: { get: async () => structuredClone(mem), set: async (v) => Object.assign(mem, v) } } };
+    const changes = await applyResults([incoming], { firstRun: false });
+    assert.deepEqual(changes.map((c) => c.type), []);
+    assert.ok(mem.items[current.key].unseen);
+    assert.ok(!mem.items[track.key].unseen);
+    assert.deepEqual(mem.items[incoming.key].unlinked, old.unlinked);
+    assert.ok(await setManualEnd({ key: current.key, status: current.status, stage: 'expired' }));
+    assert.ok(mem.items[track.key].manualEnd);
+  });
+}
+
+test('Track 有两个新版候选时仍提醒，手动结束只影响所选记录', async () => {
+  const submittedAt = Date.now();
+  const mem = { items: records({ ...current, submittedAt }, api({ submittedAt })) };
+  globalThis.chrome = { storage: { local: { get: async () => structuredClone(mem), set: async (v) => Object.assign(mem, v) } } };
+  const changes = await applyResults([{ ...track, submittedAt }], { firstRun: false });
+  assert.deepEqual(changes.map((c) => c.type), ['new']);
+  assert.ok(await setManualEnd({ key: track.key, status: track.status, stage: 'expired' }));
+  assert.ok(!mem.items[current.key].manualEnd);
 });
 
 test('新版 EM 域名不再由 web 扫描，移除旧站配置时保留无对应稿件', async () => {
