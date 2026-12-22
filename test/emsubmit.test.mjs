@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import './fake.mjs';
 import emsubmit, { emSignedIn, parseSubmissions } from '../adapters/emsubmit.js';
-import { emJournal, sessionSiteOf, platformOrigins, connectionOrigins } from '../lib/hosts.js';
-import { signInWindow } from '../lib/worker.js';
+import { emJournal, sessionSiteOf, platformOrigins, connectionOrigins, SESSION_SITES } from '../lib/hosts.js';
+import { getWorker, signInWindow } from '../lib/worker.js';
 import { credentialOriginOk } from '../lib/http.js';
 import { cleanVault, newItems } from '../lib/backup.js';
 import { resolveItems, sameVersion } from '../lib/normalize.js';
@@ -11,6 +11,7 @@ import { familyOf, familyOfItem } from '../lib/view.js';
 import { pagePlatform } from '../lib/report.js';
 
 const site = 'https://submit.editorialmanager.com';
+const home = site + '/DEMO';
 const board = site + '/DEMO/submissions';
 const core = 'https://core.submit.editorialmanager.com';
 const identity = 'https://id.editorialmanager.com';
@@ -124,7 +125,7 @@ test('新版 EM 限定新版列表和对应期刊回跳，不接管旧版 EM，�
   }
 });
 
-test('新版 EM 401 和匿名页面不能自动连接，续登仅在返回看板后重新检查', async () => {
+test('新版 EM 401 和匿名页面不能自动连接，续登返回看板后重新检查', async () => {
   for (const [status, body, expected] of [[401, { userId: 'anonymous' }, false], [200, {}, false], [200, { userId: 42 }, true]]) {
     assert.equal(await emSignedIn(async (url) => {
       assert.equal(url, core + '/core/v1/user/session/DEMO');
@@ -144,6 +145,72 @@ test('新版 EM 401 和匿名页面不能自动连接，续登仅在返回看板
     } });
   assert.equal(result.items.length, 1);
   assert.equal(calls, 2);
+});
+
+for (const mode of ['借会话', '保存账号', '仍未登录']) {
+  test('新版 EM 续登落到本刊首页：' + mode, async (t) => {
+    const saved = mode === '保存账号';
+    const landing = saved ? home + '/' : home;
+    let elapsed = 0, windows = 0, redirects = 0, closed, url = null;
+    const reads = [], pages = [landing];
+    t.mock.method(Date, 'now', () => elapsed);
+    t.mock.method(globalThis, 'setTimeout', (fn, ms) => { elapsed += ms; fn(); });
+    chrome.windows = {
+      create: async (opts) => {
+        assert.equal(opts.url, board);
+        windows++;
+        return { id: 4, tabs: [{ id: 7 }] };
+      },
+      remove: async (id) => { closed = id; },
+    };
+    chrome.tabs = {
+      get: async () => {
+        url = pages.shift() || url;
+        return { status: 'complete', url };
+      },
+      update: async (id, opts) => {
+        assert.equal(id, 7);
+        assert.equal(getWorker(id).credId, saved ? 'emsubmit' : null);
+        assert.equal(decodeURIComponent(opts.url), login);
+        redirects++;
+        if (saved) pages.push(opts.url);
+        pages.push(home + '/login-callback', mode === '仍未登录' ? home : board);
+      },
+    };
+    t.after(() => { delete chrome.windows; delete chrome.tabs; });
+    const ctx = {
+      log() {}, getState: async () => ({ journal: 'DEMO' }), getCred: async () => saved ? { username: 'demo' } : null,
+      request: async () => {
+        reads.push(url);
+        return url === board ? response(200, [paper]) : response(401, {});
+      },
+      signIn: (opts) => signInWindow(ctx, opts),
+    };
+    if (mode === '仍未登录') await assert.rejects(emsubmit.run(ctx), { code: 'need-human' });
+    else assert.equal((await emsubmit.run(ctx)).items.length, 1);
+    assert.deepEqual([windows, redirects, closed], [1, 1, 4]);
+    assert.deepEqual(reads, [null, landing, mode === '仍未登录' ? home : board]);
+    assert.ok(elapsed <= 6000, '不应等到超时：' + elapsed);
+  });
+}
+
+test('新版 EM 续登只认本刊首页，首页不触发自动连接或填入凭据', async () => {
+  const ctx = {
+    log() {}, getState: async () => ({ journal: 'DEMO' }), request: async () => response(401, {}),
+    signIn: async ({ ready }) => {
+      for (const url of [home, home + '/', home + '?lang=en#start']) {
+        assert.equal(ready({}, { url }), true, url);
+        assert.equal(SESSION_SITES.emsubmit.pages.test(url), false);
+        assert.equal(emJournal(url), null);
+        assert.equal(credentialOriginOk('emsubmit', url), false);
+      }
+      for (const url of [site + '/OTHER', home + '2/', home + '/login-callback', home + '/default.aspx',
+        site + '.invalid/DEMO', site + ':8443/DEMO', home.replace('https:', 'http:'), home.replace('//', '//user@'), login])
+        assert.equal(ready({}, { url }), false, url);
+      return { items: [] };
+    },
+  };
+  await emsubmit.run(ctx);
 });
 
 test('新版 EM 跳转一次后仍未登录，立即关闭窗口并结束等待', async (t) => {

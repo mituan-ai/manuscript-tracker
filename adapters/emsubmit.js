@@ -119,10 +119,15 @@ export default {
 
     const url = dashboard(await ctx.getState());
     const journal = emJournal(url);
+    const home = EM_SUBMIT + '/' + journal;
     let redirected = false;
     const page = await ctx.signIn({
       credId: 'emsubmit', url, label: 'Elsevier', maxAttempts: 1,
-      ready: (_, tab) => SESSION_SITES.emsubmit.pages.test(tab.url),
+      ready: (_, tab) => {
+        // 会话过期时，看板可能自行跳回本刊首页。只在续登窗口中检查这个落点。
+        const address = tab.url?.split(/[?#]/, 1)[0];
+        return SESSION_SITES.emsubmit.pages.test(tab.url) || address === home || address === home + '/';
+      },
       atLogin: (tab) => tab.status === 'complete' && tab.url?.startsWith(EM_ID + '/'),
       check: async (w) => {
         // 匿名也能停在 React 外壳。先让看板续登，仍未登录时走网站的 Sign in 入口一次。

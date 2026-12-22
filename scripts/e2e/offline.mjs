@@ -76,6 +76,7 @@ try {
   await classicEm({ ctx, sw, p, open, send, waitUntil, idle });
   // 新版 EM 同域的旧作者菜单仍走通用识别。这里让浏览器实际分发标签页事件、注入登录脚本。
   const emSite = 'https://submit.editorialmanager.com';
+  const emHome = emSite + '/DEMO';
   const emBoard = emSite + '/DEMO/submissions';
   const emApi = 'https://core.submit.editorialmanager.com/core/v1/user/';
   const emId = 'https://id.editorialmanager.com';
@@ -102,7 +103,13 @@ try {
     };
   }, { api: emApi, draft });
   await ctx.route(emBoard, (route) => route.fulfill({ contentType: 'text/html', body: '<main>Submissions</main>' }));
+  let homeVisits = 0;
+  await ctx.route(emHome, (route) => {
+    homeVisits++;
+    return route.fulfill({ contentType: 'text/html', body: '<main>Journal</main>' });
+  });
   const emTab = await ctx.newPage();
+  await emTab.goto(emHome);
   await emTab.goto(emBoard);
   await waitUntil(() => sw.evaluate(() => em.calls.length > 0), () => '未检查 EM 登录状态');
   assert.equal((await send('state')).sessions.emsubmit, null);
@@ -143,6 +150,24 @@ try {
   await idle(12000);
   assert.equal((await send('state')).platforms.emsubmit.status, 'need-human');
   assert.deepEqual(await sw.evaluate(() => em.window), [emBoard, 'minimized']);
+  // 看板把过期会话送回期刊首页。第一次用已有的 Elsevier 会话，第二次实际走两步填表。
+  const redirectHome = () => ctx.route(emBoard, (route) => route.fulfill({
+    contentType: 'text/html', body: `<script>location.replace('${emHome}')</script>`,
+  }), { times: 1 });
+  await redirectHome();
+  await ctx.route(emId + '/**', (route) => route.fulfill({
+    contentType: 'text/html', body: `<script>location.replace('${emHome}/login-callback')</script>`,
+  }), { times: 1 });
+  await ctx.route(emHome + '/login-callback', async (route) => {
+    await sw.evaluate(() => { em.signedIn = true; });
+    return route.fulfill({ contentType: 'text/html', body: `<script>location.replace('${emBoard}')</script>` });
+  });
+  await send('refresh', { id: 'emsubmit' });
+  await idle(12000);
+  assert.equal(homeVisits, 2);
+  assert.equal((await send('state')).platforms.emsubmit.status, 'ok');
+  await sw.evaluate(() => { em.signedIn = false; em.rows[1].emStatus = 'Accepted'; });
+  await redirectHome();
   let emLogin;
   await ctx.route(emId + '/**', (route) => {
     emLogin = new URL(route.request().url());
@@ -157,12 +182,9 @@ try {
       };
     </script>` });
   });
-  await ctx.route(emSite + '/DEMO/login-callback', async (route) => {
-    await sw.evaluate(() => { em.signedIn = true; em.rows[1].emStatus = 'Accepted'; });
-    return route.fulfill({ contentType: 'text/html', body: `<script>location.replace('${emBoard}')</script>` });
-  });
   assert.ok((await send('saveCred', { id: 'emsubmit', username: 'demo@example.invalid', password: 'offline-only' })).ok);
   await idle(15000);
+  assert.equal(homeVisits, 3);
   assert.equal(emLogin.searchParams.get('provider'), 'ELSEVIER');
   assert.equal(emLogin.searchParams.get('redirectUrl'), emSite + '/DEMO/login-callback');
   const renewed = await send('state');
@@ -171,7 +193,7 @@ try {
   assert.ok(!ctx.pages().some((tab) => tab.url() === emBoard || tab.url().startsWith(emId)));
   assert.ok((await send('session', { id: 'emsubmit', connect: false })).ok);
   await open('settings');
-  console.log('✓ Elsevier 新版投稿会话确认、自动连接、三站授权、跨刊读取、排除草稿、401 续登和两步登录');
+  console.log('✓ Elsevier 新版投稿会话确认、自动连接、三站授权、跨刊读取、排除草稿、401 回本刊首页后借会话和两步登录');
 
   // Frontiers 的密码错误只出现在登录接口响应。临时浏览器实际注入两种脚本，站点和接口均离线。
   {
