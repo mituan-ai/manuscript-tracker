@@ -4,6 +4,7 @@ import { watchUnread, send, esc, ago, prepareItems, isActive, showInPopup, group
 import { editFlowLink, parseAmsEntries } from '../adapters/ams.js';
 import { amsPage } from '../lib/extract.js';
 import { trackRef } from '../adapters/elsevier.js';
+import { ejpFamily } from '../lib/ejp.js';
 import { isNatureSpd } from '../lib/nature.js';
 import { pagesSummary, pagePlatform } from '../lib/report.js';
 import { scanPage, siteOf, originPattern, NATIVE_HOSTS } from '../lib/scan.js';
@@ -13,7 +14,7 @@ const $ = (s) => document.querySelector(s);
 
 /** 要你动手的提示：验证码窗口去窗口；需要登录的直接打开那个网站；密码被拒去账号页改密码。 */
 function alertHtml(p, s) {
-  const url = s.adapters.find((a) => a.id === p.id)?.openUrl;
+  const url = p.openUrl || s.adapters.find((a) => a.id === p.id)?.openUrl;
   const btn = p.windowId
     ? `<button class="sm" data-window="${Number(p.windowId)}">${L('打开窗口', 'Open window')}</button>`
     : p.fix === 'open' && url
@@ -154,7 +155,8 @@ async function detectHere(s) {
     });
     return;
   }
-  if (platform && s.platforms[platform]?.status === 'parse-error')
+  const status = (id) => id === 'aip' ? s.sessions.aip?.checks?.[host]?.status : s.platforms[id]?.status;
+  if (platform && status(platform) === 'parse-error')
     return slim(L('没能读出稿件列表', "Couldn't read the manuscript list"), L(`打开稿件列表后，${reportLink()}`, `Open the manuscript list, then ${reportLink()}`), '!');
   if (host === 'track.authorhub.elsevier.com') return elsevierHere(s, tab.url);
   if (S1_HOST.test(host)) {
@@ -186,14 +188,16 @@ async function detectHere(s) {
     return;
   }
   if (sid) {
-    const { name, injectLogin, loginObserver } = SESSION_SITES[sid];
+    const { name: platformName, injectLogin, loginObserver } = SESSION_SITES[sid];
+    const family = sid === 'aip' && ejpFamily(host);
+    const name = family ? family === 'other-publishers' ? host : familyById(family).name : platformName;
     const site = L(...SESSION_SITES[sid].site);
     const pxp = sid === 'aip' && pxpSite(tab.url);
     // SIAM 大多用 ORCID 登录：同一个确认框里一起允许 orcid.org（记下 ORCID 账号、过期时自动登录）
     const origins = pxp && pxpNeedsGrant(pxp) ? [pxpPattern(pxp), ...(isSiam(pxp) ? [ORCID_PERMISSION] : [])] : platformOrigins(sid);
     const required = connectionOrigins(sid, origins[0]);
     const allowed = await chrome.permissions.contains({ origins: required });
-    if (s.sessions?.[sid] && allowed) {
+    if (s.sessions?.[sid] && allowed && !s.ejpOff?.includes(family)) {
       // AIP 按期刊加：这本期刊还没加进来（连接之前就打开的）就加上；在等你登录的，马上再查
       if (sid === 'aip') {
         const r = await send('ui:aipSite', { url: tab.url, journal: tab.title });
@@ -202,7 +206,7 @@ async function detectHere(s) {
         if (r?.checking) return slim(L('正在重新查询这本期刊', 'Checking this journal again'));
       }
       // 上次没查成（登录过期或被拦截）：你现在打开了这个网站，马上再查一次
-      const st = s.platforms[sid]?.status;
+      const st = status(sid);
       if (['need-human', 'blocked'].includes(st) && !s.running.includes(sid)) {
         await send('ui:refresh', { id: sid });
         return slim(L(`正在重新查询 ${name}`, `Checking ${name} again`), st === 'blocked' ? '' : L('还没登录的话，先在这里登录', "Sign in here first if you haven't"), 'i');
@@ -239,8 +243,8 @@ async function detectHere(s) {
     if (need && platform && !s.creds.creds[need[1]]) {
       const fam = familyById(need[2]);
       here(`<div class="card here">
-        <div class="here-head"><span class="ico">${ICON.search}</span><div class="grow"><b>${L(`追踪这个网站上的稿件`, `Track your manuscripts on this site`)}</b><div class="small">${L(`在这里登录一次，或在追踪面板「${esc(fam.name)}」卡里填写${esc(ACCOUNT_LABEL[platform])}。`, `Sign in here once, or add your ${esc(ACCOUNT_LABEL[platform])} on the ${esc(fam.name)} card in the dashboard.`)}</div></div></div>
-        <button class="primary" type="button" data-panel="#accounts/${fam.id}">${L('去填写', 'Add it')}</button>
+        <div class="here-head"><span class="ico">${ICON.search}</span><div class="grow"><b>${L(`追踪这个网站上的稿件`, `Track your manuscripts on this site`)}</b><div class="small">${L(`在这里登录一次，或在追踪面板「${esc(fam.name)}」中填写${esc(ACCOUNT_LABEL[platform])}。`, `Sign in here once, or add your ${esc(ACCOUNT_LABEL[platform])} under ${esc(fam.name)} in the dashboard.`)}</div></div></div>
+        <button class="primary" type="button" data-panel="#accounts/${need[2]}">${L('去填写', 'Add it')}</button>
       </div>`);
     }
     return;
@@ -324,10 +328,10 @@ let grantPattern = null; // 「允许后台更新」要请求的网站
 const EM_FAMILIES = ['elsevier', 'springer-nature', 'other-publishers'];
 // 要填账号的平台：网站 → [账号 id, 所在的卡]（账号的叫法用 ACCOUNT_LABEL，和账号页一致）
 const ACCOUNT_HOSTS = [
-  [/^(ifac-sms\.org|ifac\.papercept\.net)$/i, 'paperplaza', 'societies'],
+  [/^(ifac-sms\.org|ifac\.papercept\.net)$/i, 'paperplaza', 'paperplaza'],
   [/^publishingportal\.ieee\.org$/i, 'ieee', 'ieee'],
-  [/^css\.paperplaza\.net$/i, 'css', 'ieee'],
-  [/^ras\.papercept\.net$/i, 'ras', 'ieee'],
+  [/^css\.paperplaza\.net$/i, 'css', 'css'],
+  [/^ras\.papercept\.net$/i, 'ras', 'ras'],
 ];
 
 async function amsHere(s, tab) {

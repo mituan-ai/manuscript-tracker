@@ -6,6 +6,8 @@ import {
   L, loc, currentLangPref, setLangPref, currentTheme, setTheme, THEME_TITLE, localizeAttrs, setHtml, onlyLogs, hasConnection,
   workId, familyOfItem, familyOfPage, familyOfS1, familyById, s1Clues, FAMILY_CHOICES,
 } from './common.js';
+import { ejpHome, ejpFamily } from '../lib/ejp.js';
+import { ejpSession } from '../lib/view.js';
 import { INTERVALS } from '../lib/store.js';
 import { MIN_PASSWORD } from '../lib/backup.js';
 import { parseIds, trackingKeys } from '../lib/tracking.js';
@@ -37,7 +39,10 @@ function route() {
   if (h.startsWith('ms=')) pendingFocus = { ms: h.slice(3) };
   if (h === 'feedback') pendingFocus = { feedback: true }; // 页脚的「问题反馈」：设置里的反馈一栏
   // 旧版本的卡片 id（通知、书签里的 #accounts/snapp 等）换成现在的卡片
-  if (h.startsWith('accounts/')) pendingFocus = { family: familyById(h.slice(9))?.id || 'ieee' };
+  if (h.startsWith('accounts/')) {
+    const id = h.slice(9);
+    pendingFocus = ['conferences', 'more'].includes(id) ? { group: id } : { family: familyById(id)?.id || 'ieee', id };
+  }
   if (!pendingFocus) scrollTo({ top: 0 });
   if (state) render(false);
 }
@@ -59,19 +64,20 @@ function applyFocus() {
     const box = $('#feedback');
     box.scrollIntoView({ block: 'center', behavior: 'smooth' });
     box.classList.add('flash');
+  } else if (f.group) {
+    const more = f.group === 'more';
+    if (more) $('#extraBox').open = true;
+    const target = more ? $('#extraBox summary') : $('#conferences .platform-row:not([hidden])');
+    target?.scrollIntoView({ block: 'center' });
+    target?.focus({ preventScroll: true });
   } else if (f.family) {
+    if (['papercept', 'css', 'ras'].includes(f.id)) return openPapercept(f.id);
     const card = $(`.fam[data-family="${CSS.escape(f.family)}"]`);
     if (!card) return;
-    if (card.closest('#more')) expand(card, true);
-    card.scrollIntoView({ block: 'start', behavior: 'smooth' });
-    card.classList.add('focus');
-    setTimeout(() => card.classList.remove('focus'), 2400);
-    // 从别处跳到「我的平台」里的卡（弹窗的「去填写」、问题提示、旧链接）：要找的接入块可能收着，全部显示
-    if (card.closest('#mine')) {
-      card.classList.add('all');
-      $('[data-more-ways]', card).hidden = true;
-    }
-    for (const slot of $$('.slot[data-rejected="1"]', card)) openForm(slot);
+    expand(card, true);
+    showWays(card);
+    card.scrollIntoView({ block: 'start' });
+    $('[data-expand]', card).focus({ preventScroll: true });
   }
 }
 
@@ -89,12 +95,16 @@ function renderBar() {
 
 // ───────── 稿件 ─────────
 
-function alertHtml(p) {
-  const btn = p.windowId
+function problemButton(p, inline = false) {
+  return p.windowId
     ? `<button class="sm" data-window="${Number(p.windowId)}">${L('打开窗口', 'Open window')}</button>`
     : p.fix === 'open'
-      ? `<a class="button sm" href="${esc(adapterUrl(p.id))}" target="_blank">${L('去登录', 'Sign in')}</a>`
-      : `<button class="sm" data-goto="#accounts/${esc(p.family)}">${p.fix === 'password' ? L('更新密码', 'Update password') : L('去处理', 'Fix')}</button>`;
+      ? `<a class="button sm" href="${esc(p.openUrl || adapterUrl(p.id))}" target="_blank">${L('去登录', 'Sign in')}</a>`
+      : `<button class="sm" ${inline ? 'data-resolve' : `data-goto="#accounts/${esc(p.family)}"`}>${p.fix === 'password' ? L('更新密码', 'Update password') : L('去处理', 'Fix')}</button>`;
+}
+
+function alertHtml(p) {
+  const btn = problemButton(p);
   return `<div class="banner"><span class="ico">!</span><div class="grow"><b>${esc(p.title)}</b>${p.detail ? `<div class="small">${esc(p.detail)}</div>` : ''}</div>${btn}</div>`;
 }
 
@@ -285,7 +295,6 @@ function toggleRow(row) {
 }
 
 // ───────── 账号 ─────────
-// 连上的平台（有账号、链接、稿件号或稿件）放在「我的平台」，是卡片；其余在「添加平台」目录里，点「连接」就地展开。
 
 const SLOTS = {
   ieee: [
@@ -305,7 +314,7 @@ const SLOTS = {
     },
     {
       cred: 'ras', adapter: 'ras', perm: PERMISSION.ras, optional: true, label: L('IEEE RAS（RA-L、ICRA、IROS）', 'IEEE RAS (RA-L, ICRA, IROS)'), user: L('PIN / 邮箱', 'PIN / email'),
-      hint: L('ras.papercept.net 的 PIN 和密码，和上面的不通用。', 'PIN and password for ras.papercept.net; not the same as above.'),
+      hint: L('使用 ras.papercept.net 单独的 PIN 和密码。', 'Use your separate login for ras.papercept.net.'),
     },
   ],
   ifac: [{ cred: 'paperplaza', adapter: 'paperplaza', label: L('PaperPlaza 账号', 'PaperPlaza account'), user: L('PIN / 邮箱 / ORCID', 'PIN / email / ORCID'), hint: L('PIN、邮箱或 ORCID 都可以。', 'PIN, email or ORCID all work.') }],
@@ -423,10 +432,17 @@ const SESSION_CRED = {
   snapp: { user: L('邮箱', 'Email'), hint: L('用 Google 登录的不用填。', 'Not needed if you sign in with Google.') },
 };
 
-function sessionHtml(id) {
+function sessionName(id, family) {
+  if (id !== 'aip') return SESSION_SITES[id].name;
+  if (family === 'springer-nature') return 'Nature MTS';
+  return family === 'other-publishers' ? 'eJournalPress' : familyById(family).name;
+}
+
+function sessionHtml(id, family) {
   const c = SESSION_CRED[id];
+  const name = sessionName(id, family);
   return `<div class="slot" data-session="${id}">
-    <div class="slot-head"><span class="label">${L(`${SESSION_SITES[id].name} 账号`, `${SESSION_SITES[id].name} account`)}</span><span class="grow"></span><span class="row" data-acts></span></div>
+    <div class="slot-head"><span class="label">${L(`${name} 账号`, `${name} account`)}</span><span class="grow"></span><span class="row" data-acts></span></div>
     <div class="who" data-who></div>
     ${c ? credFormHtml(id, c.hint, c.user, L('保存', 'Save')) : ''}
   </div>`;
@@ -481,17 +497,19 @@ const HOWTO = {
 };
 
 /** 出版社的 Logo（和官网同一套，暗色主题下接近黑色的部分换成文字色）；文字留给读屏和页面查找。 */
-const LOGO_VIEWBOX = { ieee: '-0.3 -0.3 61.91 17', elsevier: '0 0 600 91.37', 'springer-nature': '0 0 175 17', wiley: '0 0 680 144', mdpi: '0 0 598.7 394.9' };
+const LOGO_VIEWBOX = {
+  ieee: '-0.3 -0.3 61.91 17', elsevier: '0 0 600 91.37', 'springer-nature': '0 0 175 17', wiley: '0 0 680 144',
+  mdpi: '0 0 598.7 394.9', 'taylor-francis': '-2.2 339.1 202.2 36.61', acs: '0 0 127 32', science: '0 0 185 51',
+  pnas: '0 0 280.3 103.61', frontiers: '0 0 2811 590', aip: '10 1 171 46', aps: '9 28 405 210',
+};
 const logoHtml = (f) => `<svg class="pub-logo pub-logo--${f.logo}" viewBox="${LOGO_VIEWBOX[f.logo]}" aria-hidden="true"><use href="publishers/${f.logo}.svg#logo"/></svg><span class="vh">${esc(f.name)}</span>`;
-
-// 卡片标题：主要出版社用 Logo，其余用文字
-const famTitle = (f) => (f.logo ? `<h3 class="has-logo">${logoHtml(f)}</h3>` : `<h3>${esc(f.name)}</h3>`);
 
 /** 接入块的小标题：一张卡里有几种接入方式时，说清楚这一块是什么。 */
 const BLOCK_TITLE = {
-  papercept: () => L('PaperCept 账号（TAC、TCST、L-CSS、RA-L 等期刊）', 'PaperCept accounts (TAC, TCST, L-CSS, RA-L and more)'),
-  s1: () => L('ScholarOne 上的期刊', 'Journals on ScholarOne'),
-  web: (f) => (f.id === 'other-sites' ? '' : L('Editorial Manager 上的期刊', 'Journals on Editorial Manager')),
+  s1: (f) => f.id === 'other-publishers' ? L('ScholarOne（Sage、Oxford、Cambridge、The BMJ、SciELO、Duke UP）',
+    'ScholarOne (Sage, Oxford, Cambridge, The BMJ, SciELO, Duke UP)') : L('ScholarOne 上的期刊', 'Journals on ScholarOne'),
+  web: (f) => f.id === 'other-publishers' ? L('Editorial Manager（PLOS、Cell Press、Wolters Kluwer）',
+    'Editorial Manager (PLOS, Cell Press, Wolters Kluwer)') : f.id === 'other-sites' ? '' : L('Editorial Manager 上的期刊', 'Journals on Editorial Manager'),
 };
 
 function blockHtml(b, f) {
@@ -500,57 +518,110 @@ function blockHtml(b, f) {
   const head = title ? `<div class="blk-title">${esc(title)}</div>` : '';
   const body =
     kind === 'cred' ? slotHtml(SLOT[key])
-    : kind === 'papercept' ? slotHtml(SLOT.css) + slotHtml(SLOT.ras)
+    : kind === 'papercept' ? `<div class="slot-head"><span class="label">PaperCept ${L('账号', 'accounts')}</span>
+        <span class="grow"></span><button type="button" class="sm ghost" data-papercept aria-controls="papercept-forms">${L('填写', 'Add')}</button></div>
+        <div id="papercept-forms" hidden>${slotHtml(SLOT.css)}${slotHtml(SLOT.ras)}</div>`
     : kind === 'ids' ? idSlotHtml(key)
-    : kind === 'session' ? sessionHtml(key)
+    : kind === 'session' ? sessionHtml(key, f.id)
     : kind === 's1' ? (f.id === 'ieee' ? ieeeAdvanced() : `<div class="webs" data-s1></div><div class="small muted">${L('打开一次该期刊的作者中心（Author Center）即可加入。', 'Open the journal\'s Author Center once to add it.')}</div>`)
     : kind === 'web' ? `<div class="webs" data-webs></div>${HOWTO[f.id === 'other-sites' ? 'other' : 'em']()}`
-    : kind === 'note' ? `<p class="small muted">${L('IEEE 会议（CDC、ICRA 等）用 IEEE 卡里的 PaperCept 账号。', 'IEEE conferences (CDC, ICRA and more) use the PaperCept accounts on the IEEE card.')} <button class="link" type="button" data-goto="#accounts/ieee">${L('去填写', 'Go there')}</button></p>`
     : '';
   // s1 在 IEEE 卡里就是「高级」，自带标题
   return `<div class="blk" data-blk="${b}">${kind === 's1' && f.id === 'ieee' ? '' : head}${body}</div>`;
 }
 
+const orcid = { id: 'orcid', name: 'ORCID', adapters: [], blocks: [], tips: [] };
+const accountRows = [...FAMILIES, orcid];
+const conferenceNames = (names) => names.join(L('、', ', '));
+const shortcut = (name, id) => `<button class="platform-row shortcut" type="button" ${id === 'papercept' ? 'data-papercept aria-controls="papercept-forms"' : `data-goto="#accounts/${id}" aria-controls="details-${id}"`}>
+  <span class="platform-name">${esc(name)}</span><span class="connect-label">${L('连接', 'Connect')}</span></button>`;
+
 function buildFamilies() {
-  $('#more').innerHTML = FAMILIES.map((f) => {
+  $('#more').innerHTML = accountRows.map((f) => {
     const tips = f.tips.length ? `<details class="tips"><summary>${L('没看到你的稿件？', 'Manuscripts missing?')}</summary><ul>${f.tips.map((t) => `<li>${esc(t)}</li>`).join('')}</ul></details>` : '';
     return `<div class="fam" data-family="${f.id}">
-      <header><div class="grow">${famTitle(f)}<div class="cov">${esc(f.covers)}</div></div><span class="pill idle" data-pill>…</span><button class="sm" type="button" data-expand>${L('连接', 'Connect')}</button></header>
-      <div class="body">
-        <div class="found"><span data-found></span><span class="acts"><button class="link" type="button" data-run>${L('立即查询', 'Check now')}</button>${f.open ? `<a data-open target="_blank">${L('打开投稿网站', 'Open website')}${ICON.external}</a>` : ''}</span></div>
+      <div class="summary">
+        <button class="platform-row" type="button" data-expand aria-expanded="false" aria-controls="details-${f.id}">
+          <span class="platform-name">${f.logo ? logoHtml(f) : esc(f.name)}</span>
+          <span data-user></span><span data-count></span><span class="pill" data-pill></span>
+          <span class="connect-label">${L('连接', 'Connect')}</span><span class="chevron" aria-hidden="true"></span>
+        </button>
+        <span data-fix></span>
+      </div>
+      <div class="body" id="details-${f.id}" hidden>
+        <div class="found"><span data-found></span><button class="link" type="button" data-run>${L('立即查询', 'Check now')}</button>${f.open ? `<a data-open target="_blank">${L('打开投稿网站', 'Open website')}${ICON.external}</a>` : ''}</div>
         <div class="msg" data-msg></div>
-        ${f.blocks.map((b) => blockHtml(b, f)).join('')}
+        ${f === orcid ? '<div id="orcidBox"></div>' : f.blocks.map((b) => blockHtml(b, f)).join('')}
         <button class="link more-ways" type="button" data-more-ways hidden>${L('添加其他接入方式', 'Add another way to connect')}</button>
         ${tips}
       </div>
     </div>`;
   }).join('');
-  $('#nosup').innerHTML = `<p><b>${L('暂不支持', 'Not yet supported')}</b>${L(
-    '知网、玛格泰克等中文期刊系统。',
-    'Chinese systems such as CNKI and Magtech.',
-  )}</p><p>${askLine()}</p>`;
+  $('#conferences').innerHTML = shortcut(conferenceNames(['ICRA', 'IROS', 'CDC', 'ACC']), 'papercept');
+  $('#extra').innerHTML = shortcut(L('OpenReview（TMLR）', 'OpenReview (TMLR)'), 'openreview');
+  $('#accountFoot').innerHTML = askLine();
   const root = $('#view-accounts');
+  $('#extraBox').addEventListener('toggle', () => {
+    const row = $('#extra .fam.open');
+    if (row && !$('#extraBox').open) expand(row, false);
+  });
   root.addEventListener('submit', onSubmit);
   root.addEventListener('click', onAccountClick);
+  if (!root.moveBefore) root.addEventListener('focusout', () => {
+    queueMicrotask(() => {
+      if (!root.matches(':focus-within')) renderAccounts();
+    });
+  });
   $('#orcidBox').addEventListener('click', onOrcidClick);
   root.addEventListener('change', onFamilyChange);
+  root.addEventListener('input', (e) => {
+    if (e.target.form) e.target.form.dataset.open = '1';
+    if (e.target.matches('[data-manual-sites]')) e.target.dataset.editing = '1';
+  });
 }
 
-/** 目录里的一项：展开或收起。展开时只有一个必填账号的，直接打开它的表单。 */
+function showWays(card) {
+  card.classList.add('all');
+  $('[data-more-ways]', card).hidden = true;
+}
+
 function expand(card, open) {
+  const previous = $('.fam.open');
+  if (open && previous && previous !== card) expand(previous, false);
   card.classList.toggle('open', open);
-  $('[data-expand]', card).textContent = open ? L('收起', 'Close') : L('连接', 'Connect');
+  $('[data-expand]', card).setAttribute('aria-expanded', String(open));
+  $('.body', card).hidden = !open;
   if (!open) return;
+  if (card.closest('#extra')) $('#extraBox').open = true;
   const required = $$('.slot[data-cred]:not([data-optional])', card);
-  if (required.length === 1 && !required[0].dataset.saved) openForm(required[0]);
+  if (!card.classList.contains('connected') && required.length === 1 && !required[0].dataset.saved) showForm(required[0]);
+}
+
+function showForm(slot) {
+  const form = $('form[data-id]', slot);
+  form.hidden = false;
+  form.dataset.open = '1';
+  return form;
+}
+
+function openPapercept(id = 'css') {
+  const card = $('[data-family=ieee]');
+  expand(card, true);
+  const block = $('[data-blk=papercept]', card);
+  $('#papercept-forms').hidden = false;
+  $('[data-papercept]', block).hidden = true;
+  const target = $(`[data-cred=${id === 'ras' ? 'ras' : 'css'}]`, block);
+  for (const slot of $$('.slot', block)) if (!slot.dataset.saved) showForm(slot);
+  openForm(target);
+  // 窄屏或英文界面的顶栏会换行。能放下两个表单时把 IEEE 标题一起留在视口内。
+  const top = $('.bar').getBoundingClientRect().bottom;
+  const rowTop = card.getBoundingClientRect().top;
+  const forms = block.getBoundingClientRect();
+  scrollBy({ top: (forms.bottom - rowTop <= innerHeight - top ? rowTop : forms.top) - top, behavior: 'instant' });
 }
 
 function openForm(slot) {
-  const f = $('form[data-id]', slot);
-  if (!f) return;
-  f.hidden = false;
-  f.dataset.open = '1';
-  $('input', f).focus({ preventScroll: true });
+  $('input', showForm(slot)).focus({ preventScroll: true });
 }
 
 function closeForm(form) {
@@ -559,30 +630,40 @@ function closeForm(form) {
   form.hidden = true;
 }
 
-function famStatus(fam, hasCred, adapters, problemsForAll) {
-  // 网站是几张卡共用的平台：看这张卡自己的网站，不看整体状态（别的卡的网站出错不影响这张）
-  if (adapters.some((id) => state.running.includes(id))) return ['run', L('查询中', 'Checking')];
-  const probs = problemsForAll.filter((p) => p.family === fam.id);
-  if (probs.some((p) => p.level === 'action')) return ['bad', L('需要处理', 'Needs attention')];
-  if (probs.some((p) => p.own)) return ['warn', L('登录过期', 'Sign-in expired')];
-  const quiet = probs.find((p) => p.level === 'quiet');
-  if (quiet) return ['warn', quiet.fix === 'account' ? L('需要设置', 'Setup needed') : L('需要登录', 'Sign in needed')];
-  if (probs.length) return ['warn', L('部分没查到', 'Partly checked')];
-  const st = adapters.filter((id) => id !== 'web').map((id) => state.platforms[id]?.status);
-  if (adapters.includes('web')) st.push(...pagesOf(fam).map((w) => w.status));
-  // 部分没查到（partial）而这张卡没有问题：是别的卡的期刊出了问题（ScholarOne 几张卡共用），这张照样算已连接
-  if (st.some((s) => s === 'ok' || s === 'skipped' || s === 'partial')) return ['ok', L('已连接', 'Connected')];
-  return hasCred ? ['idle', L('等待查询', 'Waiting')] : ['idle', L('未连接', 'Not connected')];
+function issueText(p) {
+  if (p.windowId) return L('等待验证', 'Verify sign-in');
+  if (p.fix === 'password') return L('密码被拒绝', 'Password rejected');
+  if (p.status === 'link-expired') return L('链接过期', 'Link expired');
+  if (p.own) return L('登录过期', 'Sign-in expired');
+  if (p.fix === 'open') return L('需要登录', 'Sign in needed');
+  if (p.fix === 'account') return L('需要设置', 'Setup needed');
+  if (p.status === 'blocked') return L('访问受限', 'Access blocked');
+  if (p.status === 'parse-error') return L('读取失败', 'Read failed');
+  return p.status === 'partial' ? L('部分没查到', 'Partly checked') : L('查询失败', 'Check failed');
 }
 
-/** 把卡片按顺序放进容器；已经在对的位置上的不动（移动会打断正在填的表单）。 */
-function place(box, cards) {
-  cards.forEach((c, i) => {
-    if (box.children[i] !== c) box.insertBefore(c, box.children[i] || null);
+function accountName(fam, ejp) {
+  const credentials = state.creds.creds;
+  const ids = fam === orcid ? ['orcid'] : [];
+  for (const block of fam.blocks) {
+    const [kind, key] = block.split(':');
+    if (block === 'session:aip') ids.push(...(ejp?.accounts || []));
+    else if (kind === 'cred' || kind === 'session') ids.push(key);
+    else if (kind === 'papercept') ids.push('css', 'ras');
+    else if (kind === 's1') ids.push(...s1SitesOf(fam).map((site) => 'scholarone:' + site));
+  }
+  const masked = ids.map((id) => credentials[id]?.username).find(Boolean);
+  return masked?.replace(/@.*/, '@…') || '';
+}
+
+function place(box, rows) {
+  rows.forEach((row, i) => {
+    const ref = box.children[i] || null;
+    if (row === ref) return;
+    if (box.moveBefore) box.moveBefore(row, ref);
+    else box.insertBefore(row, ref);
   });
 }
-
-const TONE_ORDER = { bad: 0, warn: 1 };
 
 /** 归这张卡的 ScholarOne 期刊和网站。 */
 function s1SitesOf(f) {
@@ -599,6 +680,7 @@ function blockActive(b, f) {
   if (kind === 'cred') return !!creds[key] || ((key === 'ieee' || key === 'tcct') && state.platforms[SLOT[key].adapter]?.status === 'ok') || (key === 'scholarone' && s1SitesOf(f).length > 0);
   if (kind === 'papercept') return !!(creds.css || creds.ras);
   if (kind === 'ids') return idCount(key) > 0;
+  if (b === 'session:aip') return ejpSession(state, f.id).connected;
   if (kind === 'session') return !!state.sessions?.[key] || !!creds[key];
   if (kind === 's1') return s1SitesOf(f).length > 0;
   if (kind === 'web') return pagesOf(f).length > 0;
@@ -606,81 +688,109 @@ function blockActive(b, f) {
 }
 
 function renderAccounts() {
-  const items = prepareItems(state.items);
+  const counts = new Map();
+  for (const item of prepareItems(state.items)) {
+    const fam = familyOfItem(item, state);
+    counts.set(fam, (counts.get(fam) || 0) + 1);
+  }
   const probs = problems(state);
-  const mine = [];
-  const more = [];
-  for (const card of $$('#view-accounts .fam')) {
-    const fam = FAMILIES.find((f) => f.id === card.dataset.family);
-    const famItems = items.filter((i) => familyOfItem(i, state) === fam);
-    const active = Object.fromEntries(fam.blocks.map((b) => [b, blockActive(b, fam)]));
-    const hasCred = Object.values(active).some(Boolean);
-    // 这张卡在用的平台：自己的，加上归这张卡的 ScholarOne 期刊、网站
-    const adapters = [...fam.adapters, ...(active.s1 && !fam.adapters.includes('scholarone') ? ['scholarone'] : []), ...(active.web && !fam.adapters.includes('web') ? ['web'] : [])];
-    card.dataset.adapters = adapters.join(' ');
-    const [tone, text] = famStatus(fam, hasCred, adapters, probs);
-    const pill = $('[data-pill]', card);
-    pill.className = `pill ${tone}`;
-    pill.textContent = text;
-    const last = Math.max(0, ...adapters.map((id) => state.platforms[id]?.lastRunAt || 0));
-    const checked = last ? L(` · ${ago(last)}查询过`, ` · checked ${ago(last)}`) : '';
-    const nj = groupByJournal(famItems).length;
-    $('[data-found]', card).textContent = famItems.length
-      ? L(`已找到 ${nj} 本期刊、${famItems.length} 篇稿件`, `${famItems.length} manuscript${famItems.length === 1 ? '' : 's'} in ${nj} journal${nj === 1 ? '' : 's'}`) + checked
-      : last && hasCred ? L('还没有找到稿件', 'No manuscripts found yet') + checked : '';
-    // 卡片里写明为什么「需要处理」或「部分没查到」；密码被拒的在账号那一格里已经标红，这里不重复
-    const famProbs = probs.filter((p) => p.family === fam.id && p.fix !== 'password');
-    const msg = $('[data-msg]', card);
-    // 按网站各自登录的（你添加的网站、AIP）：标题里写着是哪个网站过期了
-    msg.textContent = famProbs.map((p) => (p.own || p.named ? `${p.title}${p.detail ? L('：', ': ') + p.detail : ''}` : p.detail || (p.level === 'action' ? p.title : ''))).filter(Boolean).join(' ');
-    msg.classList.toggle('bad', famProbs.some((p) => p.level === 'action'));
-    const open = $('[data-open]', card);
-    if (open) open.href = adapterUrl(fam.open);
-    const connected = hasCred || famItems.length > 0 || probs.some((p) => p.family === fam.id && p.level === 'action');
-    (connected ? mine : more).push({ card, tone });
-    // 已连接的卡：没用到的接入块收起来（「添加其他接入方式」展开）；目录里的卡全部显示
-    // 一个都没在用（例如只是有稿件、浏览器登录失效了）时全部显示，免得卡里空着
-    for (const blk of $$('.blk', card)) blk.classList.toggle('unused', connected && hasCred && !active[blk.dataset.blk] && !blk.dataset.blk.startsWith('note'));
-    $('[data-more-ways]', card).hidden = !connected || !$$('.blk.unused', card).length || card.classList.contains('all');
-    // 「没看到你的稿件？」：已经查过、却一篇都没有时自动展开一次（之后你自己展开、收起，不再改它）
-    const tips = $('.tips', card);
-    const empty = connected && hasCred && last > 0 && !famItems.length && !adapters.some((id) => state.running.includes(id)) ? '1' : '';
-    if (tips && tips.dataset.empty !== empty) {
-      tips.open = !!empty;
-      tips.dataset.empty = empty;
+  const mine = [], more = [], conferences = [], extra = [];
+  const papercept = $('#conferences .shortcut');
+  const tmlr = $('#extra .shortcut');
+  const { css, ras } = state.creds.creds;
+  papercept.hidden = !!(css || ras);
+  renderOrcid();
+  for (const fam of accountRows) {
+    const card = $(`.fam[data-family="${fam.id}"]`);
+    if (fam === orcid) {
+      card.hidden = $('#orcidBox').hidden;
+      if (card.hidden) {
+        if (card.parentElement !== $('#view-accounts')) $('#view-accounts').append(card);
+        continue;
+      }
     }
+    const count = counts.get(fam) || 0;
+    const active = Object.fromEntries(fam.blocks.map((b) => [b, blockActive(b, fam)]));
+    const hasCred = fam === orcid || Object.values(active).some(Boolean);
+    const ejp = active['session:aip'] && ejpSession(state, fam.id);
+    const adapters = new Set(fam.adapters.filter((id) => id !== 'aip'));
+    if (ejp) adapters.add('aip');
+    if (active.s1) adapters.add('scholarone');
+    if (active.web) adapters.add('web');
+    card.dataset.adapters = [...adapters].join(' ');
+    const running = [...adapters].some((id) => id === 'aip' ? state.ejpRunning.includes(fam.id) : state.running.includes(id));
+    const last = Math.max(0, ...[...adapters].flatMap((id) => id === 'aip' ? ejp.checks.map((c) => c.lastRunAt || 0) : state.platforms[id]?.lastRunAt || 0));
+    const issues = probs.filter((p) => p.family === fam.id);
+    if (fam === orcid && (state.orcid.rejected || state.orcid.twoFactor || !state.orcid.granted)) {
+      issues.push({ level: 'action', fix: state.orcid.rejected ? 'password' : 'account' });
+    }
+    const issue = issues.find((p) => p.level === 'action') || issues[0];
+    const connected = hasCred || !!count || !!issue;
+    card.classList.toggle('connected', connected);
+    if (connected) mine.push({ card, priority: !issue ? 2 : issue.level === 'action' ? 0 : 1 });
+    else if (fam.main) more.push(card);
+    else if (fam.conferences) conferences.push(card);
+    else extra.push(card);
+
+    if (fam.conferences) $('.platform-name', card).textContent = connected ? fam.name : conferenceNames(fam.conferences);
+    $('[data-user]', card).textContent = accountName(fam, ejp);
+    const total = count ? L(`${count} 篇稿件`, `${count} manuscript${count === 1 ? '' : 's'}`) : L('暂无稿件', 'No manuscripts');
+    const compact = count ? L(`${count} 篇`, `${count} paper${count === 1 ? '' : 's'}`) : L('暂无稿件', 'No papers');
+    setHtml($('[data-count]', card), fam === orcid ? '' : `<span>${total}</span><span>${compact}</span>`);
+    const pill = $('[data-pill]', card);
+    const tone = issue ? issue.level === 'action' ? 'bad' : 'warn' : running ? 'run' : 'ok';
+    pill.className = `pill ${tone}`;
+    pill.textContent = issue ? issueText(issue) : running ? L('查询中', 'Checking') : L('已连接', 'Connected');
+    setHtml($('[data-fix]', card), issue ? problemButton(issue, true) : '');
+    $('[data-found]', card).textContent = connected && last ? L(`${ago(last)}查询过`, `Checked ${ago(last)}`) : '';
+    $('[data-run]', card).hidden = !connected || !adapters.size;
+    const open = $('a[data-open]', card);
+    if (open) {
+      open.href = adapterUrl(fam.open);
+      open.hidden = adapterUrl(fam.open) === '#';
+    }
+    $('.found', card).hidden = !connected && (!open || open.hidden) || fam === orcid;
+    const msg = $('[data-msg]', card);
+    msg.textContent = issues.filter((p) => p.fix !== 'password').map((p) => p.own || p.named
+      ? [p.title, p.detail].filter(Boolean).join(L('：', ': ')) : p.detail || p.title).filter(Boolean).join(' ');
+    msg.classList.toggle('bad', issue?.level === 'action');
 
     for (const blk of $$('.blk', card)) {
       const [kind, key] = blk.dataset.blk.split(':');
-      if (kind === 'ids') renderIdSlot(blk, key);
-      else if (kind === 'session') renderSession(blk, key);
+      const editing = blk.matches(':focus-within') || $('form[data-open="1"], [data-editing]', blk);
+      blk.classList.toggle('unused', kind !== 'papercept' && hasCred && !active[blk.dataset.blk] && !editing);
+      if (kind === 'papercept') {
+        const visible = active.papercept || !!editing;
+        $('#papercept-forms').hidden = !visible;
+        $('[data-papercept]', blk).hidden = visible;
+      } else if (kind === 'ids') renderIdSlot(blk, key);
+      else if (kind === 'session') renderSession(blk, key, fam.id);
       else if (kind === 's1' && fam.id !== 'ieee') setHtml($('[data-s1]', blk), s1SitesOf(fam).map(s1Html).join(''));
       else if (kind === 'web') {
         const pages = pagesOf(fam);
         setHtml($('[data-webs]', blk), pages.map(webHtml).join(''));
-        // 还没有网站时展开添加方法；有了以后收起（之后你自己展开、收起，不再改它）
         const how = $('.howto', blk);
-        if (how.dataset.n !== String(pages.length)) {
-          how.open = !pages.length;
-          how.dataset.n = pages.length;
-        }
+        if (how.dataset.n === undefined) how.open = !pages.length;
+        how.dataset.n = pages.length;
       }
     }
+    $('[data-more-ways]', card).hidden = !$('.blk.unused', card) || card.classList.contains('all');
     renderCredSlots(card, fam);
   }
-  // 我的平台：要你处理的在前，其余按默认顺序
-  mine.sort((a, b) => (TONE_ORDER[a.tone] ?? 2) - (TONE_ORDER[b.tone] ?? 2));
-  for (const { card } of mine) {
-    card.classList.add('card');
-    if (card.classList.contains('open')) expand(card, false);
-  }
-  for (const { card } of more) card.classList.remove('card', 'all');
+
+  mine.sort((a, b) => a.priority - b.priority);
+  // insertBefore 会打断输入法和选区，旧浏览器等焦点离开再重新排序。
+  if (!$('#mine').moveBefore && $('#view-accounts .fam:focus-within')) return;
+  tmlr.hidden = !conferences.length;
+  if (extra.some((card) => card.classList.contains('open') && card.parentElement !== $('#extra'))) $('#extraBox').open = true;
   place($('#mine'), mine.map((x) => x.card));
-  place($('#more'), more.map((x) => x.card));
+  place($('#more'), more);
+  place($('#conferences'), [...conferences, papercept]);
+  place($('#extra'), [...extra, tmlr]);
   $('#mineBox').hidden = !mine.length;
   $('#moreBox').hidden = !more.length;
-  renderOrcid();
-  $('#moreTitle').textContent = mine.length ? L('添加平台', 'Add a platform') : L('选择你投稿的出版社', 'Choose your publisher');
+  $('#conferenceBox').hidden = !conferences.length && papercept.hidden;
+  $('#extraBox').hidden = !extra.length && tmlr.hidden;
 }
 
 /** ORCID 账号：你用 ORCID 登录过投稿网站、或保存了 ORCID 账号时显示（SIAM、MDPI、Springer Nature、Wiley 共用）。 */
@@ -729,7 +839,7 @@ function renderIdSlot(blk, kind) {
   const form = $('form[data-ids]', blk);
   $('[data-who]', blk).innerHTML = n ? c.count(n) : '';
   setHtml($('[data-acts]', blk), n ? `<button class="sm ghost" type="button" data-ids-add>${L('添加', 'Add')}</button><button class="sm ghost" type="button" data-ids-edit>${L('管理', 'Manage')}</button>` : '');
-  if (form.dataset.open) return;
+  if (form.dataset.open || form.matches(':focus-within')) return;
   // 还没有内容：表单就是连接的入口，一直显示；有了以后收起，点「添加」「管理」再打开
   form.hidden = n > 0;
   if (!n) idMode(form, 'add', false);
@@ -737,27 +847,29 @@ function renderIdSlot(blk, kind) {
 
 const badText = (t) => `<span class="bad">${esc(t)}</span>`;
 
-function renderSession(blk, id) {
-  const { name, connectHint } = SESSION_SITES[id];
-  const site = L(...SESSION_SITES[id].site);
-  const sessionOn = !!state.sessions?.[id];
-  // AIP 按期刊加：列出已加进来的期刊
-  const journals = id === 'aip' && sessionOn ? state.sessions.aip.journals : null;
-  const granted = !!state.granted?.[id];
-  const canSave = !!SESSION_CRED[id];
-  const c = canSave && state.creds.creds[id];
-  // AIP 各期刊自己的账号（手动登录时记下的）
-  const own = Object.entries(state.creds.creds).filter(([k]) => k.startsWith(`${id}:`));
+function renderSession(blk, id, family) {
+  const { connectHint } = SESSION_SITES[id];
+  const name = sessionName(id, family);
+  const ejp = id === 'aip' && ejpSession(state, family);
+  const session = ejp || state.sessions?.[id];
+  const sessionOn = ejp ? ejp.connected : !!session;
+  const missing = ejp && ejp.checks.find((c) => c.status === 'need-credential')?.site;
+  const site = missing || L(...SESSION_SITES[id].site);
+  const journals = ejp && sessionOn ? ejp.journals : null;
+  const granted = ejp && family !== 'aip' ? !missing : !!state.granted?.[id];
+  const canSave = !!SESSION_CRED[id] && (!ejp || family === 'aip' || ejp.sites.length);
+  const c = canSave && (!ejp || family === 'aip') && state.creds.creds[id];
+  const own = Object.entries(state.creds.creds).filter(([k]) => k.startsWith(`${id}:`) && (!ejp || ejp.accounts.includes(k)));
   const p = state.platforms[id] || {};
   // AIP 各期刊分开记被拒：通用账号只看用它的期刊
-  const rejectedSites = state.sessions?.[id]?.rejected || [];
+  const rejectedSites = session?.rejected || [];
   const rejected = !!c && !state.running.includes(id) && (id === 'aip' ? rejectedSites.some((x) => !state.creds.creds[`aip:${x}`]) : p.status === 'auth-rejected');
   // 没允许访问登录页（MDPI 的 auth.mdpi.com，0.8.1 及以前连接时没申请）：没法自动填表，也记不下你的手动登录
-  const loginPermission = state.sessions?.[id]?.loginPermission || LOGIN_PERMISSION[id];
+  const loginPermission = session?.loginPermission || LOGIN_PERMISSION[id];
   const loginBlocked = (sessionOn || !!c) && loginPermission && !state.loginGranted?.[id];
   // 一行说清现状；有问题时说怎么办（红字）。不讲原理
   const conn = !sessionOn
-    ? state.sessionOff?.includes(id) ? L('已断开', 'Disconnected')
+    ? (ejp ? state.ejpOff.includes(family) : state.sessionOff?.includes(id)) ? L('已断开', 'Disconnected')
       : connectHint ? L(...connectHint)
       : L(`登录 ${site} 后自动连接`, `Connects automatically once you sign in at ${site}`)
     : !granted ? L(`浏览器收回了访问 ${site} 的权限`, `The browser has withdrawn access to ${site}`)
@@ -774,20 +886,22 @@ function renderSession(blk, id) {
   const blockedLine = loginBlocked ? badText(id === 'aip'
     ? L('允许访问 CONNECT，才能自动登录', 'Allow access to CONNECT for automatic sign-in')
     : L(`允许访问 ${loginHost}，才能自动登录 ${name}`, `Allow access to ${loginHost} for automatic ${name} sign-in`)) : '';
-  $('[data-who]', blk).innerHTML = [sessionOn && !granted ? badText(conn) : esc(conn), account, ownLine, blockedLine].filter(Boolean).join('<br>');
+  setHtml($('[data-who]', blk), [sessionOn && !granted ? badText(conn) : esc(conn), account, ownLine, blockedLine].filter(Boolean).join('<br>'));
   const acts = [];
   if (loginBlocked && granted) acts.push(`<button class="sm primary" type="button" data-login-grant="${id}">${L('允许', 'Allow')}</button>`);
-  if (sessionOn && !granted) acts.push(`<button class="sm primary" type="button" data-session-on="${id}">${L('允许', 'Allow')}</button>`);
+  const target = missing || (family === 'pnas' ? 'www.pnascentral.org' : '');
+  if (sessionOn && !granted) acts.push(`<button class="sm primary" type="button" data-session-on="${id}" data-site="${esc(target)}">${L('允许', 'Allow')}</button>`);
   if (canSave && sessionOn) acts.push(c && id !== 'aip' ? `<button class="sm ghost" type="button" data-edit>${L('更换账号', 'Change account')}</button><button class="sm ghost danger" type="button" data-delete="${id}">${L('删除账号', 'Delete account')}</button>` : `<button class="sm ghost" type="button" data-edit>${L('填写账号', 'Add account')}</button>${c ? `<button class="sm ghost danger" type="button" data-delete="${id}">${L('删除通用账号', 'Delete shared account')}</button>` : ''}`);
-  acts.push(sessionOn ? `<button class="sm ghost danger" type="button" data-session-off="${id}">${L('断开', 'Disconnect')}</button>` : `<button class="sm primary" type="button" data-session-on="${id}">${L('连接', 'Connect')}</button>`);
+  if (sessionOn || !ejp || family === 'aip' || target) acts.push(sessionOn ? `<button class="sm ghost danger" type="button" data-session-off="${id}">${L('断开', 'Disconnect')}</button>` : `<button class="sm primary" type="button" data-session-on="${id}" data-site="${esc(target)}">${L('连接', 'Connect')}</button>`);
   setHtml($('[data-acts]', blk), acts.join(''));
   const form = $('form', blk);
   const pick = form && $('select[name=site]', form);
   // eJournalPress：AIP 以外的站点只能用各期刊自己的账号，默认选还没有账号的那本
-  if (pick && !form.dataset.open) {
-    const sites = state.sessions?.aip?.sites || [];
+  if (pick && !form.dataset.open && !form.matches(':focus-within')) {
+    const sites = ejp.sites;
     const first = sites.find(([x]) => pxpNeedsGrant(x) && !state.creds.creds[`aip:${x}`])?.[0] || '';
-    pick.innerHTML = [['', L('AIP 通用账号', 'AIP shared account')], ...sites.map(([x, j]) => [x, `${j}（${x}）`])]
+    const shared = family === 'aip' ? [['', L('AIP 通用账号', 'AIP shared account')]] : [];
+    pick.innerHTML = [...shared, ...sites.map(([x, j]) => [x, `${j}（${x}）`])]
       .map(([v, t]) => `<option value="${esc(v)}" ${v === first ? 'selected' : ''}>${esc(t)}</option>`).join('');
   }
   if (form && !form.dataset.open && !form.matches(':focus-within')) form.hidden = !rejected;
@@ -836,7 +950,7 @@ function renderCredSlots(card, fam) {
   // 单独账号被拒：展开「高级」，免得你找不到
   if (overrides.some((k) => state.s1Rejected?.includes(k.slice(11)))) $('details.adv', card).open = true;
   const input = $('[data-manual-sites]', card);
-  if (document.activeElement !== input) input.value = manual.join(', ');
+  if (!input.dataset.editing && document.activeElement !== input) input.value = manual.join(', ');
 }
 
 /** 出版社下拉框：网站、ScholarOne 期刊可以改到别的卡（你选的为准，之后查询不再自动改）。 */
@@ -852,7 +966,7 @@ function s1Html(site) {
   const rejected = state.s1Rejected?.includes(site);
   const fix = state.settings.captureLogins
     ? L('密码被拒绝，在该期刊网站登录一次即可记下新的账号', 'Password rejected. Sign in on the journal site to save the new account.')
-    : L('密码被拒绝，请在 IEEE 卡片的高级设置中更新该期刊账号', 'Password rejected. Update this journal account under IEEE → Advanced.');
+    : L('密码被拒绝，请在 IEEE 的高级设置中更新该期刊账号', 'Password rejected. Update this journal account under IEEE → Advanced.');
   const acct = (own ? ` · ${L('账号', 'account')} <b>${esc(own.username)}</b>` : '') + (rejected ? ` · <span class="bad">${fix}</span>` : '');
   return `<div class="web" data-s1site="${esc(site)}">
     <div class="grow"><b>${esc(name)}</b><div class="small muted">ScholarOne · <code>${esc(site)}</code>${acct}</div></div>
@@ -909,6 +1023,7 @@ async function onSubmit(e) {
     if (s1NeedsGrant(site)) origins = [s1Pattern(site)];
   } else if (SESSION_CRED[id]) {
     const site = id === 'aip' && String(fd.get('site') || '');
+    if (id === 'aip' && (site ? ejpFamily(site) : 'aip') !== form.closest('.fam').dataset.family) return;
     if (site) id = `aip:${site}`;
     origins = site && pxpNeedsGrant(site) ? [pxpPattern(site)] : platformOrigins(site ? 'aip' : id);
     const connect = site && state.sessions.aip?.connect?.[site];
@@ -921,7 +1036,10 @@ async function onSubmit(e) {
   if (!(await askAccess(origins))) return toast(L('没有允许访问，没有保存', 'Access not allowed; nothing was saved'));
   const res = await send('ui:saveCred', { id, username: String(fd.get('username')), password: String(fd.get('password')) });
   if (!res?.ok) return toast(res?.error || L('保存失败', 'Save failed'));
-  if (form.matches('[data-site-form]')) form.reset();
+  if (form.matches('[data-site-form]')) {
+    form.reset();
+    form.dataset.open = '';
+  }
   else closeForm(form);
   // Wiley、MDPI、AIP、Springer Nature、ORCID 的密码要到登录过期时才用得上，现在验证不了
   toast(SESSION_CRED[id] || id === 'orcid' ? L('已保存', 'Saved') : L('已保存，正在验证…', 'Saved. Verifying…'));
@@ -975,8 +1093,27 @@ function pillRunning(card) {
 async function onAccountClick(e) {
   if (e.target.closest('summary')) return;
   const t = e.target.closest('button');
+  if (t?.matches('[data-papercept]')) return openPapercept();
   const card = e.target.closest('.fam');
-  if (!t || !card) return;
+  if (!t || !card || t.closest('#orcidBox')) return;
+  if (t.matches('[data-resolve]')) {
+    expand(card, true);
+    showWays(card);
+    const p = problems(state).find((p) => p.family === card.dataset.family && p.level === 'action');
+    if (p?.fix === 'password' || card.dataset.family === 'orcid') {
+      const slot = p ? $(`[data-adapter="${p.id}"], [data-session="${p.id}"]`, card) : $('[data-orcid]', card);
+      const form = slot && $('form[data-id]', slot);
+      if (form) {
+        if (p?.site && !form.dataset.open) form.elements.site.value = state.creds.creds['aip:' + p.site] ? p.site : '';
+        openForm(slot);
+        slot.scrollIntoView({ block: 'center' });
+        return;
+      }
+    }
+    card.scrollIntoView({ block: 'start' });
+    $('[data-expand]', card).focus({ preventScroll: true });
+    return;
+  }
   if (t.matches('[data-expand]')) return expand(card, !card.classList.contains('open'));
   if (t.matches('[data-grant]')) {
     // 必须在点击的同一时刻请求权限；授权后后台会自动注册页面脚本并查询一次
@@ -990,13 +1127,9 @@ async function onAccountClick(e) {
     if (confirm(L(`停止追踪「${name}」？该网站的稿件记录将一并删除。`, `Stop tracking "${name}"? Its manuscript records will also be deleted.`))) await send('ui:webRemove', { site: w.dataset.site });
     return;
   }
-  if (t.matches('[data-more-ways]')) {
-    card.classList.add('all');
-    t.hidden = true;
-    return;
-  }
+  if (t.matches('[data-more-ways]')) return showWays(card);
   if (t.matches('[data-run]')) {
-    for (const id of (card.dataset.adapters || '').split(' ').filter(Boolean)) await send('ui:refresh', { id });
+    for (const id of (card.dataset.adapters || '').split(' ').filter(Boolean)) await send('ui:refresh', { id, family: card.dataset.family });
     pillRunning(card);
     toast(L('已开始查询', 'Check started'));
   } else if (t.matches('[data-edit]')) openForm(t.closest('.slot'));
@@ -1025,9 +1158,11 @@ async function onAccountClick(e) {
   } else if (t.matches('[data-session-on]')) {
     const id = t.dataset.sessionOn;
     // 登录页（auth.mdpi.com）不允许也照样连接，只是记不下账号
-    if (!(await askAccess(platformOrigins(id))) && !(await chrome.permissions.contains({ origins: connectionOrigins(id) })))
+    const host = t.dataset.site;
+    const origins = host ? [pxpPattern(host)] : platformOrigins(id);
+    if (!(await askAccess(origins)) && !(await chrome.permissions.contains({ origins: connectionOrigins(id, host ? origins[0] : undefined) })))
       return toast(L(`没有允许访问 ${L(...SESSION_SITES[id].site)}，连接不上`, `Access to ${L(...SESSION_SITES[id].site)} was not allowed`));
-    const r = await send('ui:session', { id, connect: true });
+    const r = await send('ui:session', { id, connect: true, url: host ? ejpHome(host) : undefined });
     if (!r?.ok) return toast(L('未能连接', 'Could not connect'));
     if (!r.checking) {
       render(); // 可能只是重新允许了访问，存储没变，不会自己重绘
@@ -1038,15 +1173,16 @@ async function onAccountClick(e) {
   } else if (t.matches('[data-login-grant]')) {
     const id = t.dataset.loginGrant;
     // 允许后由后台的 permissions.onAdded 注入页面脚本并查询
-    const origin = state.sessions[id]?.loginPermission || LOGIN_PERMISSION[id];
+    const origin = id === 'aip' ? ejpSession(state, card.dataset.family).loginPermission : LOGIN_PERMISSION[id];
     if (!origin || !(await askAccess([origin]))) return;
-    if (id === 'aip') await send('ui:refresh', { id });
+    if (id === 'aip') await send('ui:refresh', { id, family: card.dataset.family });
     pillRunning(card);
     toast(L('已允许', 'Allowed'));
   } else if (t.matches('[data-session-off]')) {
     const id = t.dataset.sessionOff;
-    const { name } = SESSION_SITES[id];
-    if (confirm(L(`断开 ${name}？它的稿件记录和账号会一起删除。`, `Disconnect ${name}? Its manuscript records and account will be deleted.`))) await send('ui:session', { id, connect: false });
+    const family = card.dataset.family;
+    const name = sessionName(id, family);
+    if (confirm(L(`断开 ${name}？它的稿件记录和账号会一起删除。`, `Disconnect ${name}? Its manuscript records and account will be deleted.`))) await send('ui:session', { id, family, connect: false });
   } else if (t.matches('[data-grant-s1]')) {
     const ok = await askAccess([s1Pattern(t.dataset.grantS1)]);
     toast(ok ? L('已允许，正在查询', 'Allowed. Checking now.') : L('未授权，这个期刊暂时无法查询', 'Not allowed; this journal cannot be checked yet'));
@@ -1059,6 +1195,7 @@ async function onAccountClick(e) {
     const allowed = await askAccess(list.filter(s1NeedsGrant).map(s1Pattern));
     const r = await send('ui:saveSettings', { patch: { scholaroneSites: list } });
     if (!r?.ok) return toast(L('保存失败', 'Save failed'));
+    delete $('[data-manual-sites]', card).dataset.editing;
     toast(
       bad.length ? L(`已保存；没有认出：${bad.join('、')}`, `Saved; not recognised: ${bad.join(', ')}`)
       : allowed ? L('已保存，下次查询时生效', 'Saved. Takes effect at the next check.')
@@ -1132,7 +1269,6 @@ document.title = L('追踪面板 · mituan 投稿追踪', 'Dashboard · mituan M
 localizeAttrs();
 $('#refreshAll').innerHTML = `${ICON.refresh}${L('立即查询', 'Check now')}`;
 $('#searchIcon').outerHTML = ICON.search;
-$('#lockIcon').innerHTML = ICON.lock;
 // 安装成功提示里的按钮：扩展菜单里，Edge 用眼睛「在工具栏中显示」，Chrome 和其他 Chromium 浏览器用图钉「固定」
 const KI = {
   puzzle: [ICON.puzzle, L('扩展', 'Extensions')],
@@ -1144,11 +1280,9 @@ $$('.ki').forEach((el) => {
   el.setAttribute('aria-label', el.title);
 });
 $('#footer').innerHTML = footerHtml();
-// 首次引导：选你投稿的出版社。五家主要出版社用 Logo，加「其他出版社」凑满两行；学会与会议、其他投稿网站写在下面一行
-$('#picks').innerHTML = FAMILIES.filter((f) => f.main || f.id === 'other-publishers')
-  .map((f) => `<button type="button" data-goto="#accounts/${f.id}">${f.logo ? `<span class="pick-logo">${logoHtml(f)}</span>` : `<b>${esc(f.name)}</b>`}<span>${esc(f.covers)}</span></button>`)
+$('#picks').innerHTML = FAMILIES.filter((f) => f.main)
+  .map((f) => `<button type="button" data-goto="#accounts/${f.id}">${logoHtml(f)}</button>`)
   .join('');
-$('#picksMore').innerHTML = FAMILIES.filter((f) => !f.main && f.id !== 'other-publishers').map((f) => `<button class="link" type="button" data-goto="#accounts/${f.id}">${esc(f.name)}</button>`).join(L('、', ' · '));
 buildFamilies();
 
 $('#tabs').addEventListener('click', (e) => {
@@ -1183,7 +1317,10 @@ $('#journals').addEventListener('keydown', (e) => {
 });
 document.body.addEventListener('click', async (e) => {
   const g = e.target.closest('[data-goto]');
-  if (g) location.hash = g.dataset.goto;
+  if (g) {
+    if (location.hash === g.dataset.goto) route();
+    else location.hash = g.dataset.goto;
+  }
   const w = e.target.closest('[data-window]');
   if (w) send('ui:focusWindow', { windowId: Number(w.dataset.window) });
   const track = e.target.closest('[data-tracked]');

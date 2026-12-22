@@ -245,7 +245,7 @@ try {
     assert.match(expired.message, /请登录一次 Frontiers/);
     assert.ok(!expired.windowId && !ctx.pages().some((t) => t.url() === login));
     assert.deepEqual(attempts, []);
-    await open('accounts/other-publishers');
+    await open('accounts/frontiers');
     await p.waitForSelector('[data-session=frontiers] [data-edit]');
     assert.ok((await send('saveCred', { id: 'frontiers', username: 'demo@example.invalid', password: 'wrong' })).ok);
     await idle(12000);
@@ -362,7 +362,7 @@ try {
     const backup = await send('exportBackup', { password: 'ams-backup' });
     assert.ok(backup.ok);
     assert.doesNotMatch(JSON.stringify([state, backup.text, await sw.evaluate(() => chrome.storage.local.get(null))]), /testOnlySecret|customerA/);
-    await open('accounts/other-publishers');
+    await open('accounts/ams');
     await p.click('[data-blk="ids:ams"] [data-ids-edit]');
     const field = p.locator('form[data-ids=ams] textarea');
     assert.equal(await field.inputValue(), link + '\ncustomerA ART-123');
@@ -438,7 +438,7 @@ try {
     assert.equal(expired.status, 'need-human', expired.message);
     assert.match(expired.message, /请登录一次 EasyChair/);
     assert.ok(!expired.windowId && !ctx.pages().some((tab) => tab.url() === login));
-    await open('accounts/societies');
+    await open('accounts/easychair');
     await p.waitForSelector('[data-session=easychair] [data-edit]');
     assert.ok((await send('saveCred', { id: 'easychair', username: 'demo@example.invalid', password: 'wrong' })).ok);
     await idle(12000);
@@ -534,7 +534,7 @@ try {
     assert.match(expired.message, /请登录一次 Inderscience/);
     assert.ok(!expired.windowId && !ctx.pages().some((t) => t.url() === home));
     redirect = true;
-    await open('accounts/other-publishers');
+    await open('accounts/inderscience');
     await p.waitForSelector('[data-session=inderscience] [data-edit]');
     assert.ok((await send('saveCred', { id: 'inderscience', username: 'demo_author', password: 'wrong' })).ok);
     await idle(12000);
@@ -646,7 +646,7 @@ try {
     assert.match(expired.message, /请登录一次 Science/);
     assert.ok(!expired.windowId && !ctx.pages().some((t) => t.url().startsWith(home)));
     assert.deepEqual(attempts, []);
-    await open('accounts/other-publishers');
+    await open('accounts/science');
     await p.waitForSelector('[data-session=science] [data-edit]');
     assert.ok((await send('saveCred', { id: 'science', username: 'author@example.invalid', password: 'wrong' })).ok);
     await idle(12000);
@@ -736,11 +736,17 @@ try {
   await platform.waitFor();
   const options = await platform.evaluate((el) => Array.from(el.options, (o) => o.value));
   assert.equal(options[0], '');
-  assert.deepEqual(options.slice(1).sort(), (await send('state')).adapters.map((a) => a.id).sort());
-  assert.deepEqual(await platform.locator('optgroup').evaluateAll((groups) => groups.map((g) => g.label).slice(0, 5)),
-    ['IEEE', 'Elsevier', 'Springer Nature', 'Wiley', 'MDPI']);
-  assert.deepEqual(await platform.locator('optgroup[label=IEEE] option').evaluateAll((opts) => opts.map((o) => o.value)),
-    ['rex', 'scholarone', 'css', 'ras']);
+  assert.equal(new Set(options).size, options.length);
+  assert.deepEqual(options.filter((value) => value && !value.includes(':')).sort(), (await send('state')).adapters.map((a) => a.id).sort());
+  const groups = await platform.locator('optgroup').evaluateAll((els) => els.map((g) => ({
+    label: g.label, values: Array.from(g.children, (option) => option.value),
+  })));
+  assert.deepEqual(groups.map((g) => g.label), await p.evaluate(() => document.documentElement.dataset.lang === 'zh')
+    ? ['主要出版社', '顶会', '更多平台'] : ['Major publishers', 'Top conferences', 'More platforms']);
+  assert.deepEqual(groups[0].values, ['rex', 'scholarone', 'elsevier', 'emsubmit', 'snapp', 'aip:springer-nature',
+    'wiley', 'mdpi', 'tandf', 'acs', 'science', 'aip:pnas', 'frontiers', 'aip', 'aps']);
+  assert.deepEqual(groups[1].values, ['openreview', 'ras', 'css']);
+  for (const id of ['siam', 'agu', 'asm', 'gsa', 'other-publishers']) assert.ok(groups[2].values.includes('aip:' + id));
   assert.match(await platform.locator('[value=rex]').innerText(), /^IEEE (期刊|journals)$/);
   const row = await p.locator('dialog label, dialog [data-preview], dialog .report-links a').evaluateAll((els) =>
     els.map((el) => el.getBoundingClientRect().top));
@@ -1089,7 +1095,7 @@ try {
   await send('natureSpd', { tabId: spdId });
   await idle();
   assert.deepEqual(await sw.evaluate(() => globalThis.natureCalls), [journalUrl + '?form_type=home', journalUrl + '?form_type=view_ms&ms_id=5']);
-  assert.ok((await send('session', { id: 'aip', connect: false })).ok);
+  assert.ok((await send('session', { id: 'aip', family: 'springer-nature', connect: false })).ok);
   await spdTab.reload();
   assert.ok((await send('natureSpd', { tabId: spdId })).off);
   assert.equal((await send('state')).sessions.aip, null);
@@ -1115,7 +1121,7 @@ try {
   assert.deepEqual(await p.evaluate(() => globalThis.natureGrant), ['https://' + journal + '/*']);
   assert.deepEqual((await send('state')).sessions.aip.sites, [[journal, 'Demo Journal']]);
   await spdTab.close();
-  await send('session', { id: 'aip', connect: false });
+  await send('session', { id: 'aip', family: 'springer-nature', connect: false });
   await sw.evaluate(() => chrome.storage.local.remove('state:aip'));
   console.log('✓ Nature 跨刊页自动发现分刊、去重查询、断开后不自动重连、弹窗按刊授权');
   // 旧版 web 数据走恢复和升级共用的迁移。模拟期刊权限和响应，实际运行弹窗、存储、后台与 offscreen。
@@ -1268,9 +1274,9 @@ try {
       await sw.evaluate(() => { spectrum.signed = true; });
       await page(route, body);
     });
-    await open('accounts/other-publishers');
+    await open('accounts/asm');
     await p.waitForSelector('[data-login-grant=aip]');
-    const hint = await p.locator('[data-session=aip] [data-who] .bad').innerText();
+    const hint = await p.locator('[data-family=asm] [data-session=aip] [data-who] .bad').innerText();
     assert.match(hint, /CONNECT/);
     assert.doesNotMatch(hint, /%2A|\*/i);
     assert.ok(!(await send('state')).creds.creds['aip:' + asm]);
@@ -1371,7 +1377,7 @@ try {
     assert.deepEqual(submissions, []);
     await open('all');
     await p.locator('#alerts').getByText(/Microbiology Spectrum/).waitFor();
-    await open('accounts/other-publishers');
+    await open('accounts/asm');
     await p.evaluate(() => {
       chrome.permissions.contains = async () => false;
       chrome.permissions.request = async ({ origins }) => {
@@ -1399,7 +1405,7 @@ try {
     assert.equal(await join.locator('input').inputValue(), '');
     assert.ok(!await join.evaluate(() => window.clicked));
     await join.close();
-    await send('session', { id: 'aip', connect: false });
+    for (const family of ['asm', 'agu', 'aip']) await send('session', { id: 'aip', family, connect: false });
     await sw.evaluate(() => { chrome.permissions.contains = async () => true; });
     console.log('✓ ASM 通过 CONNECT 续登、无账号提示过期、按域授权、用本刊账号两步登录、授权页交给本人');
   }
@@ -1795,6 +1801,255 @@ try {
   assert.equal(draftOnly.status, 'ok', draftOnly.message);
   assert.equal(draftOnly.count, 0);
   console.log('✓ NESTOR 草稿和正式稿并存时读出 1 篇，只有草稿时 0 篇，状态均为 ok');
+  {
+    const peer = 'jap.peerx-press.org', pnas = 'www.pnascentral.org';
+    const pnasUrl = 'https://' + pnas + '/cgi-bin/main.plex?form_type=home';
+    const pnasKey = 'aip:' + pnas + ':P1';
+    await open('settings');
+    await sw.evaluate(async ({ peer, pnas, pnasKey }) => {
+      await chrome.storage.local.clear();
+      await chrome.storage.local.set({
+        settings: { notify: false },
+        'state:scholarone': { families: { demo: 'other-publishers' } },
+        'state:aip': { connected: true, sites: {
+          [peer]: { journal: 'Peer', okAt: 1 }, [pnas]: { journal: 'PNAS', okAt: 1 },
+        } },
+        items: {
+          'aip:A1': { platform: 'aip', key: 'aip:A1', site: peer, status: 'Submitted' },
+          [pnasKey]: { platform: 'aip', key: pnasKey, site: pnas, status: 'Under Review' },
+        },
+      });
+      chrome.permissions.contains = async () => true;
+      globalThis.fetch = async (url) => Object.defineProperty(new Response('<div id="author-contents"></div>'), 'url', { value: url });
+    }, { peer, pnas, pnasKey });
+    await p.evaluate(async ({ peer, pnas }) => {
+      const { setCredential, getCredential } = await import('../lib/vault.js');
+      await setCredential('aip', 'shared@example.test', 'test');
+      if ((await getCredential('aip:' + peer))?.id !== 'aip') throw Error('AIP 未回退到通用账号');
+      for (const site of [pnas, 'simax.siam.org', 'spectrum.msubmit.net', 'mts-demo.nature.com', 'demo-submit.agu.org'])
+        if (await getCredential('aip:' + site)) throw Error('通用账号泄漏到 ' + site);
+      await setCredential('aip:' + pnas, 'pnas@example.test', 'test');
+    }, { peer, pnas });
+    const both = await send('exportBackup', { password });
+    assert.ok(both.ok);
+    await open('accounts/pnas');
+    const row = p.locator('[data-family=pnas]');
+    await row.locator('[data-session-off=aip]').waitFor();
+    assert.match(await row.innerText(), /pna\*\*\*/);
+    assert.doesNotMatch(await row.innerText(), /sha\*\*\*/);
+    p.once('dialog', (d) => d.accept());
+    await row.locator('[data-session-off=aip]').click();
+    await waitUntil(async () => (await send('state')).ejpOff.includes('pnas'), () => '断开 PNAS 未生效');
+    const onlyPeer = async () => {
+      assert.equal((await send('aipSite', { url: pnasUrl })).added, false);
+      const s = await send('state');
+      assert.deepEqual(s.ejpOff, ['pnas']);
+      assert.deepEqual(s.sessions.aip.sites.map(([host]) => host), [peer]);
+      assert.deepEqual(Object.keys(s.creds.creds), ['aip']);
+      assert.deepEqual(Object.keys(s.items), ['aip:A1']);
+      assert.equal(s.discovered.s1Families.demo, 'other-publishers');
+    };
+    await onlyPeer();
+    const partial = await send('exportBackup', { password });
+    assert.ok(partial.ok);
+    await open('settings');
+    await sw.evaluate(() => chrome.storage.local.clear());
+    for (const backup of [partial, both]) {
+      assert.ok((await send('importBackup', { password, text: backup.text })).ok);
+      await idle();
+      await onlyPeer();
+    }
+    await open('accounts/pnas');
+    await p.evaluate(() => {
+      chrome.permissions.contains = async () => false;
+      chrome.permissions.request = async ({ origins }) => { globalThis.pnasGrant = origins; return true; };
+    });
+    await row.locator('[data-session-on=aip]').click();
+    await waitUntil(async () => !(await send('state')).ejpOff.includes('pnas'), () => 'PNAS 没有重新连接');
+    await idle();
+    assert.deepEqual(await p.evaluate(() => globalThis.pnasGrant), ['https://' + pnas + '/*']);
+    assert.deepEqual((await send('state')).sessions.aip.sites.map(([host]) => host), [peer, pnas]);
+    await sw.evaluate(() => {
+      globalThis.journalQueries = [];
+      const fetch = globalThis.fetch;
+      globalThis.fetch = (url) => {
+        globalThis.journalQueries.push(url);
+        return fetch(url);
+      };
+    });
+    await row.locator('[data-run]').click();
+    await idle();
+    assert.deepEqual(await sw.evaluate(() => globalThis.journalQueries), [pnasUrl]);
+    console.log('✓ PNAS 单独断开、备份往返、旧备份不重连、按域名授权，保留 AIP 账号、旧键稿件和手选归属');
+  }
+  {
+    await open('settings');
+    await sw.evaluate(async () => {
+      await chrome.storage.local.clear();
+      await chrome.storage.local.set({ settings: { notify: false } });
+    });
+    await open('welcome');
+    await p.waitForSelector('#installed');
+    const logos = await p.locator('#picks button').evaluateAll((els) => els.map((el) => ({
+      name: el.querySelector('use').getAttribute('href'), height: el.offsetHeight,
+    })));
+    assert.deepEqual(logos.map((l) => l.name), ['ieee', 'elsevier', 'springer-nature', 'wiley', 'mdpi', 'taylor-francis',
+      'acs', 'science', 'pnas', 'frontiers', 'aip', 'aps'].map((id) => 'publishers/' + id + '.svg#logo'));
+    assert.equal(new Set(logos.map((l) => l.height)).size, 1);
+    for (const { name } of logos) {
+      const path = name.split('#')[0];
+      assert.deepEqual(readFileSync(join(extension, 'ui', path)), readFileSync(join(root, 'site/img', path)));
+    }
+    await p.click('#onboard [data-goto="#accounts/conferences"]');
+    await p.waitForSelector('#conferences [data-expand]:focus');
+    await open('welcome');
+    await p.click('#onboard [data-goto="#accounts/more"]');
+    await p.waitForSelector('#extraBox[open] #extra .fam');
+    await p.click('#extraBox summary');
+    await open('accounts');
+    await p.waitForSelector('#mineBox', { state: 'hidden' });
+    await p.waitForSelector('#more [data-family=ieee]');
+    const row = (id) => p.locator('[data-family="' + id + '"]');
+    const toggle = (id) => row(id).locator('[data-expand]');
+    const expandedRow = async (id) => {
+      await row(id).locator('[data-expand][aria-expanded=true]').waitFor();
+      assert.equal(await p.locator('.fam.open').count(), 1);
+      assert.equal(await p.locator('.fam .body:visible').count(), 1);
+      assert.equal(await row(id).locator('.body').isVisible(), true);
+    };
+    assert.equal(await p.locator('#mineBox').isVisible(), false);
+    assert.equal(await p.locator('#extraBox').evaluate((box) => box.open), false);
+    assert.equal(await p.locator('#more .fam').count(), 12);
+    assert.equal(await p.locator('#conferences .platform-row:visible').count(), 2);
+    await toggle('ieee').focus();
+    await p.keyboard.press('Tab');
+    assert.ok(await toggle('elsevier').evaluate((b) => document.activeElement === b));
+    await p.keyboard.press('Enter');
+    await expandedRow('elsevier');
+    await p.keyboard.press('Space');
+    assert.equal(await toggle('elsevier').getAttribute('aria-expanded'), 'false');
+    await toggle('wiley').click();
+    await expandedRow('wiley');
+    await toggle('ieee').click();
+    await expandedRow('ieee');
+    const user = row('ieee').locator('form[data-id=scholarone] [name=username]');
+    await user.fill('typed@example.test');
+    await user.evaluate((input) => input.setSelectionRange(2, 5));
+    await sw.evaluate(() => chrome.storage.local.set({
+      'state:wiley': { connected: true },
+      'state:aip': { connected: true, sites: { 'www.pnascentral.org': { journal: 'PNAS', okAt: 1 } } },
+      'state:science': { connected: true },
+      'state:scholarone': { families: { demo: 'other-publishers' } },
+      settings: { notify: false, scholaroneSites: ['demo'] },
+      platforms: { science: { status: 'auth-rejected' }, wiley: { status: 'ok', lastRunAt: Date.now() } },
+      items: { 'rex:DEMO': { key: 'rex:DEMO', platform: 'rex', status: 'Under Review' } },
+    }));
+    await p.waitForSelector('#mine [data-family=ieee]');
+    const checkDraft = async () => {
+      await expandedRow('ieee');
+      assert.deepEqual(await user.evaluate((input) => [input.value, document.activeElement === input, input.selectionStart, input.selectionEnd]),
+        ['typed@example.test', true, 2, 5]);
+    };
+    await checkDraft();
+    await sw.evaluate(() => chrome.storage.local.set({ platforms: { wiley: { status: 'auth-rejected' } } }));
+    await p.waitForSelector('#mine .fam:first-child[data-family=wiley]');
+    await checkDraft();
+    await p.evaluate(async () => {
+      const { setCredential } = await import('../lib/vault.js');
+      await setCredential('wiley', 'author@example.test', 'test-only');
+    });
+    await p.waitForFunction(() => document.querySelector('[data-family=wiley] [data-user]').innerText === 'aut***@…');
+    await checkDraft();
+    await toggle('ieee').click();
+    assert.equal(await p.locator('.tips[open]').count(), 0);
+    await p.locator('#extraBox > summary').click();
+    for (const width of [1440, 1024, 768, 390]) {
+      await p.setViewportSize({ width, height: 850 });
+      const layout = await p.evaluate(async () => {
+        await document.fonts.ready;
+        const rows = [...document.querySelectorAll('.fam, .shortcut, #extraBox > summary')].filter((r) => r.offsetHeight);
+        const reasons = [...document.querySelectorAll('.summary [data-fix] button')].map((b) => {
+          const rect = b.getBoundingClientRect();
+          const label = b.closest('.summary').querySelector('[data-pill]').getBoundingClientRect();
+          return rect.left >= label.right || rect.top >= label.bottom || rect.right <= label.left;
+        });
+        return { heights: [...new Set(rows.map((r) => r.getBoundingClientRect().height))], reasons,
+          overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth };
+      });
+      assert.deepEqual(layout.heights, [width === 390 ? 76 : 64], '平台行高 ' + width);
+      assert.deepEqual(layout.reasons, [true], '处理按钮遮住原因 ' + width);
+      assert.ok(layout.overflow <= 0, '账号页横向溢出 ' + width);
+      if (width === 390) assert.ok(await p.locator('#mine .summary').evaluateAll((rows) => rows.every((row) => {
+        const rect = (selector) => row.querySelector(selector).getBoundingClientRect();
+        const status = rect('[data-pill]'), count = rect('[data-count]'), arrow = rect('.chevron'), box = row.getBoundingClientRect();
+        const action = rect('[data-fix]');
+        return Math.abs(status.right - count.right) < 1 && count.top > status.bottom && arrow.left > status.right &&
+          Math.abs(arrow.top + arrow.height / 2 - box.top - box.height / 2) < 1 &&
+          (!action.width || (rect('[data-user]').right <= action.left && action.right <= count.left));
+      })), '手机端账号、状态、稿件数和箭头应各自对齐且互不遮挡');
+    }
+    await row('wiley').locator('[data-resolve]').click();
+    await expandedRow('wiley');
+    assert.ok(await row('wiley').locator('input[name=username]').evaluate((i) => document.activeElement === i));
+    await p.setViewportSize({ width: 1024, height: 850 });
+    await p.locator('#extra .shortcut').click();
+    await expandedRow('openreview');
+    assert.equal(await p.locator('form[data-id=openreview]').count(), 1);
+    for (const [old, id] of Object.entries({ springer: 'springer-nature', snapp: 'springer-nature', aip: 'aip', iop: 'iop',
+      aps: 'aps', ifac: 'paperplaza', societies: 'paperplaza', tcct: 'tcct', other: 'other-sites', 'other-publishers': 'other-publishers' })) {
+      await open('accounts/' + old);
+      await expandedRow(id);
+    }
+    await row('other-publishers').locator('select[data-set-family=s1]').selectOption('tandf');
+    await p.waitForSelector('[data-family=tandf] [data-s1site=demo]', { state: 'attached' });
+    assert.equal((await send('state')).discovered.s1Families.demo, 'tandf');
+    await toggle('ieee').click();
+    await expandedRow('ieee');
+    assert.ok(await row('ieee').locator('[data-papercept]').isVisible());
+    assert.equal(await p.locator('#papercept-forms').isVisible(), false);
+    for (const alreadyOpen of [true, false, true]) {
+      if (!alreadyOpen) await toggle('ieee').click();
+      assert.equal(await toggle('ieee').getAttribute('aria-expanded'), String(alreadyOpen));
+      await p.locator('#conferences .shortcut').click();
+      await expandedRow('ieee');
+      for (const id of ['css', 'ras']) {
+        const form = p.locator('form[data-id=' + id + ']');
+        assert.equal(await form.count(), 1);
+        assert.ok(await form.isVisible());
+      }
+      assert.ok(await p.locator('form[data-id=css] input[name=username]').evaluate((i) =>
+        document.activeElement === i && i.getBoundingClientRect().top >= document.querySelector('.bar').getBoundingClientRect().bottom &&
+        i.getBoundingClientRect().bottom <= innerHeight));
+    }
+    for (const id of ['css', 'ras']) {
+      await p.evaluate(async (id) => {
+        const { setCredential, removeCredential } = await import('../lib/vault.js');
+        await removeCredential(id === 'css' ? 'ras' : 'css');
+        await setCredential(id, '10001', 'test-only');
+      }, id);
+      await p.waitForSelector('[data-cred=' + id + '][data-saved="1"]');
+      assert.equal(await p.locator('#conferences .shortcut').isVisible(), false);
+    }
+    console.log('✓ 账号页单列行高与键盘、跨组刷新保留焦点和选区、旧链接、ScholarOne 改归属、PaperCept 共用表单');
+    await open('settings');
+    await p.evaluate(async () => {
+      globalThis.fetch = async (_url, o) => {
+        globalThis.sent = JSON.parse(o.body);
+        return Response.json({ id: '20261221-cccaaa', issue: 91 });
+      };
+      const state = await chrome.runtime.sendMessage({ type: 'ui:state' });
+      await (await import('./feedback.js')).openReport({ state, context: { url: 'https://www.pnascentral.org/cgi-bin/main.plex' } });
+    });
+    assert.equal(await platform.inputValue(), 'aip:pnas');
+    await platform.selectOption('aip:siam');
+    await p.fill('dialog textarea', 'demo');
+    await p.click('dialog [data-send]');
+    await p.getByRole('link', { name: 'GitHub #91', exact: true }).waitFor();
+    const feedback = await p.evaluate(() => globalThis.sent);
+    assert.equal(feedback.platform, 'aip');
+    assert.equal(feedback.note, 'demo\n[SIAM]');
+    console.log('✓ 首次引导 12 个等高 Logo、顶会和更多入口、反馈三组与按域名选刊、沿用 aip 和公开 Issue 链接');
+  }
   assert.deepEqual(errors.filter((e) => e !== 'e2e-crash'), []); // 上面故意触发的异常
   console.log('✓ 设置页、可见版本已读、稿件定位和弹窗键盘访问');
 } finally {
