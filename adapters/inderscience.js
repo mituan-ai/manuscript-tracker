@@ -1,5 +1,5 @@
 // 正式投稿在独立的作者列表中。后台会话失效时，改用登录窗口里的同源请求。
-import { INDERSCIENCE, requireAccess } from '../lib/hosts.js';
+import { INDERSCIENCE, SESSION_SITES, requireAccess } from '../lib/hosts.js';
 import { authRejected, needHuman, parseError } from '../lib/errors.js';
 import { throwIfDown } from '../lib/http.js';
 import { fetchViaTab, SIGN_IN_FAILED } from '../lib/worker.js';
@@ -29,7 +29,9 @@ async function rememberFailure(ctx, text, reason) {
   }
 }
 
-async function read(ctx, get, url) {
+async function read(ctx, get, origin, detail) {
+  // 列表和补读的详情都要与登录窗口同源，入库链接仍用 www。
+  const url = (detail || LIST).replace(INDERSCIENCE, origin);
   const res = await get(url).catch((e) => {
     if (e.code === 'blocked') throw verify();
     throw e;
@@ -47,7 +49,7 @@ async function read(ctx, get, url) {
     const c = page.counts;
     ctx.log('Inderscience ' + Object.entries({ ...c, skipped: c.total - c.author }).map(([k, v]) => k + '=' + v).join(' '), c.missing ? 'warn' : 'info');
   }
-  if (url === LIST ? page.kind === 'list' : page.kind === 'detail' && page.submittedAt && res.url === url) return page;
+  if (detail ? page.kind === 'detail' && page.submittedAt && res.url === url : page.kind === 'list') return page;
   const reason = page.kind === 'fields' || (page.kind === 'detail' && !page.submittedAt) ? 'fields' : 'unknown';
   await rememberFailure(ctx, text, reason);
   if (reason === 'fields') {
@@ -57,13 +59,13 @@ async function read(ctx, get, url) {
   throw parseError(B('未认出 Inderscience 投稿页面', 'Unrecognised Inderscience submission page'));
 }
 
-async function submissions(ctx, get) {
-  const page = await read(ctx, get, LIST);
+async function submissions(ctx, get, origin = INDERSCIENCE) {
+  const page = await read(ctx, get, origin);
   if (!page) return null;
   const items = [];
   for (const { detail, ...row } of page.rows) {
     if (!row.submittedAt) {
-      const info = await read(ctx, get, detail);
+      const info = await read(ctx, get, origin, detail);
       if (!info) return null;
       row.submittedAt = info.submittedAt;
     }
@@ -80,7 +82,6 @@ export default {
   },
   async run(ctx) {
     await requireAccess('inderscience', B('请允许访问 Inderscience', 'Allow access to Inderscience'));
-    // 根路径会跳到不带 www 的域名，登录脚本不在那里运行
     const result = await submissions(ctx, (url) => ctx.request(url, { allowDown: true })) || await ctx.signIn({
       credId: 'inderscience', url: INDERSCIENCE + '/index.php', label: 'Inderscience', maxAttempts: 1,
       timeoutError: () => parseError(B('等待 Inderscience 登录超时', 'Inderscience sign-in timed out')),
@@ -95,7 +96,9 @@ export default {
       },
       check: async (w) => {
         try {
-          return await submissions(ctx, (url) => ctx.request(() => inWindow(w.tabId, url))) || SIGN_IN_FAILED;
+          if (!SESSION_SITES.inderscience.pages.test(w.page?.url)) return SIGN_IN_FAILED;
+          const origin = new URL(w.page.url).origin;
+          return await submissions(ctx, (url) => ctx.request(() => inWindow(w.tabId, url)), origin) || SIGN_IN_FAILED;
         } catch (e) {
           if (e.code === 'need-human') e.keep = true;
           throw e;

@@ -44,7 +44,7 @@
     : location.origin === 'https://login.acs.org' && /^\/u\/login\/?$/.test(location.pathname) ? 'acs'
     : pageUrl.origin === 'https://www.frontiersin.org' && /^\/people\/login\/?$/.test(pageUrl.pathname) ? 'frontiers'
     : pageUrl.origin === 'https://easychair.org' ? 'easychair'
-    : pageUrl.origin === 'https://www.indersciencesubmissions.com' ? 'inderscience'
+    : /^https:\/\/(?:www\.)?indersciencesubmissions\.com\//.test(pageUrl.href) ? 'inderscience'
     : pageUrl.origin === 'https://cts.sciencemag.org' && /^\/scc\/?$/.test(pageUrl.pathname) ? 'science'
     : pageUrl.origin === 'https://nestor.aanda.org' ? 'nestor'
     : host === 'auth.mdpi.com' ? 'mdpi'
@@ -270,7 +270,7 @@
     if ($('iframe[src*="_Incapsula_Resource"], iframe[src*="captcha" i], .g-recaptcha, .h-captcha') ||
         /incapsula incident id|request unsuccessful.*incapsula|access denied.*imperva|powered by imperva/i.test(textOf(document.body))) return 'verification';
     // 已登录时页脚仍有隐藏的客服登录框。
-    if ($('a[href*="session/index.php?action=logout"]') && /Logged in as:/i.test(textOf($('.login')))) return 'signed-in';
+    if ($('a[href*="session/index.php?action=logout"]') && /\bLogged in as\b/i.test(textOf($('.login')))) return 'signed-in';
     const visible = (document.body?.innerText || '').replace(/\s+/g, ' ');
     if (/(?:invalid|incorrect|wrong|unrecognised|unknown).{0,40}(?:user ?name|password|login|credentials)|(?:user ?name|password|login|log in|credentials).{0,60}(?:incorrect|invalid|wrong|failed|not (?:match|correct|recogni[sz]ed|valid|found))/i.test(visible)) return 'rejected';
     return inderscienceForm() ? 'login' : 'missing-form';

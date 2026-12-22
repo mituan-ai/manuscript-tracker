@@ -31,7 +31,8 @@ try {
   const manifest = JSON.parse(readFileSync(join(root, 'manifest.json'), 'utf8'));
   manifest.host_permissions.push('https://publish.acs.org/*', 'https://login.acs.org/*', 'https://*.scienceconnect.io/*');
   const frontiersOrigins = ['https://myfrontiers.frontiersin.org/*', 'https://ebhub-api.frontiersin.org/*', 'https://www.frontiersin.org/*'];
-  manifest.host_permissions.push(...frontiersOrigins, 'https://easychair.org/*', 'https://www.indersciencesubmissions.com/*');
+  const inderscienceOrigins = ['https://www.indersciencesubmissions.com/*', 'https://indersciencesubmissions.com/*'];
+  manifest.host_permissions.push(...frontiersOrigins, 'https://easychair.org/*', ...inderscienceOrigins);
   manifest.host_permissions.push('https://cts.sciencemag.org/*');
   writeFileSync(join(extension, 'manifest.json'), JSON.stringify(manifest));
   ctx = await chromium.launchPersistentContext('', {
@@ -474,11 +475,12 @@ try {
 
   // Inderscience 的后台请求始终没有会话。顶层窗口走原生表单和同源请求，登录后仍有隐藏表单。
   {
-    const home = 'https://www.indersciencesubmissions.com/';
-    const board = home + 'session/index.php';
-    const list = home + 'track/index.php?mode=c';
+    const home = 'https://www.indersciencesubmissions.com/index.php';
+    const bare = 'https://indersciencesubmissions.com/';
+    const board = bare + 'track/index.php';
+    const list = 'https://www.indersciencesubmissions.com/track/index.php?mode=c';
     const form = `<form method="post" action="/other"><input type="submit" name="cmdSubmit" value="Save &amp; Continue"></form>
-      <form method="post" action="/session/index.php"><input name="txtUsername"><input name="txtPassword" type="password">
+      <form method="post" action="/index.php?action=login"><input name="txtUsername"><input name="txtPassword" type="password">
       <input type="submit" name="cmdSubmit" value="Log in"></form>`;
     const signed = '<p class="login">Logged in as: demo_author <a href="/session/index.php?action=logout">Log out</a></p><div hidden>' + form + '</div>';
     const submissions = signed + `<table id="myTable1">
@@ -499,8 +501,11 @@ try {
     const attempts = [];
     let confirmed = false;
     const html = (route, body) => route.fulfill({ contentType: 'text/html', body });
-    await ctx.route(home, (route) => html(route, form));
-    await ctx.route(board, (route) => {
+    // 首次停在 www，之后模拟无会话时跳到裸域登录。
+    let redirect = false;
+    await ctx.route(home, (route) => html(route, redirect ? '<script>location.replace("' + bare + 'index.php")</script>' : form));
+    await ctx.route(bare + 'index.php', (route) => html(route, form));
+    await ctx.route(bare + 'index.php?action=login', (route) => {
       const req = route.request();
       if (req.method() === 'POST') {
         const fields = new URLSearchParams(req.postData());
@@ -508,9 +513,10 @@ try {
         attempts.push([fields.get('cmdSubmit'), ok]);
         if (!ok) return html(route, '<p>Incorrect username or password</p>' + form);
       }
-      return html(route, confirmed ? signed : '<p>Loading</p>');
+      return html(route, '<script>location.replace("/track/index.php")</script>');
     });
-    await ctx.route(list, (route) => html(route, submissions));
+    await ctx.route(board, (route) => html(route, confirmed ? signed : '<p>Loading</p>'));
+    await ctx.route(board + '?mode=c', (route) => html(route, submissions));
     await p.goto(base + 'popup.html');
     await p.evaluate(async (url) => {
       chrome.tabs.query = async () => [{ id: 1, url }];
@@ -518,15 +524,16 @@ try {
       globalThis.requests = [];
       chrome.permissions.request = async ({ origins }) => { requests.push(origins); return true; };
       await import('./popup.js?mock-inderscience');
-    }, home);
+    }, bare);
     await p.click('#hereSession');
     await p.waitForSelector('#here .slim');
     await idle(12000);
-    assert.deepEqual(await p.evaluate(() => globalThis.requests), [[home + '*']]);
+    assert.deepEqual(await p.evaluate(() => globalThis.requests), [inderscienceOrigins]);
     const expired = (await send('state')).platforms.inderscience;
     assert.equal(expired.status, 'need-human', expired.message);
     assert.match(expired.message, /请登录一次 Inderscience/);
     assert.ok(!expired.windowId && !ctx.pages().some((t) => t.url() === home));
+    redirect = true;
     await open('accounts/other-publishers');
     await p.waitForSelector('[data-session=inderscience] [data-edit]');
     assert.ok((await send('saveCred', { id: 'inderscience', username: 'demo_author', password: 'wrong' })).ok);
@@ -537,7 +544,7 @@ try {
     await idle();
     assert.deepEqual(attempts, [['Log in', false]]);
     const manual = await ctx.newPage();
-    await manual.goto(home);
+    await manual.goto(bare + 'index.php');
     await manual.fill('[name=txtUsername]', 'demo_author');
     await manual.fill('[name=txtPassword]', 'offline-only');
     await manual.click('[value="Log in"]');
@@ -558,10 +565,11 @@ try {
     assert.equal(result.platforms.inderscience.status, 'ok', result.platforms.inderscience.message);
     assert.equal(result.platforms.inderscience.count, 1);
     assert.equal(result.items['inderscience:TEST-71'].status, 'Author Revising');
+    assert.equal(result.items['inderscience:TEST-71'].url, list);
     assert.ok(!result.items['inderscience:TEST-72']);
     assert.deepEqual(attempts, [['Log in', false], ['Log in', true], ['Log in', true]]);
     assert.deepEqual(await sw.evaluate(() => indWindows), ['minimized', 'minimized', 'minimized']);
-    assert.ok(!ctx.pages().some((t) => t.url().startsWith(home)));
+    assert.ok(!ctx.pages().some((t) => t.url() === home || t.url().startsWith(bare)));
     assert.ok((await send('session', { id: 'inderscience', connect: false })).ok);
     await open('settings');
     console.log('✓ Inderscience 仅授权本站、无账号关窗、错密停试、手动登录确认身份、最小化续登、2 行只存 1 篇作者稿');
