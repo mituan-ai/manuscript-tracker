@@ -222,9 +222,9 @@ export default {
     await ctx.setState({ siteOf, sites, siteNames });
     const stats = `role=all total=${data.total ?? '?'} hits=${data.hits.length} drafts=${drafts} fallback=${fallback} skipped=${skipped.length}`;
     await ctx.log(B(`${stats}，${items.length} 篇，在审 ${active.length} 篇，ScholarOne 站点：${sites.join('、') || '无'}`, `${stats}, ${items.length} manuscripts, ${active.length} active, ScholarOne sites: ${sites.join(', ') || 'none'}`));
-    // 草稿、缺字段、重复稿号都不能作为旧记录不属于本账号的证据。
+    // 已识别的草稿计入看板总数。至少有一篇正式稿，且没有漏读或重复稿号，才能确认归属。
     const complete = data.exact && !data.partial && items.length > 0 && data.total === data.hits.length &&
-      items.length === data.hits.length && new Set(items.map((it) => it.key)).size === items.length;
+      items.length + drafts === data.hits.length && new Set(items.map((it) => it.key)).size === items.length;
     return { items, warnings, rexOwner: data.owner, rexComplete: complete };
   },
 };

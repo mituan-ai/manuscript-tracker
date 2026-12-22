@@ -211,24 +211,66 @@ test('ReX 跨账号合并备份按本机账号展示，只合并合法的归属�
   assert.deepEqual(resolveItems({ ...local, ...add }).map((it) => it.key), ['rex:A', 'rex:AB']);
 });
 
-test('R2 ReX 只有账号稳定且完整的非空结果能隐藏无标记旧稿，其他查询保持原来的可见性', async (t) => {
+test('ReX 换号时 34 条里含 1 篇草稿，显示 B 的 33 篇正式稿并隐藏 A', async (t) => {
+  const { mem, query, visible } = accountStore(t);
+  await query('a', [card('A')]);
+  const accountA = mem.rexAccount;
+  const papers = Array.from({ length: 33 }, (_, i) => card('B-' + i));
+  await query('b', [...papers, card('draft', 'Draft')]);
+  assert.equal(visible().length, 33);
+  assert.notEqual(mem.rexAccount, accountA);
+  assert.ok(mem.items['rex:A'].rexHidden);
+  assert.ok(!mem.items['rex:draft']);
+  assert.ok(visible().every((it) => it.rexOwners.includes(mem.rexAccount)));
+});
+
+test('ReX 换号时 B 有缺字段行，显示全部可读稿件，不切换账号或改归属', async (t) => {
+  const { mem, query, visible } = accountStore(t);
+  await query('a', [card('A'), card('AB')]);
+  const accountA = mem.rexAccount;
+  await query('b', [card('B-1'), {}, card('AB'), card('B-2')]);
+  assert.deepEqual(visible().map((it) => it.manuscriptId), ['A', 'AB', 'B-1', 'B-2']);
+  assert.equal(mem.rexAccount, accountA);
+  assert.deepEqual(mem.items['rex:AB'].rexOwners, [accountA]);
+  assert.equal(mem.items['rex:B-1'].rexOwners, undefined);
+  assert.equal(mem.items['rex:B-2'].rexOwners, undefined);
+});
+
+test('ReX 换号时不完整查询恢复读到的 B 旧稿，不恢复未读到的 B 稿件', async (t) => {
+  const { mem, query, visible } = accountStore(t);
+  await query('b', [card('B-1'), card('B-2')]);
+  const accountB = mem.rexAccount;
+  await query('a', [card('A')]);
+  const accountA = mem.rexAccount;
+  assert.deepEqual(visible().map((it) => it.manuscriptId), ['A']);
+  assert.deepEqual(await query('b', [card('B-1'), card('B-1')]), []);
+  assert.deepEqual(visible().map((it) => it.manuscriptId), ['B-1', 'A']);
+  assert.equal(mem.rexAccount, accountA);
+  assert.deepEqual(mem.items['rex:B-1'].rexOwners, [accountB]);
+});
+
+test('R2 ReX 只有账号稳定且完整的非空结果能隐藏无标记旧稿，读到的旧稿始终可见', async (t) => {
   const { mem, query, visible } = accountStore(t);
   const old = card('old'), fresh = card('fresh');
   await query(undefined, [old]);
   const hasOld = () => visible().some((it) => it.manuscriptId === 'old');
   for (const args of [
     [undefined, [fresh]], ['a', []], ['a', [fresh], null], ['a', [fresh], 2], ['a', [fresh, {}]],
-    ['a', [fresh, card('D', 'Draft')]], ['a', [fresh], 1, 'b'], ['a', [fresh, fresh]],
+    ['a', [card('D', 'Draft')]], ['a', [fresh], 1, 'b'], ['a', [fresh, fresh]],
     ['a', [fresh], { value: 1, relation: 'gte' }], ['a', [fresh], 2, 'a', { total: 3, hits: [card('last')] }],
   ]) {
     await query(...args);
     assert.ok(hasOld(), JSON.stringify(args));
   }
   await query('a', [fresh]);
-  assert.equal(hasOld(), false);
-  for (const args of [['b', [old], 2], [undefined, [old]], ['b', []]]) {
+  await query('b', []);
+  assert.deepEqual(visible().map((it) => it.manuscriptId), ['fresh']);
+  for (const args of [['b', [old], 2], [undefined, [old]]]) {
+    assert.equal(hasOld(), false);
     await query(...args);
-    assert.deepEqual(visible().map((it) => it.manuscriptId), ['fresh']);
+    assert.deepEqual(visible().map((it) => it.manuscriptId), ['old', 'fresh']);
+    assert.equal(mem.items['rex:old'].rexOwners, undefined);
+    await query('a', [fresh]);
   }
   assert.deepEqual(await query('b', [old]), []);
   assert.equal(hasOld(), true);
