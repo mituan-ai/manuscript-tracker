@@ -18,6 +18,12 @@
   let lang = html.dataset.lang === 'zh' ? 'zh' : 'en';
   const L = (zh, en) => (lang === 'zh' ? zh : en);
 
+  // 两组等宽标识首尾相接，滚动由 CSS 控制。
+  const logos = $('.logos');
+  const copy = $('.logo-set', logos).cloneNode(true);
+  copy.setAttribute('aria-hidden', 'true');
+  logos.append(copy);
+
   // 页面标题和分享信息：英文就是 index.html 里写的，中文在这里
   const META = {
     en: {
@@ -109,6 +115,7 @@
   // 切换语言：静态文字由 CSS 按 <html data-lang> 显示，其余在这里刷新
   const ARIA = [
     ['a.brand', 'mituan 投稿追踪', 'mituan Manuscript Tracker'],
+    ['.logos', '支持的出版社与投稿平台', 'Supported publishers and submission platforms'],
     ['.browsers', '选择浏览器', 'Choose your browser'],
   ];
   function applyLang() {

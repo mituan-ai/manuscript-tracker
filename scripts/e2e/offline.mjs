@@ -2114,6 +2114,49 @@ try {
   }
   assert.deepEqual(errors.filter((e) => e !== 'e2e-crash'), []); // 上面故意触发的异常
   console.log('✓ 设置页、可见版本已读、稿件定位和弹窗键盘访问');
+
+  // 按官网构建时的路径提供本地资源，不查询商店，也不依赖 dist 里的旧构建。
+  const home = await ctx.newPage();
+  await home.route('https://site.test/**', (route) => {
+    const path = new URL(route.request().url()).pathname.slice(1);
+    const shared = { 'base.css': 'ui/style.css', 'theme.js': 'ui/theme.js', 'logo.svg': 'ui/logo.svg', 'icon-128.png': 'icons/128.png' };
+    return route.fulfill({ path: join(root, shared[path] || (path.startsWith('fonts/') ? 'ui/' : 'site/') + path) });
+  });
+  await home.goto('https://site.test/index.html');
+  await home.evaluate(() => document.fonts.ready);
+  const band = home.locator('.logos');
+  const sources = await home.locator('#support img, #support use').evaluateAll((els) =>
+    els.map((el) => el.getAttribute('src') || el.getAttribute('href').split('#')[0]).sort());
+  assert.equal(sources.length, 32);
+  assert.equal(await band.locator('.logo-set').count(), 2);
+  assert.equal(await band.locator('.logo-set').last().getAttribute('aria-hidden'), 'true');
+  for (const group of await band.locator('.logo-set').all()) {
+    assert.deepEqual(await group.locator('img').evaluateAll((imgs) =>
+      imgs.filter((img) => img.naturalWidth).map((img) => img.getAttribute('src')).sort()), sources);
+  }
+  for (const width of [1440, 1161, 1024, 768, 641, 390, 320]) {
+    await home.setViewportSize({ width, height: 900 });
+    const lists = await home.locator('#support .jlist').evaluateAll((uls) => uls.map((ul) => {
+      const range = document.createRange();
+      const lines = [...ul.children].reduce((sum, li) => {
+        range.selectNodeContents(li);
+        return sum + range.getClientRects().length;
+      }, 0);
+      return { lines, titles: ul.innerText };
+    }));
+    assert.equal(lists.length, 20);
+    for (const { lines, titles } of lists) assert.ok(lines > 0 && lines <= 4, `${width}px 下共 ${lines} 行：\n${titles}`);
+    assert.ok(await home.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth));
+    assert.ok(await band.evaluate((el) => [...el.querySelectorAll('img')].every((img) => img.offsetHeight <= el.offsetHeight &&
+      Math.abs(img.getBoundingClientRect().top + img.height / 2 - el.getBoundingClientRect().top - el.offsetHeight / 2) < 1)));
+  }
+  assert.equal(await band.evaluate((el) => el.getAnimations().length), 1);
+  await home.locator('.logoband').hover();
+  assert.equal(await band.evaluate((el) => getComputedStyle(el).animationPlayState), 'paused');
+  await home.emulateMedia({ reducedMotion: 'reduce' });
+  assert.equal(await band.evaluate((el) => el.getAnimations().length), 0);
+  await home.close();
+  console.log('✓ 官网标识带单行滚动、悬停暂停和减少动效，支持范围各格刊名不超过四行');
 } finally {
   await ctx?.close();
   rmSync(extension, { recursive: true, force: true });
