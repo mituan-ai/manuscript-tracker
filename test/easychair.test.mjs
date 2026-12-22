@@ -52,6 +52,7 @@ test('EasyChair 只申请本站可选权限，账号只给 HTTPS 登录入口', 
     assert.ok(!credentialOriginOk('easychair', url));
   }
   assert.ok(credentialOriginOk('easychair', login + '?next=demo'));
+  assert.ok(credentialOriginOk('easychair', login + '_timeout'));
   for (const url of [home, board, login + '-other']) assert.ok(!credentialOriginOk('easychair', url));
   const cred = { username: 'demo@example.invalid', password: 'offline' };
   assert.equal(cleanVault({ creds: { easychair: cred } }).creds.easychair.username, cred.username);
@@ -128,7 +129,7 @@ test('EasyChair 会议结构不明、稿件缺字段，保存只有标签的诊�
 });
 
 test('EasyChair 登录页、401 和同网址登录表单仅尝试续登一次，区分错密、超时、缺表单', async () => {
-  for (const response of [{ url: login }, { status: 401 }, '<form><input name="password"></form>']) {
+  for (const response of [{ url: login }, { url: login + '_timeout' }, { status: 401 }, '<form><input name="password"></form>']) {
     const ctx = context({ [home]: response });
     let windows = 0;
     ctx.signIn = async (opts) => {
