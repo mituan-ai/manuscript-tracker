@@ -39,17 +39,9 @@
 
 ## 支持范围
 
-**主要出版社**　IEEE、Elsevier、Springer Nature、Science、PLOS、Frontiers、Wiley、MDPI、Taylor & Francis、ACS、PNAS、IOP、AIP、APS、Sage、Oxford
+**IEEE**（TPAMI、TII、ICRA、CDC）、**Elsevier**、**Springer Nature**、**Science**、**Cell Press**、**PLOS**、**Frontiers**、**Wiley**、**MDPI**、**Taylor & Francis**、**ACS**、**PNAS**、**OpenReview**（ICLR、NeurIPS、ICML、TMLR）、**IOP**、**AIP**、**APS**、**Sage**、**Oxford**、**Cambridge**、**IFAC**（Automatica、Control Engineering Practice、IFAC World Congress、IFAC SYSID）。
 
-**会议**
-
-- **OpenReview**　ICLR、NeurIPS、ICML、TMLR
-- **PaperCept**　ICRA、IROS、CDC、ACC
-
-**其他**
-
-- **投稿系统**　ScholarOne、Editorial Manager、OJS、EasyChair
-- **出版社**　Cambridge、The BMJ、Cell Press、Wolters Kluwer、AMS、SIAM、AGU、ASM、GSA、A&A、Inderscience、IFAC、TCCT、SciELO、Duke UP
+还支持 The BMJ、Wolters Kluwer、AMS、SIAM、AGU、ASM、GSA、A&A、Inderscience、TCCT（中国控制会议）、EasyChair、SciELO 和 Duke UP。
 
 **暂不支持**　知网、玛格泰克
 

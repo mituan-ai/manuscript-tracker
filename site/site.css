@@ -142,15 +142,15 @@ html[data-lang="en"] .mock-top .brand .product { font-size: 14px; }
 
 /* ───── 支持范围 ───── */
 #support h2 { line-height: 1.4; text-wrap: balance; }
-.pubs, .support-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; background: var(--line); border-block: 1px solid var(--line-strong); }
-.pubs { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-.pub { background: var(--bg); padding: 24px 18px; }
+.pubs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1px; background: var(--line); border-block: 1px solid var(--line-strong); }
+.pub { container-type: inline-size; background: var(--bg); padding: 24px 16px; }
 .pub-logo { display: flex; align-items: center; height: 48px; margin-bottom: 12px; }
 .pub-logo svg { display: block; width: auto; max-width: 100%; }
 .pub-logo--ieee svg { height: 32px; }
 .pub-logo--elsevier svg { height: 24px; }
 .pub-logo--springer-nature svg { height: 21px; }
 .pub-logo--science svg { height: 32px; }
+.pub-logo--cell-press svg { height: 28px; --logo-ink: var(--text); } /* 原图为白色 */
 .pub-logo--plos svg { height: 38px; }
 .pub-logo--frontiers svg { height: 32px; }
 .pub-logo--wiley svg { height: 27px; }
@@ -163,21 +163,36 @@ html[data-lang="en"] .mock-top .brand .product { font-size: 14px; }
 .pub-logo--aps svg { height: 48px; }
 .pub-logo--sage svg { height: 32px; }
 .pub-logo--oxford svg { height: 40px; }
-:root[data-theme="dark"] .pub-logo { --logo-ink: var(--text); }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .pub-logo { --logo-ink: var(--text); } }
-.jlist { list-style: none; margin: 0; padding: 0; font: 600 15.5px/1.55 var(--serif); overflow-wrap: anywhere; text-wrap: balance; }
-.jlist li { padding-left: .8em; text-indent: -.8em; }
+.pub-logo--cambridge svg { height: 33px; }
+.pub-logo--ifac svg { height: 48px; }
+:root[data-theme="dark"] #support { --logo-ink: var(--text); --logo-paper: var(--bg); --logo-filter: invert(1) hue-rotate(180deg) brightness(1.5); }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) #support { --logo-ink: var(--text); --logo-paper: var(--bg); --logo-filter: invert(1) hue-rotate(180deg) brightness(1.5); }
+}
+.jlist { list-style: none; margin: 0; padding: 0; font: 600 15.5px/1.55 var(--serif); }
 .jlist li + li { margin-top: 5px; }
-.conference-title { margin: 36px 0 16px; }
-.conferences { border-bottom: 0; }
-.conferences .pub-logo { font: 600 24px/1.25 var(--display); margin-top: 0; }
-.other-sites { margin: 16px 0 0; }
-.other-sites dt { font: 600 15.5px/1.5 var(--display); }
-.other-sites dd { margin: 4px 0 0; line-height: 2; text-wrap: balance; }
-.other-sites dd + dt { margin-top: 16px; }
-.other-sites dd span { display: inline-block; font: 600 15.5px/1.55 var(--serif); padding: 1px 7px; background: var(--soft); border-radius: 4px; }
-.nosup p { margin: 16px 0 0; }
-.ask-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
+/* 按单格可用宽度切换刊名与缩写，缩写保留完整刊名。 */
+.jlist abbr { display: none; text-decoration: none; }
+@container (width < 390px) {
+  .jlist .long span { display: none; }
+  .jlist .long abbr { display: inline; }
+}
+@container (width < 280px) {
+  .jlist span { display: none; }
+  .jlist abbr { display: inline; }
+}
+@container (width < 240px) {
+  .jlist { font-size: 14.5px; line-height: 24px; }
+}
+.pub-marks { display: flex; flex-wrap: wrap; list-style: none; margin: 0; padding: 0; gap: 1px; background: var(--line); border-bottom: 1px solid var(--line-strong); }
+.pub-marks li { flex: 1 0 14%; min-width: 0; height: 78px; display: flex; align-items: center; justify-content: center; background: var(--bg); font: 600 22px/1 var(--display); }
+.pub-marks svg, .pub-marks img { width: auto; max-width: 82%; object-fit: contain; }
+.pub-marks svg { height: 26px; }
+.pub-marks svg[aria-label="ASM"], .pub-marks svg[aria-label="A&A"] { height: 32px; }
+.pub-marks img[alt="EasyChair"], .pub-marks img[alt="SciELO"] { filter: var(--logo-filter, none); }
+.ask-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; margin-top: 24px; }
+.ask-row p { margin: 0 auto 0 0; }
+
 /* 首屏下的出版社与投稿平台剪影。宽字标留出更多空间，按视觉大小微调高度。 */
 .logoband { margin-top: -88px; margin-bottom: 132px; }
 .logoband .logos { --logo-ink: var(--text); display: grid; grid-template-columns: .9fr 1.2fr 1.2fr .9fr 1fr 1.2fr .9fr;
@@ -330,6 +345,7 @@ footer { display: block; border-top: 1px solid var(--line); padding: 28px 0 40px
   .pubs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 980px) {
+  .pub-marks li { flex-basis: 19%; }
   .hero { grid-template-columns: minmax(0, 1fr); padding-top: 56px; gap: 56px; margin-bottom: 112px; }
   .shot { max-width: 560px; }
   .notice { right: 0; }
@@ -354,15 +370,20 @@ footer { display: block; border-top: 1px solid var(--line); padding: 28px 0 40px
   .links { display: none; }
   .navin .tools { margin-left: auto; }
 }
+@media (max-width: 760px) {
+  .ask-row { column-gap: 12px; font-size: 14px; }
+  .ask-row .btn { padding-inline: 10px; }
+}
 @media (max-width: 640px) {
   .wrap { padding-left: 16px; padding-right: 16px; }
   .hero { padding-top: 32px; gap: 40px; margin-bottom: 88px; }
   .head { margin-bottom: 24px; }
-  .pubs, .support-pair { grid-template-columns: minmax(0, 1fr); }
+  .pubs { grid-template-columns: minmax(0, 1fr); }
   .pub { padding: 18px 0; }
   .pub-logo { margin-bottom: 8px; }
-  .conference-title { margin: 28px 0 12px; }
-  .ask-row { column-gap: 12px; font-size: 14px; }
+  .pub-marks li { flex-basis: 32%; height: 68px; }
+  .pub-marks li:nth-last-child(-n+4) { flex-basis: 46%; }
+  .ask-row p { width: 100%; }
   h1, html[data-lang="en"] h1 { font-size: 38px; }
   h2 { font-size: 27px; }
   .lead { font-size: 16.5px; }

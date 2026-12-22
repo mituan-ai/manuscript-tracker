@@ -39,17 +39,9 @@
 
 ## Supported platforms
 
-**Major publishers** IEEE, Elsevier, Springer Nature, Science, PLOS, Frontiers, Wiley, MDPI, Taylor & Francis, ACS, PNAS, IOP, AIP, APS, Sage, Oxford
+**IEEE** (TPAMI, TII, ICRA, CDC), **Elsevier**, **Springer Nature**, **Science**, **Cell Press**, **PLOS**, **Frontiers**, **Wiley**, **MDPI**, **Taylor & Francis**, **ACS**, **PNAS**, **OpenReview** (ICLR, NeurIPS, ICML, TMLR), **IOP**, **AIP**, **APS**, **Sage**, **Oxford**, **Cambridge**, **IFAC** (Automatica, Control Engineering Practice, IFAC World Congress, IFAC SYSID).
 
-**Conferences**
-
-- **OpenReview** ICLR, NeurIPS, ICML, TMLR
-- **PaperCept** ICRA, IROS, CDC, ACC
-
-**Other**
-
-- **Submission systems** ScholarOne, Editorial Manager, OJS, EasyChair
-- **Publishers** Cambridge, The BMJ, Cell Press, Wolters Kluwer, AMS, SIAM, AGU, ASM, GSA, A&A, Inderscience, IFAC, TCCT, SciELO, Duke UP
+Also supported are The BMJ, Wolters Kluwer, AMS, SIAM, AGU, ASM, GSA, A&A, Inderscience, TCCT (Chinese Control Conference), EasyChair, SciELO and Duke UP.
 
 **Not yet supported** CNKI, Magtech
 
