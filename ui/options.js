@@ -65,20 +65,11 @@ function applyFocus() {
     box.scrollIntoView({ block: 'center', behavior: 'smooth' });
     box.classList.add('flash');
   } else if (f.family) {
+    if (['papercept', 'css', 'ras'].includes(f.id)) return openPapercept(f.id);
     const card = $(`.fam[data-family="${CSS.escape(f.family)}"]`);
     if (!card) return;
     expand(card, true);
     showWays(card);
-    if (['papercept', 'css', 'ras'].includes(f.id)) {
-      const block = $('[data-blk="papercept"]', card);
-      const slots = $$('.slot', block);
-      const target = slots.find((slot) => slot.dataset.cred === f.id) || slots.find((slot) => !slot.dataset.saved) || slots[0];
-      for (const slot of slots) if (!slot.dataset.saved) showForm(slot);
-      if (target.dataset.saved) $('[data-edit]', target).focus({ preventScroll: true });
-      else openForm(target);
-      block.scrollIntoView({ block: 'start' });
-      return;
-    }
     card.scrollIntoView({ block: 'start' });
     $('[data-expand]', card).focus({ preventScroll: true });
   }
@@ -505,7 +496,6 @@ const logoHtml = (f) => `<svg class="pub-logo pub-logo--${f.logo}" viewBox="${LO
 
 /** 接入块的小标题：一张卡里有几种接入方式时，说清楚这一块是什么。 */
 const BLOCK_TITLE = {
-  papercept: () => L('PaperCept 账号（TAC、TCST、L-CSS、RA-L 等期刊）', 'PaperCept accounts (TAC, TCST, L-CSS, RA-L and more)'),
   s1: (f) => f.id === 'other-publishers' ? L('ScholarOne（Sage、Oxford、Cambridge、The BMJ、SciELO、Duke UP）',
     'ScholarOne (Sage, Oxford, Cambridge, The BMJ, SciELO, Duke UP)') : L('ScholarOne 上的期刊', 'Journals on ScholarOne'),
   web: (f) => f.id === 'other-publishers' ? L('Editorial Manager（PLOS、Cell Press、Wolters Kluwer）',
@@ -518,7 +508,9 @@ function blockHtml(b, f) {
   const head = title ? `<div class="blk-title">${esc(title)}</div>` : '';
   const body =
     kind === 'cred' ? slotHtml(SLOT[key])
-    : kind === 'papercept' ? slotHtml(SLOT.css) + slotHtml(SLOT.ras)
+    : kind === 'papercept' ? `<div class="slot-head"><span class="label">PaperCept ${L('账号', 'accounts')}</span>
+        <span class="grow"></span><button type="button" class="sm ghost" data-papercept aria-controls="papercept-forms">${L('填写', 'Add')}</button></div>
+        <div id="papercept-forms" hidden>${slotHtml(SLOT.css)}${slotHtml(SLOT.ras)}</div>`
     : kind === 'ids' ? idSlotHtml(key)
     : kind === 'session' ? sessionHtml(key, f.id)
     : kind === 's1' ? (f.id === 'ieee' ? ieeeAdvanced() : `<div class="webs" data-s1></div><div class="small muted">${L('打开一次该期刊的作者中心（Author Center）即可加入。', 'Open the journal\'s Author Center once to add it.')}</div>`)
@@ -531,7 +523,7 @@ function blockHtml(b, f) {
 const orcid = { id: 'orcid', name: 'ORCID', adapters: [], blocks: [], tips: [] };
 const accountRows = [...FAMILIES, orcid];
 const conferenceNames = (names) => names.join(L('、', ', '));
-const shortcut = (name, id, target) => `<button class="platform-row shortcut" type="button" data-goto="#accounts/${id}" aria-controls="details-${target}">
+const shortcut = (name, id) => `<button class="platform-row shortcut" type="button" ${id === 'papercept' ? 'data-papercept aria-controls="papercept-forms"' : `data-goto="#accounts/${id}" aria-controls="details-${id}"`}>
   <span class="platform-name">${esc(name)}</span><span class="connect-label">${L('连接', 'Connect')}</span></button>`;
 
 function buildFamilies() {
@@ -555,8 +547,8 @@ function buildFamilies() {
       </div>
     </div>`;
   }).join('');
-  $('#conferences').innerHTML = shortcut(conferenceNames(['ICRA', 'IROS', 'CDC', 'ACC']), 'papercept', 'ieee');
-  $('#extra').innerHTML = shortcut(L('OpenReview（TMLR）', 'OpenReview (TMLR)'), 'openreview', 'openreview');
+  $('#conferences').innerHTML = shortcut(conferenceNames(['ICRA', 'IROS', 'CDC', 'ACC']), 'papercept');
+  $('#extra').innerHTML = shortcut(L('OpenReview（TMLR）', 'OpenReview (TMLR)'), 'openreview');
   $('#accountFoot').innerHTML = askLine();
   const root = $('#view-accounts');
   $('#extraBox').addEventListener('toggle', () => {
@@ -600,6 +592,18 @@ function showForm(slot) {
   form.hidden = false;
   form.dataset.open = '1';
   return form;
+}
+
+function openPapercept(id = 'css') {
+  const card = $('[data-family=ieee]');
+  expand(card, true);
+  const block = $('[data-blk=papercept]', card);
+  $('#papercept-forms').hidden = false;
+  $('[data-papercept]', block).hidden = true;
+  const target = $(`[data-cred=${id === 'ras' ? 'ras' : 'css'}]`, block);
+  for (const slot of $$('.slot', block)) if (!slot.dataset.saved) showForm(slot);
+  openForm(target);
+  block.scrollIntoView({ block: 'start', behavior: 'instant' });
 }
 
 function openForm(slot) {
@@ -740,8 +744,12 @@ function renderAccounts() {
     for (const blk of $$('.blk', card)) {
       const [kind, key] = blk.dataset.blk.split(':');
       const editing = blk.matches(':focus-within') || $('form[data-open="1"], [data-editing]', blk);
-      blk.classList.toggle('unused', hasCred && !active[blk.dataset.blk] && !editing);
-      if (kind === 'ids') renderIdSlot(blk, key);
+      blk.classList.toggle('unused', kind !== 'papercept' && hasCred && !active[blk.dataset.blk] && !editing);
+      if (kind === 'papercept') {
+        const visible = active.papercept || !!editing;
+        $('#papercept-forms').hidden = !visible;
+        $('[data-papercept]', blk).hidden = visible;
+      } else if (kind === 'ids') renderIdSlot(blk, key);
       else if (kind === 'session') renderSession(blk, key, fam.id);
       else if (kind === 's1' && fam.id !== 'ieee') setHtml($('[data-s1]', blk), s1SitesOf(fam).map(s1Html).join(''));
       else if (kind === 'web') {
@@ -1071,6 +1079,7 @@ function pillRunning(card) {
 async function onAccountClick(e) {
   if (e.target.closest('summary')) return;
   const t = e.target.closest('button');
+  if (t?.matches('[data-papercept]')) return openPapercept();
   const card = e.target.closest('.fam');
   if (!t || !card || t.closest('#orcidBox')) return;
   if (t.matches('[data-resolve]')) {

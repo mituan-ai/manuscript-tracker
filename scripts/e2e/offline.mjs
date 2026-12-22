@@ -1947,14 +1947,22 @@ try {
         const reasons = [...document.querySelectorAll('.summary [data-fix] button')].map((b) => {
           const rect = b.getBoundingClientRect();
           const label = b.closest('.summary').querySelector('[data-pill]').getBoundingClientRect();
-          return rect.left >= label.right || rect.top >= label.bottom;
+          return rect.left >= label.right || rect.top >= label.bottom || rect.right <= label.left;
         });
         return { heights: [...new Set(rows.map((r) => r.getBoundingClientRect().height))], reasons,
           overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth };
       });
-      assert.deepEqual(layout.heights, [width === 390 ? 82 : 64], '平台行高 ' + width);
+      assert.deepEqual(layout.heights, [width === 390 ? 76 : 64], '平台行高 ' + width);
       assert.deepEqual(layout.reasons, [true], '处理按钮遮住原因 ' + width);
       assert.ok(layout.overflow <= 0, '账号页横向溢出 ' + width);
+      if (width === 390) assert.ok(await p.locator('#mine .summary').evaluateAll((rows) => rows.every((row) => {
+        const rect = (selector) => row.querySelector(selector).getBoundingClientRect();
+        const status = rect('[data-pill]'), count = rect('[data-count]'), arrow = rect('.chevron'), box = row.getBoundingClientRect();
+        const action = rect('[data-fix]');
+        return Math.abs(status.right - count.right) < 1 && count.top > status.bottom && arrow.left > status.right &&
+          Math.abs(arrow.top + arrow.height / 2 - box.top - box.height / 2) < 1 &&
+          (!action.width || (rect('[data-user]').right <= action.left && action.right <= count.left));
+      })), '手机端账号、状态、稿件数和箭头应各自对齐且互不遮挡');
     }
     await row('wiley').locator('[data-resolve]').click();
     await expandedRow('wiley');
@@ -1971,14 +1979,24 @@ try {
     await row('other-publishers').locator('select[data-set-family=s1]').selectOption('tandf');
     await p.waitForSelector('[data-family=tandf] [data-s1site=demo]', { state: 'attached' });
     assert.equal((await send('state')).discovered.s1Families.demo, 'tandf');
-    await p.locator('#conferences .shortcut').click();
+    await toggle('ieee').click();
     await expandedRow('ieee');
-    for (const id of ['css', 'ras']) {
-      const form = p.locator('form[data-id=' + id + ']');
-      assert.equal(await form.count(), 1);
-      assert.ok(await form.isVisible());
+    assert.ok(await row('ieee').locator('[data-papercept]').isVisible());
+    assert.equal(await p.locator('#papercept-forms').isVisible(), false);
+    for (const alreadyOpen of [true, false, true]) {
+      if (!alreadyOpen) await toggle('ieee').click();
+      assert.equal(await toggle('ieee').getAttribute('aria-expanded'), String(alreadyOpen));
+      await p.locator('#conferences .shortcut').click();
+      await expandedRow('ieee');
+      for (const id of ['css', 'ras']) {
+        const form = p.locator('form[data-id=' + id + ']');
+        assert.equal(await form.count(), 1);
+        assert.ok(await form.isVisible());
+      }
+      assert.ok(await p.locator('form[data-id=css] input[name=username]').evaluate((i) =>
+        document.activeElement === i && i.getBoundingClientRect().top >= document.querySelector('.bar').getBoundingClientRect().bottom &&
+        i.getBoundingClientRect().bottom <= innerHeight));
     }
-    assert.ok(await p.locator('form[data-id=css] input[name=username]').evaluate((i) => document.activeElement === i));
     for (const id of ['css', 'ras']) {
       await p.evaluate(async (id) => {
         const { setCredential, removeCredential } = await import('../lib/vault.js');
