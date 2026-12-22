@@ -39,7 +39,7 @@ import { sealBackup, openBackup, mergeVault, newItems, cleanVault, cleanSettings
 import { serial, getSettings, saveSettings, getPlatformState, patchPlatformState, updatePlatformState, setPlatformStatus, snapshot, applyResults, markSeen, setManualEnd, deleteItems, updateItems, clearLocal, log } from './lib/store.js';
 import { getWorker, isWorkerTab, onWorkerPage, onWorkerAttempt, closeAllWorkers, closeHandedWindow, signInWindow } from './lib/worker.js';
 import { stageOf, STAGES, resolveItems, workId, sameSubmission, canNotify } from './lib/normalize.js';
-import { familyOf, familyOfS1, makeS1Clues, FAMILY_CHOICES, ACCOUNT_LABEL, PLATFORM_NAME, needsYou, problems } from './lib/view.js';
+import { familyOf, familyOfS1, s1ProblemFamily, makeS1Clues, FAMILY_CHOICES, ACCOUNT_LABEL, PLATFORM_NAME, needsYou, problems } from './lib/view.js';
 import { L, B, loc, pair, mapB, setLang, resolveLang } from './lib/i18n.js';
 
 // 顺序有意义：ReX 先跑，ScholarOne 才知道要查哪些站点
@@ -327,7 +327,8 @@ async function notifyAttention(adapter, e) {
   const started = epoch;
   if (!(await getSettings()).notify) return;
   await syncLang();
-  const id = e.windowId ? `window:${e.windowId}` : `account:${e.action?.family || familyOf(adapter.id).id}:${Date.now()}`;
+  const family = !e.windowId && adapter.id === 'scholarone' ? s1ProblemFamily(await uiState(), e.code).id : e.action?.family || familyOf(adapter.id).id;
+  const id = e.windowId ? `window:${e.windowId}` : `account:${family}:${Date.now()}`;
   if (clearing || started !== epoch) return;
   chrome.notifications.create(id, {
     type: 'basic',

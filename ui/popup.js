@@ -243,8 +243,8 @@ async function detectHere(s) {
     if (need && platform && !s.creds.creds[need[1]]) {
       const fam = familyById(need[2]);
       here(`<div class="card here">
-        <div class="here-head"><span class="ico">${ICON.search}</span><div class="grow"><b>${L(`追踪这个网站上的稿件`, `Track your manuscripts on this site`)}</b><div class="small">${L(`在这里登录一次，或在追踪面板「${esc(fam.name)}」卡里填写${esc(ACCOUNT_LABEL[platform])}。`, `Sign in here once, or add your ${esc(ACCOUNT_LABEL[platform])} on the ${esc(fam.name)} card in the dashboard.`)}</div></div></div>
-        <button class="primary" type="button" data-panel="#accounts/${fam.id}">${L('去填写', 'Add it')}</button>
+        <div class="here-head"><span class="ico">${ICON.search}</span><div class="grow"><b>${L(`追踪这个网站上的稿件`, `Track your manuscripts on this site`)}</b><div class="small">${L(`在这里登录一次，或在追踪面板「${esc(fam.name)}」中填写${esc(ACCOUNT_LABEL[platform])}。`, `Sign in here once, or add your ${esc(ACCOUNT_LABEL[platform])} under ${esc(fam.name)} in the dashboard.`)}</div></div></div>
+        <button class="primary" type="button" data-panel="#accounts/${need[2]}">${L('去填写', 'Add it')}</button>
       </div>`);
     }
     return;
@@ -328,10 +328,10 @@ let grantPattern = null; // 「允许后台更新」要请求的网站
 const EM_FAMILIES = ['elsevier', 'springer-nature', 'other-publishers'];
 // 要填账号的平台：网站 → [账号 id, 所在的卡]（账号的叫法用 ACCOUNT_LABEL，和账号页一致）
 const ACCOUNT_HOSTS = [
-  [/^(ifac-sms\.org|ifac\.papercept\.net)$/i, 'paperplaza', 'societies'],
+  [/^(ifac-sms\.org|ifac\.papercept\.net)$/i, 'paperplaza', 'paperplaza'],
   [/^publishingportal\.ieee\.org$/i, 'ieee', 'ieee'],
-  [/^css\.paperplaza\.net$/i, 'css', 'ieee'],
-  [/^ras\.papercept\.net$/i, 'ras', 'ieee'],
+  [/^css\.paperplaza\.net$/i, 'css', 'css'],
+  [/^ras\.papercept\.net$/i, 'ras', 'ras'],
 ];
 
 async function amsHere(s, tab) {

@@ -245,7 +245,7 @@ try {
     assert.match(expired.message, /请登录一次 Frontiers/);
     assert.ok(!expired.windowId && !ctx.pages().some((t) => t.url() === login));
     assert.deepEqual(attempts, []);
-    await open('accounts/other-publishers');
+    await open('accounts/frontiers');
     await p.waitForSelector('[data-session=frontiers] [data-edit]');
     assert.ok((await send('saveCred', { id: 'frontiers', username: 'demo@example.invalid', password: 'wrong' })).ok);
     await idle(12000);
@@ -362,7 +362,7 @@ try {
     const backup = await send('exportBackup', { password: 'ams-backup' });
     assert.ok(backup.ok);
     assert.doesNotMatch(JSON.stringify([state, backup.text, await sw.evaluate(() => chrome.storage.local.get(null))]), /testOnlySecret|customerA/);
-    await open('accounts/other-publishers');
+    await open('accounts/ams');
     await p.click('[data-blk="ids:ams"] [data-ids-edit]');
     const field = p.locator('form[data-ids=ams] textarea');
     assert.equal(await field.inputValue(), link + '\ncustomerA ART-123');
@@ -438,7 +438,7 @@ try {
     assert.equal(expired.status, 'need-human', expired.message);
     assert.match(expired.message, /请登录一次 EasyChair/);
     assert.ok(!expired.windowId && !ctx.pages().some((tab) => tab.url() === login));
-    await open('accounts/societies');
+    await open('accounts/easychair');
     await p.waitForSelector('[data-session=easychair] [data-edit]');
     assert.ok((await send('saveCred', { id: 'easychair', username: 'demo@example.invalid', password: 'wrong' })).ok);
     await idle(12000);
@@ -534,7 +534,7 @@ try {
     assert.match(expired.message, /请登录一次 Inderscience/);
     assert.ok(!expired.windowId && !ctx.pages().some((t) => t.url() === home));
     redirect = true;
-    await open('accounts/other-publishers');
+    await open('accounts/inderscience');
     await p.waitForSelector('[data-session=inderscience] [data-edit]');
     assert.ok((await send('saveCred', { id: 'inderscience', username: 'demo_author', password: 'wrong' })).ok);
     await idle(12000);
@@ -646,7 +646,7 @@ try {
     assert.match(expired.message, /请登录一次 Science/);
     assert.ok(!expired.windowId && !ctx.pages().some((t) => t.url().startsWith(home)));
     assert.deepEqual(attempts, []);
-    await open('accounts/other-publishers');
+    await open('accounts/science');
     await p.waitForSelector('[data-session=science] [data-edit]');
     assert.ok((await send('saveCred', { id: 'science', username: 'author@example.invalid', password: 'wrong' })).ok);
     await idle(12000);
@@ -1875,6 +1875,120 @@ try {
     await idle();
     assert.deepEqual(await sw.evaluate(() => globalThis.journalQueries), [pnasUrl]);
     console.log('✓ PNAS 单独断开、备份往返、旧备份不重连、按域名授权，保留 AIP 账号、旧键稿件和手选归属');
+  }
+  {
+    await open('settings');
+    await sw.evaluate(async () => {
+      await chrome.storage.local.clear();
+      await chrome.storage.local.set({ settings: { notify: false } });
+    });
+    await open('accounts');
+    await p.waitForSelector('#mineBox', { state: 'hidden' });
+    await p.waitForSelector('#more [data-family=ieee]');
+    const row = (id) => p.locator('[data-family="' + id + '"]');
+    const toggle = (id) => row(id).locator('[data-expand]');
+    const expandedRow = async (id) => {
+      await row(id).locator('[data-expand][aria-expanded=true]').waitFor();
+      assert.equal(await p.locator('.fam.open').count(), 1);
+      assert.equal(await p.locator('.fam .body:visible').count(), 1);
+      assert.equal(await row(id).locator('.body').isVisible(), true);
+    };
+    assert.equal(await p.locator('#mineBox').isVisible(), false);
+    assert.equal(await p.locator('#extraBox').evaluate((box) => box.open), false);
+    assert.equal(await p.locator('#more .fam').count(), 12);
+    assert.equal(await p.locator('#conferences .platform-row:visible').count(), 2);
+    await toggle('ieee').focus();
+    await p.keyboard.press('Tab');
+    assert.ok(await toggle('elsevier').evaluate((b) => document.activeElement === b));
+    await p.keyboard.press('Enter');
+    await expandedRow('elsevier');
+    await p.keyboard.press('Space');
+    assert.equal(await toggle('elsevier').getAttribute('aria-expanded'), 'false');
+    await toggle('wiley').click();
+    await expandedRow('wiley');
+    await toggle('ieee').click();
+    await expandedRow('ieee');
+    const user = row('ieee').locator('form[data-id=scholarone] [name=username]');
+    await user.fill('typed@example.test');
+    await user.evaluate((input) => input.setSelectionRange(2, 5));
+    await sw.evaluate(() => chrome.storage.local.set({
+      'state:wiley': { connected: true },
+      'state:aip': { connected: true, sites: { 'www.pnascentral.org': { journal: 'PNAS', okAt: 1 } } },
+      'state:science': { connected: true },
+      'state:scholarone': { families: { demo: 'other-publishers' } },
+      settings: { notify: false, scholaroneSites: ['demo'] },
+      platforms: { science: { status: 'auth-rejected' }, wiley: { status: 'ok', lastRunAt: Date.now() } },
+      items: { 'rex:DEMO': { key: 'rex:DEMO', platform: 'rex', status: 'Under Review' } },
+    }));
+    await p.waitForSelector('#mine [data-family=ieee]');
+    const checkDraft = async () => {
+      await expandedRow('ieee');
+      assert.deepEqual(await user.evaluate((input) => [input.value, document.activeElement === input, input.selectionStart, input.selectionEnd]),
+        ['typed@example.test', true, 2, 5]);
+    };
+    await checkDraft();
+    await sw.evaluate(() => chrome.storage.local.set({ platforms: { wiley: { status: 'auth-rejected' } } }));
+    await p.waitForSelector('#mine .fam:first-child[data-family=wiley]');
+    await checkDraft();
+    await p.evaluate(async () => {
+      const { setCredential } = await import('../lib/vault.js');
+      await setCredential('wiley', 'author@example.test', 'test-only');
+    });
+    await p.waitForFunction(() => document.querySelector('[data-family=wiley] [data-user]').innerText === 'aut***@…');
+    await checkDraft();
+    await toggle('ieee').click();
+    assert.equal(await p.locator('.tips[open]').count(), 0);
+    await p.locator('#extraBox > summary').click();
+    for (const width of [1440, 1024, 768, 390]) {
+      await p.setViewportSize({ width, height: 850 });
+      const layout = await p.evaluate(async () => {
+        await document.fonts.ready;
+        const rows = [...document.querySelectorAll('.fam, .shortcut, #extraBox > summary')].filter((r) => r.offsetHeight);
+        const reasons = [...document.querySelectorAll('.summary [data-fix] button')].map((b) => {
+          const rect = b.getBoundingClientRect();
+          const label = b.closest('.summary').querySelector('[data-pill]').getBoundingClientRect();
+          return rect.left >= label.right || rect.top >= label.bottom;
+        });
+        return { heights: [...new Set(rows.map((r) => r.getBoundingClientRect().height))], reasons,
+          overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth };
+      });
+      assert.deepEqual(layout.heights, [width === 390 ? 82 : 64], '平台行高 ' + width);
+      assert.deepEqual(layout.reasons, [true], '处理按钮遮住原因 ' + width);
+      assert.ok(layout.overflow <= 0, '账号页横向溢出 ' + width);
+    }
+    await row('wiley').locator('[data-resolve]').click();
+    await expandedRow('wiley');
+    assert.ok(await row('wiley').locator('input[name=username]').evaluate((i) => document.activeElement === i));
+    await p.setViewportSize({ width: 1024, height: 850 });
+    await p.locator('#extra .shortcut').click();
+    await expandedRow('openreview');
+    assert.equal(await p.locator('form[data-id=openreview]').count(), 1);
+    for (const [old, id] of Object.entries({ springer: 'springer-nature', snapp: 'springer-nature', aip: 'aip', iop: 'iop',
+      aps: 'aps', ifac: 'paperplaza', societies: 'paperplaza', tcct: 'tcct', other: 'other-sites', 'other-publishers': 'other-publishers' })) {
+      await open('accounts/' + old);
+      await expandedRow(id);
+    }
+    await row('other-publishers').locator('select[data-set-family=s1]').selectOption('tandf');
+    await p.waitForSelector('[data-family=tandf] [data-s1site=demo]', { state: 'attached' });
+    assert.equal((await send('state')).discovered.s1Families.demo, 'tandf');
+    await p.locator('#conferences .shortcut').click();
+    await expandedRow('ieee');
+    for (const id of ['css', 'ras']) {
+      const form = p.locator('form[data-id=' + id + ']');
+      assert.equal(await form.count(), 1);
+      assert.ok(await form.isVisible());
+    }
+    assert.ok(await p.locator('form[data-id=css] input[name=username]').evaluate((i) => document.activeElement === i));
+    for (const id of ['css', 'ras']) {
+      await p.evaluate(async (id) => {
+        const { setCredential, removeCredential } = await import('../lib/vault.js');
+        await removeCredential(id === 'css' ? 'ras' : 'css');
+        await setCredential(id, '10001', 'test-only');
+      }, id);
+      await p.waitForSelector('[data-cred=' + id + '][data-saved="1"]');
+      assert.equal(await p.locator('#conferences .shortcut').isVisible(), false);
+    }
+    console.log('✓ 账号页单列行高与键盘、跨组刷新保留焦点和选区、旧链接、ScholarOne 改归属、PaperCept 共用表单');
   }
   assert.deepEqual(errors.filter((e) => e !== 'e2e-crash'), []); // 上面故意触发的异常
   console.log('✓ 设置页、可见版本已读、稿件定位和弹窗键盘访问');

@@ -163,7 +163,17 @@ test('缺账号、要登录：有在审稿件时要你处理（指到账号页�
 });
 
 test('账号分组：按出版社，网站和 ScholarOne 期刊按归属分卡', () => {
-  assert.deepEqual(FAMILIES.map((f) => f.id), ['ieee', 'elsevier', 'springer-nature', 'wiley', 'mdpi', 'pnas', 'aip', 'siam', 'agu', 'asm', 'gsa', 'other-publishers', 'societies', 'other-sites']);
+  assert.deepEqual(FAMILIES.filter((f) => f.main).map((f) => f.id),
+    ['ieee', 'elsevier', 'springer-nature', 'wiley', 'mdpi', 'tandf', 'acs', 'science', 'pnas', 'frontiers', 'aip', 'aps']);
+  assert.deepEqual(FAMILIES.filter((f) => !f.main).map((f) => f.id),
+    ['openreview', 'other-publishers', 'iop', 'ams', 'siam', 'agu', 'asm', 'gsa', 'nestor', 'inderscience', 'easychair', 'paperplaza', 'tcct', 'other-sites']);
+  for (const [id, family] of Object.entries({ springer: 'springer-nature', snapp: 'springer-nature', papercept: 'ieee',
+    css: 'ieee', ras: 'ieee', societies: 'paperplaza', ifac: 'paperplaza', other: 'other-sites', emsubmit: 'elsevier' }))
+    assert.equal(familyById(id).id, family);
+  assert.equal(familyOfS1('demo', { chosen: { demo: 'tandf' } }).id, 'tandf');
+  assert.equal(familyOfItem({ platform: 'ras' }).id, 'ieee');
+  assert.equal(familyOfItem({ platform: 'openreview' }).id, 'openreview');
+  assert.equal(FAMILIES.flatMap((f) => f.blocks).filter((b) => b === 'papercept').length, 1);
   assert.equal(familyOf('web').id, 'other-sites');
   assert.equal(familyOf('css').id, 'ieee');
   assert.equal(familyOf('aip').id, 'aip');

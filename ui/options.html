@@ -80,41 +80,46 @@
     .onboard .picks button svg.pub-logo { width: auto; }
     .onboard .picks-more { color: var(--muted); }
 
-    /* 账号：连上的平台是卡片（你自己的东西），没连的平台是一张写在纸上的目录，点「连接」就地展开 */
-    .intro { display: flex; align-items: center; gap: 9px; margin: 0; padding: 0 2px; font-size: 13px; color: var(--muted); }
-    .intro .ico { flex: none; display: flex; }
-    .intro .ico svg { width: 15px; height: 15px; }
-    .addr { color: var(--text); user-select: all; white-space: nowrap; }
+    #view-accounts { gap: 30px; --row-height: 64px; }
+    #view-accounts :is(.group, .fam, .body, .blk, .slot, .slot form, input, textarea, select, .adv, .adv > div) { min-width: 0; max-width: 100%; }
     .group { display: grid; gap: 12px; }
-    .group[hidden] { display: none; }
-    .group + .group { margin-top: 14px; }
-    h2.sec { font: 600 17px/1.3 var(--serif); margin: 0; padding: 0 2px; letter-spacing: .01em; }
-    .families { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
-    .fam { display: grid; gap: 14px; align-content: start; }
-    .fam > header { display: flex; align-items: flex-start; gap: 12px; }
-    .fam > header h3 { font: 600 17px/1.3 var(--serif); }
-    .fam .cov { font-size: 12.5px; color: var(--muted); margin-top: 3px; }
-    .fam .body { display: grid; gap: 14px; }
-    .families .fam { transition: box-shadow .3s, border-color .3s; }
-    .families .fam.focus { border-color: rgba(var(--accent-rgb),.65); box-shadow: 0 0 0 1px rgba(var(--accent-rgb),.5) inset, var(--shadow); }
-    .families .fam .cov, .families .fam [data-expand] { display: none; }
-    .fam .found { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 14px; font-size: 12.5px; color: var(--muted); margin-top: -6px; }
-    .fam .found .acts { margin-left: auto; display: inline-flex; align-items: baseline; gap: 14px; white-space: nowrap; }
+    h2.sec, #extraBox > summary { font: 600 18px/1.3 var(--serif); margin: 0; padding: 0 8px; color: var(--text); }
+    .platforms, #extraBox { border-top: 1px solid var(--line-strong); }
+    .fam, .shortcut, #extraBox > summary { scroll-margin-top: 124px; }
+    .fam.open { border-bottom: 1px solid var(--line); }
+    .summary { position: relative; }
+    .platform-row, #extraBox > summary {
+      width: 100%; height: var(--row-height); padding: 0 12px; gap: 12px;
+      display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; text-align: left;
+    }
+    .platform-row { background: none; box-shadow: none; border: 0; border-radius: 0; }
+    .platform-row, #extraBox > summary { border-bottom: 1px solid var(--line); }
+    .fam.open .platform-row { border-color: transparent; }
+    .platform-row:active { transform: none; }
+    .platform-row:hover, #extraBox > summary:hover { background: var(--hover); }
+    .platform-row:focus-visible, #extraBox > summary:focus-visible { outline-offset: -2px; }
+    .platform-name { font: 600 16px/1.25 var(--serif); min-width: 0; white-space: normal; }
+    .connect-label { color: var(--accent-text); font-weight: 600; }
+    .chevron { width: 9px; height: 9px; border: solid var(--muted); border-width: 0 1.5px 1.5px 0; transform: translateY(-2px) rotate(45deg); justify-self: end; margin-right: 4px; }
+    .fam.open .chevron, #extraBox[open] > summary .chevron { transform: translateY(2px) rotate(225deg); }
+    .fam:not(.connected) :is([data-user], [data-count], [data-pill]), .fam:not(.connected):not(.open) .chevron,
+    .fam:is(.connected, .open) .connect-label { display: none; }
+    .connected .platform-row { grid-template-columns: 24% minmax(0, 1fr) minmax(128px, 16%) 288px 18px; }
+    .platform-row [data-user], .platform-row [data-count] { color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
+    .platform-row [data-count] { font-variant-numeric: tabular-nums; }
+    [data-count] > span:last-child { display: none; }
+    .platform-row .pill { justify-self: start; background: none; border: 0; padding: 0; font-size: 13px; }
+    .summary [data-fix] { position: absolute; right: 42px; top: 50%; transform: translateY(-50%); }
+    .summary [data-fix]:empty { display: none; }
+    #extraBox > summary { list-style: none; }
+    .fam .body { display: grid; gap: 16px; padding: 0 12px 22px; }
+    .fam .found { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; font-size: 13px; color: var(--muted); }
     .fam .found a { display: inline-flex; align-items: center; gap: 4px; font-weight: 500; }
     .fam .found a svg { width: 12px; height: 12px; }
-    .catalog { border-top: 1px solid var(--line-strong); }
-    .catalog .fam { display: block; padding: 14px 4px 15px; border-bottom: 1px solid var(--line); }
-    .catalog .fam > header { display: grid; grid-template-columns: 14em minmax(0, 1fr) auto; align-items: baseline; gap: 4px 24px; }
-    .catalog .fam > header .grow { display: contents; }
-    .catalog .fam > header h3 { font-size: 16px; }
-    .catalog .fam .cov { margin: 0; font-size: 13px; line-height: 1.6; }
-    .catalog .fam [data-pill], .catalog .fam .found { display: none; }
-    .catalog .fam .body { margin: 14px 0 2px calc(14em + 24px); max-width: 620px; }
-    .catalog .fam:not(.open) .body { display: none; }
-    .catalog .fam.open [data-expand] { border-color: transparent; background: none; box-shadow: none; color: var(--muted); }
+    .fam .found [data-found]:empty { display: none; }
+    [data-blk="papercept"] { scroll-margin-top: 128px; }
     /* 出版社 Logo：和官网同一套 SVG，品牌原色；暗色主题下接近黑色的部分换成文字色。文字只留给读屏和页面查找 */
     .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-    .fam > header h3.has-logo { display: flex; align-items: center; height: 26px; }
     svg.pub-logo { display: block; width: auto; height: 20px; max-width: 100%; }
     svg.pub-logo--ieee { height: 22px; } svg.pub-logo--springer-nature { height: 17px; } svg.pub-logo--mdpi { height: 30px; }
     :root[data-theme="dark"] svg.pub-logo { --logo-ink: var(--text); }
@@ -122,16 +127,20 @@
     /* 接入块：一张卡里的几种接入方式。已连接的卡只显示在用的块，点「添加其他接入方式」再显示其余的 */
     .blk { display: grid; gap: 10px; }
     .blk-title { font-size: 12.5px; font-weight: 600; color: var(--muted); }
-    .families .fam:not(.all) .blk.unused { display: none; }
+    .fam:not(.all) .blk.unused { display: none; }
     .more-ways { justify-self: start; font-size: 13px; }
     .tips { font-size: 12.5px; color: var(--muted); }
     .tips summary { cursor: pointer; color: var(--accent-text); width: fit-content; }
     .tips ul { margin: 8px 0 0; padding-left: 18px; display: grid; gap: 6px; }
     select.famsel { width: auto; min-width: 0; padding: 3px 26px 3px 8px; font-size: 12.5px; flex: none; }
-    .slot { border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; background: var(--soft); display: grid; gap: 10px; }
-    .slot-head { display: flex; align-items: center; gap: 10px; }
+    .slot { display: grid; gap: 8px; }
+    .blk + .blk, .blk > .slot + .slot { padding-top: 14px; border-top: 1px solid var(--line); }
+    #view-accounts .slot form { width: min(100%, 660px); }
+    .slot [data-acts] { justify-content: flex-end; }
+    .slot [data-acts]:empty { display: none; }
+    .slot-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
     .slot-head .label { font-weight: 600; font-size: 13.5px; min-width: 0; }
-    .slot-head [data-acts] { flex: none; }
+    .slot-head [data-acts] { max-width: 100%; }
     .slot-head .opt { font-size: 11.5px; color: var(--faint); border: 1px solid var(--line); border-radius: 6px; padding: 0 6px; }
     .slot .who { font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
     .slot .who:empty { display: none; }
@@ -139,19 +148,19 @@
     .slot .who .bad { color: var(--bad); font-weight: 600; }
     .slot .hint { font-size: 12.5px; color: var(--muted); }
     .slot form { display: grid; gap: 8px; }
-    .slot form .two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .slot form .two, form.slot .two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
     .slot textarea { font: 12.5px/1.6 var(--mono); resize: vertical; }
     .fam .msg { font-size: 12.5px; color: var(--muted); overflow-wrap: anywhere; }
     .fam .msg:empty { display: none; }
     .fam .msg.bad { color: var(--text); padding-left: 10px; border-left: 2px solid var(--bad); }
-    .adv { border-top: 1px dashed var(--line); padding-top: 12px; }
+    .adv { overflow-wrap: anywhere; }
     .adv > div { display: grid; gap: 10px; margin-top: 10px; }
     .adv code { font-size: 11.5px; }
     .sites { display: flex; flex-wrap: wrap; gap: 6px; }
     .sites span { font-size: 12px; border: 1px solid var(--line); border-radius: 8px; padding: 2px 8px; background: var(--card-solid); }
     .webs { display: grid; gap: 8px; }
     .webs:empty { display: none; }
-    .web { display: flex; align-items: center; gap: 10px; border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; background: var(--soft); }
+    .web { display: flex; align-items: center; gap: 10px; padding-block: 5px; overflow-wrap: anywhere; }
     .web b { font-size: 13.5px; font-weight: 600; }
     .web .small { margin-top: 2px; overflow-wrap: anywhere; }
     .web .bad { color: var(--bad); }
@@ -159,9 +168,41 @@
     .howto ol { margin: 0; padding-left: 20px; display: grid; gap: 3px; }
     .howto summary { color: var(--text); font-weight: 600; }
     .howto[open] summary { margin-bottom: 4px; }
-    .nosup { display: grid; gap: 6px; margin-top: 6px; padding: 0 2px; font-size: 13px; color: var(--muted); }
-    .nosup p { margin: 0; }
-    .nosup b { color: var(--text); font-weight: 600; margin-right: 10px; }
+    #accountFoot { margin: 0 8px; }
+    @media (max-width: 899px) {
+      .connected .platform-row { grid-template-columns: 23% minmax(0, 1fr) 118px 264px 14px; gap: 8px; }
+      .summary [data-fix] { right: 34px; }
+      .summary [data-fix] :is(button, a) { padding-inline: 7px; }
+      .platform-row .pill { font-size: 12px; }
+    }
+    @media (max-width: 759px) {
+      #view-accounts { --row-height: 82px; gap: 22px; }
+      .platform-row, #extraBox > summary { padding-inline: 4px; }
+      .connected .platform-row { grid-template-columns: minmax(0, 1fr) auto 16px; grid-template-rows: 32px 28px; gap: 2px 6px; align-content: center; }
+      .connected .platform-name { grid-column: 1; grid-row: 1; }
+      .platform-row .pill { grid-column: 2; grid-row: 1; justify-self: end; }
+      .platform-row [data-user] { grid-column: 1; grid-row: 2; }
+      [data-count] > span:first-child { display: none; }
+      [data-count] > span:last-child { display: inline; }
+      .platform-row [data-count] { grid-column: 2; grid-row: 2; justify-self: end; }
+      .platform-row [data-user], .platform-row [data-count] { font-size: 12px; }
+      .connected .chevron { grid-column: 3; grid-row: 1 / 3; }
+      .summary [data-fix] { top: auto; right: 26px; bottom: 10px; transform: none; }
+      .summary:has([data-fix]:not(:empty)) .platform-row { grid-template-columns: minmax(0, 1fr) 126px 16px; }
+      .summary:has([data-fix]:not(:empty)) [data-count] { grid-column: 1; justify-self: end; }
+      .summary:has([data-fix]:not(:empty)) [data-user] { margin-right: 84px; }
+      .fam .body { padding-inline: 4px; }
+      .slot form .two, form.slot .two { grid-template-columns: minmax(0, 1fr); }
+      .slot-head { gap: 6px; }
+      .slot-head [data-acts] { gap: 2px; }
+      .slot-head button.sm { padding-inline: 6px; }
+    }
+
+    @media (max-width: 379px) {
+      .summary [data-fix] :is(button, a) { padding-inline: 4px; font-size: 11.5px; }
+      .summary:has([data-fix]:not(:empty)) .platform-row { grid-template-columns: minmax(0, 1fr) 118px 16px; }
+      .summary:has([data-fix]:not(:empty)) [data-user] { margin-right: 72px; }
+    }
 
     /* 设置 */
     .setlist { padding: 4px 22px; }
@@ -180,12 +221,7 @@
     #logs .err { color: var(--bad); }
 
     @media (max-width: 900px) {
-      .families { grid-template-columns: minmax(0, 1fr); }
       .onboard .picks { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      .catalog .fam > header { grid-template-columns: minmax(0, 1fr) auto; }
-      .catalog .fam > header .cov { grid-column: 1; grid-row: 2; }
-      .catalog .fam > header [data-expand] { grid-column: 2; grid-row: 1; }
-      .catalog .fam .body { margin-left: 0; }
     }
     /* 顶栏一行放不下时（中文 720px、英文 850px 以下）分两行：上面是品牌、查询状态和按钮，下面是页签。
        ::after 是占满一行的空元素，用来在按钮后面换行 */
@@ -291,17 +327,23 @@
 
   <!-- 账号 -->
   <section class="view" id="view-accounts" hidden>
-    <p class="intro"><span class="ico" id="lockIcon"></span><span data-l="zh">账号加密保存在本浏览器，只发给对应的投稿网站。</span><span data-l="en">Accounts are encrypted in this browser and sent only to the matching submission website.</span></p>
-    <div id="orcidBox" hidden></div>
     <div class="group" id="mineBox" hidden>
       <h2 class="sec" data-l="zh">我的平台</h2><h2 class="sec" data-l="en">Your platforms</h2>
-      <div class="families" id="mine"></div>
+      <div class="platforms" id="mine"></div>
     </div>
     <div class="group" id="moreBox">
-      <h2 class="sec" id="moreTitle"></h2>
-      <div class="catalog" id="more"></div>
-      <div class="nosup" id="nosup"></div>
+      <h2 class="sec" data-l="zh">添加平台</h2><h2 class="sec" data-l="en">Add a platform</h2>
+      <div class="platforms" id="more"></div>
     </div>
+    <div class="group" id="conferenceBox">
+      <h2 class="sec" data-l="zh">顶会</h2><h2 class="sec" data-l="en">Top conferences</h2>
+      <div class="platforms" id="conferences"></div>
+    </div>
+    <details id="extraBox">
+      <summary><span data-l="zh">更多平台</span><span data-l="en">More platforms</span><span class="chevron" aria-hidden="true"></span></summary>
+      <div id="extra"></div>
+    </details>
+    <p class="small muted" id="accountFoot"></p>
   </section>
 
   <!-- 设置 -->
