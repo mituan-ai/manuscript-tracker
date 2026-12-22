@@ -141,7 +141,9 @@ html[data-lang="en"] .mock-top .brand .product { font-size: 14px; }
 .feat p { color: var(--muted); }
 
 /* ───── 支持范围 ───── */
-.pubs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1px; background: var(--line); border-block: 1px solid var(--line-strong); }
+#support h2 { line-height: 1.4; text-wrap: balance; }
+.pubs, .support-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; background: var(--line); border-block: 1px solid var(--line-strong); }
+.pubs { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .pub { background: var(--bg); padding: 24px 18px; }
 .pub-logo { display: flex; align-items: center; height: 48px; margin-bottom: 12px; }
 .pub-logo svg { display: block; width: auto; max-width: 100%; }
@@ -163,15 +165,19 @@ html[data-lang="en"] .mock-top .brand .product { font-size: 14px; }
 .pub-logo--oxford svg { height: 40px; }
 :root[data-theme="dark"] .pub-logo { --logo-ink: var(--text); }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .pub-logo { --logo-ink: var(--text); } }
-.jlist, .support-group ul { list-style: none; margin: 0; padding: 0; }
-.jlist { font: 600 15.5px/1.55 var(--serif); overflow-wrap: anywhere; text-wrap: balance; }
-.jlist li + li { margin-top: 4px; }
-.support-group { display: grid; grid-template-columns: 180px minmax(0, 1fr); align-items: baseline; gap: 8px 20px; padding: 20px 0; }
-.support-group + .support-group { border-top: 1px solid var(--line); }
-.conferences, .ask-row { display: flex; flex-wrap: wrap; gap: 4px 28px; }
-.nosup { grid-template-columns: 180px 1fr auto; align-items: center; padding-bottom: 0; }
-.nosup p { margin: 0; color: var(--muted); }
-.ask-row { align-items: center; gap: 10px 16px; }
+.jlist { list-style: none; margin: 0; padding: 0; font: 600 15.5px/1.55 var(--serif); overflow-wrap: anywhere; text-wrap: balance; }
+.jlist li { padding-left: .8em; text-indent: -.8em; }
+.jlist li + li { margin-top: 5px; }
+.conference-title { margin: 36px 0 16px; }
+.conferences { border-bottom: 0; }
+.conferences .pub-logo { font: 600 24px/1.25 var(--display); margin-top: 0; }
+.other-sites { margin: 16px 0 0; }
+.other-sites dt { font: 600 15.5px/1.5 var(--display); }
+.other-sites dd { margin: 4px 0 0; line-height: 2; text-wrap: balance; }
+.other-sites dd + dt { margin-top: 16px; }
+.other-sites dd span { display: inline-block; font: 600 15.5px/1.55 var(--serif); padding: 1px 7px; background: var(--soft); border-radius: 4px; }
+.nosup p { margin: 16px 0 0; }
+.ask-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
 /* 首屏下的出版社与投稿平台剪影。宽字标留出更多空间，按视觉大小微调高度。 */
 .logoband { margin-top: -88px; margin-bottom: 132px; }
 .logoband .logos { --logo-ink: var(--text); display: grid; grid-template-columns: .9fr 1.2fr 1.2fr .9fr 1fr 1.2fr .9fr;
@@ -332,9 +338,6 @@ footer { display: block; border-top: 1px solid var(--line); padding: 28px 0 40px
   .feat:nth-child(even) { padding: 26px 0 26px 28px; border-left: 1px solid var(--line); }
   .feat:nth-child(odd) { border-left: 0; }
   .feat:nth-child(n+3) { border-top: 1px solid var(--line); }
-  .support-group { grid-template-columns: minmax(0, 1fr); }
-  .nosup { grid-template-columns: auto 1fr; }
-  .ask-row { grid-column: 1 / -1; }
   .logoband { margin-top: -64px; margin-bottom: 104px; }
   .logoband .logos { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .logoband img[src$="springer-nature.svg"], .logoband .openreview, .logoband img[src$="inderscience.svg"] { grid-column: span 2; }
@@ -355,10 +358,10 @@ footer { display: block; border-top: 1px solid var(--line); padding: 28px 0 40px
   .wrap { padding-left: 16px; padding-right: 16px; }
   .hero { padding-top: 32px; gap: 40px; margin-bottom: 88px; }
   .head { margin-bottom: 24px; }
-  .pubs { grid-template-columns: minmax(0, 1fr); }
+  .pubs, .support-pair { grid-template-columns: minmax(0, 1fr); }
   .pub { padding: 18px 0; }
   .pub-logo { margin-bottom: 8px; }
-  .nosup { column-gap: 12px; }
+  .conference-title { margin: 28px 0 12px; }
   .ask-row { column-gap: 12px; font-size: 14px; }
   h1, html[data-lang="en"] h1 { font-size: 38px; }
   h2 { font-size: 27px; }
