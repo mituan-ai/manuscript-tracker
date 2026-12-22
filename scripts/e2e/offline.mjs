@@ -1919,11 +1919,23 @@ try {
     await p.waitForSelector('#more [data-family=ieee] [data-expand]');
     const row = (id) => p.locator('[data-family="' + id + '"]');
     const toggle = (id) => row(id).locator('[data-expand]');
+    const settle = () => p.locator('#view-accounts').evaluate((root) => Promise.allSettled(
+      root.getAnimations({ subtree: true }).filter((a) => a.transitionProperty).map((a) => a.finished)
+    ));
     const expandedRow = async (id) => {
       await row(id).locator('[data-expand][aria-expanded=true]').waitFor();
+      await settle();
       assert.equal(await p.locator('.fam.open').count(), 1);
       assert.equal(await p.locator('.fam .body:visible').count(), 1);
       assert.equal(await row(id).locator('.body').isVisible(), true);
+      assert.ok(await row(id).evaluate((card) => {
+        const panel = card.querySelector('.disclosure');
+        const owner = card.closest('#mine') ? card : panel;
+        const style = getComputedStyle(owner);
+        const accent = getComputedStyle(document.querySelector('#extraToggle')).color;
+        return !panel.inert && style.backgroundColor !== 'rgba(0, 0, 0, 0)' &&
+          style.boxShadow.includes(accent + ' 2px 0px 0px 0px inset');
+      }), '展开区域有主题色竖条和底色');
     };
     assert.equal(await p.locator('#mineBox').isVisible(), false);
     assert.equal(await p.locator('#extraToggle').getAttribute('aria-expanded'), 'false');
@@ -1959,6 +1971,15 @@ try {
     await checkGrid();
     await p.keyboard.press('Space');
     assert.equal(await toggle('elsevier').getAttribute('aria-expanded'), 'false');
+    await settle();
+    await p.emulateMedia({ reducedMotion: 'reduce' });
+    await toggle('wiley').click();
+    await expandedRow('wiley');
+    assert.ok(await p.locator('#view-accounts').evaluate((root) =>
+      [...root.querySelectorAll('.fam, .disclosure, .chevron, .platform-row')].every((el) => getComputedStyle(el).transitionDuration === '0s') &&
+      !root.getAnimations({ subtree: true }).some((a) => a.transitionProperty)));
+    await toggle('wiley').click();
+    await p.emulateMedia({ reducedMotion: 'no-preference' });
     await toggle('wiley').click();
     await expandedRow('wiley');
     await checkGrid();
@@ -2002,11 +2023,12 @@ try {
     assert.equal(await normal.locator('[data-reason]').textContent(), '');
     assert.equal(await normal.locator('[data-count]').textContent(), '');
     assert.doesNotMatch(await normal.innerText(), /已连接|暂无稿件|Connected|No (manuscripts|papers)|0 (篇|papers)/);
-    assert.match(await toggle('ieee').locator('[data-count]').innerText(), /^1 (篇|paper)$/);
+    assert.match(await row('ieee').locator('[data-count]').innerText(), /^1 (篇|paper)$/);
     await p.click('#extraToggle');
     await p.waitForSelector('#extra [data-expand]');
     for (const width of [1440, 1100, 1024, 768, 390]) {
       await p.setViewportSize({ width, height: 850 });
+      await settle();
       const layout = await p.evaluate(async () => {
         await document.fonts.ready;
         const mine = document.querySelector('#mine');
@@ -2020,22 +2042,33 @@ try {
         });
         const aligned = rows.every((row) => {
           const box = row.getBoundingClientRect();
-          const arrow = row.querySelector('.chevron').getBoundingClientRect();
+          const icon = row.querySelector('svg.chevron');
+          if (!icon || icon.getAttribute('stroke') !== 'currentColor' || icon.getAttribute('stroke-width') !== '1.5') return false;
+          const arrow = icon.getBoundingClientRect();
+          const mid = (rect) => rect.top + rect.height / 2;
+          const text = [...row.querySelectorAll('.platform-name,[data-user],[data-count]')].filter((el) => el.offsetWidth);
           const fields = [...row.querySelectorAll('.platform-name,[data-user],[data-count],[data-reason],[data-fix],.chevron')]
-            .filter((el) => el.offsetWidth).map((el) => el.getBoundingClientRect());
-          return Math.abs(arrow.top + arrow.height / 2 - box.top - box.height / 2) < 1 &&
+            .map((el) => el.getBoundingClientRect()).filter((rect) => rect.width);
+          return arrow.width === 16 && arrow.height === 16 && Math.abs(mid(arrow) - mid(row.querySelector('button').getBoundingClientRect())) <= 1 &&
+            text.every((el) => Math.abs(mid(el.getBoundingClientRect()) - mid(arrow)) <= 1) &&
             fields.every((a, i) => a.left >= box.left && a.right <= box.right && fields.slice(i + 1).every((b) =>
               a.right < b.left || b.right < a.left || a.bottom <= b.top || b.bottom <= a.top));
         });
+        const rect = mine.getBoundingClientRect();
         return { heights: heights(rows), reasons, aligned, tiles: heights(tiles),
+          leftAligned: rect.left === document.querySelector('.bar .brand').getBoundingClientRect().left &&
+            rect.width === document.querySelector('#more').getBoundingClientRect().width && rect.width <= 760,
+          arrows: new Set(rows.map((row) => row.querySelector('.chevron').getBoundingClientRect().right)).size,
           columns: new Set(rows.map((row) => row.offsetLeft)).size,
           across: new Set(tiles.map((tile) => tile.getBoundingClientRect().left)).size,
           overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth };
       });
-      assert.deepEqual(layout.heights, width === 390 ? [69, 48] : [44], '平台行高 ' + width);
+      assert.deepEqual(layout.heights, width === 390 ? [76, 44] : [44], '平台行高 ' + width);
       assert.deepEqual(layout.tiles, [width === 390 ? 44 : 40], '添加平台格高 ' + width);
-      assert.equal(layout.columns, width >= 1100 ? 2 : 1);
-      assert.ok((width === 390 ? [2] : width === 768 ? [3, 4] : [5]).includes(layout.across), '添加平台列数 ' + width);
+      assert.equal(layout.columns, 1);
+      assert.equal(layout.arrows, 1);
+      assert.ok(layout.leftAligned);
+      assert.ok((width === 390 ? [2] : width === 768 ? [3, 4] : [4]).includes(layout.across), '添加平台列数 ' + width);
       assert.deepEqual(layout.reasons, [true], '处理按钮遮住原因 ' + width);
       assert.ok(layout.aligned, '账号、状态、稿件数、操作和箭头应各自对齐且互不遮挡 ' + width);
       assert.ok(layout.overflow <= 0, '账号页横向溢出 ' + width);
@@ -2052,13 +2085,24 @@ try {
           assert.equal(detail.width, grid.width);
           assert.equal(detail.y + await p.evaluate(() => scrollY), before[index][2] + before[index][4], '详情紧跟原行');
           assert.deepEqual(await positions(), before.map(([family, x, y, w, h], i) =>
-            [family, x, y + (Math.floor(i / 2) > Math.floor(index / 2) ? detail.height : 0), w, h]),
-            '同排位置不变，后续行整体下移并保留顺序');
+            [family, x, y + (i > index ? detail.height : 0), w, h]),
+            '当前行位置不变，后续行整体下移并保留顺序');
           await toggle(id).click();
-          assert.deepEqual(await positions(), before, '收起后恢复两列');
+          await settle();
+          assert.deepEqual(await positions(), before, '收起后恢复原位');
         }
       }
     }
+    assert.deepEqual(await row('wiley').evaluate((card) => {
+      card.querySelector('[data-expand]').click();
+      return [card.querySelector('.chevron'), card.querySelector('.disclosure')].flatMap((el) =>
+        el.getAnimations().map((a) => [a.transitionProperty, a.effect.getTiming().duration]));
+    }), [['transform', 200], ['grid-template-rows', 200], ['opacity', 200]]);
+    await expandedRow('wiley');
+    const arrow = await row('wiley').locator('svg.chevron').boundingBox();
+    await p.mouse.click(arrow.x + arrow.width / 2, arrow.y + arrow.height / 2);
+    await settle();
+    assert.equal(await toggle('wiley').getAttribute('aria-expanded'), 'false');
     await row('wiley').locator('[data-resolve]').click();
     await expandedRow('wiley');
     assert.ok(await row('wiley').locator('input[name=username]').evaluate((i) => document.activeElement === i));
@@ -2094,8 +2138,7 @@ try {
       }
       const css = await p.locator('form[data-id=css]').boundingBox();
       const ras = await p.locator('form[data-id=ras]').boundingBox();
-      if (width === 390) assert.ok(css.y + css.height < ras.y && css.x === ras.x);
-      else assert.ok(css.x + css.width < ras.x && css.y === ras.y);
+      assert.ok(css.y + css.height < ras.y && css.x === ras.x && css.width === ras.width);
       assert.equal((await row('ieee').locator('.body').boundingBox()).width, (await p.locator('#mine').boundingBox()).width);
       assert.doesNotMatch(await row('ieee').innerText(), /css\.paperplaza|ras\.papercept|未填写|Not added|可选|Optional/);
       assert.ok(await p.locator('form[data-id=css] input[name=username]').evaluate((i) =>
@@ -2110,6 +2153,16 @@ try {
     await expandedRow('ieee');
     assert.deepEqual(await pin.evaluate((input) => [input.value, document.activeElement === input, input.selectionStart, input.selectionEnd]),
       ['12345', true, 1, 4]);
+    await p.setViewportSize({ width: 390, height: 600 });
+    await toggle('pnas').click();
+    await expandedRow('pnas');
+    assert.ok(await toggle('pnas').evaluate((button) =>
+      button.getBoundingClientRect().top >= document.querySelector('.bar').getBoundingClientRect().bottom),
+      '上方长表单收起后，刚展开的平台仍在顶栏下方');
+    await p.locator('#conferences .shortcut').click();
+    await expandedRow('ieee');
+    assert.deepEqual(await pin.evaluate((input) => [input.value, document.activeElement === input]), ['12345', true]);
+    await p.setViewportSize({ width: 1024, height: 850 });
     for (const id of ['css', 'ras']) {
       await p.evaluate(async (id) => {
         const { setCredential, removeCredential } = await import('../lib/vault.js');
@@ -2119,7 +2172,7 @@ try {
       await p.waitForSelector('[data-cred=' + id + '][data-saved="1"]');
       assert.equal(await p.locator('#conferences .shortcut').isVisible(), false);
     }
-    console.log('✓ 账号页通栏详情、双列和窄屏布局、添加平台网格、键盘、跨组刷新保留焦点和选区、旧链接、ScholarOne 改归属、PaperCept 共用表单');
+    console.log('✓ 账号页单列布局、SVG 箭头、展开动画和减弱动态效果、添加平台网格、键盘、跨组刷新保留焦点和选区、旧链接、ScholarOne 改归属、PaperCept 共用表单');
     await open('settings');
     await p.evaluate(async () => {
       globalThis.fetch = async (_url, o) => {
