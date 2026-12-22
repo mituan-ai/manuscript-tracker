@@ -74,7 +74,25 @@ test('Dove 七种分组、撤回、原始状态和备份恢复，只请求一次
   assert.ok(items.every((it) => it.url === list));
   const restored = newItems({}, Object.fromEntries(items.map((it) => [it.key, it])), new Set(['dove']));
   assert.deepEqual(Object.values(restored).map((it) => stageOf(it.status, it.section, it.platform)),
-    ['submitted', 'reviewing', 'revision', 'accepted', 'accepted', 'accepted', 'rejected', 'withdrawn']);
+    ['submitted', 'revision', 'revision', 'accepted', 'accepted', 'accepted', 'rejected', 'withdrawn']);
+});
+
+test('Dove 完整状态码优先，无码或未知码回退到分组，保留撤回判断', async () => {
+  const cases = [
+    ['revision', '4b - Resubmitted Manuscript Received', 'submitted'],
+    ['revision', '4bd', 'submitted'],
+    ['revision', '4c', 'deciding'],
+    ['revision', '4a', 'revision'],
+    ['revision', '', 'revision'],
+    ['peer_review', '2fx', 'revision'],
+    ['peer_review', '2fxx', 'reviewing'],
+    ['production', '6b', 'revision'],
+    ['rejected', 'Paper Withdrawn', 'withdrawn'],
+  ];
+  const html = cases.map(([section, status], i) => block(section,
+    '<h3>Demo ' + i + '</h3><p>Submission ID: EX-' + i + '</p>' + (status ? '<p>Status: ' + status + '</p>' : ''))).join('');
+  const { items } = await dove.run(context(board(cases.length, html)));
+  assert.deepEqual(items.map((it) => stageOf(it.status, it.section, it.platform)), cases.map(([, , expected]) => expected));
 });
 
 test('Dove 仅用完整码细分 In Progress，不把标题、稿号或代码前缀当作状态', async () => {
