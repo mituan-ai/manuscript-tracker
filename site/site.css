@@ -186,9 +186,10 @@ html[data-lang="en"] .mock-top .brand .product { font-size: 14px; }
 .side > div + div { padding-top: 16px; border-top: 1px solid var(--line); }
 /* 首屏下的出版社与投稿平台剪影。宽字标留出更多空间，按视觉大小微调高度。 */
 .logoband { margin-top: -88px; margin-bottom: 132px; }
-.logoband .logos { --logo-ink: var(--text); display: grid; grid-template-columns: .8fr 1fr .8fr 1.35fr .9fr 1.35fr .7fr 1fr;
+.logoband .logos { --logo-ink: var(--text); display: grid; grid-template-columns: 1fr 1.2fr .85fr 1fr 1fr 1.2fr 1fr;
                    place-items: center; gap: 24px 18px; opacity: .46; }
 .logoband .openreview { font: 16px/1 Arial, sans-serif; color: var(--logo-ink); white-space: nowrap; }
+.logoband .easychair { font: italic 700 min(18px, 4.75vw)/1 Arial, sans-serif; color: var(--logo-ink); }
 .logoband img { height: 17px; max-width: 100%; object-fit: contain; filter: grayscale(1) brightness(.7) contrast(1.5) invert(var(--invert, 0)); }
 .logoband img[src$="acs.svg"] { height: 19px; }
 .logoband img[src$="aps.svg"] { height: 27px; }
@@ -200,6 +201,10 @@ html[data-lang="en"] .mock-top .brand .product { font-size: 14px; }
 .logoband img[src$="cambridge.svg"] { height: 19px; }
 .logoband img[src$="oxford.svg"] { height: 21px; }
 .logoband img[src$="taylor-francis.svg"] { height: 19px; }
+.logoband img[src$="/science.svg"] { height: 22px; }
+.logoband img[src$="frontiers.svg"] { height: 20px; }
+.logoband img[src$="ams.svg"] { height: 26px; }
+.logoband img[src$="inderscience.svg"] { height: 11px; }
 :root[data-theme="dark"] .logoband { --invert: 1; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .logoband { --invert: 1; } }
 /* 「没有你投稿的期刊？」：接在分组下面，上面一道细线，标题和按钮一行 */
@@ -347,6 +352,7 @@ footer { display: block; border-top: 1px solid var(--line); padding: 28px 0 40px
   .pub + .pub, .groups > div + div { border-top: 1px solid var(--line); }
   .logoband { margin-top: -64px; margin-bottom: 104px; }
   .logoband .logos { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .logoband img[src$="springer-nature.svg"], .logoband .openreview, .logoband img[src$="inderscience.svg"] { grid-column: span 2; }
   .nosup > .ask { padding-top: 24px; }
   .flow { grid-template-columns: minmax(0, 1fr); justify-items: start; }
   .link { width: 1.5px; height: 52px; margin-left: 38px; place-items: center start; }
@@ -389,7 +395,6 @@ footer { display: block; border-top: 1px solid var(--line); padding: 28px 0 40px
   .flow { margin: 36px 0 40px; }
   .logoband { margin-top: -48px; margin-bottom: 72px; }
   .logoband .logos { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
-  .logoband img[src$="springer-nature.svg"], .logoband .openreview { grid-column: span 2; }
   .foot { justify-content: center; text-align: center; }
   .foot-meta, .foot-links { justify-content: center; }
   .brand .product { display: none; }
