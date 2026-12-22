@@ -87,30 +87,95 @@ function context(sites, responses) {
   };
 }
 
-test('Editorial System 两刊同号不覆盖，只读本刊已投、退修、修回、已结束、共同作者和分页', async () => {
-  const links = ['sent/?onlyAwaiting=true', 'revised/', 'finished/', 'coauthored/'];
-  const board = signed + [...links.map((link) => '/demo/author/' + link), '/demo/author/drafts/', '/demo/author/new/',
-    '/demo/author/sent/?delete=1', '/demo/reviewer/sent/', '/editor/demo/', '/other/author/sent/', 'https://foreign.invalid/demo/author/sent/']
-    .map((href) => '<a href="' + href + '">Link</a>').join('');
+const titles = {
+  sent: 'Manuscripts submitted to editors', final: 'Manuscripts with final decisions',
+  coauthored: 'Manuscripts you have co-authored', withdrawn: 'Withdrawn manuscripts',
+};
+const board = home + 'dashboard/';
+const queue = (title, count, href) => '<div class="queue">' + (href ? '<a href="' + href + '">' + title + '</a>' : title) +
+  ' <span class="iBlock">(' + count + ')</span></div>';
+const dashboard = (counts, links = {}) => signed + '<div id="esMainContentId">' +
+  queue('Unsubmitted manuscripts', counts.drafts || 0, links.drafts) +
+  Object.entries(titles).map(([key, title]) => queue(title, counts[key] || 0, links[key])).join('') + '</div>';
+
+test('Editorial System 已登录的作者空列表没有 (0)，陌生标题和未登录页不能算空', () => {
+  for (const [key, title] of Object.entries(titles)) {
+    const url = home + 'author/' + key + '/';
+    const empty = '<div id="esMainContentId"><div class="pageTitle">' + title +
+      '</div><div class="list-pad-h"><div> </div></div></div>';
+    assert.equal(page(signed + empty, url).kind, 'list');
+    assert.deepEqual(page(signed + empty, url).rows, []);
+    assert.equal(page(empty, url).kind, 'unknown');
+    assert.equal(page(signed + empty.replace(title, 'Messages'), url).kind, 'unknown');
+  }
+});
+
+test('Editorial System 只认实测的四个作者列表路径', () => {
+  for (const path of Object.keys(titles)) assert.equal(sessionSiteOf(home + 'author/' + path + '/'), id, path);
+  for (const path of ['awaiting', 'revision', 'revisions', 'revised', 'decision', 'decisions', 'finished', 'accepted', 'rejected',
+    'archive', 'archived', 'coauthor', 'unsubmitted', 'drafts', 'decided'])
+    assert.equal(sessionSiteOf(home + 'author/' + path + '/'), null, path);
+});
+
+test('Editorial System 看板全零且没有链接时只查一次，草稿和零篇栏目有链接也不读', async () => {
+  for (const html of [dashboard({}), dashboard({ drafts: 2 }, { drafts: sent, final: '/demo/author/final/' })]) {
+    const ctx = context({ demo: {} }, { [board]: html });
+    assert.deepEqual(await adapter.run(ctx), { items: [] });
+    assert.deepEqual(ctx.calls, [board]);
+  }
+  assert.equal(page(signed, board).kind, 'unknown');
+  assert.equal(page(dashboard({ sent: '?' }), board).kind, 'unknown');
+});
+
+test('Editorial System 按栏目优先用链接，无链接用本刊实测路径，分页不跨栏目，两刊同号不覆盖', async () => {
   const second = origin + '/other/';
+  const next = sent + '?page=2';
   const responses = {
-    [home + 'dashboard/']: board,
-    [sent]: list(row('Sent to editors') + '<a href="?page=2">Next</a>', 2),
-    [sent + '?page=2']: list(row('Reviewing process').replace('XX-', 'ZZ-'), 2),
-    [second + 'dashboard/']: signed.replace('/demo/', '/other/'),
+    [board]: dashboard({ sent: 2, final: 1, coauthored: 1, withdrawn: 1 }, { sent: sent + '?page=1' }) +
+      '<a href="/demo/author/sent/?onlyAwaiting=true">Other</a>',
+    [sent + '?page=1']: list(row('Sent to editors') + '<a href="?page=2">Next</a><a href="/demo/author/final/?page=2">Other</a>', 2),
+    [next]: list(row('Reviewing process').replace('XX-', 'ZZ-') + '<a href="?page=1">Prev</a>', 2),
+    [second + 'dashboard/']: dashboard({ sent: 1 }).replace('/demo/', '/other/'),
     [second + 'author/sent/']: list(row('Rejected')).replaceAll('/demo/', '/other/'),
   };
-  for (const link of links) responses[home + 'author/' + link] = list('', 0);
+  for (const path of ['final', 'coauthored', 'withdrawn'])
+    responses[home + 'author/' + path + '/'] = list(row('Accepted').replace('XX-', path + '-')).replace(titles.sent, titles[path]);
   const ctx = context({ demo: {}, other: {} }, responses);
   assert.ok(await adapter.enabled(ctx));
   const { items } = await adapter.run(ctx);
   assert.deepEqual(ctx.calls.sort(), Object.keys(responses).sort());
-  assert.deepEqual(items.map((it) => it.key), ['editorialsystem:demo:XX-200-2026-01', 'editorialsystem:demo:ZZ-200-2026-01', 'editorialsystem:other:XX-200-2026-01']);
-  assert.deepEqual((await ctx.getState()).sites.other.journal, 'OTHER');
+  assert.equal(items.length, 6);
+  assert.ok(items.some((it) => it.key === 'editorialsystem:demo:XX-200-2026-01'));
+  assert.ok(items.some((it) => it.key === 'editorialsystem:other:XX-200-2026-01'));
+  assert.equal((await ctx.getState()).sites.other.journal, 'OTHER');
+});
+
+test('Editorial System 每栏按稿号核对看板计数，少读、多读和重复分页都报不完整', async () => {
+  const first = row('Accepted');
+  const second = row('Rejected').replace('XX-', 'ZZ-');
+  for (const [count, body, extra] of [[2, list(first)], [1, list(first + second, 2)], [1, list('', 0)], [1, list(first, 2)],
+    [2, list(first + '<a href="?page=2">Next</a>', 2), { [sent + '?page=2']: list(first, 2) }]]) {
+    const ctx = context({ demo: {} }, { [board]: dashboard({ sent: count }), [sent]: body, ...extra });
+    await assert.rejects(adapter.run(ctx), { code: 'parse-error', message: /列表不完整/ });
+  }
+});
+
+test('Editorial System 作者链接限定同刊同栏目，官网首页不触发登录，带 request 的登录页仍能认出', async () => {
+  const noise = ['/demo/author/drafts/', '/demo/author/new/', '/demo/author/sent/?delete=1', '/demo/reviewer/sent/',
+    '/editor/demo/', '/other/author/sent/', 'https://foreign.invalid/demo/author/sent/', '/demo/author/final/'];
+  const ctx = context({ demo: {} }, {
+    [board]: dashboard({ sent: 1 }) + noise.map((href) => '<a href="' + href + '">Link</a>').join(''),
+    [sent]: list(row('Accepted')),
+  });
+  assert.equal((await adapter.run(ctx)).items.length, 1);
+  assert.deepEqual(ctx.calls, [board, sent]);
+  ctx.request = async () => ({ status: 200, url: origin + '/', text: '<main>Home</main>' });
+  await assert.rejects(adapter.run(ctx), { code: 'parse-error' });
+  assert.equal(page(login, home + '?request=/demo/dashboard/').kind, 'login');
 });
 
 test('Editorial System 缺字段上报标签，不泄漏属性、标题或稿号', async () => {
-  const ctx = context({ demo: {} }, { [home + 'dashboard/']: signed, [sent]: list(row('')) });
+  const ctx = context({ demo: {} }, { [board]: dashboard({ sent: 1 }), [sent]: list(row('')) });
   await assert.rejects(adapter.run(ctx), { code: 'parse-error', message: /status/ });
   const failure = (await ctx.getState()).failure;
   assert.equal(failure.reason, 'fields');

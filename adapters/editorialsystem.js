@@ -36,15 +36,25 @@ async function submissions(ctx, code, tabId) {
   const home = esHome(code);
   const board = await read(ctx, home + 'dashboard/', tabId);
   if (!board) return null;
-  const urls = new Set([home + 'author/sent/', ...board.links]);
   const items = [];
-  for (const url of urls) {
-    const page = await read(ctx, url, tabId);
-    if (!page) return null;
-    for (const next of page.links) urls.add(next);
-    if (page.count > page.rows.length && ![...urls].some((link) => link.startsWith(url.split('?')[0]) && new URL(link).searchParams.has('page')))
-      throw parseError(B('Editorial System 稿件列表不完整', 'Incomplete Editorial System manuscript list'));
-    for (const row of page.rows) items.push({
+  const incomplete = () => parseError(B('Editorial System 稿件列表不完整', 'Incomplete Editorial System manuscript list'));
+  for (const queue of board.queues) {
+    const urls = new Set([queue.url]);
+    const rows = new Map();
+    for (const url of urls) {
+      const page = await read(ctx, url, tabId);
+      if (!page) return null;
+      if (page.count > queue.count) throw incomplete();
+      for (const next of page.links) urls.add(next);
+      for (const row of page.rows) {
+        const seen = rows.get(row.manuscriptId);
+        if (seen && seen.status !== row.status) throw incomplete();
+        rows.set(row.manuscriptId, row);
+      }
+    }
+    // 每个栏目独立核对，重复页不能补足缺少的稿件。
+    if (rows.size !== queue.count) throw incomplete();
+    for (const row of rows.values()) items.push({
       ...row, platform: id, site: code, venue: code.toUpperCase(), key: id + ':' + code + ':' + row.manuscriptId,
     });
   }

@@ -29,7 +29,8 @@ export async function editorialSystem({ ctx, sw, base, p, open, send, waitUntil,
   await ctx.route(origin + '/**', (route) => {
     const req = route.request();
     const html = (body) => route.fulfill({ contentType: 'text/html', body });
-    if (req.url() === board) return html(signed);
+    if (req.url() === board) return html(signed + '<div id="esMainContentId">' +
+      '<div class="queue">Manuscripts submitted to editors <span class="iBlock">(1)</span></div></div>');
     if (req.url() === list) return html(rows);
     if (req.url() !== home) return route.abort();
     if (req.method() === 'POST') {
