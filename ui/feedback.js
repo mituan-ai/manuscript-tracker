@@ -1,5 +1,6 @@
 import { L, esc, BRAND, FAMILIES, PLATFORM_NAME, prepareItems, isActive, cleanStatus, STAGES } from './common.js';
 import { buildReport, sendReport, isIssueNumber, REPORT_URL, pagePlatform, submissionUrl, reportRedactor, scrub } from '../lib/report.js';
+import { ejpFamily, ejpItemSite } from '../lib/ejp.js';
 
 const categories = {
   auto: ['选择问题类型（选填）', 'Issue type (optional)'],
@@ -156,14 +157,39 @@ function screenshot(d, error) {
   };
 }
 
+function platformChoice(id, item, url) {
+  if (id !== 'aip') return id;
+  const site = url && URL.canParse(url) ? new URL(url).hostname : item && ejpItemSite(item);
+  const family = ejpFamily(site);
+  return family === 'aip' ? id : 'aip:' + family;
+}
+
 function platformOptions(adapters, selected) {
   const available = new Set(adapters.map(({ id }) => id));
-  return FAMILIES.map((family) => {
-    const ids = family.adapters.filter((id) => available.has(id));
-    if (!ids.length) return '';
-    return `<optgroup label="${esc(family.name)}">${ids.map((id) =>
-      `<option value="${esc(id)}" ${id === selected ? 'selected' : ''}>${esc(PLATFORM_NAME[id])}</option>`).join('')}</optgroup>`;
-  }).join('');
+  const main = [], more = [];
+  for (const family of FAMILIES) {
+    const group = family.main ? main : more;
+    for (const id of family.adapters) {
+      if (['css', 'ras', 'openreview', 'aip'].includes(id)) continue;
+      group.push([id, PLATFORM_NAME[id]]);
+    }
+    if (family.blocks.includes('session:aip')) {
+      const name = family.id === 'springer-nature' ? 'Nature MTS' : family.id === 'other-publishers' ? 'eJournalPress' : family.name;
+      group.push([family.id === 'aip' ? 'aip' : 'aip:' + family.id, name]);
+    }
+  }
+  const conferences = [
+    ['openreview', L('ICLR、NeurIPS、ICML（OpenReview）', 'ICLR, NeurIPS, ICML (OpenReview)')],
+    ['ras', L('ICRA、IROS（IEEE RAS）', 'ICRA, IROS (IEEE RAS)')],
+    ['css', L('CDC、ACC（IEEE CSS）', 'CDC, ACC (IEEE CSS)')],
+  ];
+  const group = (label, entries) => {
+    const options = entries.filter(([value]) => available.has(value.split(':')[0])).map(([value, name]) =>
+      `<option value="${esc(value)}" ${value === selected ? 'selected' : ''}>${esc(name)}</option>`).join('');
+    return options ? `<optgroup label="${label}">${options}</optgroup>` : '';
+  };
+  return group(L('主要出版社', 'Major publishers'), main) + group(L('顶会', 'Top conferences'), conferences)
+    + group(L('更多平台', 'More platforms'), more);
 }
 
 export async function openReport({ state, pages = [], category = 'auto', platform = '', context = {} }) {
@@ -179,6 +205,7 @@ export async function openReport({ state, pages = [], category = 'auto', platfor
   const connected = Object.keys(report?.platforms || {});
   platform = pagePlatform(pages[0]?.url || url) || platform || state.items?.[context.focus]?.platform;
   if (!platform && connected.length === 1) platform = connected[0];
+  platform = platformChoice(platform, state.items?.[context.focus], url);
   if (category === 'auto' && state.vaultError) category = 'login';
   const d = dialog(L('反馈问题', 'Report a problem'), `
     <div class="row">
@@ -260,7 +287,7 @@ export async function openReport({ state, pages = [], category = 'auto', platfor
   let platformChosen = false;
   platformField.onchange = () => { platformChosen = true; };
   focus.onchange = () => {
-    if (!platformChosen && !url) platformField.value = selected()?.platform || platform || '';
+    if (!platformChosen && !url) platformField.value = selected() ? platformChoice(selected().platform, selected()) : platform || '';
     syncDiagnostics();
   };
   q('[data-preview]').onclick = async () => {
@@ -284,8 +311,11 @@ export async function openReport({ state, pages = [], category = 'auto', platfor
       error.textContent = L('请简要描述问题或填写期刊名称。','Describe the issue or name the journal.');
       return note.focus();
     }
-    const fields = { category: kind.value, platform: platformField.value, siteUrl: siteUrl ? redact(scrub(siteUrl)) : undefined,
-      note: redact(note.value.trim()), email: mail.value.trim() || undefined };
+    // 服务端按适配器分诊，共用 aip 的期刊需要一并保留用户选的出版社。
+    const [adapter] = platformField.value.split(':');
+    const publisher = adapter === 'aip' && platformChosen ? platformField.selectedOptions[0].text : '';
+    const fields = { category: kind.value, platform: adapter, siteUrl: siteUrl ? redact(scrub(siteUrl)) : undefined,
+      note: [redact(note.value.trim()), publisher && `[${publisher}]`].filter(Boolean).join('\n'), email: mail.value.trim() || undefined };
     btn.disabled = true;
     q('[data-close]').disabled = true;
     d.oncancel = (e) => e.preventDefault();

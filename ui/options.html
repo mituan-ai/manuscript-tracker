@@ -63,22 +63,19 @@
     .detail .row a.button { color: var(--text); }
     .ms.flash, .set.flash { animation: flash 1.6s ease-out 2; }
     @keyframes flash { 30% { background: rgba(var(--gilt-rgb),.16); } }
-    .onboard { display: grid; gap: 18px; justify-items: center; text-align: center; padding: 44px 24px; }
+    .onboard { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; justify-items: center; text-align: center; padding: 20px 0; }
     .onboard img { width: 56px; height: 56px; border-radius: 14px; box-shadow: 0 1px 2px rgba(var(--brand-rgb), .25), 0 12px 26px -12px rgba(var(--brand-rgb), .5); }
     .onboard h2 { font: 600 24px/1.3 var(--serif); margin: 0; letter-spacing: -.005em; }
     .onboard p { margin: 0; color: var(--muted); max-width: 36em; text-wrap: balance; }
-    .onboard .picks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; width: 100%; max-width: 760px; }
-    .onboard .picks button { display: grid; gap: 4px; justify-items: start; align-content: start; text-align: left; white-space: normal; padding: 14px 16px; border-radius: var(--radius); }
+    .onboard .picks { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: 84px; gap: 10px; width: 100%; max-width: 860px; }
+    .onboard .picks button { padding: 10px 14px; min-width: 0; border-radius: var(--radius); }
     .onboard .picks button:hover { box-shadow: var(--shadow-lift); }
     .onboard .installed { display: flex; gap: 12px; align-items: flex-start; text-align: left; width: 100%; max-width: 760px; box-sizing: border-box; padding: 14px 16px; border-radius: var(--radius); background: color-mix(in srgb, var(--ok) 8%, var(--card)); border: 1px solid color-mix(in srgb, var(--ok) 30%, transparent); }
     .onboard .installed .ok { flex: none; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--ok); color: var(--card); font-weight: 800; }
     .onboard .installed > div { display: grid; gap: 2px; font-size: 13px; line-height: 1.6; } .onboard .installed > div > b { font-size: 15px; }
     .onboard .installed span { color: var(--muted); } .onboard .installed span b { color: var(--text); }
-    .onboard .picks b { font: 600 15px/1.3 var(--serif); } .onboard .picks > button > span:not(.pick-logo) { font-size: 12px; color: var(--muted); line-height: 1.5; }
-    /* 按钮里的图标默认 16px（ui/style.css），Logo 要按自己的比例 */
-    .onboard .picks .pick-logo { display: flex; align-items: center; height: 26px; }
-    .onboard .picks button svg.pub-logo { width: auto; }
-    .onboard .picks-more { color: var(--muted); }
+    .picks-more { display: flex; gap: 28px; }
+    .picks-more button.link { font-weight: 600; }
 
     #view-accounts { gap: 30px; --row-height: 64px; }
     #view-accounts :is(.group, .fam, .body, .blk, .slot, .slot form, input, textarea, select, .adv, .adv > div) { min-width: 0; max-width: 100%; }
@@ -119,10 +116,23 @@
     .fam .found [data-found]:empty { display: none; }
     [data-blk="papercept"] { scroll-margin-top: 128px; }
     #papercept-forms { display: grid; gap: 20px; min-width: 0; }
+    #papercept-forms .slot:has(form:not([hidden])) :is(.opt, [data-edit]),
+    #papercept-forms .slot:not([data-saved="1"]):has(form:not([hidden])) [data-who] { display: none; }
     /* 出版社 Logo：和官网同一套 SVG，品牌原色；暗色主题下接近黑色的部分换成文字色。文字只留给读屏和页面查找 */
     .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
     svg.pub-logo { display: block; width: auto; height: 20px; max-width: 100%; }
     svg.pub-logo--ieee { height: 22px; } svg.pub-logo--springer-nature { height: 17px; } svg.pub-logo--mdpi { height: 30px; }
+    svg.pub-logo--taylor-francis { height: 25px; }
+    svg.pub-logo--acs, svg.pub-logo--frontiers, svg.pub-logo--science { height: 23px; }
+    svg.pub-logo--pnas { height: 26px; }
+    svg.pub-logo--aip { height: 28px; --logo-ink: var(--text); }
+    svg.pub-logo--aps { height: 35px; }
+    .picks svg.pub-logo { height: 28px; }
+    .picks svg.pub-logo--springer-nature { height: 18px; }
+    .picks svg.pub-logo--elsevier { height: 22px; }
+    .picks svg.pub-logo--wiley { height: 24px; }
+    .picks svg.pub-logo--mdpi, .picks svg.pub-logo--aps { height: 42px; }
+    .picks svg.pub-logo--pnas, .picks svg.pub-logo--aip { height: 33px; }
     :root[data-theme="dark"] svg.pub-logo { --logo-ink: var(--text); }
     @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) svg.pub-logo { --logo-ink: var(--text); } }
     /* 接入块：一张卡里的几种接入方式。已连接的卡只显示在用的块，点「添加其他接入方式」再显示其余的 */
@@ -193,6 +203,7 @@
       .summary [data-fix] :is(button, a) { padding: 2px 6px; font-size: 11.5px; }
       .summary:has([data-fix]:not(:empty)) [data-user] { max-width: calc(100% - 80px); }
       .fam .body { padding-inline: 4px; }
+      .fam .found { font-size: 12px; gap: 8px; }
       .slot form .two, form.slot .two { grid-template-columns: minmax(0, 1fr); }
       .slot-head { gap: 6px; }
       .slot-head [data-acts] { gap: 2px; }
@@ -217,7 +228,14 @@
     #logs .err { color: var(--bad); }
 
     @media (max-width: 900px) {
-      .onboard .picks { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .onboard .picks { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: 74px; }
+    }
+    @media (max-width: 620px) {
+      .onboard { gap: 14px; padding-top: 0; }
+      .onboard h2 { font-size: 21px; text-wrap: balance; }
+      .onboard .picks { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 66px; gap: 8px; }
+      .onboard .picks button { padding-inline: 10px; }
+      .picks svg.pub-logo--mdpi, .picks svg.pub-logo--aps { height: 36px; }
     }
     /* 顶栏一行放不下时（中文 720px、英文 850px 以下）分两行：上面是品牌、查询状态和按钮，下面是页签。
        ::after 是占满一行的空元素，用来在按钮后面换行 */
@@ -298,16 +316,18 @@
   <!-- 稿件 -->
   <section class="view" id="view-manuscripts">
     <div class="alerts" id="alerts"></div>
-    <div class="card onboard" id="onboard" hidden>
+    <div class="onboard" id="onboard" hidden>
       <div class="installed" id="installed" hidden>
         <span class="ok">✓</span>
         <div><b data-l="zh">安装成功</b><b data-l="en">Installed</b><span data-l="zh">把 mituan 固定到工具栏：点浏览器<span class="nb">右上角的<span class="ki" data-ki="puzzle"></span>，</span>再点 mituan 投稿追踪<span class="nb">旁的<span class="ki" data-ki="toolbar"></span>。</span></span><span data-l="en">Pin mituan to the toolbar: <span class="nb">click <span class="ki" data-ki="puzzle"></span></span> at the top right, <span class="nb">then <span class="ki" data-ki="toolbar"></span></span> next to mituan Manuscript Tracker.</span></div>
       </div>
       <img src="logo.svg" alt="">
       <h2 data-l="zh">连接投稿账号，开始自动追踪</h2><h2 data-l="en">Connect your submission accounts to start tracking</h2>
-      <p data-l="zh">选你投稿的出版社，连接一次<span class="nb">就自动追踪；</span><span class="nb">状态有变化时通知你。</span></p><p data-l="en">Pick your publisher and connect once; it is tracked automatically and you are notified of changes.</p>
       <div class="picks" id="picks"></div>
-      <p class="small picks-more"><span data-l="zh">另有：</span><span data-l="en">Also:&nbsp;</span><span id="picksMore"></span></p>
+      <div class="picks-more">
+        <button class="link" type="button" data-goto="#accounts/conferences"><span data-l="zh">顶会</span><span data-l="en">Top conferences</span></button>
+        <button class="link" type="button" data-goto="#accounts/more"><span data-l="zh">更多平台</span><span data-l="en">More platforms</span></button>
+      </div>
       <p class="small" id="onboardAsk"></p>
     </div>
     <div id="dash" role="group" aria-label="筛选稿件" data-en-aria-label="Filter manuscripts">

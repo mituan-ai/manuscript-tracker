@@ -736,11 +736,17 @@ try {
   await platform.waitFor();
   const options = await platform.evaluate((el) => Array.from(el.options, (o) => o.value));
   assert.equal(options[0], '');
-  assert.deepEqual(options.slice(1).sort(), (await send('state')).adapters.map((a) => a.id).sort());
-  assert.deepEqual(await platform.locator('optgroup').evaluateAll((groups) => groups.map((g) => g.label).slice(0, 5)),
-    ['IEEE', 'Elsevier', 'Springer Nature', 'Wiley', 'MDPI']);
-  assert.deepEqual(await platform.locator('optgroup[label=IEEE] option').evaluateAll((opts) => opts.map((o) => o.value)),
-    ['rex', 'scholarone', 'css', 'ras']);
+  assert.equal(new Set(options).size, options.length);
+  assert.deepEqual(options.filter((value) => value && !value.includes(':')).sort(), (await send('state')).adapters.map((a) => a.id).sort());
+  const groups = await platform.locator('optgroup').evaluateAll((els) => els.map((g) => ({
+    label: g.label, values: Array.from(g.children, (option) => option.value),
+  })));
+  assert.deepEqual(groups.map((g) => g.label), await p.evaluate(() => document.documentElement.dataset.lang === 'zh')
+    ? ['主要出版社', '顶会', '更多平台'] : ['Major publishers', 'Top conferences', 'More platforms']);
+  assert.deepEqual(groups[0].values, ['rex', 'scholarone', 'elsevier', 'emsubmit', 'snapp', 'aip:springer-nature',
+    'wiley', 'mdpi', 'tandf', 'acs', 'science', 'aip:pnas', 'frontiers', 'aip', 'aps']);
+  assert.deepEqual(groups[1].values, ['openreview', 'ras', 'css']);
+  for (const id of ['siam', 'agu', 'asm', 'gsa', 'other-publishers']) assert.ok(groups[2].values.includes('aip:' + id));
   assert.match(await platform.locator('[value=rex]').innerText(), /^IEEE (期刊|journals)$/);
   const row = await p.locator('dialog label, dialog [data-preview], dialog .report-links a').evaluateAll((els) =>
     els.map((el) => el.getBoundingClientRect().top));
@@ -1882,6 +1888,24 @@ try {
       await chrome.storage.local.clear();
       await chrome.storage.local.set({ settings: { notify: false } });
     });
+    await open('welcome');
+    await p.waitForSelector('#installed');
+    const logos = await p.locator('#picks button').evaluateAll((els) => els.map((el) => ({
+      name: el.querySelector('use').getAttribute('href'), height: el.offsetHeight,
+    })));
+    assert.deepEqual(logos.map((l) => l.name), ['ieee', 'elsevier', 'springer-nature', 'wiley', 'mdpi', 'taylor-francis',
+      'acs', 'science', 'pnas', 'frontiers', 'aip', 'aps'].map((id) => 'publishers/' + id + '.svg#logo'));
+    assert.equal(new Set(logos.map((l) => l.height)).size, 1);
+    for (const { name } of logos) {
+      const path = name.split('#')[0];
+      assert.deepEqual(readFileSync(join(extension, 'ui', path)), readFileSync(join(root, 'site/img', path)));
+    }
+    await p.click('#onboard [data-goto="#accounts/conferences"]');
+    await p.waitForSelector('#conferences [data-expand]:focus');
+    await open('welcome');
+    await p.click('#onboard [data-goto="#accounts/more"]');
+    await p.waitForSelector('#extraBox[open] #extra .fam');
+    await p.click('#extraBox summary');
     await open('accounts');
     await p.waitForSelector('#mineBox', { state: 'hidden' });
     await p.waitForSelector('#more [data-family=ieee]');
@@ -2007,6 +2031,24 @@ try {
       assert.equal(await p.locator('#conferences .shortcut').isVisible(), false);
     }
     console.log('✓ 账号页单列行高与键盘、跨组刷新保留焦点和选区、旧链接、ScholarOne 改归属、PaperCept 共用表单');
+    await open('settings');
+    await p.evaluate(async () => {
+      globalThis.fetch = async (_url, o) => {
+        globalThis.sent = JSON.parse(o.body);
+        return Response.json({ id: '20261221-cccaaa', issue: 91 });
+      };
+      const state = await chrome.runtime.sendMessage({ type: 'ui:state' });
+      await (await import('./feedback.js')).openReport({ state, context: { url: 'https://www.pnascentral.org/cgi-bin/main.plex' } });
+    });
+    assert.equal(await platform.inputValue(), 'aip:pnas');
+    await platform.selectOption('aip:siam');
+    await p.fill('dialog textarea', 'demo');
+    await p.click('dialog [data-send]');
+    await p.getByRole('link', { name: 'GitHub #91', exact: true }).waitFor();
+    const feedback = await p.evaluate(() => globalThis.sent);
+    assert.equal(feedback.platform, 'aip');
+    assert.equal(feedback.note, 'demo\n[SIAM]');
+    console.log('✓ 首次引导 12 个等高 Logo、顶会和更多入口、反馈三组与按域名选刊、沿用 aip 和公开 Issue 链接');
   }
   assert.deepEqual(errors.filter((e) => e !== 'e2e-crash'), []); // 上面故意触发的异常
   console.log('✓ 设置页、可见版本已读、稿件定位和弹窗键盘访问');

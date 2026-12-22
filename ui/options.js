@@ -41,7 +41,7 @@ function route() {
   // 旧版本的卡片 id（通知、书签里的 #accounts/snapp 等）换成现在的卡片
   if (h.startsWith('accounts/')) {
     const id = h.slice(9);
-    pendingFocus = { family: familyById(id)?.id || 'ieee', id };
+    pendingFocus = ['conferences', 'more'].includes(id) ? { group: id } : { family: familyById(id)?.id || 'ieee', id };
   }
   if (!pendingFocus) scrollTo({ top: 0 });
   if (state) render(false);
@@ -64,6 +64,12 @@ function applyFocus() {
     const box = $('#feedback');
     box.scrollIntoView({ block: 'center', behavior: 'smooth' });
     box.classList.add('flash');
+  } else if (f.group) {
+    const more = f.group === 'more';
+    if (more) $('#extraBox').open = true;
+    const target = more ? $('#extraBox summary') : $('#conferences .platform-row:not([hidden])');
+    target?.scrollIntoView({ block: 'center' });
+    target?.focus({ preventScroll: true });
   } else if (f.family) {
     if (['papercept', 'css', 'ras'].includes(f.id)) return openPapercept(f.id);
     const card = $(`.fam[data-family="${CSS.escape(f.family)}"]`);
@@ -308,7 +314,7 @@ const SLOTS = {
     },
     {
       cred: 'ras', adapter: 'ras', perm: PERMISSION.ras, optional: true, label: L('IEEE RAS（RA-L、ICRA、IROS）', 'IEEE RAS (RA-L, ICRA, IROS)'), user: L('PIN / 邮箱', 'PIN / email'),
-      hint: L('ras.papercept.net 的 PIN 和密码，和上面的不通用。', 'PIN and password for ras.papercept.net; not the same as above.'),
+      hint: L('使用 ras.papercept.net 单独的 PIN 和密码。', 'Use your separate login for ras.papercept.net.'),
     },
   ],
   ifac: [{ cred: 'paperplaza', adapter: 'paperplaza', label: L('PaperPlaza 账号', 'PaperPlaza account'), user: L('PIN / 邮箱 / ORCID', 'PIN / email / ORCID'), hint: L('PIN、邮箱或 ORCID 都可以。', 'PIN, email or ORCID all work.') }],
@@ -491,7 +497,11 @@ const HOWTO = {
 };
 
 /** 出版社的 Logo（和官网同一套，暗色主题下接近黑色的部分换成文字色）；文字留给读屏和页面查找。 */
-const LOGO_VIEWBOX = { ieee: '-0.3 -0.3 61.91 17', elsevier: '0 0 600 91.37', 'springer-nature': '0 0 175 17', wiley: '0 0 680 144', mdpi: '0 0 598.7 394.9' };
+const LOGO_VIEWBOX = {
+  ieee: '-0.3 -0.3 61.91 17', elsevier: '0 0 600 91.37', 'springer-nature': '0 0 175 17', wiley: '0 0 680 144',
+  mdpi: '0 0 598.7 394.9', 'taylor-francis': '-2.2 339.1 202.2 36.61', acs: '0 0 127 32', science: '0 0 185 51',
+  pnas: '0 0 280.3 103.61', frontiers: '0 0 2811 590', aip: '10 1 171 46', aps: '9 28 405 210',
+};
 const logoHtml = (f) => `<svg class="pub-logo pub-logo--${f.logo}" viewBox="${LOGO_VIEWBOX[f.logo]}" aria-hidden="true"><use href="publishers/${f.logo}.svg#logo"/></svg><span class="vh">${esc(f.name)}</span>`;
 
 /** 接入块的小标题：一张卡里有几种接入方式时，说清楚这一块是什么。 */
@@ -603,7 +613,11 @@ function openPapercept(id = 'css') {
   const target = $(`[data-cred=${id === 'ras' ? 'ras' : 'css'}]`, block);
   for (const slot of $$('.slot', block)) if (!slot.dataset.saved) showForm(slot);
   openForm(target);
-  block.scrollIntoView({ block: 'start', behavior: 'instant' });
+  // 窄屏或英文界面的顶栏会换行。能放下两个表单时把 IEEE 标题一起留在视口内。
+  const top = $('.bar').getBoundingClientRect().bottom;
+  const rowTop = card.getBoundingClientRect().top;
+  const forms = block.getBoundingClientRect();
+  scrollBy({ top: (forms.bottom - rowTop <= innerHeight - top ? rowTop : forms.top) - top, behavior: 'instant' });
 }
 
 function openForm(slot) {
@@ -1267,9 +1281,8 @@ $$('.ki').forEach((el) => {
 });
 $('#footer').innerHTML = footerHtml();
 $('#picks').innerHTML = FAMILIES.filter((f) => f.main)
-  .map((f) => `<button type="button" data-goto="#accounts/${f.id}">${f.logo ? `<span class="pick-logo">${logoHtml(f)}</span>` : `<b>${esc(f.name)}</b>`}</button>`)
+  .map((f) => `<button type="button" data-goto="#accounts/${f.id}">${logoHtml(f)}</button>`)
   .join('');
-$('#picksMore').innerHTML = FAMILIES.filter((f) => !f.main).map((f) => `<button class="link" type="button" data-goto="#accounts/${f.id}">${esc(f.name)}</button>`).join(L('、', ' · '));
 buildFamilies();
 
 $('#tabs').addEventListener('click', (e) => {
