@@ -961,7 +961,7 @@ async function syncWebScripts() {
 async function syncLoginScripts() {
   const { sites } = await getPlatformState('aip');
   const journals = Object.keys(sites || {}).filter((site) => PXP_SITE.test(site) && pxpNeedsGrant(site)).map(pxpPattern);
-  const origins = [...Object.values(LOGIN_PERMISSION), SITE_PERMISSION.nestor, SITE_PERMISSION.easychair, SITE_PERMISSION.inderscience, SITE_PERMISSION.science, ORCID_PERMISSION, SIAM_PERMISSION, MSUBMIT_PERMISSION, ...journals];
+  const origins = [...Object.values(LOGIN_PERMISSION), SITE_PERMISSION.nestor, SITE_PERMISSION.easychair, ...platformOrigins('inderscience'), SITE_PERMISSION.science, ORCID_PERMISSION, SIAM_PERMISSION, MSUBMIT_PERMISSION, ...journals];
   const matches = await granted([...new Set(origins)]);
   await syncScript({ id: LOGIN_SCRIPT, matches, js: ['content/login.js'], runAt: 'document_idle' });
   // 只有登录页能看到密码被拒的响应，在网站保存 fetch 引用前开始监听。

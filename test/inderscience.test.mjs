@@ -1,17 +1,20 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
 import { parseHTML } from 'linkedom';
 import './fake.mjs';
 import inderscience from '../adapters/inderscience.js';
 import { EXTRACTORS } from '../lib/extract.js';
-import { platformOrigins, connectionOrigins, queryOrigins, sessionSiteOf } from '../lib/hosts.js';
+import { platformOrigins, connectionOrigins, queryOrigins, sessionSiteOf, SESSION_SITES } from '../lib/hosts.js';
+import { SIGN_IN_FAILED } from '../lib/worker.js';
 import { credentialOriginOk } from '../lib/http.js';
 import { stageOf } from '../lib/normalize.js';
 import { cleanVault } from '../lib/backup.js';
 import { NATIVE_HOSTS } from '../lib/scan.js';
 
 const host = 'https://www.indersciencesubmissions.com';
+const bare = 'https://indersciencesubmissions.com';
 const list = host + '/track/index.php?mode=c';
 const login = '<form method="post"><input name="txtUsername"><input type="password" name="txtPassword"><input type="submit" name="cmdSubmit" value="Log in"></form>';
 const signed = '<p class="login">Logged in as: sample <a href="/session/index.php?action=logout">Log out</a></p>';
@@ -97,20 +100,112 @@ test('Inderscience 会话失效只尝试一次，错密、超时和无账号分�
   }
 });
 
-test('Inderscience 只请求本站可选权限，账号限本站登录入口', async (t) => {
+const script = readFileSync(new URL('../content/login.js', import.meta.url), 'utf8');
+async function simulate(url, html, info) {
+  const { document, Event } = parseHTML('<html><body>' + html + '</body></html>');
+  const window = {};
+  window.top = window;
+  const messages = [], clicks = [];
+  for (const form of document.querySelectorAll('form')) {
+    form.method = form.getAttribute('method');
+    form.action = new URL(form.getAttribute('action') || url, url).href;
+    for (const el of form.querySelectorAll('input')) {
+      el.form = form;
+      el.getClientRects = () => form.closest('[hidden]') ? [] : [{}];
+    }
+  }
+  document.addEventListener('click', (e) => clicks.push(e.target.name));
+  const runtime = { id: 'demo', onMessage: { addListener() {} }, sendMessage: async (msg) => {
+    messages.push(msg);
+    return msg.type === 'tracker:hello' ? info : { ok: true };
+  } };
+  runInNewContext(script, { chrome: { runtime }, window, document, location: new URL(url), URL, Event,
+    setTimeout: (fn, ms) => { if (ms === 400) fn(); } });
+  await new Promise(setImmediate);
+  return { document, messages, clicks };
+}
+
+test('Inderscience 两个登录站都能记账号、填表、识别错密和登录成功，拒绝跨源表单', async () => {
+  const worker = { role: 'worker', username: 'sample', password: 'offline' };
+  for (const origin of [host, bare]) {
+    const url = origin + '/index.php';
+    const form = login.replace('<form', '<form action="' + url + '?action=login"');
+    const manual = await simulate(url, form, { role: 'normal', capture: true });
+    assert.equal(manual.messages[0].loginForm, true);
+    manual.document.querySelector('[name=txtUsername]').value = worker.username;
+    manual.document.querySelector('[name=txtPassword]').value = worker.password;
+    manual.document.querySelector('[name=cmdSubmit]').click();
+    const captured = manual.messages.at(-1);
+    assert.equal(captured.type, 'tracker:capture');
+    assert.equal(captured.platform, 'inderscience');
+    assert.equal(captured.username, worker.username);
+    assert.equal(captured.password, worker.password);
+    const auto = await simulate(url, form, worker);
+    assert.deepEqual(auto.clicks, ['cmdSubmit']);
+    assert.equal(auto.document.querySelector('[name=txtUsername]').value, worker.username);
+    assert.equal(auto.document.querySelector('[name=txtPassword]').value, worker.password);
+    const error = await simulate(url, '<p>Incorrect username or password</p>' + form, worker);
+    assert.equal(error.messages.at(-1).page.kind, 'rejected');
+    assert.deepEqual(error.clicks, []);
+    const board = await simulate(origin + '/track/index.php', empty.replace('as:', 'as'), worker);
+    assert.equal(board.messages[0].authorPage, true);
+    assert.equal(board.messages.at(-1).page.kind, 'signed-in');
+    const cross = await simulate(url, form.replace(origin, origin === bare ? host : bare), worker);
+    assert.equal(cross.messages[0].loginForm, false);
+    assert.deepEqual(cross.clicks, []);
+  }
+});
+
+test('Inderscience 后台读取 www，续登窗口同源读列表和缺日期的详情，入库链接统一用 www', async (t) => {
+  const path = '/track/index.php?action=view&intSubmissionId=305';
+  const requests = [];
+  t.after(() => { delete chrome.tabs; });
+  chrome.tabs = { sendMessage: async (tabId, { type, url }) => {
+    assert.equal(tabId, 7);
+    assert.equal(type, 'tracker:fetch');
+    requests.push(url);
+    const text = url.endsWith(path) ? '<table><tr><td>Submission Date:</td><td>24-Jan-2026</td></tr></table>'
+      : table(row('DEMO-305', 'Accepted', '<a href="' + path + '">View</a>', '') + row('DEMO-306', 'Screening'));
+    return { ok: true, res: { url, text, status: 200 } };
+  } };
+  for (const origin of [host, bare]) {
+    const ctx = context(login);
+    const read = ctx.request;
+    ctx.request = async (u) => typeof u === 'function' ? u() : read(u);
+    ctx.signIn = async ({ check }) => {
+      const checkAt = (site) => check({ tabId: 7, page: { kind: 'signed-in', url: site + '/track/index.php' } });
+      assert.equal(await checkAt(origin + '.evil.test'), SIGN_IN_FAILED);
+      return checkAt(origin);
+    };
+    const { items } = await inderscience.run(ctx);
+    assert.deepEqual(requests.splice(0), [origin + '/track/index.php?mode=c', origin + path]);
+    assert.deepEqual(items.map((item) => item.url), [host + path, list]);
+    assert.equal(items[0].submittedAt, new Date(2026, 0, 24).getTime());
+  }
+});
+
+test('Inderscience 一次申请两个可选源，账号限本站登录入口，拒绝伪造来源', async (t) => {
   const manifest = JSON.parse(readFileSync(new URL('../manifest.json', import.meta.url)));
   assert.ok(!manifest.host_permissions.some((x) => x.includes('inderscience')));
-  for (const origins of [platformOrigins, connectionOrigins, queryOrigins]) assert.deepEqual(origins('inderscience'), [host + '/*']);
-  for (const url of [host + '/', host + '/session/index.php', list]) assert.equal(sessionSiteOf(url), 'inderscience');
-  assert.ok(NATIVE_HOSTS.test(new URL(list).hostname));
-  assert.ok(credentialOriginOk('inderscience', host + '/'));
-  assert.ok(!credentialOriginOk('inderscience', list));
-  for (const url of [host.replace('https:', 'http:') + '/', host + '.invalid/', host + ':8844/']) {
-    assert.ok(!credentialOriginOk('inderscience', url));
-    assert.equal(sessionSiteOf(url), null);
+  const both = [host + '/*', bare + '/*'];
+  for (const origins of [platformOrigins, connectionOrigins, queryOrigins]) assert.deepEqual(origins('inderscience'), both);
+  for (const origin of [host, bare]) {
+    assert.ok(NATIVE_HOSTS.test(new URL(origin).hostname));
+    for (const path of ['/', '/index.php?action=login', '/session/index.php', '/track/index.php']) {
+      assert.equal(sessionSiteOf(origin + path), 'inderscience');
+      assert.equal(credentialOriginOk('inderscience', origin + path), !path.startsWith('/track/'));
+    }
+    for (const site of [origin.replace('https:', 'http:'), origin + '.evil.test', origin + ':8844',
+      origin.replace('//', '//foo.'), origin.replace('//', '//user:pass@')]) {
+      const url = site + '/index.php';
+      assert.ok(!credentialOriginOk('inderscience', url));
+      assert.equal(sessionSiteOf(url), null);
+      assert.ok(!SESSION_SITES.inderscience.pages.test(url));
+      assert.deepEqual((await simulate(url, login, { role: 'worker' })).messages, []);
+    }
   }
   assert.ok(cleanVault({ creds: { inderscience: { username: 'sample', password: 'offline' } } }).creds.inderscience);
-  t.mock.method(chrome.permissions, 'contains', async () => false);
+  t.mock.method(chrome.permissions, 'contains', async ({ origins }) => { assert.deepEqual(origins, both); return false; });
   await assert.rejects(inderscience.run({ request: assert.fail, signIn: assert.fail }), { code: 'need-credential' });
 });
 
