@@ -27,6 +27,7 @@ import inderscience from './adapters/inderscience.js';
 import editorialsystem from './adapters/editorialsystem.js';
 import nestor from './adapters/nestor.js';
 import web, { toItems, originPattern, rekeyLegacy } from './adapters/web.js';
+import { ojsPage, ojsSite } from './lib/ojs.js';
 import { siteOf, listUrl, NATIVE_HOSTS } from './lib/scan.js';
 import { EM_CLASSIC, classicCode, classicPageCode, classicIdentityCode, emAccount, emOrigins, readEmIdentity } from './lib/em-login.js';
 import { isSubmitUrl } from './lib/em-match.js';
@@ -144,7 +145,7 @@ async function makeCtx(adapter, { signal, alive = () => true } = {}) {
 }
 
 /** 账号属于哪个平台：IEEE 账号用在 IEEE Author Portal（rex）；scholarone:<站点>、aip:<网站> 取冒号前。 */
-const adapterOfCred = (id) => (id === 'ieee' ? 'rex' : id.startsWith('em:') ? 'web' : id.split(':')[0]);
+const adapterOfCred = (id) => (id === 'ieee' ? 'rex' : /^(?:em|ojs):/.test(id) ? 'web' : id.split(':')[0]);
 
 // 断开平台、替换稿件号、删除账号时加一：在那之前发出的查询，结果不再写回（否则刚删的稿件会被写回来）
 const generation = {};
@@ -550,9 +551,37 @@ async function emHello(msg, sender, w) {
   return { role: 'normal', capture: (await getSettings()).captureLogins };
 }
 
+async function ojsMessage(msg, sender) {
+  const tabId = sender.tab.id;
+  if (sender.frameId || isWorkerTab(tabId)) return;
+  const u = new URL(sender.url);
+  const path = msg.signedIn ? /\/(?:dashboard(?:\/(?:mySubmissions|reviewAssignments|editorial))?|submissions(?:\/index)?)\/?$/
+    : /\/login(?:\/signIn)?\/?$/;
+  if (!path.test(u.pathname)) return;
+  const site = u.host + u.pathname.replace(path, '');
+  const page = (await getPlatformState('web')).pages?.[site];
+  if (!ojsPage(page) || u.origin !== new URL(page.url).origin ||
+      !await chrome.permissions.contains({ origins: [originPattern(page.url)] })) return;
+  const key = 'capture:' + tabId;
+  const platform = 'ojs:' + site;
+  if (msg.signedIn) {
+    await settleCapture(tabId, sender.url, false, false, platform);
+    if (page.status === 'expired') retrySoon('web', 1);
+    return;
+  }
+  if (msg.login) {
+    await settleCapture(tabId, sender.url, true, true, platform);
+    return { capture: (await getSettings()).captureLogins };
+  }
+  if (msg.username && msg.password && (await getSettings()).captureLogins)
+    await chrome.storage.session.set({ [key]: { platform, username: msg.username, password: msg.password, at: Date.now() } });
+}
+
 async function onContentMessage(msg, sender) {
   const tabId = sender.tab?.id;
   switch (msg.type) {
+    case 'tracker:ojs':
+      return ojsMessage(msg, sender);
     case 'tracker:hello': {
       const site = SESSION_SITES[msg.platform];
       if (site?.connectFirst && LOGIN_PERMISSION[msg.platform] && !credentialOriginOk(msg.platform, sender.url)) return null;
@@ -1027,6 +1056,7 @@ async function saveCaptured(c) {
   const myGen = generation[adapterId];
   const { creds = {} } = await readVault();
   let id = c.platform;
+  if (id.startsWith('ojs:') && !ojsPage((await getPlatformState('web')).pages?.[id.slice(4)])) return;
   if (c.emSite) {
     const page = (await getPlatformState('web')).pages?.[c.emSite];
     const code = classicPageCode(page);
@@ -1122,6 +1152,9 @@ async function syncWebScripts() {
   await syncScript({ id: WEB_SCRIPT, matches, js: ['content/capture.js'], runAt: 'document_idle', allFrames: true });
   const classic = matches.filter((o) => o === EM_CLASSIC + '/*');
   await syncScript({ id: 'em-login', matches: classic, js: ['content/login.js'], runAt: 'document_idle', allFrames: true });
+  const ojs = Object.values(pages).filter((p) => ojsPage(p) && matches.includes(originPattern(p.url)))
+    .flatMap((p) => ['login', 'dashboard', 'submissions'].map((path) => 'https://' + p.site + '/' + path + '*'));
+  await syncScript({ id: 'ojs-login', matches: ojs, js: ['content/ojs.js'], runAt: 'document_idle' });
 }
 
 // eJournalPress 只给已授权的期刊注入。SIAM 和 msubmit 的通配权限来自清单，其他站点逐个申请。
@@ -1192,7 +1225,13 @@ async function mergeWebRows(site, rows, { url, journal, family, first = false, c
   });
   const page = st.pages?.[site];
   if (!page || !alive()) return null;
-  const changes = await applyResults(snapshot(toItems(page, clean)), { firstRun: first, alive });
+  const visible = toItems(page, clean);
+  // 新版 OJS 可见表格不含日期，点图标时保留接口上次读到的日期。
+  if (ojsPage(page)) for (const it of visible) {
+    if (!it.submittedAt) delete it.submittedAt;
+    if (!it.updatedAt) delete it.updatedAt;
+  }
+  const changes = await applyResults(snapshot(visible), { firstRun: first, alive });
   const { items = {} } = await chrome.storage.local.get('items');
   const count = Object.values(items).filter((it) => it.platform === 'web' && it.site === site).length;
   await updatePlatformState('web', (cur) => {
@@ -1222,6 +1261,11 @@ async function onWebPage(msg, sender) {
   return { ok: !!merged, rows: merged ? scan.rows.length : 0 };
 }
 
+async function clearPending(id) {
+  for (const [key, c] of Object.entries(await chrome.storage.session.get(null)))
+    if (key.startsWith('capture:') && c?.platform === id) await chrome.storage.session.remove(key);
+}
+
 async function clearEmPending(match) {
   for (const [key, c] of Object.entries(await chrome.storage.session.get(null)))
     if (key.startsWith('capture:') && c?.emSite && match(c)) await chrome.storage.session.remove(key);
@@ -1229,7 +1273,8 @@ async function clearEmPending(match) {
 
 async function removeWebSite(site) {
   invalidate('web'); // 先于任何 await：正在进行的查询和页面识别里有这个网站，结果不再写回
-  const code = classicPageCode((await getPlatformState('web')).pages?.[site]);
+  const page = (await getPlatformState('web')).pages?.[site];
+  const code = classicPageCode(page);
   await updatePlatformState('web', (cur) => {
     const { [site]: _, ...pages } = cur.pages || {};
     return { ...cur, pages };
@@ -1237,6 +1282,10 @@ async function removeWebSite(site) {
   if (code) {
     await clearEmPending((c) => c.emSite === site);
     await removeCredential('em:' + code);
+  }
+  if (ojsPage(page)) {
+    await clearPending('ojs:' + site);
+    await removeCredential('ojs:' + site);
   }
   await deleteItems((k) => k.startsWith(`web:${site}:`));
   await syncWebScripts();
@@ -1346,7 +1395,7 @@ async function restoreBackup(b, alive, replace) {
     for (const p of Array.isArray(b.pages) ? b.pages : []) {
       if (!URL.canParse(p?.url)) continue;
       const u = new URL(p.url);
-      const site = siteOf(u.href);
+      const site = ojsPage(p) ? p.site : siteOf(u.href);
       if (pxpSite(u.href) && off.includes(ejpFamily(u.hostname))) {
         blockedPages.add(site);
         continue;
@@ -1559,6 +1608,7 @@ async function onUiMessage(msg) {
     }
     case 'ui:deleteCred': {
       const id = String(msg.id);
+      if (id.startsWith('ojs:')) await clearPending(id);
       if (id === 'orcid') {
         await removeCredential(id);
         await log(B('账号', 'Account'), B('已删除 ORCID 账号', 'Removed the ORCID account'));
@@ -1643,7 +1693,7 @@ async function onUiMessage(msg) {
       // 断开：作废正在进行的查询（改状态要排队，不能等它）；改完连接状态再作废一次，挡住排队期间刚启动、还读到「已连接」的查询
       invalidate(id);
       // off：你断开的，打开它的页面时不再自动连回去；还在暂存、没确认的登录也丢掉
-      for (const [k, c] of Object.entries(await chrome.storage.session.get(null))) if (k.startsWith('capture:') && c?.platform === id) await chrome.storage.session.remove(k);
+      await clearPending(id);
       if (id === 'emsubmit') {
         invalidate('web');
         await clearEmPending((c) => !c.credential || c.credential === id);
@@ -1691,7 +1741,9 @@ async function onUiMessage(msg) {
     case 'ui:webAdd': {
       const u = new URL(String(msg.url));
       if (!/^https?:$/.test(u.protocol) || NATIVE_HOSTS.test(u.hostname) || u.href.startsWith(MSTRACK) || emJournal(u.href) || pxpSite(u.href)) return { ok: false, error: L('这个网站不需要这样添加', 'This site does not need to be added this way') };
-      const site = siteOf(u.href);
+      const ojs = msg.ojs && msg.ojs === ojsSite(u.href);
+      const site = ojs ? msg.ojs : siteOf(u.href);
+      if (ojs) u.search = '';
       const first = !(await getPlatformState('web')).pages?.[site];
       const page = await mergeWebRows(site, Array.isArray(msg.rows) ? msg.rows : [], { url: u.href.split('#')[0], journal: cut(msg.journal, 120), family: msg.family, first, alive });
       if (!page || !alive()) return { ok: false };
@@ -1703,6 +1755,8 @@ async function onUiMessage(msg) {
         });
       if (first) await log(web.label, B(`已添加 ${page.journal}（${u.hostname}）`, `Added ${page.journal} (${u.hostname})`));
       await syncWebScripts();
+      if (ojs && (first || !msg.rows?.length) && await chrome.permissions.contains({ origins: [originPattern(page.url)] }))
+        enqueue('web', { reason: '打开 OJS 看板' });
       if (classicPageCode(page) && page.emIdentity == null) await identifyEm(page);
       return { ok: true, first, journal: page.journal };
     }

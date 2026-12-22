@@ -10,6 +10,7 @@ import { pagesSummary, pagePlatform } from '../lib/report.js';
 import { classicCode, emOrigins } from '../lib/em-login.js';
 import { scanPage, siteOf, originPattern, NATIVE_HOSTS } from '../lib/scan.js';
 import { MSTRACK, S1_HOST, s1SiteOf, s1NeedsGrant, s1Pattern, SESSION_SITES, UNSUPPORTED_SITES, publisherOfPage, platformOrigins, connectionOrigins, sessionSiteOf, esJournal, pxpSite, pxpNeedsGrant, pxpPattern, isSiam, ORCID_PERMISSION } from '../lib/hosts.js';
+import { ojsSite } from '../lib/ojs.js';
 
 const $ = (s) => document.querySelector(s);
 
@@ -99,7 +100,7 @@ const saveFailed = () => slim(L('未能保存，请重试', 'Could not save. Ple
 const reportLink = () => `<a href="#" data-report>${L('反馈问题', 'Report a problem')}</a>`;
 function bindReport(s, tab, platform) {
   const feedback = $('#footer [data-panel="#feedback"]');
-  if (feedback && (platform || s.web.some((w) => w.site === siteOf(tab.url)))) {
+  if (feedback && (platform || s.web.some((w) => w.site === siteOf(tab.url) || w.site === ojsSite(tab.url)))) {
     feedback.removeAttribute('data-panel');
     feedback.dataset.report = 'auto';
   }
@@ -258,6 +259,7 @@ async function detectHere(s) {
   const scans = frames.map((f) => ({ ...parse(f.html, f.url), url: f.url }));
   const scan = scans.find((x) => x.url === tab.url) || scans[0]; // 最外层页面：期刊名取它的
   if (scan.notAuthor) return slim(L('这里只追踪自己的投稿', 'Only your own submissions are tracked'), L('请打开作者稿件列表。', 'Open your author dashboard.'), 'i');
+  if (scan.ojs) return offerWeb(s, tab, scan.journal, scan.rows, scan.truncated, [], frames, scan.ojs);
   let rows = uniqueRows(scans.flatMap((x) => x.rows));
   const folderList = scans.flatMap((x) => x.folders);
   let truncated = scans.some((x) => x.truncated);
@@ -287,13 +289,13 @@ async function detectHere(s) {
   return offerWeb(s, tab, scan.journal, rows, truncated, folderList.map((f) => f.url), frames);
 }
 
-async function offerWeb(s, tab, journalName, rows, truncated, folders = [], frames = []) {
-  const tracked = s.web.find((w) => w.site === siteOf(tab.url));
+async function offerWeb(s, tab, journalName, rows, truncated, folders = [], frames = [], ojs) {
+  const tracked = s.web.find((w) => w.site === (ojs || siteOf(tab.url)));
   const limit = truncated || rows.length > 300 ? L('列表较长，可能未查全。', 'Long list. Some entries may be missing.') : '';
   rows = rows.slice(0, 300);
   if (tracked) {
     // 已在追踪：顺手用当前页面更新
-    const saved = await send('ui:webAdd', { url: tab.url, rows, folders });
+    const saved = await send('ui:webAdd', { url: tab.url, rows, folders, ojs });
     if (!saved?.ok) return saveFailed();
     grantPatterns = classicCode(tracked.url) ? emOrigins(tracked.emIdentity) : [originPattern(tracked.url)];
     const grant = tracked.granted ? '' : ` · <a href="#" id="hereGrant">${L('允许后台更新', 'Allow background updates')}</a>`;
@@ -311,7 +313,7 @@ async function offerWeb(s, tab, journalName, rows, truncated, folders = [], fram
   </div>`);
   $('#hereAdd').addEventListener('click', () => {
     const journal = $('#hereJournal').value.trim();
-    const saved = send('ui:webAdd', { url: tab.url, journal, rows, folders, family: em ? $('#hereFamily').value : undefined });
+    const saved = send('ui:webAdd', { url: tab.url, journal, rows, folders, ojs, family: em ? $('#hereFamily').value : undefined });
     // 后台更新要能访问这个网站：权限请求必须在点击的同一时刻发起
     const name = esc(journal || journalName);
     const started = L(`已开始追踪「${name}」`, `Now tracking ${name}`);

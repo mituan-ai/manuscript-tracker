@@ -1,5 +1,5 @@
 // 其他期刊和会议：你在稿件列表页点扩展图标添加的网站（Editorial Manager 等），通用识别，未逐一实测。
-// 后台带着浏览器里的登录状态重新打开这些页面并识别稿件；只有经典 EM 支持记账号和续登。
+// 后台带着浏览器里的登录状态重新打开这些页面并识别稿件；经典 EM 和 OJS 支持按刊记账号和续登。
 // 需要你允许扩展访问该网站，否则只在你打开页面、点扩展图标时更新。
 
 import { EM_CLASSIC, classicCode, classicPageCode, classicLogin, emAccount, emOrigins, readEmIdentity } from '../lib/em-login.js';
@@ -11,6 +11,8 @@ import { originPattern } from '../lib/scan.js';
 import { publisherOfPage } from '../lib/hosts.js';
 import { isEditorialManager } from '../lib/view.js';
 import { B, prefixB } from '../lib/i18n.js';
+import { ojsPage } from '../lib/ojs.js';
+import { readOjs } from './ojs.js';
 
 export { originPattern };
 
@@ -121,7 +123,7 @@ async function renew(ctx, page, status) {
 export default {
   id: 'web',
   label: B('其他投稿网站', 'Other sites'),
-  credIds: ['em'],
+  credIds: ['em', 'ojs'],
   openUrl: null,
 
   async enabled(ctx) {
@@ -140,6 +142,13 @@ export default {
         return;
       }
       try {
+        if (ojsPage(page)) {
+          const { rows, failedLoginAt } = await readOjs(ctx, page);
+          status[page.site] = rows ? { status: 'ok', lastOkAt: Date.now(), count: rows.length, failedLoginAt: null }
+            : { status: 'expired', failedLoginAt: failedLoginAt ?? page.failedLoginAt };
+          if (rows) items.push(...toItems(page, rows));
+          return;
+        }
         const rows = [];
         let tables = 0;
         let menu = false;

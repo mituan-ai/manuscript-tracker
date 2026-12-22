@@ -39,7 +39,8 @@
 | AGU GEMS（eJournalPress） | AGU 各期刊（`*-submit.agu.org`） | 在期刊网站点扩展图标连接，按期刊允许访问，可保存该刊账号并自动登录 | ⚠️ 详情页按用户提供的结构测试。旧版 AGU Advances 迁移、刷新及自动登录用模拟数据验证，未用真实账号 |
 | ASM、PNAS、GSA 等 eJournalPress 期刊 | `*.msubmit.net`、`www.pnascentral.org` 及其他独立子域名的 `/cgi-bin/main.plex` | 在期刊网站点扩展图标连接，按期刊保存账号，登录过期时自动登录 | 🔶 ASM 的零稿件主页和会话过期后经 CONNECT 自动续登已在 Edge 实测；PNAS 连接和读取已在 Edge 实测。未用 GSA 真实账号 |
 | Microsoft CMT | `cmt3.research.microsoft.com` 作者控制台 | 在稿件列表页点扩展图标 →「追踪这些稿件」 | ⚠️ 通用网站读取 Paper ID 和标题，按 [Status 列](https://cmt3.research.microsoft.com/docs/help/author/author-notification.html)读取状态，无此列时记为 Submitted。仅离线验证 |
-| 其他用表格列出稿件的网站 | OJS、部分中文期刊采编系统 | 在稿件列表页点扩展图标 →「追踪这些稿件」 | ⚠️ 通用识别，未逐一核对；识别不到时不显示 |
+| OJS 3.4 / 3.5 | Information & Culture 等自建站期刊 | 在作者看板点扩展图标 →「追踪这些稿件」，按网站授权，按期刊记住登录 | 🔶 Edge 实测 3.5.0.6 作者空列表返回 200，仅有读者身份时接口返回角色拒绝（401），按零篇处理。正式稿件和续登仅离线验证。该刊启用人机验证，需要本人登录 |
+| 其他用表格列出稿件的网站 | 部分中文期刊采编系统 | 在稿件列表页点扩展图标 →「追踪这些稿件」 | ⚠️ 通用识别，未逐一核对；识别不到时不显示 |
 
 图例：✅ 真实在审稿件跑通；🔶 接口或页面已核实，缺真实在审稿件；⚠️ 没用真实稿件跑过。
 
@@ -53,7 +54,7 @@
 
 **暂不支持**　知网、玛格泰克
 
-Sage、Oxford、Cambridge、The BMJ、SciELO 和 Duke UP 限使用 ScholarOne 的期刊。PLOS、Cell Press 和 Wolters Kluwer 限使用 Editorial Manager 的期刊。OJS 等网站需要用表格列出稿件。
+Sage、Oxford、Cambridge、The BMJ、SciELO 和 Duke UP 限使用 ScholarOne 的期刊。PLOS、Cell Press 和 Wolters Kluwer 限使用 Editorial Manager 的期刊。
 
 官网示例的核实依据如下。核对公开入口不代表已用真实稿件验证。
 
