@@ -24,7 +24,7 @@ NAMES = {'ams': 'AMS 美国数学会', 'aip': 'eJournalPress（AIP、SIAM、AGU 
          'rex': 'IEEE Author Portal', 'scholarone': 'ScholarOne', 'snapp': 'Springer Nature Snapp',
          'tcct': 'TCCT CMS', 'web': '其他投稿网站', 'wiley': 'Wiley', 'acs': 'ACS', 'nestor': 'A&A NESTOR',
          'science': 'Science',
-         'frontiers': 'Frontiers', 'inderscience': 'Inderscience', 'editorialsystem': 'Editorial System', 'tandf': 'Taylor & Francis', 'openreview': 'OpenReview', 'easychair': 'EasyChair'}
+         'frontiers': 'Frontiers', 'inderscience': 'Inderscience', 'editorialsystem': 'Editorial System', 'dove': 'Dove Medical Press', 'tandf': 'Taylor & Francis', 'openreview': 'OpenReview', 'easychair': 'EasyChair'}
 SHORT = dict(vault='账号库', empty='空列表', missing='缺稿', stale='状态', login='登录',
              notify='通知', support='申请支持', failure='查询异常', other='建议或其他')
 HOSTS = {
@@ -32,6 +32,7 @@ HOSTS = {
     'easychair.org': 'easychair',
     'www.indersciencesubmissions.com': 'inderscience',
     'www.editorialsystem.com': 'editorialsystem',
+    'www.dovepress.com': 'dove',
     'cts.sciencemag.org': 'science',
     'myfrontiers.frontiersin.org': 'frontiers', 'review.frontiersin.org': 'frontiers',
     'www.frontiersin.org': 'frontiers', 'frontiersin.org': 'frontiers', 'ebhub-api.frontiersin.org': 'frontiers',

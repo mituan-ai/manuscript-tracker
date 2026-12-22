@@ -1,0 +1,142 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { parseHTML } from 'linkedom';
+import './fake.mjs';
+import dove from '../adapters/dove.js';
+import { EXTRACTORS } from '../lib/extract.js';
+import { connectionOrigins, platformOrigins, queryOrigins, sessionSiteOf } from '../lib/hosts.js';
+import { credentialOriginOk } from '../lib/http.js';
+import { stageOf } from '../lib/normalize.js';
+import { cleanVault, newItems } from '../lib/backup.js';
+import { NATIVE_HOSTS } from '../lib/scan.js';
+import { pageSummary } from '../lib/report.js';
+
+const origin = 'https://www.dovepress.com';
+const list = origin + '/script_status.php';
+const login = origin + '/login.php';
+const expired = origin + '/login_required.php';
+const empty = '<div class="tabs-bg group"><div class="tabs-padding group"> <h1>Manuscript Status (0)</h1> <select id="input-filter_submission_stage" class="select-field"> <option value="" selected="selected">All manuscripts</option><option value="in_progress" >In Progress</option><option value="peer_review" >Peer review</option><option value="revision" >Revision</option><option value="invoicing" >Invoicing</option><option value="production" >Production</option><option value="published" >Published</option><option value="rejected" >Rejected / Withdrawn</option></select> <div class="tab-content"> <div class="copy"> <p>No records.</p> </div> <!-- /end articles --> </div> </div></div>';
+const block = (stage, html) => '<div class="html-submission_quick_summary" data-submission_stage="' + stage + '">' + html + '</div>';
+const board = (n, html) => '<a href="logout.php">Logout</a><h1>Manuscript Status (' + n + ')</h1>' + html;
+const doc = (html) => parseHTML('<html><body>' + html + '</body></html>').document;
+function context(text, url = list) {
+  const state = { connected: true };
+  const calls = [];
+  return {
+    state, calls, signIn: assert.fail,
+    getState: async () => state, setState: async (patch) => Object.assign(state, patch),
+    request: async (u, opts) => {
+      calls.push([u, opts?.method || 'GET', opts?.form]);
+      return { status: 200, url, text };
+    },
+    extract: (name, html, url) => EXTRACTORS[name](doc(html), url),
+  };
+}
+
+test('Dove 仅申请 www 的 HTTPS 权限，只给 login.php 发凭据，拒绝伪造来源', () => {
+  assert.equal(sessionSiteOf(list), 'dove');
+  assert.ok(NATIVE_HOSTS.test('www.dovepress.com'));
+  for (const origins of [connectionOrigins, platformOrigins, queryOrigins]) assert.deepEqual(origins('dove'), [origin + '/*']);
+  assert.ok(cleanVault({ creds: { dove: { username: 'demo', password: 'offline' } } }).creds.dove);
+  assert.ok(credentialOriginOk('dove', login));
+  for (const url of [list, expired, login + '?pa=withdraw', login + '/other', login.replace('www.', ''),
+    login.replace('https:', 'http:'), login.replace('//', '//fake@'), login.replace('.com', '.com:8443'),
+    login.replace('.com', '.com.invalid'), login.replace('.com', '.com@other.invalid')]) {
+    assert.equal(credentialOriginOk('dove', url), false, url);
+    if (!url.startsWith(origin + '/')) assert.equal(sessionSiteOf(url), null, url);
+  }
+});
+
+test('Dove 仅有明确零篇和 No records. 才算空，计数不符或重复稿号时报不完整', async () => {
+  assert.deepEqual(await dove.run(context(empty)), { items: [] });
+  const row = block('revision', '<h3>Example</h3><p>Manuscript ID: DEMO-1</p>');
+  for (const html of [board(0, row), board(2, row), board(2, row + row), board(1, '<p>No records.</p>')])
+    await assert.rejects(dove.run(context(html)), /列表不完整/);
+  for (const html of [board(0, ''), '<p>No records.</p>', '<div></div>'])
+    await assert.rejects(dove.run(context(html)), /未认出/);
+});
+
+test('Dove 七种分组、撤回、原始状态和备份恢复，只请求一次固定列表，不访问撤稿链接', async () => {
+  const stages = ['in_progress', 'peer_review', 'revision', 'invoicing', 'production', 'published', 'rejected', 'rejected'];
+  const statuses = ['Initial check', '4a', 'Author action', 'Invoice', 'In production', 'Published', 'Rejected', 'Paper Withdrawn'];
+  const ctx = context(board(stages.length, stages.map((section, i) => block(section,
+    '<h3>Demo ' + i + '</h3><p>Manuscript number: TEST-' + i + '</p><p>Submission date: 2026-03-12</p>' +
+    '<dt>Journal</dt><dd>Demo journal</dd><p>Status: ' + statuses[i] + '</p>' +
+    (i ? '' : '<a class="btn-withdraw_submission" data-submission_id="9001" href="script_status.php?pa=withdraw&submission_id=9001">Withdraw</a>'))).join('')));
+  const { items } = await dove.run(ctx);
+  assert.deepEqual(ctx.calls, [[list, 'GET', undefined]]);
+  assert.deepEqual(items.map((it) => it.status), statuses);
+  assert.deepEqual(items.map((it) => it.section), stages);
+  assert.deepEqual(items.map((it) => it.manuscriptId), ['9001', ...stages.slice(1).map((_, i) => 'TEST-' + (i + 1))]);
+  assert.equal(items[0].title, 'Demo 0');
+  assert.equal(items[0].venue, 'Demo journal');
+  assert.equal(items[0].submittedAt, new Date(2026, 2, 12).getTime());
+  assert.ok(items.every((it) => it.url === list));
+  const restored = newItems({}, Object.fromEntries(items.map((it) => [it.key, it])), new Set(['dove']));
+  assert.deepEqual(Object.values(restored).map((it) => stageOf(it.status, it.section, it.platform)),
+    ['submitted', 'revision', 'revision', 'accepted', 'accepted', 'accepted', 'rejected', 'withdrawn']);
+});
+
+test('Dove 完整状态码优先，无码或未知码回退到分组，保留撤回判断', async () => {
+  const cases = [
+    ['revision', '4b - Resubmitted Manuscript Received', 'submitted'],
+    ['revision', '4bd', 'submitted'],
+    ['revision', '4c', 'deciding'],
+    ['revision', '4a', 'revision'],
+    ['revision', '', 'revision'],
+    ['peer_review', '2fx', 'revision'],
+    ['peer_review', '2fxx', 'reviewing'],
+    ['production', '6b', 'revision'],
+    ['rejected', 'Paper Withdrawn', 'withdrawn'],
+  ];
+  const html = cases.map(([section, status], i) => block(section,
+    '<h3>Demo ' + i + '</h3><p>Submission ID: EX-' + i + '</p>' + (status ? '<p>Status: ' + status + '</p>' : ''))).join('');
+  const { items } = await dove.run(context(board(cases.length, html)));
+  assert.deepEqual(items.map((it) => stageOf(it.status, it.section, it.platform)), cases.map(([, , expected]) => expected));
+});
+
+test('Dove 仅用完整码细分 In Progress，不把标题、稿号或代码前缀当作状态', async () => {
+  for (const [expected, codes] of Object.entries({
+    revision: ['1e', '1ec', '1ed', '1da', '2fx', '4a', '4bc', '6b', '7j'],
+    submitted: ['1a_2', '1ecx', '6b0', 'X1ed', '1e_extra', '11e', '4a-9'],
+    reviewing: ['1f', '2a', '2f', '4cr'], deciding: ['2g', '3a', '4cx', '5ab'],
+    accepted: ['5ay', '6bx', '7f'], withdrawn: ['7g'], rejected: ['7h'],
+  })) for (const code of codes) assert.equal(stageOf(code + ' - Example', 'in_progress', 'dove'), expected, code);
+  const { items } = await dove.run(context(board(2,
+    block('in_progress', '<p>Title: Demo</p><p>Submission ID: 999</p><span>4a</span>') +
+    block('in_progress', '<p>Title: 1e Study</p><p>Submission ID: 6b</p>'))));
+  assert.deepEqual(items.map((it) => it.status), ['4a', 'In progress']);
+  assert.equal(stageOf('6b', 'in_progress', 'web'), 'unknown');
+});
+
+test('Dove 缺标题、稿号或分组拒绝整页，诊断只留出错块的标签层次', async () => {
+  for (const [section, html, field] of [
+    ['published', '<p>Manuscript ID: SECRET-99</p>', 'title'],
+    ['peer_review', '<h3>Hidden example</h3>', 'manuscriptId'],
+    ['new-stage', '<h3>Hidden example</h3><p>Manuscript ID: SECRET-99</p>', 'stage'],
+  ]) {
+    const page = board(1, block(section, html + '<p class="Private">Status: Accepted</p>'));
+    const ctx = context(page);
+    await assert.rejects(dove.run(ctx), { code: 'parse-error', message: new RegExp(field) });
+    assert.equal(ctx.state.failure.reason, 'fields');
+    assert.match(ctx.state.failure.outline, /^div/);
+    assert.doesNotMatch(ctx.state.failure.outline, /body|h1|html-submission/);
+    assert.doesNotMatch(JSON.stringify([ctx.state.failure, pageSummary(doc(page), list)]), /SECRET|Hidden|Private|Accepted|Logout/);
+  }
+});
+
+test('Dove 跳回 login_required.php 或列表出现登录表单都触发一次续登', async () => {
+  for (const ctx of [context('', expired), context('<form name="login"></form>' + empty)]) {
+    let windows = 0;
+    ctx.signIn = async (opts) => {
+      windows++;
+      assert.equal(opts.url, login);
+      assert.equal(opts.credId, 'dove');
+      assert.equal(opts.maxAttempts, 1);
+      assert.equal(opts.ready({ page: { kind: 'signed-in', url: 'https://other.invalid/' } }), false);
+      return null;
+    };
+    await assert.rejects(dove.run(ctx), { code: 'need-human', message: /请登录一次/ });
+    assert.equal(windows, 1);
+  }
+});
