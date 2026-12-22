@@ -53,10 +53,13 @@ async function list(ctx, page, base) {
   for (;;) {
     api.searchParams.set('offset', seen.size);
     const r = await ctx.request(api.href, { headers: { Accept: 'application/json' } });
-    if (expired(r, base)) return null;
-    if (!r.ok || r.url?.split('?')[0] !== api.origin + api.pathname) throw invalid();
+    const sameEndpoint = r.url?.split('?')[0] === api.origin + api.pathname;
     let data;
-    try { data = JSON.parse(r.text); } catch { throw invalid(); }
+    try { data = JSON.parse(r.text); } catch { /* 登录页和未登录的 401 可能不是 JSON。 */ }
+    // OJS 3.5 对已登录但没有作者身份的读者也返回 401，重新登录不会改变角色。
+    if (sameEndpoint && r.status === 401 && data?.error === 'user.authorization.roleBasedAccessDenied') return [];
+    if (expired(r, base)) return null;
+    if (!r.ok || !sameEndpoint) throw invalid();
     if (!Array.isArray(data?.items) || !Number.isSafeInteger(data.itemsMax) || data.itemsMax < 0) throw invalid();
     for (const s of data.items) {
       if (!Number.isSafeInteger(s?.id) || seen.has(s.id)) throw invalid();

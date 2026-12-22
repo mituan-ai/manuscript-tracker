@@ -85,7 +85,7 @@ function fixture(t, dashboard, fetch, account = null) {
   });
   const ctx = { getState: async () => state, updateState: async (fn) => { state = fn(state); },
     getCred: async (id) => id === cred.id ? account : null, extract, request, log() {} };
-  return { calls, run: () => web.run(ctx), status: () => state.pages[site].status };
+  return { calls, run: () => web.run(ctx), status: () => state.pages[site].status, count: () => state.pages[site].count };
 }
 
 test('OJS 3.5 按作者角色翻页，按当前版本、最新审稿轮和终态读取', async (t) => {
@@ -117,6 +117,36 @@ test('OJS 3.4 只查询本人的分配，混合队列逐篇核对作者角色', 
 });
 
 const login = base + '/login';
+test('OJS 401 明确拒绝当前角色时按零篇处理，已保存账号也不续登', async (t) => {
+  const f = fixture(t, url, (u) => response(u, 401, JSON.stringify({
+    error: 'user.authorization.roleBasedAccessDenied', errorMessage: 'Role unavailable',
+  }), 'application/json'), cred);
+  const result = await f.run();
+  assert.equal(f.status(), 'ok');
+  assert.equal(f.count(), 0);
+  assert.equal(result.checked, true);
+  assert.deepEqual(result.items, []);
+  assert.deepEqual(result.warnings, []);
+  assert.equal(f.calls.length, 1);
+  assert.equal(f.calls[0][1].method, 'GET');
+});
+
+test('OJS 其他 401、403 和跳到登录页仍按登录过期处理', async (t) => {
+  const denied = 'user.authorization.roleBasedAccessDenied';
+  const replies = [
+    (u) => response(u, 401, JSON.stringify({ error: 'unauthorized', errorMessage: denied }), 'application/json'),
+    (u) => response(u, 401, 'unauthorized'),
+    (u) => response(u, 403, JSON.stringify({ error: denied }), 'application/json'),
+    () => response(login + '?source=dashboard', 200, '<form></form>'),
+  ];
+  let reply;
+  const f = fixture(t, url, (u) => reply(u));
+  for (reply of replies) {
+    assert.equal((await f.run()).checked, false);
+    assert.equal(f.status(), 'expired');
+  }
+});
+
 const form = (action) => html('pkp_page_login pkp_op_index', '<form id="login" method="post" action="' + action +
   '"><input name="username"><input type="password" name="password"><input name="csrfToken" value="token"></form>');
 test('OJS 登录过期仅向本刊提交一次防伪表单，登录后须重新读到稿件', async (t) => {
