@@ -39,38 +39,25 @@
 
 ## 支持范围
 
-扩展按投稿系统接入，同一系统上的期刊都能用，下表的期刊只是举例。
+**主要出版社**　IEEE、Elsevier、Springer Nature、Wiley、MDPI、Taylor & Francis、ACS、Science、PNAS、Frontiers、AIP、APS。
 
-| 投稿系统 | 代表期刊 / 会议 | 怎么连接 |
-| --- | --- | --- |
-| **IEEE** ScholarOne · IEEE Author Portal | TPAMI、TNNLS、TII、TMI、TPWRS、T-ASE 等 IEEE 期刊 | 填写账号或在投稿网站登录一次 |
-| IEEE/CAA JAS 等 ScholarOne 其他服务器上的期刊 | IEEE/CAA JAS（mc03），mc04 上的 SciELO、Duke UP 等 | 登录并打开一次该期刊的作者中心 |
-| IEEE PaperCept | TAC、TCST、L-CSS、CDC、ACC，RA-L、T-RL、ICRA、IROS、CASE | 填一次账号，自动登录 |
-| **Elsevier** 新版投稿（Submit your manuscript） | Food Chemistry 等使用 submit.editorialmanager.com 的期刊 | 登录后打开 Submissions，自动连接 |
-| **Elsevier** Track your submission | Pattern Recognition、Medical Image Analysis、Applied Energy、Neural Networks 等 | 投稿确认邮件里的追踪链接，无需登录 |
-| **Editorial Manager** | Springer、Elsevier、PLOS、Cell Press 等出版社的期刊 | 登录后在作者主菜单点扩展图标 |
-| **Springer Nature** Snapp 和统一后台 | BMC、Nature 系列、Scientific Reports 等 | 登录后打开任一平台的 Your submissions，自动连接 |
-| **MDPI** | Sensors、Applied Sciences、Remote Sensing、IJMS 等全部期刊 | 登录一次，自动连接 |
-| **Wiley** | Advanced Science、Advanced Functional Materials、Laser & Photonics Reviews 等 | 登录一次，自动连接 |
-| **Taylor & Francis** 新投稿门户 | 使用 rp.tandfonline.com 的期刊 | 在投稿门户点扩展图标连接 |
-| **ACS Publishing Center** | 使用 publish.acs.org 的 ACS 期刊 | 在作者看板点扩展图标连接 |
-| **Science** | Science、Science Advances 等 | 在 cts.sciencemag.org 点扩展图标连接 |
-| **Frontiers** | Frontiers 期刊 | 在 My Frontiers 点扩展图标连接 |
-| **Inderscience Submissions** | Inderscience 期刊 | 在投稿网站点扩展图标连接 |
-| **A&A NESTOR** | Astronomy & Astrophysics | 在 nestor.aanda.org 点扩展图标连接 |
-| **AIP Publishing** | Journal of Applied Physics、Applied Physics Letters 等 | 登录一次期刊网站，自动加入 |
-| **SIAM** | SIAM 各期刊（如 SIMAX） | 登录期刊网站后点扩展图标连接 |
-| AGU GEMS | AGU Advances 等 AGU 期刊 | 登录后在作者主页点扩展图标 |
-| eJournalPress | PNAS、ASM 和 GSA 的期刊 | 登录期刊网站后点扩展图标连接 |
-| IOP Publishing | Journal of Physics: Condensed Matter、Nanotechnology 等全部期刊 | 填稿件号，无需登录 |
-| AMS | 美国数学会期刊 | 在投稿邮件链接或录用后查询结果页点扩展图标 |
-| APS | PRL、PRX、PRA 到 PRE 等 Physical Review 系列 | 填稿件号和作者姓，无需登录 |
-| 其他出版社的 ScholarOne 期刊 | Wiley、Taylor & Francis、SAGE、The BMJ 等 | 打开一次该期刊的作者中心后自动加入 |
-| IFAC PaperPlaza | Automatica、IFAC 世界大会等 | 填一次账号，自动登录 |
-| TCCT CMS | CCDC 中国控制与决策会议、CCC 中国控制会议 | 填一次账号，自动登录 |
-| OpenReview | ICLR、NeurIPS、ICML、TMLR | 在 openreview.net 点扩展图标连接，验证码由本人填写 |
-| EasyChair | 使用 EasyChair 的会议 | 在 easychair.org 点扩展图标连接 |
-| 其他投稿网站 | OJS 等用表格列出稿件的系统 | 在稿件列表页点扩展图标 |
+**顶会**　ICLR、NeurIPS、ICML（OpenReview），ICRA、IROS、CDC、ACC（PaperCept）。
+
+**更多平台**
+
+- Sage、Oxford、Cambridge、The BMJ、SciELO、Duke UP（限 ScholarOne 期刊）
+- PLOS、Cell Press、Wolters Kluwer（限 Editorial Manager 期刊）
+- IOP、AMS、SIAM、AGU、ASM、GSA、A&A NESTOR、Inderscience
+- EasyChair、OpenReview（TMLR）、IFAC PaperPlaza、TCCT、OJS 等用表格列出稿件的网站
+
+| 投稿系统 | 怎么连接 |
+| --- | --- |
+| IEEE Author Portal、ScholarOne、Elsevier 新版投稿、Springer Nature、Wiley、MDPI、AIP | 登录后打开作者中心或稿件列表 |
+| Editorial Manager | 在作者主菜单点扩展图标 |
+| PaperCept、IFAC PaperPlaza、TCCT | 在「账号」页填写账号 |
+| IOP、APS | 填稿件号，APS 还需作者姓 |
+| Elsevier 追踪链接、AMS | 打开投稿邮件中的链接，点扩展图标 |
+| 其他平台 | 在投稿网站的作者页点扩展图标 |
 
 **暂不支持**：知网、玛格泰克等中文期刊系统。
 

@@ -39,38 +39,25 @@
 
 ## Supported platforms
 
-The extension works per submission system, so every journal on a supported system can use it. The journals below are examples.
+**Major publishers** IEEE, Elsevier, Springer Nature, Wiley, MDPI, Taylor & Francis, ACS, Science, PNAS, Frontiers, AIP, APS.
 
-| Submission system | Example journals / conferences | How to connect |
-| --- | --- | --- |
-| **IEEE** ScholarOne · IEEE Author Portal | TPAMI, TNNLS, TII, TMI, TPWRS, T-ASE and other IEEE journals | Enter your account or sign in on the submission site once |
-| Journals on other ScholarOne servers, such as IEEE/CAA JAS | IEEE/CAA JAS (mc03); SciELO, Duke UP and others on mc04 | Sign in and open the journal's Author Center once |
-| IEEE PaperCept | TAC, TCST, L-CSS, CDC, ACC; RA-L, T-RL, ICRA, IROS, CASE | Enter your account once; signs in automatically |
-| **Elsevier** Submit your manuscript | Food Chemistry and other journals on submit.editorialmanager.com | Sign in and open Submissions to connect automatically |
-| **Elsevier** Track your submission | Pattern Recognition, Medical Image Analysis, Applied Energy, Neural Networks and more | Tracking link from the submission confirmation email; no sign-in needed |
-| **Editorial Manager** | Journals from Springer, Elsevier, PLOS, Cell Press and others | Sign in, then click the extension icon on the Author Main Menu |
-| **Springer Nature** Snapp and the unified dashboard | BMC journals, Nature journals, Scientific Reports and more | Sign in and open Your submissions on either site to connect automatically |
-| **MDPI** | Sensors, Applied Sciences, Remote Sensing, IJMS and all other MDPI journals | Sign in once; connects automatically |
-| **Wiley** | Advanced Science, Advanced Functional Materials, Laser & Photonics Reviews and more | Sign in once; connects automatically |
-| **Taylor & Francis** Submission Portal | Journals on rp.tandfonline.com | Click the extension icon on the portal |
-| **ACS Publishing Center** | ACS journals on publish.acs.org | Click the extension icon on the author dashboard |
-| **Science** | Science, Science Advances and more | Click the extension icon on cts.sciencemag.org |
-| **Frontiers** | Frontiers journals | Click the extension icon on My Frontiers |
-| **Inderscience Submissions** | Inderscience journals | Click the extension icon on the submission site |
-| **A&A NESTOR** | Astronomy & Astrophysics | Click the extension icon on nestor.aanda.org |
-| **AIP Publishing** | Journal of Applied Physics, Applied Physics Letters and more | Sign in to the journal site once; added automatically |
-| **SIAM** | SIAM journals (e.g. SIMAX) | Sign in to the journal site, then click the extension icon |
-| AGU GEMS | AGU Advances and other AGU journals | Click the extension icon on the author home page after signing in |
-| eJournalPress | PNAS and journals from ASM and GSA | Sign in to the journal site, then click the extension icon |
-| IOP Publishing | Journal of Physics: Condensed Matter, Nanotechnology and all other IOP journals | Manuscript ID; no sign-in needed |
-| AMS | American Mathematical Society journals | Click the extension icon on the submission email link or the production tracking results page |
-| APS | PRL, PRX, PRA through PRE and the rest of the Physical Review family | Manuscript code and author surname; no sign-in needed |
-| ScholarOne journals of other publishers | Wiley, Taylor & Francis, SAGE, The BMJ and more | Added after you open the journal's Author Center once |
-| IFAC PaperPlaza | Automatica, IFAC World Congress and more | Enter your account once; signs in automatically |
-| TCCT CMS | CCDC, CCC | Enter your account once; signs in automatically |
-| OpenReview | ICLR, NeurIPS, ICML, TMLR | Click the extension icon on openreview.net to connect. Enter any verification code yourself. |
-| EasyChair | Conferences on EasyChair | Click the extension icon on easychair.org to connect |
-| Other submission sites | OJS and other systems that list manuscripts in a table | Click the extension icon on the manuscript list |
+**Top conferences** ICLR, NeurIPS, ICML (OpenReview) and ICRA, IROS, CDC, ACC (PaperCept).
+
+**More platforms**
+
+- Sage, Oxford, Cambridge, The BMJ, SciELO, Duke UP (ScholarOne journals only)
+- PLOS, Cell Press, Wolters Kluwer (Editorial Manager journals only)
+- IOP, AMS, SIAM, AGU, ASM, GSA, A&A NESTOR, Inderscience
+- EasyChair, OpenReview (TMLR), IFAC PaperPlaza, TCCT, OJS and other sites that list manuscripts in a table
+
+| Submission system | How to connect |
+| --- | --- |
+| IEEE Author Portal, ScholarOne, new Elsevier submissions, Springer Nature, Wiley, MDPI, AIP | Sign in and open the author dashboard or manuscript list |
+| Editorial Manager | Click the extension icon on the Author Main Menu |
+| PaperCept, IFAC PaperPlaza, TCCT | Enter your credentials under Accounts |
+| IOP, APS | Enter your manuscript ID. APS also needs an author’s surname |
+| Elsevier tracking links, AMS | Open the link in your submission email and click the extension icon |
+| Other platforms | Click the extension icon on the author page |
 
 **Not yet supported**: Chinese systems such as CNKI and Magtech.
 

@@ -43,6 +43,14 @@
 
 宣传时：✅ 和 🔶 可以点名期刊；⚠️ 的点名要慎重，出了问题优先查这些。
 
+### 对外分组
+
+官网、扩展和 README 都按以下顺序展示，同一投稿系统可以服务多个分组。
+
+- **主要出版社**按 IEEE、Elsevier、Springer Nature、Wiley、MDPI、Taylor & Francis、ACS、Science、PNAS、Frontiers、AIP、APS 的顺序排列。
+- **顶会**包括 ICLR、NeurIPS、ICML（OpenReview）和 ICRA、IROS、CDC、ACC（PaperCept）。
+- **更多平台**包括 Sage、Oxford、Cambridge、The BMJ、SciELO、Duke UP（限 ScholarOne 期刊），PLOS、Cell Press、Wolters Kluwer（限 Editorial Manager 期刊），以及 IOP、AMS、SIAM、AGU、ASM、GSA、A&A NESTOR、Inderscience、EasyChair、OpenReview 上的 TMLR、IFAC PaperPlaza、TCCT 和 OJS 等用表格列出稿件的网站。
+
 ## 二、暂不支持
 
 | 平台 | 覆盖范围 | 对用户怎么说 | 原因与要做需要什么（自用） |
@@ -56,9 +64,9 @@
 
 改了这份清单，下面几处要一起改：
 
-- 网站 `site/index.html` 的「支持范围」：支持表、暂不支持一行、反馈入口。
-- 扩展账号页：出版社卡片（`lib/view.js` 的 `FAMILIES`）和底部的「暂不支持」（`ui/options.html`）。
-- `README.md`、`README.en.md` 的支持表。
+- 官网 `site/index.html` 的 `#support` 先列 12 家主要出版社的标识和代表期刊，再列顶会、更多平台，末尾保留一行暂不支持的系统、申请入口和邮箱。
+- 扩展账号页（`lib/view.js`、`ui/options.html`）按相同分组展示连接入口，底部列出暂不支持的系统。
+- `README.md`、`README.en.md` 的支持范围按三组列出连接方法和期刊限制。
 - 商店介绍 `dist/chrome-store/listing.md`、`dist/edge-store/listing.md`（含权限说明，「暂不支持」清单要和网站一致）。
 - 隐私政策 `site/privacy.html` 里列的平台。
 
