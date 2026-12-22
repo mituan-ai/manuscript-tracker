@@ -39,16 +39,23 @@
 
 ## 支持范围
 
-**主要出版社**　IEEE、Elsevier、Springer Nature、Wiley、MDPI、Taylor & Francis、ACS、Science、PNAS、Frontiers、AIP、APS。
+**主要出版社**　IEEE、Elsevier、Springer Nature、Science、PLOS、Frontiers、Wiley、MDPI、Taylor & Francis、ACS、PNAS、IOP、AIP、APS、Sage、Oxford
 
-**顶会**　ICLR、NeurIPS、ICML（OpenReview），ICRA、IROS、CDC、ACC（PaperCept）。
+**会议**
 
-**更多平台**
+- **OpenReview**　ICLR、NeurIPS、ICML、TMLR
+- **PaperCept**　ICRA、IROS、CDC、ACC
 
-- Sage、Oxford、Cambridge、The BMJ、SciELO、Duke UP（限 ScholarOne 期刊）
-- PLOS、Cell Press、Wolters Kluwer（限 Editorial Manager 期刊）
-- IOP、AMS、SIAM、AGU、ASM、GSA、A&A NESTOR、Inderscience
-- EasyChair、OpenReview（TMLR）、IFAC PaperPlaza、TCCT、OJS 等用表格列出稿件的网站
+**其他**
+
+- **投稿系统**　ScholarOne、Editorial Manager、OJS、EasyChair
+- **出版社**　Cambridge、The BMJ、Cell Press、Wolters Kluwer、AMS、SIAM、AGU、ASM、GSA、A&A、Inderscience、IFAC、TCCT、SciELO、Duke UP
+
+**暂不支持**　知网、玛格泰克
+
+### 连接方式
+
+Sage、Oxford、Cambridge、The BMJ、SciELO 和 Duke UP 仅支持使用 ScholarOne 的期刊。PLOS、Cell Press 和 Wolters Kluwer 仅支持使用 Editorial Manager 的期刊。
 
 | 投稿系统 | 怎么连接 |
 | --- | --- |
@@ -57,9 +64,8 @@
 | PaperCept、IFAC PaperPlaza、TCCT | 在「账号」页填写账号 |
 | IOP、APS | 填稿件号，APS 还需作者姓 |
 | Elsevier 追踪链接、AMS | 打开投稿邮件中的链接，点扩展图标 |
+| OJS 等以表格列出稿件的网站 | 在稿件列表页点扩展图标 |
 | 其他平台 | 在投稿网站的作者页点扩展图标 |
-
-**暂不支持**：知网、玛格泰克等中文期刊系统。
 
 没有你投稿的期刊？通过 [GitHub](https://github.com/mituan-ai/manuscript-tracker/issues/new?template=journal.yml) 或[邮件](mailto:mituan@eonmaze.com?subject=%E5%B8%8C%E6%9C%9B%E6%94%AF%E6%8C%81%EF%BC%9A%EF%BC%88%E6%9C%9F%E5%88%8A%E5%90%8D%E7%A7%B0%EF%BC%89&body=%E4%BD%A0%E5%A5%BD%EF%BC%8C%E6%88%91%E5%B8%8C%E6%9C%9B%20mituan%20%E6%8A%95%E7%A8%BF%E8%BF%BD%E8%B8%AA%E6%94%AF%E6%8C%81%E4%B8%8B%E9%9D%A2%E7%9A%84%E6%9C%9F%E5%88%8A%E3%80%82%0A%0A%E6%9C%9F%E5%88%8A%E5%90%8D%E7%A7%B0%EF%BC%9A%0A%E5%87%BA%E7%89%88%E7%A4%BE%EF%BC%9A%0A%E6%8A%95%E7%A8%BF%E7%BD%91%E7%AB%99%E7%BD%91%E5%9D%80%EF%BC%88%E7%99%BB%E5%BD%95%E9%A1%B5%E6%88%96%E9%A6%96%E9%A1%B5%E5%8D%B3%E5%8F%AF%EF%BC%8C%E4%B8%8D%E7%94%A8%E8%B4%B4%E7%A8%BF%E4%BB%B6%E9%A1%B5%EF%BC%89%EF%BC%9A%0A%0A%E6%88%91%E7%9A%84%E7%A8%BF%E4%BB%B6%E5%9C%A8%E8%BF%99%E4%B8%AA%E7%BD%91%E7%AB%99%E4%B8%8A%E7%9A%84%E6%83%85%E5%86%B5%EF%BC%88%E6%9C%89%E5%87%A0%E7%AF%87%E3%80%81%E5%9C%A8%E5%93%AA%E4%B8%AA%E6%A0%8F%E7%9B%AE%E3%80%81%E7%8E%B0%E5%9C%A8%E6%98%AF%E4%BB%80%E4%B9%88%E7%8A%B6%E6%80%81%EF%BC%89%EF%BC%9A%0A%0A%E5%9C%A8%E7%A8%BF%E4%BB%B6%E5%88%97%E8%A1%A8%E9%A1%B5%E7%82%B9%E5%B7%A5%E5%85%B7%E6%A0%8F%E4%B8%8A%E7%9A%84%20mituan%20%E5%9B%BE%E6%A0%87%E5%90%8E%EF%BC%8C%E5%BC%B9%E7%AA%97%E9%87%8C%E5%86%99%E4%BA%86%E4%BB%80%E4%B9%88%EF%BC%9A%0A%0A%E7%A8%BF%E4%BB%B6%E5%88%97%E8%A1%A8%E9%A1%B5%E7%9A%84%E6%88%AA%E5%9B%BE%EF%BC%88%E8%AF%B7%E9%81%AE%E4%BD%8F%E7%A8%BF%E4%BB%B6%E6%A0%87%E9%A2%98%E3%80%81%E5%A7%93%E5%90%8D%E5%92%8C%E7%A8%BF%E4%BB%B6%E7%BC%96%E5%8F%B7%EF%BC%89%EF%BC%9A%0A)告诉我们。
 

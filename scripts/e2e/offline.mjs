@@ -742,9 +742,9 @@ try {
     label: g.label, values: Array.from(g.children, (option) => option.value),
   })));
   assert.deepEqual(groups.map((g) => g.label), await p.evaluate(() => document.documentElement.dataset.lang === 'zh')
-    ? ['主要出版社', '顶会', '更多平台'] : ['Major publishers', 'Top conferences', 'More platforms']);
+    ? ['主要出版社', '会议', '更多平台'] : ['Major publishers', 'Conferences', 'More platforms']);
   assert.deepEqual(groups[0].values, ['rex', 'scholarone', 'elsevier', 'emsubmit', 'snapp', 'aip:springer-nature',
-    'wiley', 'mdpi', 'tandf', 'acs', 'science', 'aip:pnas', 'frontiers', 'aip', 'aps']);
+    'science', 'frontiers', 'wiley', 'mdpi', 'tandf', 'acs', 'aip:pnas', 'aip', 'aps']);
   assert.deepEqual(groups[1].values, ['openreview', 'ras', 'css']);
   for (const id of ['siam', 'agu', 'asm', 'gsa', 'other-publishers']) assert.ok(groups[2].values.includes('aip:' + id));
   assert.match(await platform.locator('[value=rex]').innerText(), /^IEEE (期刊|journals)$/);
@@ -1893,15 +1893,21 @@ try {
     const logos = await p.locator('#picks button').evaluateAll((els) => els.map((el) => ({
       name: el.querySelector('use').getAttribute('href'), height: el.offsetHeight,
     })));
-    assert.deepEqual(logos.map((l) => l.name), ['ieee', 'elsevier', 'springer-nature', 'wiley', 'mdpi', 'taylor-francis',
-      'acs', 'science', 'pnas', 'frontiers', 'aip', 'aps'].map((id) => 'publishers/' + id + '.svg#logo'));
+    const publishers = ['ieee', 'elsevier', 'springer-nature', 'science', 'frontiers', 'wiley', 'mdpi',
+      'tandf', 'acs', 'pnas', 'aip', 'aps'];
+    assert.deepEqual(logos.map((l) => l.name), publishers.map((id) =>
+      'publishers/' + (id === 'tandf' ? 'taylor-francis' : id) + '.svg#logo'));
     assert.equal(new Set(logos.map((l) => l.height)).size, 1);
     for (const { name } of logos) {
       const path = name.split('#')[0];
       assert.deepEqual(readFileSync(join(extension, 'ui', path)), readFileSync(join(root, 'site/img', path)));
     }
-    await p.click('#onboard [data-goto="#accounts/conferences"]');
+    const conferenceLabel = await p.evaluate(() => document.documentElement.dataset.lang === 'zh' ? '会议' : 'Conferences');
+    const conferenceLink = p.locator('#onboard [data-goto="#accounts/conferences"]');
+    assert.equal(await conferenceLink.innerText(), conferenceLabel);
+    await conferenceLink.click();
     await p.waitForSelector('#conferences [data-expand]:focus');
+    assert.equal(await p.locator('#conferenceBox h2:visible').innerText(), conferenceLabel);
     await open('welcome');
     await p.click('#onboard [data-goto="#accounts/more"]');
     await p.waitForSelector('#extraBox[open] #extra .fam');
@@ -1919,7 +1925,7 @@ try {
     };
     assert.equal(await p.locator('#mineBox').isVisible(), false);
     assert.equal(await p.locator('#extraBox').evaluate((box) => box.open), false);
-    assert.equal(await p.locator('#more .fam').count(), 12);
+    assert.deepEqual(await p.locator('#more .fam').evaluateAll((rows) => rows.map((r) => r.dataset.family)), publishers);
     assert.equal(await p.locator('#conferences .platform-row:visible').count(), 2);
     await toggle('ieee').focus();
     await p.keyboard.press('Tab');
@@ -2048,7 +2054,7 @@ try {
     const feedback = await p.evaluate(() => globalThis.sent);
     assert.equal(feedback.platform, 'aip');
     assert.equal(feedback.note, 'demo\n[SIAM]');
-    console.log('✓ 首次引导 12 个等高 Logo、顶会和更多入口、反馈三组与按域名选刊、沿用 aip 和公开 Issue 链接');
+    console.log('✓ 首次引导 12 个等高 Logo、会议和更多入口、反馈三组与按域名选刊、沿用 aip 和公开 Issue 链接');
   }
   assert.deepEqual(errors.filter((e) => e !== 'e2e-crash'), []); // 上面故意触发的异常
   console.log('✓ 设置页、可见版本已读、稿件定位和弹窗键盘访问');
