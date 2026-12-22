@@ -36,10 +36,10 @@ import { extract } from './lib/dom.js';
 import { credentialOriginOk, sleep, request, trackedRequest, formWith } from './lib/http.js';
 import { CRED_ID, getCredential, setCredential, removeCredential, credentialSummary, getTrackIds, readVault, updateVault, clearVault } from './lib/vault.js';
 import { saveTracking, trackingLines, trackingUrl, stripTrackingUrls } from './lib/tracking.js';
-import { sealBackup, openBackup, mergeVault, newItems, cleanVault, cleanSettings, strArr, isObj } from './lib/backup.js';
+import { sealBackup, openBackup, mergeVault, newItems, cleanVault, cleanSettings, strArr, isObj, isRexOwner, mergeRexOwners } from './lib/backup.js';
 import { serial, getSettings, saveSettings, getPlatformState, patchPlatformState, updatePlatformState, setPlatformStatus, snapshot, applyResults, markSeen, setManualEnd, deleteItems, updateItems, clearLocal, log } from './lib/store.js';
 import { getWorker, isWorkerTab, onWorkerPage, onWorkerAttempt, closeAllWorkers, closeHandedWindow, signInWindow } from './lib/worker.js';
-import { stageOf, STAGES, resolveItems, workId, sameSubmission, duplicatePairs, canNotify } from './lib/normalize.js';
+import { stageOf, STAGES, resolveItems, workId, sameSubmission, duplicatePairs, canNotify, inCurrentAccount } from './lib/normalize.js';
 import { familyOf, familyOfS1, s1ProblemFamily, makeS1Clues, FAMILY_CHOICES, ACCOUNT_LABEL, PLATFORM_NAME, needsYou, problems } from './lib/view.js';
 import { L, B, loc, pair, mapB, setLang, resolveLang } from './lib/i18n.js';
 
@@ -204,7 +204,10 @@ async function runPlatform(id, { reason = '定时', families, scheduled } = {}) 
       (res.warnings ||= []).push(B('同一稿件返回了不同状态，暂时保留原记录', 'Conflicting statuses. Previous records retained.'));
       if (!res.items.length) res.checked = false;
     }
-    const changes = await applyResults(batch, { firstRun: before ? (it) => !before.sites?.[it.site]?.okAt : !prev.lastOkAt, alive: ctx.alive });
+    const changes = await applyResults(batch, {
+      firstRun: before ? (it) => !before.sites?.[it.site]?.okAt : !prev.lastOkAt, alive: ctx.alive,
+      rexOwner: res.rexOwner, rexComplete: res.rexComplete,
+    });
     if (!ctx.alive()) return; // 写入期间作废：刚写的稿件会被随后排队的删除清掉，不再记状态、发通知
     if (!before && prev.windowId && prev.windowId !== res.attention?.windowId) closeHandedWindow(prev.windowId);
     const warn = res.warnings?.length ? B(res.warnings.map((w) => pair(w)[0]).join('；'), res.warnings.map((w) => pair(w)[1]).join('; ')) : '';
@@ -1236,7 +1239,7 @@ async function removeWebSite(site) {
 
 /** 备份内容：账号、设置、已连接的平台、添加的网站和稿件记录。不含日志和各网站的登录会话（换台电脑本来就要重新登录）。 */
 async function collectBackup() {
-  const { items = {} } = await chrome.storage.local.get('items');
+  const { items = {}, rexAccount } = await chrome.storage.local.get(['items', 'rexAccount']);
   const sessions = {};
   for (const k of Object.keys(SESSION_SITES)) {
     const st = await getPlatformState(k);
@@ -1254,7 +1257,7 @@ async function collectBackup() {
     ({ site, url: listUrl(url), journal, more: (more || []).map(listUrl), family }));
   for (const it of Object.values(items)) if (it.platform === 'web' && it.url) it.url = listUrl(it.url);
   const s1Families = (await getPlatformState('scholarone')).families || {};
-  return { app: 'mituan', version: chrome.runtime.getManifest().version, exportedAt: Date.now(), vault: await readVault(), settings: await getSettings(), sessions, pages, s1Families, items };
+  return { app: 'mituan', version: chrome.runtime.getManifest().version, exportedAt: Date.now(), vault: await readVault(), settings: await getSettings(), sessions, pages, s1Families, items, rexAccount };
 }
 
 function restoreEjp(st, src, creds, items) {
@@ -1291,7 +1294,7 @@ async function restoreBackup(b, alive, replace) {
     for (const id of Object.keys(SESSION_SITES)) {
       if ((await getPlatformState(id)).off) disconnected.add(id);
     }
-    const { items = {} } = await chrome.storage.local.get('items');
+    const { items = {}, rexAccount } = await chrome.storage.local.get(['items', 'rexAccount']);
     const local = await getPlatformState('aip');
     const srcEjp = b.sessions?.aip;
     const ejp = srcEjp ? restoreEjp(local, srcEjp, v.creds || {}, items) : local;
@@ -1347,6 +1350,8 @@ async function restoreBackup(b, alive, replace) {
     }
     for (const id of disconnected) known.delete(id);
     const add = newItems(items, b.items, known);
+    if (!rexAccount && isRexOwner(b.rexAccount)) patch.rexAccount = b.rexAccount;
+    mergeRexOwners(items, add, b.items, rexAccount);
     for (const [key, it] of Object.entries(add)) {
       if (it.platform === 'aip' && off.includes(ejpFamily(ejpItemSite(it)))) delete add[key];
       if (it.platform === 'web' && blockedPages.has(it.site)) delete add[key];
@@ -1423,7 +1428,7 @@ async function uiState() {
   const creds = await credentialSummary(vault);
   const ownSites = Object.keys(creds.creds).filter((k) => k.startsWith('scholarone:')).map((k) => k.slice(11));
   return {
-    items: all.items || {},
+    items: Object.fromEntries(Object.entries(all.items || {}).filter(([, it]) => inCurrentAccount(it))),
     platforms: all.platforms || {},
     settings,
     creds,
@@ -1569,9 +1574,11 @@ async function onUiMessage(msg) {
       if (!other) return { ok: false };
       await updateItems((all) => {
         const old = all[msg.key];
-        if (!old) return;
+        if (!old || !inCurrentAccount(old)) return;
         const pairs = duplicatePairs(Object.values(all));
-        for (const [k, it] of Object.entries(all)) if (k === msg.key || (old.manuscriptId && sameSubmission(it, old, pairs))) it.unlinked = [...new Set([...(it.unlinked || []), other])];
+        for (const [k, it] of Object.entries(all)) {
+          if (inCurrentAccount(it) && (k === msg.key || (old.manuscriptId && sameSubmission(it, old, pairs)))) it.unlinked = [...new Set([...(it.unlinked || []), other])];
+        }
       });
       return { ok: true };
     }

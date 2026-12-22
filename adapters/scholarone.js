@@ -8,7 +8,7 @@
 //   2. 有站点需要登录、且有能用的账号时，批量登录（已查完的站点也顺带登录，下一轮就都能用令牌）；
 //      没有能用的账号时什么都不做，免得把你已登录的站点登出；
 //   3. 后台请求被 Cloudflare 拦下时，在最小化窗口里由页面脚本填表登录，之后的请求也交给窗口代发。
-// 安全：只允许 LOGIN、HOME、AUTHOR_VIEW_MANUSCRIPTS 三种页面。
+// 安全：只允许两种登录页、首页和作者看板。
 // 各站点的账号相互独立：某个站点拒绝了密码，只停这个站点，直到你更新它的密码。
 
 import { needCredential, authRejected, needHuman, parseError } from '../lib/errors.js';
@@ -19,15 +19,24 @@ import { parseDate } from '../lib/normalize.js';
 import { S1_SITE, s1Url, s1Pattern, s1NeedsGrant } from '../lib/hosts.js';
 
 const ORIGIN = 'https://mc.manuscriptcentral.com';
-const ALLOWED_NEXT = new Set(['LOGIN', 'HOME', 'AUTHOR_VIEW_MANUSCRIPTS']);
+const LOGIN_PAGES = new Set(['LOGIN', 'SAGE_LOGIN']);
+const ALLOWED_NEXT = new Set([...LOGIN_PAGES, 'HOME', 'AUTHOR_VIEW_MANUSCRIPTS']);
 const DASH = { XIK_TAGACT: '', NEXT_PAGE: 'AUTHOR_VIEW_MANUSCRIPTS', DATATABLE_CURRENT_PAGE_AUTHOR_CENTER: 0, DATATABLE_PAGE_LENGTH_AUTHOR_CENTER: 100 };
 
 /** 要查询的站点：设置里手动填的 + IEEE Author Portal 自动发现的 + 你自己打开过作者中心的（记下了令牌）+ 单独记了账号的（从备份恢复后也能查）。 */
 export async function scholaroneSites(ctx) {
   const rex = await ctx.getState('rex');
   const own = await ctx.getState('scholarone');
-  const credSites = ((await ctx.credIds?.()) || []).filter((k) => k.startsWith('scholarone:')).map((k) => k.slice(11));
-  return [...new Set([...(ctx.settings.scholaroneSites || []), ...(rex.sites || []), ...Object.keys(own.tokens || {}), ...credSites])].filter((s) => S1_SITE.test(s || ''));
+  const creds = await ctx.credIds?.();
+  const credSites = (creds || []).filter((k) => k.startsWith('scholarone:')).map((k) => k.slice(11));
+  const configured = new Set([...(ctx.settings.scholaroneSites || []), ...Object.keys(own.tokens || {}), ...credSites]);
+  // 只在 Author Portal 见过的期刊没有可用登录方式时，无需重复提示。诊断里的发现列表仍保留。
+  const sites = [];
+  for (const site of new Set([...(ctx.settings.scholaroneSites || []), ...(rex.sites || []), ...configured])) {
+    if (!S1_SITE.test(site || '')) continue;
+    if (configured.has(site) || ((!creds || creds.includes('scholarone')) && await ctx.getCred(`scholarone:${site}`))) sites.push(site);
+  }
+  return sites;
 }
 
 /** mc 以外的服务器要你允许扩展访问后才能查询（例如在该期刊的网页上点扩展图标）。 */
@@ -72,7 +81,8 @@ async function credFor(ctx, site) {
 async function openLoginPage(s, site) {
   const url = s1Url(site);
   let p = await s.page(url);
-  if (p.kind !== 'login') p = await s.page(p.action || url, formWith(p.pairs, { JAVASCRIPT_ENABLED: 'Y', NEXT_PAGE: 'LOGIN' }));
+  const next = LOGIN_PAGES.has(p.pageName) ? p.pageName : 'LOGIN';
+  if (p.kind !== 'login') p = await s.page(p.action || url, formWith(p.pairs, { JAVASCRIPT_ENABLED: 'Y', NEXT_PAGE: next }));
   if (p.kind !== 'login') throw parseError(B(`没有打开登录页（${p.kind}：${p.title}）`, `The sign-in page did not open (${p.kind}: ${p.title})`));
   if (!p.loginAction) throw parseError(B('登录页缺少 loginAction', 'The sign-in page has no loginAction'));
   assertCredentialOrigin(`scholarone:${site}`, p.action);
@@ -190,12 +200,7 @@ export default {
   openUrl: ORIGIN,
 
   async enabled(ctx) {
-    const sites = await scholaroneSites(ctx);
-    if (!sites.length) return false;
-    // 有账号（通用的，或某个期刊单独的），或者有从你已登录页面记下的会话令牌
-    if ((await ctx.getCred('scholarone')) || Object.keys((await ctx.getState()).tokens || {}).length > 0) return true;
-    for (const site of sites) if (await ctx.getCred(`scholarone:${site}`)) return true;
-    return false;
+    return (await scholaroneSites(ctx)).length > 0;
   },
 
   async run(ctx) {

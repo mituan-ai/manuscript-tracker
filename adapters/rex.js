@@ -8,6 +8,7 @@ import { fetchViaTab } from '../lib/worker.js';
 import { parseDate, stageOf, STAGES } from '../lib/normalize.js';
 
 const ORIGIN = 'https://ieee.submission.researchexchange.com';
+const USER_URL = `${ORIGIN}/api/rex/v2/user`;
 const SIZE = 100;
 const searchUrl = (page) =>
   `${ORIGIN}/api/dashboard/2/submissions/_search?` +
@@ -45,15 +46,37 @@ async function readPage(fetcher, page) {
   if (!Array.isArray(hits)) throw parseError(B('IEEE Author Portal 返回的稿件列表格式不对', 'Unexpected manuscript list from IEEE Author Portal'));
   const raw = j.total ?? j.hits.total;
   const total = Number(raw?.value ?? raw ?? NaN);
-  return { hits: hits.map((h) => h?._source ?? h ?? {}), total: Number.isSafeInteger(total) && total >= 0 ? total : null };
+  const exact = r.status === 200 && (raw?.relation == null || raw.relation === 'eq') && /^\d+$/.test(raw?.value ?? raw);
+  return { hits: hits.map((h) => h?._source ?? h ?? {}), total: Number.isSafeInteger(total) && total >= 0 ? total : null, exact };
 }
 
-// 在同一个会话里翻完页（经登录窗口代发时，返回后窗口就会关闭）。
+// 看板的 getCurrentUser 用 userId 标识当前参与者。稿件上的 submittedBy 可能是另一位合著者。
+async function currentOwner(fetcher) {
+  try {
+    const r = await fetcher(USER_URL, { headers: { Accept: 'application/json' }, redirect: 'manual' });
+    if (r.status !== 200 || (r.url && r.url !== USER_URL) || !/json/i.test(r.contentType)) return null;
+    const id = identifier(JSON.parse(r.text)?.userId);
+    if (!id) return null;
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('rex:' + id));
+    return Array.from(new Uint8Array(digest), (x) => x.toString(16).padStart(2, '0')).join('');
+  } catch {
+    return null;
+  }
+}
+
+// 在同一个会话里翻完页，前后核对账号，避免翻页时换了登录。经登录窗口代发时，返回后窗口就会关闭。
 async function search(fetcher) {
+  const owner = await currentOwner(fetcher);
+  const data = await searchPages(fetcher);
+  if (data?.hits.length && owner && owner === await currentOwner(fetcher)) data.owner = owner;
+  return data;
+}
+
+async function searchPages(fetcher) {
   const first = await readPage(fetcher, 0);
   if (!first) return null;
   const { hits } = first;
-  let { total } = first;
+  let { total, exact } = first;
   let pageSize = hits.length;
   // 只排除前面页已返回的卡片，不能按稿号去重，否则同号记录可能被误吞。
   const seen = new Set();
@@ -62,6 +85,7 @@ async function search(fetcher) {
     if (page === 1) for (const h of hits) seen.add(identity(h));
     const next = await readPage(fetcher, page).catch(() => null);
     if (!next) return { hits, total, partial: true };
+    if (!next.exact || (next.total != null && next.total !== total)) exact = false;
     total ??= next.total;
     pageSize = next.hits.length;
     if (!pageSize) return { hits, total, partial: total != null && hits.length < total };
@@ -74,7 +98,7 @@ async function search(fetcher) {
     }
     if (hits.length === before) return { hits, total, partial: true };
   }
-  return { hits, total };
+  return { hits, total, exact };
 }
 
 const identifier = (v) => typeof v === 'string' ? v.trim() : Number.isSafeInteger(v) ? String(v) : '';
@@ -198,6 +222,9 @@ export default {
     await ctx.setState({ siteOf, sites, siteNames });
     const stats = `role=all total=${data.total ?? '?'} hits=${data.hits.length} drafts=${drafts} fallback=${fallback} skipped=${skipped.length}`;
     await ctx.log(B(`${stats}，${items.length} 篇，在审 ${active.length} 篇，ScholarOne 站点：${sites.join('、') || '无'}`, `${stats}, ${items.length} manuscripts, ${active.length} active, ScholarOne sites: ${sites.join(', ') || 'none'}`));
-    return { items, warnings };
+    // 已识别的草稿计入看板总数。至少有一篇正式稿，且没有漏读或重复稿号，才能确认归属。
+    const complete = data.exact && !data.partial && items.length > 0 && data.total === data.hits.length &&
+      items.length + drafts === data.hits.length && new Set(items.map((it) => it.key)).size === items.length;
+    return { items, warnings, rexOwner: data.owner, rexComplete: complete };
   },
 };

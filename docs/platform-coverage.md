@@ -10,9 +10,9 @@
 
 | 投稿系统 | 代表期刊 / 会议 | 用户怎么连接 | 验证情况（自用） |
 | --- | --- | --- | --- |
-| IEEE ScholarOne、IEEE Author Portal | TPAMI、TNNLS、TII、TMI、TPWRS、T-ASE、TCYB 等绝大多数 IEEE 期刊 | 填一次 ScholarOne 账号，或在投稿网站登录一次 | ✅ 真实在审稿件跑通。Author Portal 无账号时借浏览器登录续登，2026-12-21 Edge 实测 |
+| IEEE ScholarOne、IEEE Author Portal | TPAMI、TNNLS、TII、TMI、TPWRS、T-ASE、TCYB 等绝大多数 IEEE 期刊 | 填一次 ScholarOne 账号，或在投稿网站登录一次 | ✅ 真实在审稿件及浏览器续登已验证。Author Portal 查到的正式稿始终显示，完整查询并确认账号后才隐藏其他账号的稿件。已识别的草稿不影响完整性，合著稿可归多个账号。仅由它发现且无登录方式的 ScholarOne 站点静默跳过。换账号和跳过逻辑已离线验证 |
 | ScholarOne 其他服务器（mc03、mc04…） | IEEE/CAA JAS；mc04 上的 SciELO 系、Duke UP 期刊 | 登录后打开一次该期刊的作者中心；或在 IEEE 卡片的「高级」里添加站点、单独填账号 | ⚠️ 代码和 mc 上的同一套，没用真实稿件跑过 |
-| 其他出版社的 ScholarOne 期刊 | Wiley、Taylor & Francis、Sage、Oxford、Cambridge、The BMJ 等仍用 ScholarOne 的期刊 | 打开一次该期刊的作者中心 | ⚠️ 同上 |
+| 其他出版社的 ScholarOne 期刊 | Wiley、Taylor & Francis、Sage、Oxford、Cambridge、The BMJ 等仍用 ScholarOne 的期刊 | 打开一次该期刊的作者中心 | ⚠️ 自动登录按首页选择 LOGIN 或 SAGE_LOGIN，Sage 仅做过离线验证 |
 | IEEE PaperCept | TAC、TCST、L-CSS、CDC、ACC（控制系统学会）；RA-L、T-RL、ICRA、IROS、CASE（机器人与自动化学会） | 填一次 PaperCept 账号（PIN 和 IFAC 的不通用） | ⚠️ 和 IFAC PaperPlaza 同一套，入口页已核实，没用真实稿件跑过 |
 | IFAC PaperPlaza | Automatica、IFAC 世界大会等 | 填一次账号 | ✅ 真实稿件跑通 |
 | TCCT 会议系统 | CCDC、CCC | 填一次账号 | ✅ 真实稿件跑通 |
