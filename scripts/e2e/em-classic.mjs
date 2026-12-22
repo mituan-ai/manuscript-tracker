@@ -10,13 +10,15 @@ export async function classicEm({ ctx, sw, p, open, send, waitUntil, idle }) {
   const form = '<form method="post" onsubmit="return false"><input id="hdnUseIdentityLogin" type="hidden" value="False">' +
     '<input id="username"><input type="password" id="passwordTextbox"><button type="button" id="loginButton">Login</button>' +
     '<input type="button" name="authorLogin" value="Author Login"></form>';
-  await sw.evaluate(({ origin, form }) => {
+  await sw.evaluate(({ origin, form, menu }) => {
     const old = globalThis.fetch;
     globalThis.classic = { windows: [], old, active: false };
     globalThis.fetch = async (url, opts) => {
       if (!url.startsWith(origin)) return old(url, opts);
       const text = url.endsWith('login.asp') ? form.replace('False', url.includes('/shared/') ? 'True' : 'False') :
-        classic.active ? '<table><tr><th>Manuscript ID</th><th>Status</th></tr><tr><td>E-5</td><td>Submitted</td></tr></table>' : form;
+        !classic.active ? form : url.endsWith('/AuthorMainMenu.aspx') ? menu :
+        url.endsWith('/list') ? '<table><tr><th>Manuscript ID</th><th>Status</th></tr><tr><td>E-5</td><td>Submitted</td></tr></table>' :
+        '<iframe id="content"></iframe>';
       return Object.defineProperty(new Response(text), 'url', { value: url });
     };
     classic.create = chrome.windows.create.bind(chrome.windows);
@@ -24,7 +26,7 @@ export async function classicEm({ ctx, sw, p, open, send, waitUntil, idle }) {
       classic.windows.push(opts.state);
       return classic.create(opts);
     };
-  }, { origin, form });
+  }, { origin, form, menu });
   let mode = 'manual';
   const attempts = [];
   const routePage = async (route) => {
@@ -46,7 +48,7 @@ export async function classicEm({ ctx, sw, p, open, send, waitUntil, idle }) {
   await ctx.addInitScript(() => addEventListener('message', (e) => { if (e.data === 'author') console.log('classic-author'); }));
   ctx.on('console', (m) => { if (m.text() === 'classic-author') attempts.push(mode); });
   await ctx.route(origin + '**', routePage);
-  await send('webAdd', { url: board, journal: 'Local', family: 'other-publishers', rows: [] });
+  await send('webAdd', { url: origin + 'local/Default.aspx', journal: 'Local', family: 'other-publishers', rows: [] });
   const tab = await ctx.newPage();
   const manual = async (url) => {
     await tab.goto(url);
@@ -107,7 +109,7 @@ export async function classicEm({ ctx, sw, p, open, send, waitUntil, idle }) {
     ? '<form method="post"><input id="username"><input type="password"><button type="submit">Sign in</button></form>' +
       '<script>document.forms[0].onsubmit = function(e) {e.preventDefault(); if(this.elements[0].value === "private-user" && this.elements[1].value === "private-pass") location.href="' + shared + '"}</script>'
     : '<script>location.replace("' + shared + '")</script>' }));
-  await send('webAdd', { url: shared, rows: [] });
+  await send('webAdd', { url: origin + 'shared/default2.aspx', rows: [] });
   await refresh('borrow');
   assert.equal((await send('state')).web[0].status, 'ok');
   useForm = true;
@@ -132,5 +134,5 @@ export async function classicEm({ ctx, sw, p, open, send, waitUntil, idle }) {
     await chrome.alarms.clear('soon:web');
   });
   await open('settings');
-  console.log('✓ 经典 EM 框架内记账号、开关、作者登录、验证码、错密停用、更新和移除、借会话及共用账号');
+  console.log('✓ 经典 EM 外壳页续登后从作者菜单读稿、框架内记账号、开关、作者登录、验证码、错密停用、更新和移除、借会话及共用账号');
 }
