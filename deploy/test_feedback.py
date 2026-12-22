@@ -1,8 +1,10 @@
 import json
 import tempfile
 import threading
+import time
 import unittest
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import patch
 from pathlib import Path
 import report
@@ -14,6 +16,9 @@ class Feedback(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         report.DATA = Path(tmp.name)
+        env = patch.multiple(report, GITHUB_TOKEN='', NOTIFY_URL='', wake=threading.Event())
+        env.start()
+        self.addCleanup(env.stop)
         self.server = report.ThreadingHTTPServer(('127.0.0.1', 0), report.Handler)
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         self.addCleanup(self.server.server_close)
@@ -22,11 +27,19 @@ class Feedback(unittest.TestCase):
     def call(self, path, obj=None, headers=None):
         url = 'http://127.0.0.1:%d/' % self.server.server_port + path
         request = urllib.request.Request(url, None if obj is None else json.dumps(obj).encode(), headers or {})
-        with urllib.request.urlopen(request) as res:
+        with urllib.request.urlopen(request, timeout=8) as res:
             return res.read()
 
+    def sweep_once(self):
+        self.assertTrue(report.wake.wait(2))
+        report.sweep()
+
     def test_submit(self):
+        start = time.monotonic()
         token = json.loads(self.call('', dict(schema=2, platforms={}, note='<script>alert(1)</script>', password='private')))
+        self.assertLess(time.monotonic() - start, 2)
+        self.assertEqual(set(token), {'id', 'key'})
+        self.assertFalse(list(report.DATA.glob('*.gh')))
         rid = token['id']
         self.assertEqual(json.loads(self.call('status', [token])), {rid: dict(state='received', issue=None)})
         self.assertEqual(json.loads(self.call('status', [dict(id=rid, key='bad')])), {})
@@ -39,6 +52,7 @@ class Feedback(unittest.TestCase):
 
     def test_issue_flow(self):
         calls, numbers = [], {'manuscript-tracker': 4, 'manuscript-tracker-feedback': 2}
+        replied = threading.Event()
         def api(path, data=None, method=None, repo=report.GITHUB_REPO, timeout=None):
             name = repo.split('/')[1]
             calls.append((name, path, method))
@@ -46,14 +60,19 @@ class Feedback(unittest.TestCase):
                 numbers[name] += 1
                 return dict(number=numbers[name])
             if method is None and name == 'manuscript-tracker-feedback':
+                self.assertTrue(replied.wait(2), '公开编号应在私有 Issue 建好前返回')
                 if int(path.split('/')[-1]) > numbers[name]:
                     raise urllib.error.HTTPError(path, 404, 'Not Found', {}, None)
                 return dict(number=int(path.split('/')[-1]))
             return dict(state='closed')
         with patch.object(report, 'GITHUB_TOKEN', 'x'), patch.object(report, 'github', side_effect=api):
-            token = json.loads(self.call('', dict(schema=2, platforms={}, note='hi', email='a@b.c')))
+            with ThreadPoolExecutor(1) as worker:
+                sweep = worker.submit(self.sweep_once)
+                token = json.loads(self.call('', dict(schema=2, platforms={}, note='hi', email='a@b.c')))
+                replied.set()
+                sweep.result()
             rid = token['id']
-            report.open_issue(rid, report.read(report.DATA / (rid + '.json')))
+            self.assertEqual(token['issue'], 5)
             report.open_issue(rid, report.read(report.DATA / (rid + '.json')))  # 重试不重复建
             self.assertEqual(json.loads(self.call('status', [token])), {rid: dict(state='closed', issue=5)})
             self.assertEqual(json.loads(self.call('status', [token])), {rid: dict(state='closed', issue=5)})
@@ -66,6 +85,34 @@ class Feedback(unittest.TestCase):
                                  (private, '/issues', 'POST'),
                                  ('manuscript-tracker', '/issues/5', None)])
         self.assertEqual(numbers[private], 5)
+
+    def test_issue_timeout(self):
+        with patch.multiple(report, GITHUB_TOKEN='x', ISSUE_WAIT=0.15), patch.object(report, 'github') as api:
+            start = time.monotonic()
+            token = json.loads(self.call('', dict(platforms={})))
+            elapsed = time.monotonic() - start
+            self.assertGreaterEqual(elapsed, 0.15)
+            self.assertLess(elapsed, 2)
+            self.assertEqual(set(token), {'id', 'key'})
+            self.assertFalse(report.issue_waiters)
+            api.assert_not_called()
+            api.return_value = dict(number=84)
+            report.sweep()
+            report.sweep()
+            self.assertEqual(report.read(report.DATA / (token['id'] + '.json'))['_public'], 84)
+            self.assertEqual(api.call_count, 3)  # 公开、对齐查询、私有
+
+    def test_issue_failure(self):
+        with patch.object(report, 'GITHUB_TOKEN', 'x'), patch.object(report, 'github', side_effect=OSError) as api:
+            with ThreadPoolExecutor(1) as worker:
+                sweep = worker.submit(self.sweep_once)
+                start = time.monotonic()
+                token = json.loads(self.call('', dict(platforms={})))
+                self.assertLess(time.monotonic() - start, 2)
+                sweep.result()
+            self.assertEqual(set(token), {'id', 'key'})
+            self.assertTrue((report.DATA / (token['id'] + '.gh')).exists())
+            api.assert_called_once()
 
     def test_align_noop(self):
         calls = []

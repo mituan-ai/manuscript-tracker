@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """只监听本机，nginx 转发。每条反馈存盘，再建 GitHub Issue、推手机通知。"""
 import base64, hashlib, html, json, logging, os, re, secrets, tempfile, threading, time, urllib.error, urllib.request
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor, TimeoutError
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from triage import classify, headline, issue, public, PUBLIC_REPO
@@ -15,6 +15,8 @@ RID = re.compile(r'[0-9]{8}-[a-f0-9]{6,24}')
 FIELDS = ('schema version browser os uiLang at settings platforms connections schedule manuscripts logs pages '
           'note category platform email image focus siteUrl here from shown').split()
 wake = threading.Event()
+ISSUE_WAIT = 6
+issue_waiters = {}
 
 
 def save(path, obj):
@@ -162,8 +164,13 @@ def align(target):
 def open_issue(rid, r):
     # 先建公开的，私有的才能链接过去；每建一条就存盘，重试时跳过已建的
     if not r.get('_public'):
-        r['_public'] = github('/issues', public(r), 'POST', PUBLIC_REPO)['number']
-        save(DATA / (rid+'.json'), r)
+        try:
+            r['_public'] = github('/issues', public(r), 'POST', PUBLIC_REPO)['number']
+            save(DATA / (rid+'.json'), r)
+        finally:
+            waiter = issue_waiters.pop(rid, None)
+            if waiter:
+                waiter.set_result(r.get('_public'))
     if not r.get('_issue'):
         try:
             align(r['_public'])
@@ -171,6 +178,24 @@ def open_issue(rid, r):
             logging.warning('Issue number alignment failed')
         r['_issue'] = github('/issues', issue(rid, r), 'POST')['number']
         save(DATA / (rid+'.json'), r)
+
+
+def queue_delivery(rid):
+    waiter = Future() if GITHUB_TOKEN else None
+    try:
+        if waiter:
+            # 定时扫描可能在 wake.set() 前就发现任务。
+            issue_waiters[rid] = waiter
+            (DATA / (rid+'.gh')).touch()
+        if NOTIFY_URL:
+            (DATA / (rid+'.pending')).touch()
+        wake.set()
+        if waiter:
+            return waiter.result(timeout=ISSUE_WAIT)
+    except TimeoutError:
+        return None
+    finally:
+        issue_waiters.pop(rid, None)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -232,12 +257,11 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(400)
         except OSError:
             return self.reply(503)
-        if GITHUB_TOKEN:
-            (DATA / (rid+'.gh')).touch()
-        if NOTIFY_URL:
-            (DATA / (rid+'.pending')).touch()
-        wake.set()
-        self.reply(200, {'id': rid, 'key': key})
+        response = {'id': rid, 'key': key}
+        number = queue_delivery(rid)
+        if number:
+            response['issue'] = number
+        self.reply(200, response)
 
     def log_message(self, *args):
         pass
