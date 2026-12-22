@@ -29,6 +29,14 @@ test('首次查询只入库，不提醒', async () => {
   assert.ok(mem.items['scholarone:tii:B'].lastChangedAt < Date.now() - 99 * DAY, '首次记录用平台给的日期');
 });
 
+test('新连接的 PNAS 只补录，已连接的 AIP 在同批次仍通知新稿', async () => {
+  const a = 'jap.peerx-press.org', b = 'www.pnascentral.org';
+  const row = (site, key) => ({ platform: 'aip', key, site, manuscriptId: key, status: 'Submitted', submittedAt: Date.now() });
+  const changes = await applyResults([row(a, 'aip:NEW'), row(b, 'aip:' + b + ':OLD')], { firstRun: (it) => it.site === b });
+  assert.deepEqual(changes.map((c) => c.item.site), [a]);
+  assert.equal(mem.items['aip:' + b + ':OLD'].unseen, undefined);
+});
+
 test('手动结束与撤销：保留原文、历史和日期，退出进行中和弹窗，撤销后恢复', async () => {
   const row = item('EX-401', 'Reject (Resubmission Allowed)', { submittedAt: Date.now() - DAY });
   const { key, status } = row;

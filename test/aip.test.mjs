@@ -42,6 +42,22 @@ const B_ = 'apl.peerx-press.org';
 const S = 'simax.siam.org';
 const PNAS = 'www.pnascentral.org';
 
+test('同一轮查询各刊独立记状态，单行复查只触及该行，保留其他期刊的失败', async () => {
+  const pages = { [A]: { home: HOME, detail: DETAIL }, [S]: { home: page('<main>Closed</main>') }, [PNAS]: { home: LOGIN } };
+  const { ctx, state } = setup(pages, { [A]: { journal: 'JAP' }, [S]: { journal: 'SIMAX' }, [PNAS]: { journal: 'PNAS', okAt: 1 } });
+  await aip.run(ctx);
+  assert.equal(state().sites[A].check.status, 'ok');
+  assert.equal(state().sites[S].check.status, 'parse-error');
+  assert.equal(state().sites[PNAS].check.status, 'need-human');
+  const failure = state().sites[S].check;
+  ctx.ejpSites = new Set([PNAS]);
+  pages[PNAS].home = page('<div id="author-contents"></div>');
+  assert.deepEqual((await aip.run(ctx)).items, []);
+  assert.equal(state().sites[PNAS].check.status, 'ok');
+  assert.deepEqual(state().expired, []);
+  assert.deepEqual(state().sites[S].check, failure);
+});
+
 test('AIP：只打开过登录页的期刊不提示过期，也不算查询成功', async () => {
   const { ctx, state } = setup({ [A]: { home: LOGIN } }, { [A]: { journal: 'JAP' } });
   await assert.rejects(aip.run(ctx), (e) => e.code === 'need-human' && /请登录一次你投稿的/.test(e.message));
@@ -144,6 +160,8 @@ test('AIP：一本期刊密码被拒 → 照查其他期刊，下一轮不再拿
   assert.equal(r.items.length, 1);
   assert.equal(r.warnings.length, 1);
   assert.ok(state().rejected[A]);
+  assert.equal(state().sites[A].check.status, 'auth-rejected');
+  assert.equal(state().sites[B_].check.status, 'ok');
   await aip.run(ctx);
   assert.equal(tried.filter((x) => x === 'JAP').length, 1); // 换密码之前不再试
   const fresh = setup({ [A]: { home: LOGIN } }, { [A]: { journal: 'JAP' } });

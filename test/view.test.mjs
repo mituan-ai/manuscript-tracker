@@ -124,7 +124,7 @@ test('界面语言：L 立即取当前语言，B 存两种、loc 显示时再取
   // 标签是 getter：换语言后读到的就是新语言
   assert.equal(STAGES.reviewing.label, '审稿中');
   assert.equal(STAGES.expired.label, '已结束');
-  assert.equal(FAMILIES[5].name, '其他出版社');
+  assert.equal(familyById('other-publishers').name, '其他出版社');
   assert.equal(FILTERS.active.label, '进行中');
   assert.deepEqual(Object.values(ENDED_FILTERS).map((f) => f.label), ['全部', '录用', '拒稿']);
   assert.equal(ACCOUNT_LABEL.scholarone, 'ScholarOne 账号');
@@ -134,7 +134,7 @@ test('界面语言：L 立即取当前语言，B 存两种、loc 显示时再取
   assert.equal(loc(prefixB('tii', msg)), 'tii: Account rejected');
   assert.equal(STAGES.reviewing.label, 'In review');
   assert.equal(STAGES.expired.label, 'Ended');
-  assert.equal(FAMILIES[5].name, 'Other publishers');
+  assert.equal(familyById('other-publishers').name, 'Other publishers');
   assert.equal(FILTERS.active.label, 'In progress');
   assert.deepEqual(Object.values(ENDED_FILTERS).map((f) => f.label), ['All', 'Accepted', 'Rejected']);
   assert.equal(ACCOUNT_LABEL.scholarone, 'ScholarOne account');
@@ -163,10 +163,10 @@ test('缺账号、要登录：有在审稿件时要你处理（指到账号页�
 });
 
 test('账号分组：按出版社，网站和 ScholarOne 期刊按归属分卡', () => {
-  assert.deepEqual(FAMILIES.map((f) => f.id), ['ieee', 'elsevier', 'springer-nature', 'wiley', 'mdpi', 'other-publishers', 'societies', 'other-sites']);
+  assert.deepEqual(FAMILIES.map((f) => f.id), ['ieee', 'elsevier', 'springer-nature', 'wiley', 'mdpi', 'pnas', 'aip', 'siam', 'agu', 'asm', 'gsa', 'other-publishers', 'societies', 'other-sites']);
   assert.equal(familyOf('web').id, 'other-sites');
   assert.equal(familyOf('css').id, 'ieee');
-  assert.equal(familyOf('aip').id, 'other-publishers');
+  assert.equal(familyOf('aip').id, 'aip');
   // 你添加的网站：选过的为准；没选过的 Editorial Manager 归「其他出版社」，其余归「其他投稿网站」
   const web = [
     { site: 'em-a', url: 'https://www.editorialmanager.com/neucom/', family: 'elsevier' },
@@ -240,14 +240,19 @@ test('防遗漏：每个查询平台都有主卡，每个接入块都能找到�
 
 test('AIP 个别期刊登录过期：单独提示怎么恢复；全部过期时只提示一次', () => {
   setLang('zh');
-  const base = { adapters: [{ id: 'aip' }], running: [], sessions: { aip: { journals: ['Journal of Applied Physics', 'Applied Physics Letters'], expired: ['Applied Physics Letters'] } } };
-  const [one] = problems({ ...base, platforms: { aip: { status: 'ok' } }, items: { 'aip:2': { platform: 'aip', venue: 'Applied Physics Letters', status: 'Under Review' } } });
+  const site = 'apl.peerx-press.org';
+  const expired = { journal: 'Applied Physics Letters', status: 'need-human', expired: true };
+  const base = { adapters: [{ id: 'aip' }], running: [], sessions: { aip: { checks: {
+    'jap.peerx-press.org': { journal: 'Journal of Applied Physics', status: 'ok' }, [site]: expired,
+  } } } };
+  const items = { 'aip:2': { platform: 'aip', site, venue: expired.journal, status: 'Under Review' } };
+  const [one] = problems({ ...base, platforms: { aip: { status: 'ok' } }, items });
   assert.equal(one.title, 'Applied Physics Letters的登录已过期');
   assert.equal(one.own, true);
   assert.equal(one.level, 'warn'); // 有在审稿件：上横幅
-  assert.equal(one.family, 'other-publishers');
+  assert.equal(one.family, 'aip');
   assert.equal(problems({ ...base, platforms: { aip: { status: 'ok' } } })[0].level, 'quiet'); // 没有在审的：只在卡片里说
-  const all = problems({ ...base, platforms: { aip: { status: 'need-human', message: 'AIP 期刊的登录已过期' } }, items: { 'aip:1': { platform: 'aip', status: 'Under Review' } } });
+  const all = problems({ ...base, sessions: { aip: { checks: { [site]: expired } } }, platforms: { aip: { status: 'need-human' } }, items });
   assert.equal(all.length, 1);
   assert.equal(all[0].level, 'action');
 });

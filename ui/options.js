@@ -6,6 +6,8 @@ import {
   L, loc, currentLangPref, setLangPref, currentTheme, setTheme, THEME_TITLE, localizeAttrs, setHtml, onlyLogs, hasConnection,
   workId, familyOfItem, familyOfPage, familyOfS1, familyById, s1Clues, FAMILY_CHOICES,
 } from './common.js';
+import { ejpHome, ejpFamily } from '../lib/ejp.js';
+import { ejpSession } from '../lib/view.js';
 import { INTERVALS } from '../lib/store.js';
 import { MIN_PASSWORD } from '../lib/backup.js';
 import { parseIds, trackingKeys } from '../lib/tracking.js';
@@ -93,7 +95,7 @@ function alertHtml(p) {
   const btn = p.windowId
     ? `<button class="sm" data-window="${Number(p.windowId)}">${L('打开窗口', 'Open window')}</button>`
     : p.fix === 'open'
-      ? `<a class="button sm" href="${esc(adapterUrl(p.id))}" target="_blank">${L('去登录', 'Sign in')}</a>`
+      ? `<a class="button sm" href="${esc(p.openUrl || adapterUrl(p.id))}" target="_blank">${L('去登录', 'Sign in')}</a>`
       : `<button class="sm" data-goto="#accounts/${esc(p.family)}">${p.fix === 'password' ? L('更新密码', 'Update password') : L('去处理', 'Fix')}</button>`;
   return `<div class="banner"><span class="ico">!</span><div class="grow"><b>${esc(p.title)}</b>${p.detail ? `<div class="small">${esc(p.detail)}</div>` : ''}</div>${btn}</div>`;
 }
@@ -423,10 +425,17 @@ const SESSION_CRED = {
   snapp: { user: L('邮箱', 'Email'), hint: L('用 Google 登录的不用填。', 'Not needed if you sign in with Google.') },
 };
 
-function sessionHtml(id) {
+function sessionName(id, family) {
+  if (id !== 'aip') return SESSION_SITES[id].name;
+  if (family === 'springer-nature') return 'Nature MTS';
+  return family === 'other-publishers' ? 'eJournalPress' : familyById(family).name;
+}
+
+function sessionHtml(id, family) {
   const c = SESSION_CRED[id];
+  const name = sessionName(id, family);
   return `<div class="slot" data-session="${id}">
-    <div class="slot-head"><span class="label">${L(`${SESSION_SITES[id].name} 账号`, `${SESSION_SITES[id].name} account`)}</span><span class="grow"></span><span class="row" data-acts></span></div>
+    <div class="slot-head"><span class="label">${L(`${name} 账号`, `${name} account`)}</span><span class="grow"></span><span class="row" data-acts></span></div>
     <div class="who" data-who></div>
     ${c ? credFormHtml(id, c.hint, c.user, L('保存', 'Save')) : ''}
   </div>`;
@@ -502,7 +511,7 @@ function blockHtml(b, f) {
     kind === 'cred' ? slotHtml(SLOT[key])
     : kind === 'papercept' ? slotHtml(SLOT.css) + slotHtml(SLOT.ras)
     : kind === 'ids' ? idSlotHtml(key)
-    : kind === 'session' ? sessionHtml(key)
+    : kind === 'session' ? sessionHtml(key, f.id)
     : kind === 's1' ? (f.id === 'ieee' ? ieeeAdvanced() : `<div class="webs" data-s1></div><div class="small muted">${L('打开一次该期刊的作者中心（Author Center）即可加入。', 'Open the journal\'s Author Center once to add it.')}</div>`)
     : kind === 'web' ? `<div class="webs" data-webs></div>${HOWTO[f.id === 'other-sites' ? 'other' : 'em']()}`
     : kind === 'note' ? `<p class="small muted">${L('IEEE 会议（CDC、ICRA 等）用 IEEE 卡里的 PaperCept 账号。', 'IEEE conferences (CDC, ICRA and more) use the PaperCept accounts on the IEEE card.')} <button class="link" type="button" data-goto="#accounts/ieee">${L('去填写', 'Go there')}</button></p>`
@@ -561,14 +570,15 @@ function closeForm(form) {
 
 function famStatus(fam, hasCred, adapters, problemsForAll) {
   // 网站是几张卡共用的平台：看这张卡自己的网站，不看整体状态（别的卡的网站出错不影响这张）
-  if (adapters.some((id) => state.running.includes(id))) return ['run', L('查询中', 'Checking')];
+  if (adapters.some((id) => id === 'aip' ? state.ejpRunning.includes(fam.id) : state.running.includes(id))) return ['run', L('查询中', 'Checking')];
   const probs = problemsForAll.filter((p) => p.family === fam.id);
   if (probs.some((p) => p.level === 'action')) return ['bad', L('需要处理', 'Needs attention')];
   if (probs.some((p) => p.own)) return ['warn', L('登录过期', 'Sign-in expired')];
   const quiet = probs.find((p) => p.level === 'quiet');
   if (quiet) return ['warn', quiet.fix === 'account' ? L('需要设置', 'Setup needed') : L('需要登录', 'Sign in needed')];
   if (probs.length) return ['warn', L('部分没查到', 'Partly checked')];
-  const st = adapters.filter((id) => id !== 'web').map((id) => state.platforms[id]?.status);
+  const st = adapters.filter((id) => id !== 'web' && id !== 'aip').map((id) => state.platforms[id]?.status);
+  if (adapters.includes('aip')) st.push(...ejpSession(state, fam.id).checks.map((c) => c.status));
   if (adapters.includes('web')) st.push(...pagesOf(fam).map((w) => w.status));
   // 部分没查到（partial）而这张卡没有问题：是别的卡的期刊出了问题（ScholarOne 几张卡共用），这张照样算已连接
   if (st.some((s) => s === 'ok' || s === 'skipped' || s === 'partial')) return ['ok', L('已连接', 'Connected')];
@@ -599,6 +609,7 @@ function blockActive(b, f) {
   if (kind === 'cred') return !!creds[key] || ((key === 'ieee' || key === 'tcct') && state.platforms[SLOT[key].adapter]?.status === 'ok') || (key === 'scholarone' && s1SitesOf(f).length > 0);
   if (kind === 'papercept') return !!(creds.css || creds.ras);
   if (kind === 'ids') return idCount(key) > 0;
+  if (b === 'session:aip') return ejpSession(state, f.id).connected;
   if (kind === 'session') return !!state.sessions?.[key] || !!creds[key];
   if (kind === 's1') return s1SitesOf(f).length > 0;
   if (kind === 'web') return pagesOf(f).length > 0;
@@ -616,13 +627,13 @@ function renderAccounts() {
     const active = Object.fromEntries(fam.blocks.map((b) => [b, blockActive(b, fam)]));
     const hasCred = Object.values(active).some(Boolean);
     // 这张卡在用的平台：自己的，加上归这张卡的 ScholarOne 期刊、网站
-    const adapters = [...fam.adapters, ...(active.s1 && !fam.adapters.includes('scholarone') ? ['scholarone'] : []), ...(active.web && !fam.adapters.includes('web') ? ['web'] : [])];
+    const adapters = [...fam.adapters.filter((id) => id !== 'aip'), ...(active['session:aip'] ? ['aip'] : []), ...(active.s1 && !fam.adapters.includes('scholarone') ? ['scholarone'] : []), ...(active.web && !fam.adapters.includes('web') ? ['web'] : [])];
     card.dataset.adapters = adapters.join(' ');
     const [tone, text] = famStatus(fam, hasCred, adapters, probs);
     const pill = $('[data-pill]', card);
     pill.className = `pill ${tone}`;
     pill.textContent = text;
-    const last = Math.max(0, ...adapters.map((id) => state.platforms[id]?.lastRunAt || 0));
+    const last = Math.max(0, ...adapters.flatMap((id) => id === 'aip' ? ejpSession(state, fam.id).checks.map((c) => c.lastRunAt || 0) : state.platforms[id]?.lastRunAt || 0));
     const checked = last ? L(` · ${ago(last)}查询过`, ` · checked ${ago(last)}`) : '';
     const nj = groupByJournal(famItems).length;
     $('[data-found]', card).textContent = famItems.length
@@ -644,7 +655,7 @@ function renderAccounts() {
     $('[data-more-ways]', card).hidden = !connected || !$$('.blk.unused', card).length || card.classList.contains('all');
     // 「没看到你的稿件？」：已经查过、却一篇都没有时自动展开一次（之后你自己展开、收起，不再改它）
     const tips = $('.tips', card);
-    const empty = connected && hasCred && last > 0 && !famItems.length && !adapters.some((id) => state.running.includes(id)) ? '1' : '';
+    const empty = connected && hasCred && last > 0 && !famItems.length && !adapters.some((id) => id === 'aip' ? state.ejpRunning.includes(fam.id) : state.running.includes(id)) ? '1' : '';
     if (tips && tips.dataset.empty !== empty) {
       tips.open = !!empty;
       tips.dataset.empty = empty;
@@ -653,7 +664,7 @@ function renderAccounts() {
     for (const blk of $$('.blk', card)) {
       const [kind, key] = blk.dataset.blk.split(':');
       if (kind === 'ids') renderIdSlot(blk, key);
-      else if (kind === 'session') renderSession(blk, key);
+      else if (kind === 'session') renderSession(blk, key, fam.id);
       else if (kind === 's1' && fam.id !== 'ieee') setHtml($('[data-s1]', blk), s1SitesOf(fam).map(s1Html).join(''));
       else if (kind === 'web') {
         const pages = pagesOf(fam);
@@ -737,27 +748,29 @@ function renderIdSlot(blk, kind) {
 
 const badText = (t) => `<span class="bad">${esc(t)}</span>`;
 
-function renderSession(blk, id) {
-  const { name, connectHint } = SESSION_SITES[id];
-  const site = L(...SESSION_SITES[id].site);
-  const sessionOn = !!state.sessions?.[id];
-  // AIP 按期刊加：列出已加进来的期刊
-  const journals = id === 'aip' && sessionOn ? state.sessions.aip.journals : null;
-  const granted = !!state.granted?.[id];
-  const canSave = !!SESSION_CRED[id];
-  const c = canSave && state.creds.creds[id];
-  // AIP 各期刊自己的账号（手动登录时记下的）
-  const own = Object.entries(state.creds.creds).filter(([k]) => k.startsWith(`${id}:`));
+function renderSession(blk, id, family) {
+  const { connectHint } = SESSION_SITES[id];
+  const name = sessionName(id, family);
+  const ejp = id === 'aip' && ejpSession(state, family);
+  const session = ejp || state.sessions?.[id];
+  const sessionOn = ejp ? ejp.connected : !!session;
+  const missing = ejp && ejp.checks.find((c) => c.status === 'need-credential')?.site;
+  const site = missing || L(...SESSION_SITES[id].site);
+  const journals = ejp && sessionOn ? ejp.journals : null;
+  const granted = ejp && family !== 'aip' ? !missing : !!state.granted?.[id];
+  const canSave = !!SESSION_CRED[id] && (!ejp || family === 'aip' || ejp.sites.length);
+  const c = canSave && (!ejp || family === 'aip') && state.creds.creds[id];
+  const own = Object.entries(state.creds.creds).filter(([k]) => k.startsWith(`${id}:`) && (!ejp || ejp.accounts.includes(k)));
   const p = state.platforms[id] || {};
   // AIP 各期刊分开记被拒：通用账号只看用它的期刊
-  const rejectedSites = state.sessions?.[id]?.rejected || [];
+  const rejectedSites = session?.rejected || [];
   const rejected = !!c && !state.running.includes(id) && (id === 'aip' ? rejectedSites.some((x) => !state.creds.creds[`aip:${x}`]) : p.status === 'auth-rejected');
   // 没允许访问登录页（MDPI 的 auth.mdpi.com，0.8.1 及以前连接时没申请）：没法自动填表，也记不下你的手动登录
-  const loginPermission = state.sessions?.[id]?.loginPermission || LOGIN_PERMISSION[id];
+  const loginPermission = session?.loginPermission || LOGIN_PERMISSION[id];
   const loginBlocked = (sessionOn || !!c) && loginPermission && !state.loginGranted?.[id];
   // 一行说清现状；有问题时说怎么办（红字）。不讲原理
   const conn = !sessionOn
-    ? state.sessionOff?.includes(id) ? L('已断开', 'Disconnected')
+    ? (ejp ? state.ejpOff.includes(family) : state.sessionOff?.includes(id)) ? L('已断开', 'Disconnected')
       : connectHint ? L(...connectHint)
       : L(`登录 ${site} 后自动连接`, `Connects automatically once you sign in at ${site}`)
     : !granted ? L(`浏览器收回了访问 ${site} 的权限`, `The browser has withdrawn access to ${site}`)
@@ -777,17 +790,19 @@ function renderSession(blk, id) {
   $('[data-who]', blk).innerHTML = [sessionOn && !granted ? badText(conn) : esc(conn), account, ownLine, blockedLine].filter(Boolean).join('<br>');
   const acts = [];
   if (loginBlocked && granted) acts.push(`<button class="sm primary" type="button" data-login-grant="${id}">${L('允许', 'Allow')}</button>`);
-  if (sessionOn && !granted) acts.push(`<button class="sm primary" type="button" data-session-on="${id}">${L('允许', 'Allow')}</button>`);
+  const target = missing || (family === 'pnas' ? 'www.pnascentral.org' : '');
+  if (sessionOn && !granted) acts.push(`<button class="sm primary" type="button" data-session-on="${id}" data-site="${esc(target)}">${L('允许', 'Allow')}</button>`);
   if (canSave && sessionOn) acts.push(c && id !== 'aip' ? `<button class="sm ghost" type="button" data-edit>${L('更换账号', 'Change account')}</button><button class="sm ghost danger" type="button" data-delete="${id}">${L('删除账号', 'Delete account')}</button>` : `<button class="sm ghost" type="button" data-edit>${L('填写账号', 'Add account')}</button>${c ? `<button class="sm ghost danger" type="button" data-delete="${id}">${L('删除通用账号', 'Delete shared account')}</button>` : ''}`);
-  acts.push(sessionOn ? `<button class="sm ghost danger" type="button" data-session-off="${id}">${L('断开', 'Disconnect')}</button>` : `<button class="sm primary" type="button" data-session-on="${id}">${L('连接', 'Connect')}</button>`);
+  if (sessionOn || !ejp || family === 'aip' || target) acts.push(sessionOn ? `<button class="sm ghost danger" type="button" data-session-off="${id}">${L('断开', 'Disconnect')}</button>` : `<button class="sm primary" type="button" data-session-on="${id}" data-site="${esc(target)}">${L('连接', 'Connect')}</button>`);
   setHtml($('[data-acts]', blk), acts.join(''));
   const form = $('form', blk);
   const pick = form && $('select[name=site]', form);
   // eJournalPress：AIP 以外的站点只能用各期刊自己的账号，默认选还没有账号的那本
   if (pick && !form.dataset.open) {
-    const sites = state.sessions?.aip?.sites || [];
+    const sites = ejp.sites;
     const first = sites.find(([x]) => pxpNeedsGrant(x) && !state.creds.creds[`aip:${x}`])?.[0] || '';
-    pick.innerHTML = [['', L('AIP 通用账号', 'AIP shared account')], ...sites.map(([x, j]) => [x, `${j}（${x}）`])]
+    const shared = family === 'aip' ? [['', L('AIP 通用账号', 'AIP shared account')]] : [];
+    pick.innerHTML = [...shared, ...sites.map(([x, j]) => [x, `${j}（${x}）`])]
       .map(([v, t]) => `<option value="${esc(v)}" ${v === first ? 'selected' : ''}>${esc(t)}</option>`).join('');
   }
   if (form && !form.dataset.open && !form.matches(':focus-within')) form.hidden = !rejected;
@@ -909,6 +924,7 @@ async function onSubmit(e) {
     if (s1NeedsGrant(site)) origins = [s1Pattern(site)];
   } else if (SESSION_CRED[id]) {
     const site = id === 'aip' && String(fd.get('site') || '');
+    if (id === 'aip' && (site ? ejpFamily(site) : 'aip') !== form.closest('.fam').dataset.family) return;
     if (site) id = `aip:${site}`;
     origins = site && pxpNeedsGrant(site) ? [pxpPattern(site)] : platformOrigins(site ? 'aip' : id);
     const connect = site && state.sessions.aip?.connect?.[site];
@@ -996,7 +1012,7 @@ async function onAccountClick(e) {
     return;
   }
   if (t.matches('[data-run]')) {
-    for (const id of (card.dataset.adapters || '').split(' ').filter(Boolean)) await send('ui:refresh', { id });
+    for (const id of (card.dataset.adapters || '').split(' ').filter(Boolean)) await send('ui:refresh', { id, family: card.dataset.family });
     pillRunning(card);
     toast(L('已开始查询', 'Check started'));
   } else if (t.matches('[data-edit]')) openForm(t.closest('.slot'));
@@ -1025,9 +1041,11 @@ async function onAccountClick(e) {
   } else if (t.matches('[data-session-on]')) {
     const id = t.dataset.sessionOn;
     // 登录页（auth.mdpi.com）不允许也照样连接，只是记不下账号
-    if (!(await askAccess(platformOrigins(id))) && !(await chrome.permissions.contains({ origins: connectionOrigins(id) })))
+    const host = t.dataset.site;
+    const origins = host ? [pxpPattern(host)] : platformOrigins(id);
+    if (!(await askAccess(origins)) && !(await chrome.permissions.contains({ origins: connectionOrigins(id, host ? origins[0] : undefined) })))
       return toast(L(`没有允许访问 ${L(...SESSION_SITES[id].site)}，连接不上`, `Access to ${L(...SESSION_SITES[id].site)} was not allowed`));
-    const r = await send('ui:session', { id, connect: true });
+    const r = await send('ui:session', { id, connect: true, url: host ? ejpHome(host) : undefined });
     if (!r?.ok) return toast(L('未能连接', 'Could not connect'));
     if (!r.checking) {
       render(); // 可能只是重新允许了访问，存储没变，不会自己重绘
@@ -1038,15 +1056,16 @@ async function onAccountClick(e) {
   } else if (t.matches('[data-login-grant]')) {
     const id = t.dataset.loginGrant;
     // 允许后由后台的 permissions.onAdded 注入页面脚本并查询
-    const origin = state.sessions[id]?.loginPermission || LOGIN_PERMISSION[id];
+    const origin = id === 'aip' ? ejpSession(state, card.dataset.family).loginPermission : LOGIN_PERMISSION[id];
     if (!origin || !(await askAccess([origin]))) return;
-    if (id === 'aip') await send('ui:refresh', { id });
+    if (id === 'aip') await send('ui:refresh', { id, family: card.dataset.family });
     pillRunning(card);
     toast(L('已允许', 'Allowed'));
   } else if (t.matches('[data-session-off]')) {
     const id = t.dataset.sessionOff;
-    const { name } = SESSION_SITES[id];
-    if (confirm(L(`断开 ${name}？它的稿件记录和账号会一起删除。`, `Disconnect ${name}? Its manuscript records and account will be deleted.`))) await send('ui:session', { id, connect: false });
+    const family = card.dataset.family;
+    const name = sessionName(id, family);
+    if (confirm(L(`断开 ${name}？它的稿件记录和账号会一起删除。`, `Disconnect ${name}? Its manuscript records and account will be deleted.`))) await send('ui:session', { id, family, connect: false });
   } else if (t.matches('[data-grant-s1]')) {
     const ok = await askAccess([s1Pattern(t.dataset.grantS1)]);
     toast(ok ? L('已允许，正在查询', 'Allowed. Checking now.') : L('未授权，这个期刊暂时无法查询', 'Not allowed; this journal cannot be checked yet'));

@@ -1089,7 +1089,7 @@ try {
   await send('natureSpd', { tabId: spdId });
   await idle();
   assert.deepEqual(await sw.evaluate(() => globalThis.natureCalls), [journalUrl + '?form_type=home', journalUrl + '?form_type=view_ms&ms_id=5']);
-  assert.ok((await send('session', { id: 'aip', connect: false })).ok);
+  assert.ok((await send('session', { id: 'aip', family: 'springer-nature', connect: false })).ok);
   await spdTab.reload();
   assert.ok((await send('natureSpd', { tabId: spdId })).off);
   assert.equal((await send('state')).sessions.aip, null);
@@ -1115,7 +1115,7 @@ try {
   assert.deepEqual(await p.evaluate(() => globalThis.natureGrant), ['https://' + journal + '/*']);
   assert.deepEqual((await send('state')).sessions.aip.sites, [[journal, 'Demo Journal']]);
   await spdTab.close();
-  await send('session', { id: 'aip', connect: false });
+  await send('session', { id: 'aip', family: 'springer-nature', connect: false });
   await sw.evaluate(() => chrome.storage.local.remove('state:aip'));
   console.log('✓ Nature 跨刊页自动发现分刊、去重查询、断开后不自动重连、弹窗按刊授权');
   // 旧版 web 数据走恢复和升级共用的迁移。模拟期刊权限和响应，实际运行弹窗、存储、后台与 offscreen。
@@ -1268,9 +1268,9 @@ try {
       await sw.evaluate(() => { spectrum.signed = true; });
       await page(route, body);
     });
-    await open('accounts/other-publishers');
+    await open('accounts/asm');
     await p.waitForSelector('[data-login-grant=aip]');
-    const hint = await p.locator('[data-session=aip] [data-who] .bad').innerText();
+    const hint = await p.locator('[data-family=asm] [data-session=aip] [data-who] .bad').innerText();
     assert.match(hint, /CONNECT/);
     assert.doesNotMatch(hint, /%2A|\*/i);
     assert.ok(!(await send('state')).creds.creds['aip:' + asm]);
@@ -1371,7 +1371,7 @@ try {
     assert.deepEqual(submissions, []);
     await open('all');
     await p.locator('#alerts').getByText(/Microbiology Spectrum/).waitFor();
-    await open('accounts/other-publishers');
+    await open('accounts/asm');
     await p.evaluate(() => {
       chrome.permissions.contains = async () => false;
       chrome.permissions.request = async ({ origins }) => {
@@ -1399,7 +1399,7 @@ try {
     assert.equal(await join.locator('input').inputValue(), '');
     assert.ok(!await join.evaluate(() => window.clicked));
     await join.close();
-    await send('session', { id: 'aip', connect: false });
+    for (const family of ['asm', 'agu', 'aip']) await send('session', { id: 'aip', family, connect: false });
     await sw.evaluate(() => { chrome.permissions.contains = async () => true; });
     console.log('✓ ASM 通过 CONNECT 续登、无账号提示过期、按域授权、用本刊账号两步登录、授权页交给本人');
   }
@@ -1795,6 +1795,87 @@ try {
   assert.equal(draftOnly.status, 'ok', draftOnly.message);
   assert.equal(draftOnly.count, 0);
   console.log('✓ NESTOR 草稿和正式稿并存时读出 1 篇，只有草稿时 0 篇，状态均为 ok');
+  {
+    const peer = 'jap.peerx-press.org', pnas = 'www.pnascentral.org';
+    const pnasUrl = 'https://' + pnas + '/cgi-bin/main.plex?form_type=home';
+    const pnasKey = 'aip:' + pnas + ':P1';
+    await open('settings');
+    await sw.evaluate(async ({ peer, pnas, pnasKey }) => {
+      await chrome.storage.local.clear();
+      await chrome.storage.local.set({
+        settings: { notify: false },
+        'state:scholarone': { families: { demo: 'other-publishers' } },
+        'state:aip': { connected: true, sites: {
+          [peer]: { journal: 'Peer', okAt: 1 }, [pnas]: { journal: 'PNAS', okAt: 1 },
+        } },
+        items: {
+          'aip:A1': { platform: 'aip', key: 'aip:A1', site: peer, status: 'Submitted' },
+          [pnasKey]: { platform: 'aip', key: pnasKey, site: pnas, status: 'Under Review' },
+        },
+      });
+      chrome.permissions.contains = async () => true;
+      globalThis.fetch = async (url) => Object.defineProperty(new Response('<div id="author-contents"></div>'), 'url', { value: url });
+    }, { peer, pnas, pnasKey });
+    await p.evaluate(async ({ peer, pnas }) => {
+      const { setCredential, getCredential } = await import('../lib/vault.js');
+      await setCredential('aip', 'shared@example.test', 'test');
+      if ((await getCredential('aip:' + peer))?.id !== 'aip') throw Error('AIP 未回退到通用账号');
+      for (const site of [pnas, 'simax.siam.org', 'spectrum.msubmit.net', 'mts-demo.nature.com', 'demo-submit.agu.org'])
+        if (await getCredential('aip:' + site)) throw Error('通用账号泄漏到 ' + site);
+      await setCredential('aip:' + pnas, 'pnas@example.test', 'test');
+    }, { peer, pnas });
+    const both = await send('exportBackup', { password });
+    assert.ok(both.ok);
+    await open('accounts/pnas');
+    const row = p.locator('[data-family=pnas]');
+    await row.locator('[data-session-off=aip]').waitFor();
+    assert.match(await row.innerText(), /pna\*\*\*/);
+    assert.doesNotMatch(await row.innerText(), /sha\*\*\*/);
+    p.once('dialog', (d) => d.accept());
+    await row.locator('[data-session-off=aip]').click();
+    await waitUntil(async () => (await send('state')).ejpOff.includes('pnas'), () => '断开 PNAS 未生效');
+    const onlyPeer = async () => {
+      assert.equal((await send('aipSite', { url: pnasUrl })).added, false);
+      const s = await send('state');
+      assert.deepEqual(s.ejpOff, ['pnas']);
+      assert.deepEqual(s.sessions.aip.sites.map(([host]) => host), [peer]);
+      assert.deepEqual(Object.keys(s.creds.creds), ['aip']);
+      assert.deepEqual(Object.keys(s.items), ['aip:A1']);
+      assert.equal(s.discovered.s1Families.demo, 'other-publishers');
+    };
+    await onlyPeer();
+    const partial = await send('exportBackup', { password });
+    assert.ok(partial.ok);
+    await open('settings');
+    await sw.evaluate(() => chrome.storage.local.clear());
+    for (const backup of [partial, both]) {
+      assert.ok((await send('importBackup', { password, text: backup.text })).ok);
+      await idle();
+      await onlyPeer();
+    }
+    await open('accounts/pnas');
+    await p.evaluate(() => {
+      chrome.permissions.contains = async () => false;
+      chrome.permissions.request = async ({ origins }) => { globalThis.pnasGrant = origins; return true; };
+    });
+    await row.locator('[data-session-on=aip]').click();
+    await waitUntil(async () => !(await send('state')).ejpOff.includes('pnas'), () => 'PNAS 没有重新连接');
+    await idle();
+    assert.deepEqual(await p.evaluate(() => globalThis.pnasGrant), ['https://' + pnas + '/*']);
+    assert.deepEqual((await send('state')).sessions.aip.sites.map(([host]) => host), [peer, pnas]);
+    await sw.evaluate(() => {
+      globalThis.journalQueries = [];
+      const fetch = globalThis.fetch;
+      globalThis.fetch = (url) => {
+        globalThis.journalQueries.push(url);
+        return fetch(url);
+      };
+    });
+    await row.locator('[data-run]').click();
+    await idle();
+    assert.deepEqual(await sw.evaluate(() => globalThis.journalQueries), [pnasUrl]);
+    console.log('✓ PNAS 单独断开、备份往返、旧备份不重连、按域名授权，保留 AIP 账号、旧键稿件和手选归属');
+  }
   assert.deepEqual(errors.filter((e) => e !== 'e2e-crash'), []); // 上面故意触发的异常
   console.log('✓ 设置页、可见版本已读、稿件定位和弹窗键盘访问');
 } finally {

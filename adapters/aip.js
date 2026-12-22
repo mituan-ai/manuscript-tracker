@@ -9,9 +9,10 @@
 // SIAM 的 Cloudflare 常拦后台请求、不拦网页：被拦时在最小化窗口里逐页打开期刊页面读稿件（页面里代发的请求也被拦，2026-12 实测）。
 // 只读：只打开同一网站上的主页、稿件文件夹和稿件详情页（lib/extract.js 的 pxpPage 负责筛链接）。
 
+import { ejpFamily, ejpHome, ejpOff } from '../lib/ejp.js';
 import { sleep } from '../lib/http.js';
 import { openWorker, waitWorker, closeWorker, readViaTab, isWorkerTab } from '../lib/worker.js';
-import { PERMISSION, SESSION_SITES, pxpSite, isSiam, isGems, isMsubmit, ejpConnectHost, pxpNeedsGrant, pxpPattern, PXP_SITE } from '../lib/hosts.js';
+import { SESSION_SITES, pxpSite, isSiam, isGems, isMsubmit, ejpConnectHost, pxpNeedsGrant, pxpPattern, PXP_SITE } from '../lib/hosts.js';
 import { TrackerError, needCredential, needHuman, parseError } from '../lib/errors.js';
 import { parseDate } from '../lib/normalize.js';
 import { B, prefixB } from '../lib/i18n.js';
@@ -20,7 +21,7 @@ import { orcidPlan } from '../lib/orcid.js';
 const MAX_FOLDERS = 6;
 const MAX_MANUSCRIPTS = 60; // 每本期刊
 
-export const pxpHome = (site) => `https://${site}/cgi-bin/main.plex?form_type=home`;
+export const pxpHome = ejpHome;
 // SIAM 的 ORCID 和 ASM 的 CONNECT 登录入口（2026-12 实测，不带会话参数）
 const ssoLogin = (site, provider) => `https://${site}/cgi-bin/main.plex?form_type=sso_site_redirect&site_nm=${provider}`;
 
@@ -34,9 +35,11 @@ export function migrateEjp(items, web, aip) {
     // 通用识别的站点键去掉了 www，按刊授权和登录则需要完整域名。
     const site = pxpSite(page.url) || (isGems(oldSite) && PXP_SITE.test(oldSite) ? oldSite : null);
     if (!site || (site !== oldSite && site !== 'www.' + oldSite)) continue;
-    const sites = aip.sites ||= {};
-    sites[site] ||= { journal: page.journal || site, addedAt: page.addedAt, okAt: page.lastOkAt || 1, count: page.count };
-    if (!aip.off && aip.connected !== false) aip.connected = true;
+    if (!ejpOff(aip).includes(ejpFamily(site))) {
+      const sites = aip.sites ||= {};
+      sites[site] ||= { journal: page.journal || site, addedAt: page.addedAt, okAt: page.lastOkAt || 1, count: page.count };
+      aip.connected = true;
+    }
     const prefix = `web:${oldSite}:`;
     for (const [oldKey, old] of Object.entries(items)) {
       if (old.platform !== 'web' || (old.site ? old.site !== oldSite : !oldKey.startsWith(prefix))) continue;
@@ -283,11 +286,16 @@ export default {
   async run(ctx) {
     const sites = [];
     const warnings = [];
+    const checks = {};
     for (const [site, s] of Object.entries((await ctx.getState()).sites || {})) {
-      if (await chrome.permissions.contains({ origins: [pxpNeedsGrant(site) ? pxpPattern(site) : PERMISSION.aip] })) sites.push([site, s]);
-      else warnings.push(prefixB(s.journal || site, B(`请允许访问 ${site}：在期刊网站上点扩展图标`, `Allow access to ${site}: click the extension icon on the journal site`)));
+      if (ctx.ejpSites && !ctx.ejpSites.has(site)) continue;
+      if (await chrome.permissions.contains({ origins: [pxpPattern(site)] })) sites.push([site, s]);
+      else {
+        const message = prefixB(s.journal || site, B(`请允许访问 ${site}：在期刊网站上点扩展图标`, `Allow access to ${site}: click the extension icon on the journal site`));
+        checks[site] = { status: 'need-credential', message };
+        warnings.push(message);
+      }
     }
-    if (!sites.length) throw needCredential(warnings.length > 1 ? B('请允许访问你的期刊网站', 'Allow access to your journal sites') : warnings[0]);
 
     const items = [];
     const ok = {}; // 读成功的期刊 → 期刊名
@@ -313,6 +321,7 @@ export default {
           for (const it of r.items) if (it.venue === site) it.venue = name;
           items.push(...r.items);
           ok[site] = { journal: r.journal || name, count: r.items.length };
+          checks[site] = r.capped.length ? { status: 'partial', message: r.capped[0] } : { status: 'ok' };
           warnings.push(...r.capped.map((c) => prefixB(name, c)));
           const n = r.items.length;
           ctx.log(B(`${name}：${n} 篇${r.drafts ? `（${r.drafts} 份草稿不计）` : ''}`, `${name}: ${n} manuscripts${r.drafts ? ` (${r.drafts} drafts not tracked)` : ''}`));
@@ -320,9 +329,13 @@ export default {
           // CONNECT 登录过期：其他期刊成功时也要让平台显示部分没查到。
           expired.push(site);
           const message = B(`${name}：登录已过期`, `${name}: sign-in expired`);
+          checks[site] = { status: 'need-human', message };
           if (renewing) warnings.push(message);
           ctx.log(message);
-        } else ctx.log(B(`${name}：还没有登录过`, `${name}: not signed in yet`)); // 只打开过登录页：不提示，等你登录
+        } else {
+          checks[site] = { status: 'need-human', message: B(`${name}：还没有登录过`, `${name}: not signed in yet`) };
+          ctx.log(checks[site].message);
+        }
       } catch (e) {
         if (e instanceof Cancelled) return { items: [] }; // 结果不会被采用
         if (renewing && ['need-human', 'auth-rejected'].includes(e.code)) expired.push(site);
@@ -330,6 +343,7 @@ export default {
         const text = e.code === 'blocked' ? B('需要人机验证，打开一次期刊网站即可', 'Needs a CAPTCHA check; open the journal site once') : e.message;
         const msg = text.startsWith(name) ? text : prefixB(name, text); // 窗口的提示已经带着期刊名
         const err = new TrackerError(e.code || 'error', msg, { windowId: e.windowId }); // 保留错误类型（被拦截、改版……）和留给你的窗口
+        checks[site] = { status: err.code, message: msg, windowId: e.windowId };
         firstError ||= err;
         if (e.windowId) attention = err;
         warnings.push(msg);
@@ -339,12 +353,14 @@ export default {
     // 过期、验证标记只在读成功时清除（这次出错或没查到的期刊保留上次的）；只改还在的期刊
     await ctx.updateState((cur) => {
       const sitesNow = Object.fromEntries(Object.entries(cur.sites || {}).map(([k, v]) => [k, {
-        ...v, ...(connectHosts[k] && { connectHost: connectHosts[k] }), ...(ok[k] && { ...ok[k], okAt: Date.now() }),
+        ...v, ...(checks[k] && { check: { ...checks[k], lastRunAt: Date.now() } }),
+        ...(connectHosts[k] && { connectHost: connectHosts[k] }), ...(ok[k] && { ...ok[k], okAt: Date.now() }),
       }]));
       const keep = (old, now) => [...new Set([...(old || []).filter((k) => !ok[k]), ...now])].filter((k) => sitesNow[k]);
       return { ...cur, sites: sitesNow, expired: keep(cur.expired, expired), verify: keep(cur.verify, verify) };
     });
 
+    if (!sites.length) throw needCredential(warnings.length > 1 ? B('请允许访问你的期刊网站', 'Allow access to your journal sites') : warnings[0]);
     // 一本都没读成功：不算查询成功（不消耗「首次查询不发通知」）
     if (!Object.keys(ok).length) {
       if (attention || firstError) throw attention || firstError;
