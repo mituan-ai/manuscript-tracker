@@ -1907,14 +1907,16 @@ try {
     assert.equal(await conferenceLink.innerText(), conferenceLabel);
     await conferenceLink.click();
     await p.waitForSelector('#conferences [data-expand]:focus');
-    assert.equal(await p.locator('#conferenceBox h2:visible').innerText(), conferenceLabel);
+    assert.equal(await p.locator('#moreBox h2:visible').count(), 1);
+    assert.equal(await p.locator('#more #conferences .shortcut').innerText(), 'ICRA · IROS · CDC · ACC');
     await open('welcome');
     await p.click('#onboard [data-goto="#accounts/more"]');
-    await p.waitForSelector('#extraBox[open] #extra .fam');
-    await p.click('#extraBox summary');
+    await p.waitForSelector('#extraToggle[aria-expanded=true]:focus');
+    await p.waitForSelector('#more #extra [data-expand]');
+    await p.keyboard.press('Space');
     await open('accounts');
     await p.waitForSelector('#mineBox', { state: 'hidden' });
-    await p.waitForSelector('#more [data-family=ieee]');
+    await p.waitForSelector('#more [data-family=ieee] [data-expand]');
     const row = (id) => p.locator('[data-family="' + id + '"]');
     const toggle = (id) => row(id).locator('[data-expand]');
     const expandedRow = async (id) => {
@@ -1924,20 +1926,45 @@ try {
       assert.equal(await row(id).locator('.body').isVisible(), true);
     };
     assert.equal(await p.locator('#mineBox').isVisible(), false);
-    assert.equal(await p.locator('#extraBox').evaluate((box) => box.open), false);
-    assert.deepEqual(await p.locator('#more .fam').evaluateAll((rows) => rows.map((r) => r.dataset.family)), publishers);
+    assert.equal(await p.locator('#extraToggle').getAttribute('aria-expanded'), 'false');
+    assert.equal(await p.locator('#extra [data-expand]:visible').count(), 0);
+    assert.deepEqual(await p.locator('#more #publishers .fam').evaluateAll((rows) => rows.map((r) => r.dataset.family)), publishers);
     assert.equal(await p.locator('#conferences .platform-row:visible').count(), 2);
+    const checkGrid = async () => {
+      assert.ok(await p.locator('#more').evaluate((grid) => {
+        const rect = grid.getBoundingClientRect();
+        const detail = grid.querySelector('.fam.open .body').getBoundingClientRect();
+        const tiles = [...grid.querySelectorAll('.platform-row')].filter((el) => el.offsetHeight);
+        return detail.width === rect.width && detail.left === rect.left &&
+          tiles.every((el) => el.getBoundingClientRect().bottom < detail.top);
+      }), '添加平台的详情应在所有可见格子下方占满整行');
+    };
+    await p.setViewportSize({ width: 390, height: 700 });
+    await p.click('#extraToggle');
+    await toggle('ieee').click();
+    await expandedRow('ieee');
+    await checkGrid();
+    assert.ok(await row('ieee').locator('.body').evaluate((el) => {
+      const top = el.getBoundingClientRect().top;
+      return top >= document.querySelector('.bar').getBoundingClientRect().bottom && top < innerHeight - 100;
+    }), '窄屏上点首格后能看到网格下方的详情');
+    await p.click('#extraToggle');
+    await toggle('ieee').click();
+    await p.setViewportSize({ width: 1280, height: 760 });
     await toggle('ieee').focus();
     await p.keyboard.press('Tab');
     assert.ok(await toggle('elsevier').evaluate((b) => document.activeElement === b));
     await p.keyboard.press('Enter');
     await expandedRow('elsevier');
+    await checkGrid();
     await p.keyboard.press('Space');
     assert.equal(await toggle('elsevier').getAttribute('aria-expanded'), 'false');
     await toggle('wiley').click();
     await expandedRow('wiley');
+    await checkGrid();
     await toggle('ieee').click();
     await expandedRow('ieee');
+    await checkGrid();
     const user = row('ieee').locator('form[data-id=scholarone] [name=username]');
     await user.fill('typed@example.test');
     await user.evaluate((input) => input.setSelectionRange(2, 5));
@@ -1948,7 +1975,10 @@ try {
       'state:scholarone': { families: { demo: 'other-publishers' } },
       settings: { notify: false, scholaroneSites: ['demo'] },
       platforms: { science: { status: 'auth-rejected' }, wiley: { status: 'ok', lastRunAt: Date.now() } },
-      items: { 'rex:DEMO': { key: 'rex:DEMO', platform: 'rex', status: 'Under Review' } },
+      items: {
+        'rex:DEMO': { key: 'rex:DEMO', platform: 'rex', status: 'Under Review' },
+        'wiley:TEST': { key: 'wiley:TEST', platform: 'wiley', status: 'Under Review' },
+      },
     }));
     await p.waitForSelector('#mine [data-family=ieee]');
     const checkDraft = async () => {
@@ -1968,31 +1998,56 @@ try {
     await checkDraft();
     await toggle('ieee').click();
     assert.equal(await p.locator('.tips[open]').count(), 0);
-    await p.locator('#extraBox > summary').click();
-    for (const width of [1440, 1024, 768, 390]) {
+    const normal = row('science').locator('.summary');
+    assert.equal(await normal.locator('[data-reason]').textContent(), '');
+    assert.equal(await normal.locator('[data-count]').textContent(), '');
+    assert.doesNotMatch(await normal.innerText(), /已连接|暂无稿件|Connected|No (manuscripts|papers)|0 (篇|papers)/);
+    assert.match(await toggle('ieee').locator('[data-count]').innerText(), /^1 (篇|paper)$/);
+    await p.click('#extraToggle');
+    await p.waitForSelector('#extra [data-expand]');
+    for (const width of [1440, 1100, 1024, 768, 390]) {
       await p.setViewportSize({ width, height: 850 });
       const layout = await p.evaluate(async () => {
         await document.fonts.ready;
-        const rows = [...document.querySelectorAll('.fam, .shortcut, #extraBox > summary')].filter((r) => r.offsetHeight);
-        const reasons = [...document.querySelectorAll('.summary [data-fix] button')].map((b) => {
+        const mine = document.querySelector('#mine');
+        const rows = [...mine.children];
+        const tiles = [...document.querySelectorAll('#more .platform-row')].filter((el) => el.offsetHeight);
+        const heights = (els) => [...new Set(els.map((el) => el.offsetHeight))];
+        const reasons = [...mine.querySelectorAll('[data-fix] button')].map((b) => {
           const rect = b.getBoundingClientRect();
-          const label = b.closest('.summary').querySelector('[data-pill]').getBoundingClientRect();
-          return rect.left >= label.right || rect.top >= label.bottom || rect.right <= label.left;
+          const label = b.closest('.summary').querySelector('[data-reason]').getBoundingClientRect();
+          return label.width > 0 && rect.left > label.right;
         });
-        return { heights: [...new Set(rows.map((r) => r.getBoundingClientRect().height))], reasons,
+        const aligned = rows.every((row) => {
+          const box = row.querySelector('.summary').getBoundingClientRect();
+          const arrow = row.querySelector('.chevron').getBoundingClientRect();
+          const fields = [...row.querySelectorAll('.platform-name,[data-user],[data-count],[data-reason],[data-fix],.chevron')]
+            .filter((el) => el.offsetWidth).map((el) => el.getBoundingClientRect());
+          return Math.abs(arrow.top + arrow.height / 2 - box.top - box.height / 2) < 1 &&
+            fields.every((a, i) => a.left >= box.left && a.right <= box.right && fields.slice(i + 1).every((b) =>
+              a.right < b.left || b.right < a.left || a.bottom <= b.top || b.bottom <= a.top));
+        });
+        return { heights: heights(rows), reasons, aligned, tiles: heights(tiles),
+          columns: new Set(rows.map((row) => row.offsetLeft)).size,
+          across: new Set(tiles.map((tile) => tile.getBoundingClientRect().left)).size,
           overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth };
       });
-      assert.deepEqual(layout.heights, [width === 390 ? 76 : 64], '平台行高 ' + width);
+      assert.deepEqual(layout.heights, width === 390 ? [69, 48] : [44], '平台行高 ' + width);
+      assert.deepEqual(layout.tiles, [width === 390 ? 44 : 40], '添加平台格高 ' + width);
+      assert.equal(layout.columns, width >= 1100 ? 2 : 1);
+      assert.ok((width === 390 ? [2] : width === 768 ? [3, 4] : [5]).includes(layout.across), '添加平台列数 ' + width);
       assert.deepEqual(layout.reasons, [true], '处理按钮遮住原因 ' + width);
+      assert.ok(layout.aligned, '账号、状态、稿件数、操作和箭头应各自对齐且互不遮挡 ' + width);
       assert.ok(layout.overflow <= 0, '账号页横向溢出 ' + width);
-      if (width === 390) assert.ok(await p.locator('#mine .summary').evaluateAll((rows) => rows.every((row) => {
-        const rect = (selector) => row.querySelector(selector).getBoundingClientRect();
-        const status = rect('[data-pill]'), count = rect('[data-count]'), arrow = rect('.chevron'), box = row.getBoundingClientRect();
-        const action = rect('[data-fix]');
-        return Math.abs(status.right - count.right) < 1 && count.top > status.bottom && arrow.left > status.right &&
-          Math.abs(arrow.top + arrow.height / 2 - box.top - box.height / 2) < 1 &&
-          (!action.width || (rect('[data-user]').right <= action.left && action.right <= count.left));
-      })), '手机端账号、状态、稿件数和箭头应各自对齐且互不遮挡');
+      if (width >= 1100) {
+        const neighbor = p.locator('#mine .fam').nth(1);
+        const before = await neighbor.boundingBox();
+        await toggle('wiley').click();
+        await expandedRow('wiley');
+        assert.deepEqual(await neighbor.boundingBox(), before, '展开左列不改变右侧平台的位置和大小');
+        assert.ok((await row('wiley').boundingBox()).height > before.height);
+        await toggle('wiley').click();
+      }
     }
     await row('wiley').locator('[data-resolve]').click();
     await expandedRow('wiley');
@@ -2000,6 +2055,7 @@ try {
     await p.setViewportSize({ width: 1024, height: 850 });
     await p.locator('#extra .shortcut').click();
     await expandedRow('openreview');
+    await checkGrid();
     assert.equal(await p.locator('form[data-id=openreview]').count(), 1);
     for (const [old, id] of Object.entries({ springer: 'springer-nature', snapp: 'springer-nature', aip: 'aip', iop: 'iop',
       aps: 'aps', ifac: 'paperplaza', societies: 'paperplaza', tcct: 'tcct', other: 'other-sites', 'other-publishers': 'other-publishers' })) {
@@ -2036,7 +2092,7 @@ try {
       await p.waitForSelector('[data-cred=' + id + '][data-saved="1"]');
       assert.equal(await p.locator('#conferences .shortcut').isVisible(), false);
     }
-    console.log('✓ 账号页单列行高与键盘、跨组刷新保留焦点和选区、旧链接、ScholarOne 改归属、PaperCept 共用表单');
+    console.log('✓ 账号页双列和窄屏布局、添加平台网格、键盘、跨组刷新保留焦点和选区、旧链接、ScholarOne 改归属、PaperCept 共用表单');
     await open('settings');
     await p.evaluate(async () => {
       globalThis.fetch = async (_url, o) => {

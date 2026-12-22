@@ -66,8 +66,8 @@ function applyFocus() {
     box.classList.add('flash');
   } else if (f.group) {
     const more = f.group === 'more';
-    if (more) $('#extraBox').open = true;
-    const target = more ? $('#extraBox summary') : $('#conferences .platform-row:not([hidden])');
+    if (more) showExtra(true);
+    const target = more ? $('#extraToggle') : $('#conferences .platform-row:not([hidden])');
     target?.scrollIntoView({ block: 'center' });
     target?.focus({ preventScroll: true });
   } else if (f.family) {
@@ -76,8 +76,7 @@ function applyFocus() {
     if (!card) return;
     expand(card, true);
     showWays(card);
-    card.scrollIntoView({ block: 'start' });
-    $('[data-expand]', card).focus({ preventScroll: true });
+    focusPlatform(card);
   }
 }
 
@@ -100,7 +99,7 @@ function problemButton(p, inline = false) {
     ? `<button class="sm" data-window="${Number(p.windowId)}">${L('打开窗口', 'Open window')}</button>`
     : p.fix === 'open'
       ? `<a class="button sm" href="${esc(p.openUrl || adapterUrl(p.id))}" target="_blank">${L('去登录', 'Sign in')}</a>`
-      : `<button class="sm" ${inline ? 'data-resolve' : `data-goto="#accounts/${esc(p.family)}"`}>${p.fix === 'password' ? L('更新密码', 'Update password') : L('去处理', 'Fix')}</button>`;
+      : `<button class="sm" ${inline ? 'data-resolve' : `data-goto="#accounts/${esc(p.family)}"`}>${inline ? L('修复', 'Fix') : p.fix === 'password' ? L('更新密码', 'Update password') : L('去处理', 'Fix')}</button>`;
 }
 
 function alertHtml(p) {
@@ -532,21 +531,20 @@ function blockHtml(b, f) {
 
 const orcid = { id: 'orcid', name: 'ORCID', adapters: [], blocks: [], tips: [] };
 const accountRows = [...FAMILIES, orcid];
-const conferenceNames = (names) => names.join(L('、', ', '));
+const conferenceNames = (names) => names.join(' · ');
 const shortcut = (name, id) => `<button class="platform-row shortcut" type="button" ${id === 'papercept' ? 'data-papercept aria-controls="papercept-forms"' : `data-goto="#accounts/${id}" aria-controls="details-${id}"`}>
-  <span class="platform-name">${esc(name)}</span><span class="connect-label">${L('连接', 'Connect')}</span></button>`;
+  <span class="platform-name">${esc(name)}</span></button>`;
 
 function buildFamilies() {
-  $('#more').innerHTML = accountRows.map((f) => {
+  $('#publishers').innerHTML = accountRows.map((f) => {
     const tips = f.tips.length ? `<details class="tips"><summary>${L('没看到你的稿件？', 'Manuscripts missing?')}</summary><ul>${f.tips.map((t) => `<li>${esc(t)}</li>`).join('')}</ul></details>` : '';
     return `<div class="fam" data-family="${f.id}">
       <div class="summary">
-        <button class="platform-row" type="button" data-expand aria-expanded="false" aria-controls="details-${f.id}">
+        <button class="platform-row" type="button" data-expand aria-expanded="false" aria-controls="details-${f.id}" aria-describedby="reason-${f.id}">
           <span class="platform-name">${f.logo ? logoHtml(f) : esc(f.name)}</span>
-          <span data-user></span><span data-count></span><span class="pill" data-pill></span>
-          <span class="connect-label">${L('连接', 'Connect')}</span><span class="chevron" aria-hidden="true"></span>
+          <span data-user></span><span data-count></span><span class="chevron" aria-hidden="true"></span>
         </button>
-        <span data-fix></span>
+        <span data-reason id="reason-${f.id}"></span><span data-fix></span>
       </div>
       <div class="body" id="details-${f.id}" hidden>
         <div class="found"><span data-found></span><button class="link" type="button" data-run>${L('立即查询', 'Check now')}</button>${f.open ? `<a data-open target="_blank">${L('打开投稿网站', 'Open website')}${ICON.external}</a>` : ''}</div>
@@ -561,10 +559,7 @@ function buildFamilies() {
   $('#extra').innerHTML = shortcut(L('OpenReview（TMLR）', 'OpenReview (TMLR)'), 'openreview');
   $('#accountFoot').innerHTML = askLine();
   const root = $('#view-accounts');
-  $('#extraBox').addEventListener('toggle', () => {
-    const row = $('#extra .fam.open');
-    if (row && !$('#extraBox').open) expand(row, false);
-  });
+  $('#extraToggle').addEventListener('click', () => showExtra($('#extra').hidden));
   root.addEventListener('submit', onSubmit);
   root.addEventListener('click', onAccountClick);
   if (!root.moveBefore) root.addEventListener('focusout', () => {
@@ -585,6 +580,13 @@ function showWays(card) {
   $('[data-more-ways]', card).hidden = true;
 }
 
+function showExtra(open) {
+  const row = $('#extra .fam.open');
+  if (row && !open) expand(row, false);
+  $('#extra').hidden = !open;
+  $('#extraToggle').setAttribute('aria-expanded', String(open));
+}
+
 function expand(card, open) {
   const previous = $('.fam.open');
   if (open && previous && previous !== card) expand(previous, false);
@@ -592,9 +594,24 @@ function expand(card, open) {
   $('[data-expand]', card).setAttribute('aria-expanded', String(open));
   $('.body', card).hidden = !open;
   if (!open) return;
-  if (card.closest('#extra')) $('#extraBox').open = true;
+  if (card.closest('#extra')) showExtra(true);
   const required = $$('.slot[data-cred]:not([data-optional])', card);
   if (!card.classList.contains('connected') && required.length === 1 && !required[0].dataset.saved) showForm(required[0]);
+}
+
+// 仅响应主动展开或旧链接。窄屏展开「更多」后，表单可能在整屏按钮下方。
+function revealDetails(card) {
+  const body = $('.body', card);
+  const top = body.getBoundingClientRect().top;
+  if (top < $('.bar').getBoundingClientRect().bottom || top > innerHeight - 120) {
+    body.scrollIntoView({ block: 'start' });
+  }
+}
+
+function focusPlatform(card) {
+  $('.summary', card).scrollIntoView({ block: 'start' });
+  $('[data-expand]', card).focus({ preventScroll: true });
+  revealDetails(card);
 }
 
 function showForm(slot) {
@@ -615,7 +632,7 @@ function openPapercept(id = 'css') {
   openForm(target);
   // 窄屏或英文界面的顶栏会换行。能放下两个表单时把 IEEE 标题一起留在视口内。
   const top = $('.bar').getBoundingClientRect().bottom;
-  const rowTop = card.getBoundingClientRect().top;
+  const rowTop = $('.summary', card).getBoundingClientRect().top;
   const forms = block.getBoundingClientRect();
   scrollBy({ top: (forms.bottom - rowTop <= innerHeight - top ? rowTop : forms.top) - top, behavior: 'instant' });
 }
@@ -718,7 +735,6 @@ function renderAccounts() {
     if (active.s1) adapters.add('scholarone');
     if (active.web) adapters.add('web');
     card.dataset.adapters = [...adapters].join(' ');
-    const running = [...adapters].some((id) => id === 'aip' ? state.ejpRunning.includes(fam.id) : state.running.includes(id));
     const last = Math.max(0, ...[...adapters].flatMap((id) => id === 'aip' ? ejp.checks.map((c) => c.lastRunAt || 0) : state.platforms[id]?.lastRunAt || 0));
     const issues = probs.filter((p) => p.family === fam.id);
     if (fam === orcid && (state.orcid.rejected || state.orcid.twoFactor || !state.orcid.granted)) {
@@ -734,13 +750,10 @@ function renderAccounts() {
 
     if (fam.conferences) $('.platform-name', card).textContent = connected ? fam.name : conferenceNames(fam.conferences);
     $('[data-user]', card).textContent = accountName(fam, ejp);
-    const total = count ? L(`${count} 篇稿件`, `${count} manuscript${count === 1 ? '' : 's'}`) : L('暂无稿件', 'No manuscripts');
-    const compact = count ? L(`${count} 篇`, `${count} paper${count === 1 ? '' : 's'}`) : L('暂无稿件', 'No papers');
-    setHtml($('[data-count]', card), fam === orcid ? '' : `<span>${total}</span><span>${compact}</span>`);
-    const pill = $('[data-pill]', card);
-    const tone = issue ? issue.level === 'action' ? 'bad' : 'warn' : running ? 'run' : 'ok';
-    pill.className = `pill ${tone}`;
-    pill.textContent = issue ? issueText(issue) : running ? L('查询中', 'Checking') : L('已连接', 'Connected');
+    $('[data-count]', card).textContent = count ? L(`${count} 篇`, `${count} paper${count === 1 ? '' : 's'}`) : '';
+    const reason = $('[data-reason]', card);
+    reason.classList.toggle('warn', !!issue && issue.level !== 'action');
+    reason.textContent = issue ? issueText(issue) : '';
     setHtml($('[data-fix]', card), issue ? problemButton(issue, true) : '');
     $('[data-found]', card).textContent = connected && last ? L(`${ago(last)}查询过`, `Checked ${ago(last)}`) : '';
     $('[data-run]', card).hidden = !connected || !adapters.size;
@@ -769,9 +782,6 @@ function renderAccounts() {
       else if (kind === 'web') {
         const pages = pagesOf(fam);
         setHtml($('[data-webs]', blk), pages.map(webHtml).join(''));
-        const how = $('.howto', blk);
-        if (how.dataset.n === undefined) how.open = !pages.length;
-        how.dataset.n = pages.length;
       }
     }
     $('[data-more-ways]', card).hidden = !$('.blk.unused', card) || card.classList.contains('all');
@@ -782,15 +792,14 @@ function renderAccounts() {
   // insertBefore 会打断输入法和选区，旧浏览器等焦点离开再重新排序。
   if (!$('#mine').moveBefore && $('#view-accounts .fam:focus-within')) return;
   tmlr.hidden = !conferences.length;
-  if (extra.some((card) => card.classList.contains('open') && card.parentElement !== $('#extra'))) $('#extraBox').open = true;
+  if (extra.some((card) => card.classList.contains('open'))) showExtra(true);
   place($('#mine'), mine.map((x) => x.card));
-  place($('#more'), more);
+  place($('#publishers'), more);
   place($('#conferences'), [...conferences, papercept]);
   place($('#extra'), [...extra, tmlr]);
   $('#mineBox').hidden = !mine.length;
-  $('#moreBox').hidden = !more.length;
-  $('#conferenceBox').hidden = !conferences.length && papercept.hidden;
-  $('#extraBox').hidden = !extra.length && tmlr.hidden;
+  $('#extraToggle').hidden = !extra.length && tmlr.hidden;
+  $('#moreBox').hidden = !more.length && !conferences.length && papercept.hidden && $('#extraToggle').hidden;
 }
 
 /** ORCID 账号：你用 ORCID 登录过投稿网站、或保存了 ORCID 账号时显示（SIAM、MDPI、Springer Nature、Wiley 共用）。 */
@@ -875,7 +884,7 @@ function renderSession(blk, id, family) {
     : !granted ? L(`浏览器收回了访问 ${site} 的权限`, `The browser has withdrawn access to ${site}`)
     : journals?.length ? L(`期刊：${journals.join('、')}`, `Journals: ${journals.join(', ')}`)
     : journals ? L('登录你投稿的期刊网站后点扩展图标即可加入', 'Sign in to your journal site, then click the extension icon')
-    : ''; // 已连接：卡片右上角已经写着，这里不重复
+    : '';
   const account = c
     ? `${id === 'aip' ? L('AIP 通用账号：', 'AIP shared account: ') : ''}<b>${esc(c.username)}</b>${rejected ? ` · ${badText(L('密码被拒绝，请更新', 'Password rejected; please update it'))}` : ''}`
     : '';
@@ -1044,7 +1053,6 @@ async function onSubmit(e) {
   // Wiley、MDPI、AIP、Springer Nature、ORCID 的密码要到登录过期时才用得上，现在验证不了
   toast(SESSION_CRED[id] || id === 'orcid' ? L('已保存', 'Saved') : L('已保存，正在验证…', 'Saved. Verifying…'));
   if (id === 'orcid') return render();
-  pillRunning(form.closest('.fam'));
 }
 
 async function saveIds(form) {
@@ -1080,14 +1088,7 @@ async function saveIds(form) {
   const n = res.count;
   if (append && !n) return toast(L('已在追踪', 'Already tracked'));
   toast(append ? L(`已添加 ${cfg.unit(n)}，正在查询…`, `Added ${cfg.unit(n)}. Checking…`) : n ? L('已保存，正在查询…', 'Saved. Checking…') : L('已清空，不再追踪', 'Cleared; nothing is tracked here now'));
-  if (n) pillRunning(form.closest('.fam'));
   render();
-}
-
-function pillRunning(card) {
-  const pill = $('[data-pill]', card);
-  pill.className = 'pill run';
-  pill.textContent = L('查询中', 'Checking');
 }
 
 async function onAccountClick(e) {
@@ -1110,11 +1111,15 @@ async function onAccountClick(e) {
         return;
       }
     }
-    card.scrollIntoView({ block: 'start' });
-    $('[data-expand]', card).focus({ preventScroll: true });
+    focusPlatform(card);
     return;
   }
-  if (t.matches('[data-expand]')) return expand(card, !card.classList.contains('open'));
+  if (t.matches('[data-expand]')) {
+    const open = !card.classList.contains('open');
+    expand(card, open);
+    if (open) revealDetails(card);
+    return;
+  }
   if (t.matches('[data-grant]')) {
     // 必须在点击的同一时刻请求权限；授权后后台会自动注册页面脚本并查询一次
     const granted = await chrome.permissions.request({ origins: [t.closest('.web').dataset.pattern] }).catch(() => false);
@@ -1130,7 +1135,6 @@ async function onAccountClick(e) {
   if (t.matches('[data-more-ways]')) return showWays(card);
   if (t.matches('[data-run]')) {
     for (const id of (card.dataset.adapters || '').split(' ').filter(Boolean)) await send('ui:refresh', { id, family: card.dataset.family });
-    pillRunning(card);
     toast(L('已开始查询', 'Check started'));
   } else if (t.matches('[data-edit]')) openForm(t.closest('.slot'));
   else if (t.matches('[data-cancel]')) closeForm(t.closest('form'));
@@ -1168,7 +1172,6 @@ async function onAccountClick(e) {
       render(); // 可能只是重新允许了访问，存储没变，不会自己重绘
       return toast(L('已连接', 'Connected'));
     }
-    pillRunning(card);
     toast(L('已连接，正在查询…', 'Connected. Checking…'));
   } else if (t.matches('[data-login-grant]')) {
     const id = t.dataset.loginGrant;
@@ -1176,7 +1179,6 @@ async function onAccountClick(e) {
     const origin = id === 'aip' ? ejpSession(state, card.dataset.family).loginPermission : LOGIN_PERMISSION[id];
     if (!origin || !(await askAccess([origin]))) return;
     if (id === 'aip') await send('ui:refresh', { id, family: card.dataset.family });
-    pillRunning(card);
     toast(L('已允许', 'Allowed'));
   } else if (t.matches('[data-session-off]')) {
     const id = t.dataset.sessionOff;
