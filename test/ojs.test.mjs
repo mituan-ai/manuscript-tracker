@@ -2,9 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseHTML } from 'linkedom';
 import { response } from './fake.mjs';
-import web from '../adapters/web.js';
+import web, { toItems } from '../adapters/web.js';
 import { EXTRACTORS } from '../lib/extract.js';
-import { stageOf, parseDate } from '../lib/normalize.js';
+import { resolveItems, stageOf, parseDate } from '../lib/normalize.js';
 import { cleanVault } from '../lib/backup.js';
 import { request } from '../lib/http.js';
 
@@ -47,7 +47,25 @@ test('OJS 可以添加未渲染的作者看板和旧看板，但不添加编辑�
 test('OJS 阶段完整说法，修回后仍算在投', () => {
   for (const [label, stage] of Object.entries({ Submission: 'submitted', Review: 'reviewing', 'Review (Round 2)': 'reviewing',
     Copyediting: 'accepted', Production: 'accepted', 'Revisions requested': 'revision', 'Revisions submitted': 'submitted',
-    'Pre-production checks': 'unknown', 'Submission incomplete': 'unknown' })) assert.equal(stageOf(label), stage, label);
+    'Scheduled for publication': 'accepted', 'Pre-production checks': 'unknown', 'Submission incomplete': 'unknown' })) {
+    for (const dashboard of [url, legacy]) {
+      const [item] = toItems({ site, url: dashboard }, [{ id: '1', status: label }]);
+      assert.equal(resolveItems({ [item.key]: item })[0].stage, stage, label);
+    }
+  }
+});
+
+test('同一状态只对 OJS 看板生效，普通网站、OpenReview 和无来源的文本保持原判', () => {
+  for (const status of ['Submission', 'Production', 'Scheduled for publication']) {
+    const table = '<table><tr><th>ID</th><th>Stage</th></tr><tr><td>11</td><td>' + status + '</td></tr></table>';
+    assert.equal(extract('webPage', html('pkp_page_dashboard pkp_op_mySubmissions', table), url).rows[0].status, status);
+    assert.deepEqual(extract('webPage', html('', table), url).rows, []);
+    for (const platform of ['web', 'openreview', undefined]) assert.equal(stageOf(status, null, platform), 'unknown', status);
+    for (const other of [{ site: 'journals.example', url }, { site, url: base + '/other' }]) {
+      const [item] = toItems(other, [{ id: '1', status }]);
+      assert.equal(resolveItems({ [item.key]: item })[0].stage, 'unknown', status);
+    }
+  }
 });
 
 const paper = (id, extra) => ({ id, stageId: 3, status: 1, submissionProgress: '', dateSubmitted: '2026-03-04',

@@ -14,6 +14,7 @@ import { parseIds, trackingKeys } from '../lib/tracking.js';
 import { classicPageCode, emAccount, emOrigins } from '../lib/em-login.js';
 import { originPattern } from '../lib/scan.js';
 import { ojsPage } from '../lib/ojs.js';
+import { stageSource } from '../lib/normalize.js';
 import { parseS1Site, s1NeedsGrant, s1Pattern, PERMISSION, SESSION_SITES, LOGIN_PERMISSION, platformOrigins, connectionOrigins, pxpNeedsGrant, pxpPattern, ORCID_PERMISSION } from '../lib/hosts.js';
 
 // 界面文字用 L(中文, English)。切换语言会重新加载页面，所以模块顶层的 L() 也总是当前语言。
@@ -149,7 +150,7 @@ function timelineHtml(it) {
   if (it.submittedAt) ev.push({ at: it.submittedAt, text: esc(L('投稿', 'Submitted')), stage: 'submitted' });
   for (const h of it.history || []) {
     // 第一次看到时还是「已投稿」：和上面的「投稿」是一回事，不重复；第一次看到时已经在审稿等阶段，标明从这里开始记录
-    const stage = stageOf(h.status, undefined, it.platform);
+    const stage = stageOf(h.status, undefined, stageSource(it));
     if (h.initial && it.submittedAt && stage === 'submitted') continue;
     // 状态没变的记录是审稿进度变了（Elsevier）
     const reviewOnly = !h.initial && h.from === h.status && !!h.review;
