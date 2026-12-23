@@ -43,6 +43,7 @@ import { removeAccount, CRED_ID, getCredential, getCredentials, credentialRows, 
 import { saveTracking, trackingLines, trackingUrl, stripTrackingUrls } from './lib/tracking.js';
 import { sealBackup, openBackup, mergeVault, cleanVault, cleanSettings, strArr, isObj, restoreAccounts, restoreItems } from './lib/backup.js';
 import { withTimeout } from './lib/timeout.js';
+import { openPanel } from './ui/common.js';
 import { serial, DEFAULT_SETTINGS, getSettings, saveSettings, getPlatformState, patchPlatformState, updatePlatformState, setPlatformStatus, snapshot, applyResults, trackItem, markSeen, setManualEnd, deleteItems, updateItems, clearLocal, log } from './lib/store.js';
 import { getWorker, isWorkerTab, onWorkerPage, onWorkerAttempt, closeAllWorkers, closeHandedWindow, signInWindow } from './lib/worker.js';
 import { stageOf, STAGES, resolveItems, workId, sameSubmission, duplicatePairs, canNotify } from './lib/normalize.js';
@@ -356,23 +357,6 @@ async function notifyAttention(adapter, e) {
     priority: 2,
     requireInteraction: !!e.windowId,
   });
-}
-
-/** 打开追踪面板（已经开着就切过去），可以带上页签，例如 #accounts/ieee。 */
-async function openPanel(hash = '') {
-  const base = chrome.runtime.getURL('ui/options.html');
-  const [ctx] = (await chrome.runtime.getContexts({ contextTypes: ['TAB'] })).filter((c) => c.documentUrl?.startsWith(base));
-  if (ctx) {
-    if (ctx.documentUrl === base + hash && hash) {
-      await chrome.tabs.update(ctx.tabId, { active: true });
-      chrome.runtime.sendMessage({ type: 'refocus', hash }).catch(() => {});
-    } else await chrome.tabs.update(ctx.tabId, { active: true, url: base + hash });
-    await chrome.windows.update(ctx.windowId, { focused: true });
-  } else {
-    const win = await chrome.windows.getLastFocused().catch(() => null);
-    if (win && win.type === 'normal') await chrome.tabs.create({ url: base + hash, windowId: win.id });
-    else await chrome.windows.create({ url: base + hash, focused: true }); // 关掉所有窗口后点通知
-  }
 }
 
 chrome.notifications.onClicked.addListener(async (nid) => {

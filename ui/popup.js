@@ -1,6 +1,6 @@
 import { openReport } from "./feedback.js";
 // 弹窗：一眼看到各期刊里进行中的稿件和未读结果。账号、全部稿件和设置在追踪面板里。
-import { watchUnread, send, showReadError, esc, ago, prepareItems, isActive, showInPopup, groupByJournal, problems, lastCheckedAt, msRow, journalHead, ICON, openPanel, BRAND, footerHtml, L, localizeAttrs, setHtml, onlyLogs, hasConnection, isEditorialManager, familyById, ACCOUNT_LABEL } from './common.js';
+import { watchUnread, send, showReadError, esc, ago, prepareItems, isActive, showInPopup, groupByJournal, problems, lastCheckedAt, msRow, journalHead, ICON, openPanel, openIssue, BRAND, footerHtml, L, localizeAttrs, setHtml, onlyLogs, hasConnection, isEditorialManager, familyById, ACCOUNT_LABEL } from './common.js';
 import { editFlowLink, parseAmsEntries } from '../adapters/ams.js';
 import { amsPage } from '../lib/extract.js';
 import { trackRef } from '../adapters/elsevier.js';
@@ -120,7 +120,7 @@ function bindReport(s, tab, platform) {
     if (!link) return;
     e.preventDefault();
     const snapshot = displayed;
-    if (!snapshot) return openReport({ state: null });
+    if (!snapshot) return openIssue();
     const frames = await readFrames(tab).catch(() => []);
     const pages = pagesSummary(frames, (html) => new DOMParser().parseFromString(html, 'text/html'));
     openReport({ state: snapshot?.state || s, pages, category: link.dataset.report || 'missing', platform,
@@ -425,7 +425,9 @@ document.body.addEventListener('click', (e) => {
   const p = e.target.closest('[data-panel]');
   if (p) {
     e.preventDefault();
-    return openPanel(p.dataset.panel).then(() => window.close());
+    const hash = p.dataset.panel;
+    const opening = hash === '#feedback' && !displayed ? openIssue() : openPanel(hash);
+    return opening.then(() => window.close());
   }
   const w = e.target.closest('[data-window]');
   if (w) return send('ui:focusWindow', { windowId: Number(w.dataset.window) }).then(() => window.close());

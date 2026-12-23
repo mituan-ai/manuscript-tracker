@@ -16,10 +16,18 @@ export async function harden(ctx) {
       window.rawSend = chrome.runtime.sendMessage.bind(chrome.runtime);
       window.opened = [];
       window.reloads = 0;
-      window.close = () => {};
-      chrome.tabs.create = async ({ url }) => opened.push(url);
+      window.closes = 0;
+      window.panelMessages = 0;
+      window.close = () => closes++;
+      const create = chrome.tabs.create.bind(chrome.tabs);
+      chrome.tabs.create = async (opts) => {
+        opened.push(opts.url);
+        if (opts.url.startsWith(chrome.runtime.getURL('ui/'))) return create(opts);
+      };
       chrome.runtime.reload = () => reloads++;
-      chrome.runtime.sendMessage = async () => {
+      chrome.runtime.sendMessage = async ({ type }) => {
+        if (type === 'ui:openPanel') panelMessages++;
+        if (type === 'ui:saveCred') return new Promise((resolve) => setTimeout(() => resolve({ ok: true }), 15000));
         if (fault === 'reject') throw new Error('offline');
         return new Promise(() => {});
       };
@@ -28,14 +36,35 @@ export async function harden(ctx) {
     return p;
   };
   const popup = await page('popup.html', 'hang', 'light');
-  const panel = await page('options.html', 'hang', 'dark');
-  const rejected = await page('options.html#settings', 'reject', 'light');
-  for (const p of ctx.pages()) if (![popup, panel, rejected].includes(p)) await p.close();
+  for (const p of ctx.pages()) if (p !== popup) await p.close();
   const issue = 'https://github.com/mituan-ai/manuscript-tracker/issues/new/choose';
   const failures = [];
   const check = (label, ok) => { if (!ok) failures.push(label); };
-  await popup.click('#panel');
+  // 让浏览器实际创建和激活扩展标签页。后台完全不回消息，也只能有一个面板。
+  for (let n = 1; n <= 2; n++) {
+    await popup.bringToFront();
+    await popup.click('#panel');
+    await popup.waitForFunction((n) => closes === n, n, { timeout: 4000 });
+    // tabs.create 返回时页面可能还没加载。等面板文档出现，再用标签页编号核对是否激活。
+    const panels = await popup.waitForFunction(async (url) => {
+      const tabs = await chrome.runtime.getContexts({ contextTypes: ['TAB'] });
+      const matches = tabs.filter((c) => c.documentUrl === url);
+      if (matches.length) return Promise.all(matches.map(async (c) => (await chrome.tabs.get(c.tabId)).active));
+    }, base + 'options.html', { timeout: 4000 });
+    const active = await panels.jsonValue();
+    check(`第${n}次点击面板`, active.length === 1 && active[0]);
+  }
   await popup.click('#footer [data-panel="#feedback"]');
+  for (const p of ctx.pages()) if (p !== popup) await p.close();
+  const panel = await page('options.html', 'hang', 'dark');
+  const rejected = await page('options.html#settings', 'reject', 'light');
+  // 提交真实表单，只替换后台响应。等待期间不应出现失败提示。
+  await rejected.evaluate(() => {
+    const form = document.querySelector('form[data-id=scholarone]');
+    form.elements.username.value = 'demo';
+    form.elements.password.value = 'example';
+    form.requestSubmit();
+  });
 
   await sw.evaluate(async () => {
     await chrome.alarms.clearAll();
@@ -76,7 +105,8 @@ export async function harden(ctx) {
   await panel.screenshot({ path: join(dir, 't7-dark.png') });
   if (await reload(popup).isVisible()) await reload(popup).click();
   check('重新加载插件', await popup.evaluate(() => reloads === 1));
-  check('追踪面板', await popup.evaluate(() => opened).then((urls) => urls.includes(base + 'options.html')));
+  check('追踪面板和反馈不请求后台开页', await popup.evaluate(() => panelMessages === 0));
+  check('追踪面板只创建一次', await popup.evaluate(() => opened).then((urls) => urls.filter((u) => u === base + 'options.html').length === 1));
   check('弹窗反馈', await popup.evaluate(() => opened).then((urls) => urls.includes(issue)));
   await panel.click('[data-tab=settings]');
   await panel.waitForSelector('#view-settings');
@@ -108,6 +138,9 @@ export async function harden(ctx) {
   check('清除本地和会话存储', await sw.evaluate(async () => !(await chrome.storage.local.get('items')).items &&
     !(await chrome.storage.session.get('demo')).demo));
   check('删除账号数据库', await panel.evaluate(async () => !(await indexedDB.databases()).some((db) => db.name === 'submission-tracker-vault')));
+  await rejected.waitForSelector('#toast', { state: 'attached', timeout: 7000 });
+  check('排队 15 秒保存成功', (await rejected.textContent('#toast')).includes('已保存'));
   assert.deepEqual([...failures, ...errors], []);
+  console.log('✓ 保存账号等 15 秒后仍提示成功，弹窗两次打开同一面板，面板和反馈均未请求后台开页');
   console.log(`✓ 后台无响应和报错、默认设置、面板和反馈、单键故障、账号库超时 ${ms} ms、免读取清除，截图 ${dir}/t7-{light,dark}.png`);
 }

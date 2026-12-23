@@ -1,4 +1,4 @@
-// 弹窗和追踪面板共用的工具。
+// 弹窗、追踪面板和后台共用的工具。页面事件只在扩展页面注册。
 import { withTimeout } from '../lib/timeout.js';
 import { STAGES, stageOf, fmtDate, workId } from '../lib/normalize.js';
 import { prepareItems, isActive, changedAt, PLATFORM_NAME } from '../lib/view.js';
@@ -8,15 +8,17 @@ import { L, loc, getLang, bilingual } from '../lib/i18n.js';
 export { STAGES, stageOf, fmtDate, L, loc, workId };
 export * from '../lib/view.js';
 
-if (globalThis.chrome?.runtime?.onMessage) {
+if (globalThis.document && globalThis.chrome?.runtime?.onMessage) {
   chrome.runtime.onMessage.addListener((msg) => {
     if (msg.type === 'data-cleared') location.reload();
   });
 }
 
 export async function send(type, data = {}) {
+  // 保存、连接等操作可能长时间排队，界面停止等待并不能取消后台操作。
+  if (type !== 'ui:state' && type !== 'ui:getIds') return chrome.runtime.sendMessage({ type, ...data });
   try {
-    return await withTimeout(chrome.runtime.sendMessage({ type, ...data }), type === 'ui:openPanel' ? 1500 : 10000);
+    return await withTimeout(chrome.runtime.sendMessage({ type, ...data }), 10000);
   } catch {
     return { ok: false, error: L('后台未响应', 'Extension not responding') };
   }
@@ -33,7 +35,7 @@ export function showReadError(root) {
 }
 
 // 弹窗和面板里没被接住的异常交给后台记进日志（各页面直接写日志会互相覆盖）
-if (globalThis.chrome?.runtime?.sendMessage && globalThis.addEventListener) {
+if (globalThis.document && globalThis.chrome?.runtime?.sendMessage && globalThis.addEventListener) {
   const crash = (e) => send('ui:crash', { where: location.pathname.split('/').pop(), message: e?.message || String(e), stack: e?.stack }).catch(() => {});
   addEventListener('error', (e) => crash(e.error || e.message));
   addEventListener('unhandledrejection', (e) => crash(e.reason));
@@ -208,10 +210,21 @@ export const ICON = {
 
 export const openIssue = () => chrome.tabs.create({ url: BRAND.github + '/issues/new/choose' });
 
+/** 打开追踪面板（已经开着就切过去），可以带上页签，例如 #accounts/ieee。 */
 export async function openPanel(hash = '') {
-  if ((await send('ui:openPanel', { hash }))?.ok) return;
-  if (hash === '#feedback') return openIssue();
-  return chrome.tabs.create({ url: chrome.runtime.getURL('ui/options.html') + hash });
+  const base = chrome.runtime.getURL('ui/options.html');
+  const [ctx] = (await chrome.runtime.getContexts({ contextTypes: ['TAB'] })).filter((c) => c.documentUrl?.startsWith(base));
+  if (ctx) {
+    if (ctx.documentUrl === base + hash && hash) {
+      await chrome.tabs.update(ctx.tabId, { active: true });
+      chrome.runtime.sendMessage({ type: 'refocus', hash }).catch(() => {});
+    } else await chrome.tabs.update(ctx.tabId, { active: true, url: base + hash });
+    await chrome.windows.update(ctx.windowId, { focused: true });
+  } else {
+    const win = await chrome.windows.getLastFocused().catch(() => null);
+    if (win && win.type === 'normal') await chrome.tabs.create({ url: base + hash, windowId: win.id });
+    else await chrome.windows.create({ url: base + hash, focused: true }); // 关掉所有窗口后点通知
+  }
 }
 
 export function peopleText(it) {
