@@ -160,6 +160,18 @@ test('完整状态 Transfer Pending 只有 Elsevier 确认本刊已拒，Springe
   assert.equal(stageOf('Transfer Pending', undefined, 'snapp'), 'unknown');
 });
 
+test('通用识别仅在 Elsevier 经典 EM 期刊复用 Transfer Pending 规则', () => {
+  const site = 'editorialmanager.com/cell-reports';
+  const item = { platform: 'web', site, url: 'https://www.' + site + '/list', family: 'elsevier', status: 'Transfer Pending' };
+  const stage = (patch) => prepareItems({ paper: { ...item, ...patch } })[0].stage;
+  assert.equal(stage({}), 'rejected');
+  assert.equal(stage({ status: ' transfer   pending ' }), 'rejected');
+  assert.equal(stage({ status: 'Transfer Pending Tomorrow' }), 'unknown');
+  for (const family of [undefined, 'springer-nature', 'other-publishers']) assert.equal(stage({ family }), 'unknown');
+  assert.equal(stage({ site: 'example.org', url: 'https://example.org/list' }), 'unknown');
+  assert.equal(stage({ url: 'https://submit.editorialmanager.com/demo/submissions' }), 'unknown');
+});
+
 test('退回作者且未送审仍算拒稿', () => {
   assert.equal(stageOf('Submission Returned to Author Without Review'), 'rejected');
 });

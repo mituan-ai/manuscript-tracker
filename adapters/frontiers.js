@@ -32,7 +32,9 @@ export function parseProjects(data, log = () => {}) {
     }
     counts.authoring++;
     const manuscriptId = idOf(row.manuscriptId) || idOf(row.id);
-    const status = text(row.status) || text(row.stage);
+    // 项目卡片的截止日期标签不表示稿件阶段。缺少阶段时仍保留原文。
+    const label = text(row.status);
+    const status = ['delayed', 'dueSoon', 'onTime'].includes(label) ? text(row.stage) || label : label || text(row.stage);
     if (!manuscriptId || !status) continue;
     items.push({
       platform: 'frontiers', key: 'frontiers:' + manuscriptId, manuscriptId,
