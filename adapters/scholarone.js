@@ -208,7 +208,7 @@ async function rotateSite(ctx, site, venue, warnings) {
   const session = token && sessionOf(token);
   if (!session) return [];
   const groups = await rotate(ctx, {
-    platform: 'scholarone', hosts: [new URL(s1Url(site)).hostname], site, id: 'scholarone:' + site,
+    hosts: [new URL(s1Url(site)).hostname], site, id: 'scholarone:' + site,
     owner: token.login, rejected: rejectedAt(state, site), warnings,
     read: async (cred, login) => {
       const s = new Session(ctx);

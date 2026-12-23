@@ -37,7 +37,7 @@ import { s1SiteOf, parseS1Site, S1_SITE, s1Pattern, s1NeedsGrant, PERMISSION, SI
 import { noteOrcidUse, orcidInfo } from './lib/orcid.js';
 import { extract } from './lib/dom.js';
 import { credentialOriginOk, sleep, request, trackedRequest, formWith } from './lib/http.js';
-import { supportsOwners, loginOwner, emLogin, setEmLogin, exclusiveCount, mergeOwners } from './lib/accounts.js';
+import { supportsOwners, loginOwner, emLogin, setEmLogin, accountView, mergeOwners } from './lib/accounts.js';
 import { confirmedLogin } from './lib/rotation.js';
 import { removeAccount, CRED_ID, getCredential, getCredentials, credentialRows, sameLogin, setCredential, removeCredential, credentialSummary, getTrackIds, readVault, updateVault, clearVault } from './lib/vault.js';
 import { saveTracking, trackingLines, trackingUrl, stripTrackingUrls } from './lib/tracking.js';
@@ -308,7 +308,8 @@ async function notifyChanges(changes) {
   if (!(await getSettings()).notify) return log(B('通知', 'Notify'), B(`${changes.length} 处变化，通知已关闭`, `${changes.length} changes; notifications off`));
   // 和列表一样：同一篇稿件在两处都有时（IEEE Author Portal 和 ScholarOne、通用识别和专门支持的平台）只按一处通知；
   // 已经重投、交了修改稿的旧记录不再通知（它的变化你不用处理，新的那条才是当前进度）
-  const { items = {} } = await chrome.storage.local.get('items');
+  const all = await chrome.storage.local.get(['items', 'accountLinks', 'removedAccounts']);
+  const { items = {} } = all;
   const shown = new Map(resolveItems(items).filter(canNotify).map((i) => [i.key, i.manuscriptId]));
   const total = changes.length;
   changes = changes.filter((c) => shown.has(c.item.key));
@@ -325,12 +326,15 @@ async function notifyChanges(changes) {
     return L(`${head}：${c.from} → ${it.status}`, `${head}: ${c.from} → ${it.status}`);
   });
   const n = changes.length;
+  const { labels } = accountView(all);
+  const names = [...new Set(changes.map((c) => labels.get(c.item.key)).filter(Boolean))];
+  const title = n === 1 ? L('投稿状态有变化', 'Manuscript status changed') : L(`${n} 篇投稿状态有变化`, `${n} manuscripts changed status`);
   if (clearing || started !== epoch) return;
   const target = n === 1 ? encodeURIComponent(changes[0].item.key) : '';
   chrome.notifications.create(`changes:${Date.now()}:${target}`, {
     type: 'basic',
     iconUrl: 'icons/128.png',
-    title: n === 1 ? L('投稿状态有变化', 'Manuscript status changed') : L(`${n} 篇投稿状态有变化`, `${n} manuscripts changed status`),
+    title: names.length ? title + ' · ' + names.join(' / ') : title,
     message: lines.slice(0, 4).join('\n') + (lines.length > 4 ? L(`\n……等 ${lines.length} 条`, `\n…and ${lines.length - 4} more`) : ''),
     priority: 2,
   });
@@ -1139,7 +1143,7 @@ async function saveCaptured(c) {
   if (login) await updatePlatformState(id === 'emsubmit' ? 'web' : adapterId, (st) => {
     const next = confirmedLogin(st, login.accountId);
     if (id === 'ieee') next.rexAccount = login.accountId;
-    if (st.rotationStopped) next.rotationStopped = false;
+    if ((id === 'ieee' || c.platform === 'scholarone') && st.rotationStopped) next.rotationStopped = false;
     if (c.platform === 'scholarone' && st.rotationRejected) {
       next.rotationRejected = { ...st.rotationRejected };
       delete next.rotationRejected[c.site + ':' + login.accountId];
@@ -1538,7 +1542,7 @@ function rejectedSites(platform, rejected, creds) {
 }
 
 async function uiState() {
-  const all = await chrome.storage.local.get(['items', 'platforms', 'state:aip', 'removedItems', 'accountLinks']);
+  const all = await chrome.storage.local.get(['items', 'platforms', 'state:aip', 'state:web', 'removedItems', 'accountLinks', 'removedAccounts']);
   const journals = all['state:aip'] || {};
   const settings = await getSettings();
   const s1 = await getPlatformState('scholarone');
@@ -1553,9 +1557,19 @@ async function uiState() {
     return {};
   });
   const creds = await credentialSummary(vault);
-  for (const entry of Object.values(creds.creds))
-    for (const c of [entry, ...(entry.others || [])])
-      if (c.accountId) c.exclusive = exclusiveCount(all.items || {}, all.accountLinks || {}, c.accountId);
+  const { labels, counts } = accountView(all);
+  for (const [key, label] of labels) all.items[key].accountLabel = label;
+  for (const [id, entry] of Object.entries(creds.creds)) {
+    if (!entry.accountId) continue;
+    const st = id === 'ieee' ? rexState : id.startsWith('scholarone') ? s1 : all['state:web'];
+    for (const c of [entry, ...(entry.others || [])]) {
+      Object.assign(c, counts.get(c.accountId) || { count: 0, exclusive: 0 });
+      c.confirmed = c.source === 'captured' || st?.confirmedLogins?.[c.accountId] >= c.savedAt;
+      if (st === s1 && (Object.values(s1.rejected || {}).includes(id + '@' + c.savedAt) ||
+          Object.entries(s1.rotationRejected || {}).some(([key, at]) => key.endsWith(':' + c.accountId) && at === c.savedAt)))
+        c.rejected = true;
+    }
+  }
   const ownSites = Object.keys(creds.creds).filter((k) => k.startsWith('scholarone:')).map((k) => k.slice(11));
   return {
     items: all.items || {},

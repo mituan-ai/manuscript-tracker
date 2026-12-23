@@ -114,6 +114,10 @@ export function msRow(it, { interactive = false, compact = false } = {}) {
     decided,
     changed,
   ]).filter(Boolean);
+  const status = meta.join(' · ');
+  const info = it.accountLabel
+    ? `<span>${status}</span> <span class="account-label" title="${esc(it.accountLabel)}">${status ? '· ' : ''}${esc(it.accountLabel)}</span>`
+    : status;
   const idAsTitle = !it.title && !!it.manuscriptId;
   const title = it.title || it.manuscriptId || untitled();
   const tag = compact ? 'a' : 'div';
@@ -123,7 +127,7 @@ export function msRow(it, { interactive = false, compact = false } = {}) {
     ${stageBadge(it.stage)}
     <div class="t${idAsTitle ? ' idt' : ''}" title="${esc(title)}">${it.unseen ? `<span class="new">${L('新', 'New')}</span>` : ''}${esc(title)}</div>
     ${compact || idAsTitle ? '' : `<span class="id">${esc(it.manuscriptId || '')}</span>`}
-    <div class="meta">${meta.join(' · ')}</div>
+    <div class="meta">${info}</div>
   </${tag}>`;
 }
 
