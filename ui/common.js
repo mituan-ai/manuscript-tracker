@@ -210,8 +210,18 @@ export const ICON = {
 
 export const openIssue = () => chrome.tabs.create({ url: BRAND.github + '/issues/new/choose' });
 
+// 连点同一入口时，第一次查询可能尚未返回。共用本次打开操作，结束后重新查找，允许关掉再开。
+const openingPanels = new Map();
+
 /** 打开追踪面板（已经开着就切过去），可以带上页签，例如 #accounts/ieee。 */
-export async function openPanel(hash = '') {
+export function openPanel(hash = '') {
+  if (!openingPanels.has(hash)) {
+    openingPanels.set(hash, focusOrCreatePanel(hash).finally(() => openingPanels.delete(hash)));
+  }
+  return openingPanels.get(hash);
+}
+
+async function focusOrCreatePanel(hash) {
   const base = chrome.runtime.getURL('ui/options.html');
   const [ctx] = (await chrome.runtime.getContexts({ contextTypes: ['TAB'] })).filter((c) => c.documentUrl?.startsWith(base));
   if (ctx) {
