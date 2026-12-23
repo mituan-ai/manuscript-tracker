@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import './fake.mjs';
+import { parseHTML } from 'linkedom';
+import { s1Page } from '../lib/extract.js';
+import { B, pair } from '../lib/i18n.js';
 import { loginOwner, rexOwner } from '../lib/accounts.js';
 import { cleanVault, mergeVault, restoreAccounts } from '../lib/backup.js';
 import { credentialSummary } from '../lib/vault.js';
@@ -262,6 +265,7 @@ test('开着站点或已移除不轮换，读取失败恢复，复核不通过�
   assert.ok((await web.run(ctx)).warnings.length);
   assert.ok(logs.some(([, level]) => level === 'error'));
   assert.equal(mem.rotationStopped, true);
+  assert.match(logs.find(([, level]) => level === 'error')[0], /editorialmanager\.com\/demo.*Session mismatch/);
   ctx.request = original;
   ctx.signIn = signIn;
   reads.length = 0;
@@ -285,7 +289,7 @@ test('临时 Cookie 清除异常时仍尽力清理并恢复，停止轮换且记
   await web.run(ctx);
   assert.ok(failed);
   assert.ok(mem.rotationStopped);
-  assert.ok(logs.some(([, level]) => level === 'error'));
+  assert.match(logs.find(([, level]) => level === 'error')[0], /editorialmanager\.com\/demo.*Cookie restore failed/);
   assert.doesNotMatch(JSON.stringify(logs), /private/);
   restored();
 });
@@ -343,4 +347,68 @@ for (const id of ['em:demo', 'emsubmit']) test('经典 EM 轮读并复查作者�
   assert.deepEqual(reads, [a.username, b.username, a.username]);
   assert.deepEqual(mem['emLogin:' + site], owner);
   restored();
+});
+
+const authorLink = `<a href="javascript:setDataAndNextPage('XIK_CUR_ROLE_ID','author','AUTHOR_VIEW_MANUSCRIPTS')">Author</a>`;
+const authorForm = (session, role) => `<form><input name="XIK_CUR_USER_ID" value="${session}">
+  <input name="XIK_CUR_ROLE_ID" value="${role}"></form>${authorLink}`;
+const emptyDashboard = `<script>var AKA_PAGE_NAME='AUTHOR_VIEW_MANUSCRIPTS';</script>${authorForm('second', 'author')}
+  <div id="navigationDIV"><a href="javascript:showInstructions()">Legacy Instructions</a>
+  <a href="javascript:setDataAndNextPage('MS_LIST_TO_DISPLAY',17,'AUTHOR_VIEW_MANUSCRIPTS')">5 Most Recent E-mails</a></div>`;
+
+async function alternateScholar(t, page, rejected = false) {
+  const f = fixture(t, 'scholarone:demo');
+  const { ctx, mem, login, current } = f;
+  enable(t, 'scholarone');
+  const owner = await loginOwner('scholarone:demo', a.username);
+  mem.tokens = { demo: { login: owner, pairs: [['XIK_CUR_USER_ID', 'first']], roleId: 'author' } };
+  const loginForm = `<form><input name="USERID"><input type="password"><script>var loginAction = 'submit';</script></form>`;
+  const seen = [];
+  ctx.request = async (url, { form }) => {
+    if (!form) return { url, text: loginForm };
+    if (form.has('USERID')) {
+      if (rejected) return { url, text: loginForm + '<div class="alert-error">Rejected DEMO-TWO offline-b</div>' };
+      login(form.get('USERID'));
+      return { url, text: `<script>var AKA_PAGE_NAME='HOME';</script>${authorForm('second', 'home')}` };
+    }
+    seen.push([current(), form.get('NEXT_PAGE'), form.get('XIK_CUR_ROLE_ID')]);
+    return { url, text: current() === b.username ? page :
+      authorForm('first', 'author') + '<table id="authorDashboardQueue"><tr><td data-label="id">EX-1</td></tr></table>' };
+  };
+  ctx.extract = (_, html, url) => s1Page(parseHTML('<html><body>' + html + '</body></html>').document, url);
+  return { ...f, seen, result: await scholarone.run(ctx) };
+}
+
+test('ScholarOne 轮换从首页进入空作者看板，只列说明和邮件时成功读取零篇', async (t) => {
+  const { seen, result, restored } = await alternateScholar(t, emptyDashboard);
+  assert.deepEqual(seen, [a, b, a].map((c) => [c.username, 'AUTHOR_VIEW_MANUSCRIPTS', 'author']));
+  assert.deepEqual(result.items.map((it) => it.manuscriptId), ['EX-1']);
+  assert.deepEqual(result.warnings, []);
+  restored();
+});
+
+const rotationWarning = B('另一个账号未能读取', 'Could not check another account');
+test('ScholarOne 有稿件队列但缺表时不能当作零篇，日志给出站点和解析原因，警告不变', async (t) => {
+  const html = '<title>DEMO-TWO offline-b</title>' + emptyDashboard.replace('Legacy Instructions', 'Submitted Manuscripts');
+  const { logs, result, restored } = await alternateScholar(t, html);
+  assert.deepEqual(result.warnings, [rotationWarning]);
+  const [zh, en] = pair(logs.find(([, level]) => level === 'warn')[0]);
+  assert.match(zh, /demo.*parse-error：没有打开作者看板/);
+  assert.match(en, /demo.*parse-error: The author dashboard did not open/);
+  assert.doesNotMatch(JSON.stringify(logs), /demo-two|offline-b/i);
+  restored();
+});
+
+test('ScholarOne 拒绝临时登录时日志有错误码，不写网站回显的用户名和密码', async (t) => {
+  const { logs, result } = await alternateScholar(t, '', true);
+  assert.deepEqual(result.warnings, [rotationWarning]);
+  assert.match(logs.find(([, level]) => level === 'warn')[0], /demo.*auth-rejected.*拒绝/);
+  assert.doesNotMatch(JSON.stringify(logs), /demo-two|offline-b/i);
+});
+
+test('经典 EM 统一登录轮换失败时日志按刊定位，警告不变', async (t) => {
+  const { ctx, logs } = await emFixture(t, 'emsubmit');
+  ctx.signIn = async () => { throw Error('Sign-in failed'); };
+  assert.deepEqual((await web.run(ctx)).warnings, [rotationWarning]);
+  assert.match(logs.find(([, level]) => level === 'warn')[0], /editorialmanager\.com\/demo.*Sign-in failed/);
 });
