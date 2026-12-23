@@ -29,7 +29,9 @@ test('IEEE 新旧编号按登录名合并，保留已移除账号的稿件不再
   assert.equal(accounts.accountView({ ...data, removedAccounts: { [b.accountId]: {} } }).labels.size, 0);
 });
 
-test('同一期刊按短名展示各自的稿件，未标注的仍按原期刊分组', () => {
+test('同一期刊只建一组，保留每篇稿件的短名和顺序', () => {
   const rows = ['alpha', 'beta', 'alpha', '', ''].map((accountLabel, key) => ({ ...paper('web'), key, accountLabel }));
-  assert.deepEqual(groupByJournal(rows).map((g) => g.items.map((i) => i.key)), [[0, 2], [1], [3, 4]]);
+  const groups = groupByJournal(rows);
+  assert.equal(groups.length, 1);
+  assert.deepEqual(groups[0].items, rows);
 });

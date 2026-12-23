@@ -114,6 +114,10 @@ export function msRow(it, { interactive = false, compact = false } = {}) {
     decided,
     changed,
   ]).filter(Boolean);
+  const status = meta.join(' · ');
+  const info = it.accountLabel
+    ? `<span>${status}</span> <span class="account-label" title="${esc(it.accountLabel)}">${status ? '· ' : ''}${esc(it.accountLabel)}</span>`
+    : status;
   const idAsTitle = !it.title && !!it.manuscriptId;
   const title = it.title || it.manuscriptId || untitled();
   const tag = compact ? 'a' : 'div';
@@ -123,7 +127,7 @@ export function msRow(it, { interactive = false, compact = false } = {}) {
     ${stageBadge(it.stage)}
     <div class="t${idAsTitle ? ' idt' : ''}" title="${esc(title)}">${it.unseen ? `<span class="new">${L('新', 'New')}</span>` : ''}${esc(title)}</div>
     ${compact || idAsTitle ? '' : `<span class="id">${esc(it.manuscriptId || '')}</span>`}
-    <div class="meta">${meta.join(' · ')}</div>
+    <div class="meta">${info}</div>
   </${tag}>`;
 }
 
@@ -169,8 +173,7 @@ export function watchUnread(root) {
 export function journalHead(g) {
   const n = g.items.length;
   const count = n > 1 ? `<span class="count">${L(`${n} 篇`, `${n} manuscripts`)}</span>` : '';
-  const account = g.accountLabel ? `<span class="account-label" title="${esc(g.accountLabel)}">· ${esc(g.accountLabel)}</span>` : '';
-  return `<header><h3 title="${esc(g.name)}">${esc(g.name)}</h3>${account}${g.abbr ? `<span class="abbr">${esc(g.abbr)}</span>` : ''}${count}</header>`;
+  return `<header><h3 title="${esc(g.name)}">${esc(g.name)}</h3>${g.abbr ? `<span class="abbr">${esc(g.abbr)}</span>` : ''}${count}</header>`;
 }
 
 /** 线条图标，来自 Lucide（ISC 许可）。 */

@@ -175,12 +175,12 @@
     .slot .who .bad { color: var(--bad); font-weight: 600; }
     .slot [data-add-account] { justify-self: start; font-size: 13px; }
     .account-row { display: grid; --papers: 5.5em; grid-template-columns: minmax(0, 1fr) auto var(--papers) auto; align-items: center; gap: 8px; white-space: nowrap; min-height: 34px; }
-    .account-row b, .journal-code { overflow: hidden; text-overflow: ellipsis; }
+    .account-name { display: flex; align-items: baseline; gap: 5px; min-width: 0; }
+    .account-name b { overflow: hidden; text-overflow: ellipsis; }
+    .journal-code { flex: none; max-width: calc(100% - 2.5em); white-space: normal; color: var(--muted); font-size: 12px; }
     .account-row .pill { background: none; border: none; padding: 0; }
     .account-row button.sm { padding-inline: 6px; }
-    .fam:has(.journal-code) .account-row { grid-template-columns: minmax(0, 1fr) auto var(--papers) auto min(14%, 5em); }
     html[data-lang="zh"] .account-row { --papers: 3.3em; }
-    .journal-code { font-size: 12px; text-align: right; }
     .slot form { display: grid; gap: 8px; }
     .slot form .two, form.slot .two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
     .slot textarea { font: 12.5px/1.6 var(--mono); resize: vertical; }

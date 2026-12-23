@@ -875,12 +875,13 @@ function accountList(ids) {
       const [status, label] = c.rejected ? ['bad', L('密码被拒绝', 'Password rejected')]
         : c.confirmed || n ? ['ok', L('已登录过', 'Signed in before')] : ['idle', L('已保存', 'Saved')];
       return `<div class="account-row">
-        <b title="${esc(c.username)}">${esc(c.username)}</b>
+        <span class="account-name"><b title="${esc(c.username)}">${esc(c.username)}</b>
+          ${site ? `<span class="journal-code" title="${esc(site)}">· ${esc(journal)}</span>` : ''}
+        </span>
         <span class="pill ${status}" role="img" aria-label="${label}" title="${label}"></span>
         <span>${L(`${n} 篇`, `${n} paper${n === 1 ? '' : 's'}`)}</span>
         <button class="sm ghost danger" type="button" data-delete="${esc(id)}" data-account-id="${c.accountId}"
           aria-label="${L('移除', 'Remove')} ${esc(c.username)} ${esc(site)}">${L('移除', 'Remove')}</button>
-        ${site ? `<span class="journal-code" title="${esc(site)}">${esc(journal)}</span>` : ''}
       </div>`;
     }).join('');
   }).join('');

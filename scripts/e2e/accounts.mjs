@@ -210,16 +210,24 @@ export async function accountUI({ p, sw, send, open, idle, waitUntil }) {
   const rows = (slot) => slot.locator('.account-row');
   await open('all');
   await p.waitForSelector('.ms[data-key="scholarone:demo:D-1"]');
-  const labels = await p.locator('.account-label').allTextContents();
+  const checkPapers = () => p.locator('.journal').evaluateAll((journals) => ({
+    cards: journals.map((j) => j.querySelectorAll('.ms').length),
+    headers: document.querySelectorAll('.journal header .account-label').length,
+    labels: [...document.querySelectorAll('.ms .meta > .account-label:last-child')].map((el) => el.textContent).sort(),
+    shared: document.querySelector('[data-key="scholarone:demo:D-2"] .meta').textContent.trim(),
+  }));
+  const panel = await checkPapers();
+  const expected = { cards: [2, 2], headers: 0, labels: ['· alpha', '· beta', '· delta / gamma', '· gamma'],
+    shared: 'Submitted · delta / gamma' };
   assert.deepEqual({
     single, rows: await Promise.all([ieee, s1, em].map((slot) => rows(slot).count())),
     advanced: await p.locator('.adv [data-site-form], .adv [data-overrides]').count(),
-    labels: labels.sort(), titles: titles.map((t) => t.split(' · ')[1] || ''),
+    titles: titles.map((t) => t.split(' · ')[1] || ''),
   }, { single: 1, rows: [2, 2, 2], advanced: 0,
-    labels: ['· alpha', '· beta', '· delta / gamma', '· gamma'], titles: ['', 'beta'] });
+    titles: ['', 'beta'] });
   await p.goto(new URL('popup.html', p.url()).href);
   await p.waitForSelector('a.ms');
-  assert.deepEqual((await p.locator('.account-label').allTextContents()).sort(), labels);
+  const popup = await checkPapers();
   assert.match(await p.innerText('#summary'), /2 (本期刊|journals)/);
   await open('accounts/ieee');
   await rows(ieee).first().waitFor();
@@ -227,12 +235,27 @@ export async function accountUI({ p, sw, send, open, idle, waitUntil }) {
   assert.equal(await rows(ieee).locator('.pill.ok').count(), 2);
   const journal = rows(s1).filter({ hasText: 'gam***' });
   assert.match(await journal.innerText(), /2 (篇|papers)/);
-  assert.equal(await journal.locator('.journal-code').innerText(), 'demo');
   assert.equal(await journal.locator('[data-delete]').getAttribute('data-delete'), 'scholarone:demo');
   const originalSize = p.viewportSize();
-  await p.setViewportSize({ width: 390, height: 844 });
-  assert.ok(await p.locator('.fam.open .account-row').evaluateAll((rows) =>
-    rows.length === 4 && rows.every((r) => r.clientWidth === r.scrollWidth && r.clientHeight === rows[0].clientHeight)));
+  const layouts = [];
+  for (const width of [1440, 390]) {
+    await p.setViewportSize({ width, height: 844 });
+    layouts.push(await p.locator('.fam.open .account-row').evaluateAll((rows) => {
+      const code = document.querySelector('.fam.open .journal-code');
+      const left = (el) => el.getBoundingClientRect().left;
+      const aligned = (selector) => new Set(rows.map((r) => left(r.querySelector(selector)))).size === 1;
+      return {
+        code: code.textContent.trim(),
+        beside: code.previousElementSibling?.matches('b') && left(code) - code.previousElementSibling.getBoundingClientRect().right <= 8,
+        aligned: aligned('.pill') && aligned('.pill + span') && aligned('[data-delete]'),
+        fits: rows.length === 4 && rows.every((r) => r.clientWidth === r.scrollWidth && r.clientHeight === rows[0].clientHeight &&
+          r.lastElementChild.matches('[data-delete]') && [...r.querySelectorAll('.journal-code, .pill + span, [data-delete]')]
+            .every((el) => el.clientWidth > 0 && el.clientWidth === el.scrollWidth)),
+      };
+    }));
+  }
+  const layout = { code: '· demo', beside: true, aligned: true, fits: true };
+  assert.deepEqual({ panel, popup, layouts }, { panel: expected, popup: expected, layouts: [layout, layout] });
   await s1.locator('[data-add-account]').press('Enter');
   await s1.locator('[name=site]').fill('demo');
   await s1.locator('[name=username]').fill('draft');
