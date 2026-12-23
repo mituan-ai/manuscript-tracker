@@ -314,13 +314,18 @@ export async function scholarDots({ p, sw, send, open, idle, waitUntil }) {
   });
   await send('refresh', { id: 'scholarone' });
   await idle();
-  const { others: [second, first] } = (await send('state')).creds.creds.scholarone;
+  const { platforms, creds } = await send('state');
+  const { others: [second, first] } = creds.creds.scholarone;
   const state = await sw.evaluate(async () => (await chrome.storage.local.get('state:scholarone'))['state:scholarone']);
   assert.equal(Object.keys(state.rotationRejected).length, 7);
   assert.ok(state.confirmedLogins[first.accountId] && !state.confirmedLogins[second.accountId], '临时登录不改变续登选择');
   await open('accounts/ieee');
   const rows = p.locator('[data-cred=scholarone] .account-row');
   await rows.nth(2).waitFor();
+  const card = p.locator('[data-family=ieee]');
+  assert.equal(platforms.scholarone.status, 'ok', platforms.scholarone.message);
+  assert.equal(await card.locator('[data-reason], [data-fix], [data-msg]').evaluateAll((els) =>
+    els.map((el) => el.textContent.trim()).join('')), '');
   const dots = await rows.locator('.pill').evaluateAll((els) => els.map((el) => el.className));
   await rows.locator('[data-account-id="' + second.accountId + '"]').click();
   const dialog = p.locator('#removeAccount');
@@ -338,5 +343,5 @@ export async function scholarDots({ p, sw, send, open, idle, waitUntil }) {
     await chrome.storage.local.clear();
     await chrome.storage.local.set(old);
   }, before);
-  console.log('✓ ScholarOne 四刊中一刊读到 0 篇、三刊拒绝显示绿点，四刊全拒才红，零篇确认框只有标题和按钮，移除成功');
+  console.log('✓ ScholarOne 四刊中一刊读到 0 篇、三刊拒绝显示绿点，四刊全拒才红，首次查询状态正常且卡片无警告，零篇确认框只有标题和按钮，移除成功');
 }

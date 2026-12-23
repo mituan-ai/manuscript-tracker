@@ -424,9 +424,9 @@ test('ScholarOne 有稿件队列但缺表时不能当作零篇，日志给出站
   restored();
 });
 
-test('ScholarOne 拒绝临时登录时日志有错误码，不写网站回显的用户名和密码', async (t) => {
+test('ScholarOne 拒绝临时登录只记日志并跳过，不显示警告或回显凭据', async (t) => {
   const { ctx, logs, result } = await alternateScholar(t, '', true);
-  assert.deepEqual(result.warnings, [rotationWarning]);
+  assert.deepEqual(result.warnings, []);
   assert.match(logs.find(([, level]) => level === 'warn')[0], /demo.*auth-rejected.*拒绝/);
   assert.deepEqual(rotationInfo(logs), []);
   const writes = t.mock.method(chrome.cookies, 'set');
@@ -434,4 +434,22 @@ test('ScholarOne 拒绝临时登录时日志有错误码，不写网站回显的
   assert.deepEqual(rotationInfo(logs), ['demo：另一个账号此前登录被拒，跳过']);
   assert.equal(writes.mock.callCount(), 0);
   assert.doesNotMatch(JSON.stringify(logs), /demo-two|offline-b/i);
+});
+
+test('ScholarOne 轮换的网络和解析失败逐刊记日志，相同警告只显示一次', async (t) => {
+  const { ctx, logs, restored } = fixture(t, 'scholarone');
+  enable('scholarone');
+  const owner = await loginOwner('scholarone', a.username);
+  const warnings = [];
+  for (const [site, code] of [['demo-a', 'network'], ['demo-b', 'parse-error'], ['demo-c', 'network']]) {
+    await rotate(ctx, {
+      site, id: 'scholarone:' + site, hosts: ['mc.manuscriptcentral.com'], owner, warnings,
+      read: async () => { throw Object.assign(new Error('offline'), { code }); },
+      verify: async () => true,
+    });
+    restored();
+  }
+  assert.deepEqual(logs.filter(([, level]) => level === 'warn').map(([message]) => pair(message)[0]),
+    ['demo-a：network：offline', 'demo-b：parse-error：offline', 'demo-c：network：offline']);
+  assert.deepEqual(warnings, [rotationWarning]);
 });
