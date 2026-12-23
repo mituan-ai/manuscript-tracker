@@ -1,4 +1,5 @@
-import { L, esc, BRAND, FAMILIES, PLATFORM_NAME, prepareItems, isActive, cleanStatus, STAGES } from './common.js';
+import { withTimeout } from '../lib/timeout.js';
+import { L, esc, BRAND, openIssue, readLocal, FAMILIES, PLATFORM_NAME, prepareItems, isActive, cleanStatus, STAGES } from './common.js';
 import { buildReport, sendReport, isIssueNumber, REPORT_URL, pagePlatform, submissionUrl, reportRedactor, scrub } from '../lib/report.js';
 import { ejpFamily, ejpItemSite } from '../lib/ejp.js';
 
@@ -33,7 +34,7 @@ function issueLink(number, prefix = '') {
 }
 
 export async function showReceipts() {
-  const { receipts = [] } = await chrome.storage.local.get('receipts');
+  const { receipts = [] } = await readLocal('receipts').catch(() => ({}));
   const d = dialog(L('反馈进度', 'Feedback status'), `<div data-list></div>${done()}`);
   d.querySelector('[data-list]').textContent = L('查询中…','Checking…');
   let result = {};
@@ -193,12 +194,13 @@ function platformOptions(adapters, selected) {
 }
 
 export async function openReport({ state, pages = [], category = 'auto', platform = '', context = {} }) {
+  if (!state) return openIssue();
   if (document.querySelector('dialog.report')) return;
   const items = prepareItems(state.items).sort((a, b) => isActive(b) - isActive(a));
   const redact = reportRedactor(state.items);
   const url = submissionUrl(context.url || pages[0]?.url);
   let diagnosticKey = category === 'support' ? undefined : context.focus;
-  const loadDiagnostics = () => buildReport(state, pages, { ...context, focus: diagnosticKey }).catch(() => null);
+  const loadDiagnostics = () => withTimeout(buildReport(state, pages, { ...context, focus: diagnosticKey }), 5000).catch(() => null);
   let diagnostics = loadDiagnostics();
   const report = await diagnostics;
   if (document.querySelector('dialog.report')) return;
@@ -330,7 +332,7 @@ export async function openReport({ state, pages = [], category = 'auto', platfor
       let saved = false;
       if (key) {
         try {
-          const { receipts = [] } = await chrome.storage.local.get('receipts');
+          const { receipts = [] } = await readLocal('receipts');
           await chrome.storage.local.set({ receipts: [{ ...receipt, category: payload.category, at: Date.now() }, ...receipts].slice(0, 10) });
           saved = true;
         } catch { /* 服务器已收到，本机记不下也不让你重复提交 */ }

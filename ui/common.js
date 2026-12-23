@@ -1,4 +1,5 @@
-// 弹窗和追踪面板共用的工具。
+// 弹窗、追踪面板和后台共用的工具。页面事件只在扩展页面注册。
+import { withTimeout } from '../lib/timeout.js';
 import { STAGES, stageOf, fmtDate, workId } from '../lib/normalize.js';
 import { prepareItems, isActive, changedAt, PLATFORM_NAME } from '../lib/view.js';
 import { L, loc, getLang, bilingual } from '../lib/i18n.js';
@@ -7,16 +8,34 @@ import { L, loc, getLang, bilingual } from '../lib/i18n.js';
 export { STAGES, stageOf, fmtDate, L, loc, workId };
 export * from '../lib/view.js';
 
-if (globalThis.chrome?.runtime?.onMessage) {
+if (globalThis.document && globalThis.chrome?.runtime?.onMessage) {
   chrome.runtime.onMessage.addListener((msg) => {
     if (msg.type === 'data-cleared') location.reload();
   });
 }
 
-export const send = (type, data = {}) => chrome.runtime.sendMessage({ type, ...data });
+export async function send(type, data = {}) {
+  // 保存、连接等操作可能长时间排队，界面停止等待并不能取消后台操作。
+  if (type !== 'ui:state' && type !== 'ui:getIds') return chrome.runtime.sendMessage({ type, ...data });
+  try {
+    return await withTimeout(chrome.runtime.sendMessage({ type, ...data }), 10000);
+  } catch {
+    return { ok: false, error: L('后台未响应', 'Extension not responding') };
+  }
+}
+
+export async function readLocal(key) {
+  return withTimeout(chrome.storage.local.get(key), 5000);
+}
+
+export function showReadError(root) {
+  setHtml(root, `<div class="banner" role="alert"><b class="grow">${L('读取不到插件数据', 'Cannot read extension data')}</b>
+    <button class="sm" type="button">${L('重新加载插件', 'Reload extension')}</button></div>`);
+  root.querySelector('button').onclick = () => chrome.runtime.reload();
+}
 
 // 弹窗和面板里没被接住的异常交给后台记进日志（各页面直接写日志会互相覆盖）
-if (globalThis.chrome?.runtime?.sendMessage && globalThis.addEventListener) {
+if (globalThis.document && globalThis.chrome?.runtime?.sendMessage && globalThis.addEventListener) {
   const crash = (e) => send('ui:crash', { where: location.pathname.split('/').pop(), message: e?.message || String(e), stack: e?.stack }).catch(() => {});
   addEventListener('error', (e) => crash(e.error || e.message));
   addEventListener('unhandledrejection', (e) => crash(e.reason));
@@ -189,7 +208,24 @@ export const ICON = {
   pin: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>',
 };
 
-export const openPanel = (hash = '') => send('ui:openPanel', { hash });
+export const openIssue = () => chrome.tabs.create({ url: BRAND.github + '/issues/new/choose' });
+
+/** 打开追踪面板（已经开着就切过去），可以带上页签，例如 #accounts/ieee。 */
+export async function openPanel(hash = '') {
+  const base = chrome.runtime.getURL('ui/options.html');
+  const [ctx] = (await chrome.runtime.getContexts({ contextTypes: ['TAB'] })).filter((c) => c.documentUrl?.startsWith(base));
+  if (ctx) {
+    if (ctx.documentUrl === base + hash && hash) {
+      await chrome.tabs.update(ctx.tabId, { active: true });
+      chrome.runtime.sendMessage({ type: 'refocus', hash }).catch(() => {});
+    } else await chrome.tabs.update(ctx.tabId, { active: true, url: base + hash });
+    await chrome.windows.update(ctx.windowId, { focused: true });
+  } else {
+    const win = await chrome.windows.getLastFocused().catch(() => null);
+    if (win && win.type === 'normal') await chrome.tabs.create({ url: base + hash, windowId: win.id });
+    else await chrome.windows.create({ url: base + hash, focused: true }); // 关掉所有窗口后点通知
+  }
+}
 
 export function peopleText(it) {
   return (it.people || []).map((p) => `${p.role}: ${p.name}`).join('；');
