@@ -1,0 +1,222 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import './fake.mjs';
+import { loginOwner } from '../lib/accounts.js';
+import { cleanVault, mergeVault, restoreAccounts } from '../lib/backup.js';
+import { credentialSummary } from '../lib/vault.js';
+import { applyResults, snapshot } from '../lib/store.js';
+import rex from '../adapters/rex.js';
+import web from '../adapters/web.js';
+import scholarone from '../adapters/scholarone.js';
+
+const a = { username: 'demo-one', password: 'offline-a', savedAt: 1 };
+const b = { username: 'demo-two', password: 'offline-b', savedAt: 2 };
+
+test('旧库与多账号备份按登录名合并，单独拦截移除的账号，摘要不带密码', async () => {
+  for (const id of ['ieee', 'scholarone', 'scholarone:demo', 'em:demo', 'emsubmit']) {
+    const local = { creds: { [id]: a } };
+    const incoming = cleanVault({ creds: { [id]: { ...b, others: [{ ...a, username: 'DEMO-ONE' }, {}] } } });
+    const { vault } = mergeVault(local, incoming);
+    const c = (await credentialSummary(vault)).creds[id];
+    assert.equal(c.others?.length, 1, id);
+    assert.doesNotMatch(JSON.stringify(c), /offline/);
+    const owner = await loginOwner(id, a.username);
+    const removedAccounts = { [owner.accountId]: { id, keys: [] } };
+    assert.deepEqual((await restoreAccounts({}, { removedAccounts }, vault.creds, {})).removedAccounts, {});
+    await restoreAccounts({ removedAccounts }, {}, {}, incoming.creds);
+    assert.equal(incoming.creds[id].username, b.username);
+    assert.ok(!incoming.creds[id].others);
+  }
+});
+
+function fixture(t, id = 'ieee') {
+  const mem = {}, logs = [], reads = [];
+  let jar = [];
+  const local = {
+    get: async () => structuredClone(mem),
+    set: async (patch) => Object.assign(mem, structuredClone(patch)),
+    remove: async (key) => { delete mem[key]; },
+  };
+  chrome.storage = { local, session: local };
+  chrome.tabs = { query: async () => [] };
+  const cookie = (domain, value) => ({ name: 'session', domain, hostOnly: true, path: '/', secure: true,
+    httpOnly: true, sameSite: 'lax', storeId: '0', session: true, value });
+  const host = id === 'ieee' ? 'ieee.submission.researchexchange.com' :
+    id.startsWith('scholarone') ? 'mc.manuscriptcentral.com' : 'www.editorialmanager.com';
+  const login = (user) => jar.push(cookie(host, user));
+  const current = () => jar.find((c) => c.domain === host)?.value;
+  login(a.username);
+  const original = structuredClone(jar);
+  chrome.cookies = {
+    getAll: async ({ domain }) => structuredClone(jar.filter((c) => c.domain.endsWith('.' + domain))),
+    set: async ({ url, domain, ...args }) => {
+      const d = domain || new URL(url).hostname;
+      jar = jar.filter((c) => c.domain !== d || c.name !== args.name);
+      if (args.expirationDate === 1) return null;
+      const c = { ...args, domain: d, hostOnly: !domain, session: !args.expirationDate };
+      jar.push(c);
+      return c;
+    },
+  };
+  const ctx = {
+    log: (...args) => logs.push(args), alive: () => true, settings: {},
+    getCreds: async () => [a, b].map((cred) => ({ ...cred, id })),
+    getCred: async () => ({ ...a, id }), getState: async () => mem,
+    setState: local.set, updateState: async (fn) => local.set(fn(mem)),
+    signIn: async (opts) => {
+      assert.equal(current(), undefined);
+      login(opts.credential.username);
+      return opts.check({ attempts: 1 });
+    },
+    request: async (url) => {
+      const user = current();
+      const self = url.endsWith('/user');
+      reads.push([self ? 'self' : 'read', user]);
+      const hit = (id) => ({ actualStage: { data: { editorialReferenceCode: id, state: 'Submitted' } } });
+      return { url, status: 200, contentType: 'application/json', text: JSON.stringify(
+        self ? { userId: user, username: user } : { hits: [hit(user), hit('SHARED')] }) };
+    },
+  };
+  t.mock.method(globalThis, 'setTimeout', (fn) => setImmediate(fn));
+  return { ctx, mem, reads, logs, login, current, restored: () => assert.deepEqual(jar, original) };
+}
+
+async function enable(t, platform) {
+  const { ROTATION } = await import('../lib/rotation.js');
+  assert.equal(ROTATION[platform], false);
+  ROTATION[platform] = true;
+  t.after(() => { ROTATION[platform] = false; });
+}
+
+test('同一范围保存了多个账号，开关关闭且原会话已失效时不擅自选择一个登录', async (t) => {
+  const { ctx } = fixture(t);
+  ctx.request = async () => ({ status: 401 });
+  let opened = false;
+  ctx.signIn = async () => { opened = true; return null; };
+  await assert.rejects(rex.run(ctx), { code: 'need-credential' });
+  assert.equal(opened, false);
+});
+
+test('同批合著稿只提醒一次、归属两人，已移除账号先返回也不能遮住另一人的稿件', async (t) => {
+  const { mem } = fixture(t);
+  const owners = await Promise.all([a, b].map((c) => loginOwner('ieee', c.username)));
+  const rows = owners.map((owner) => ({ key: 'rex:S', platform: 'rex', status: 'Submitted', submittedAt: Date.now(), owner }));
+  assert.equal((await applyResults(snapshot(rows), { firstRun: false })).length, 1);
+  assert.deepEqual(mem.items['rex:S'].owners, owners);
+  mem.items = {};
+  mem.removedAccounts = { [owners[0].accountId]: { id: 'ieee' } };
+  await applyResults(snapshot(rows), { firstRun: false });
+  assert.deepEqual(mem.items['rex:S'].owners, [owners[1]]);
+});
+
+test('ReX 默认只读当前登录，保留未查账号的稿件，开关打开才切换并复核原用户', async (t) => {
+  const { ctx, mem, reads, restored } = fixture(t);
+  const other = { key: 'rex:old', platform: 'rex', status: 'Submitted', owners: [await loginOwner('ieee', b.username)] };
+  mem.items = { [other.key]: other };
+  await applyResults(snapshot((await rex.run(ctx)).items), { firstRun: false });
+  assert.deepEqual(mem.items[other.key], other);
+  assert.deepEqual(reads.filter(([x]) => x === 'read'), [['read', a.username]]);
+  await enable(t, 'rex');
+  const result = await rex.run(ctx);
+  assert.equal(result.items.length, 4);
+  assert.deepEqual(reads.slice(-3), [['read', b.username], ['self', b.username], ['self', a.username]]);
+  restored();
+  await applyResults(snapshot(result.items), { firstRun: false });
+  assert.equal(mem.items['rex:SHARED'].owners.length, 2);
+});
+
+test('开着站点或已移除不轮换，读取失败恢复，复核不通过要报错', async (t) => {
+  const { ctx, mem, logs, reads, restored } = fixture(t);
+  await enable(t, 'rex');
+  chrome.tabs.query = async () => [{ id: 7 }];
+  const result = await rex.run(ctx);
+  assert.equal(result.retryLater, true);
+  chrome.tabs.query = async () => [];
+  mem.removedAccounts = { [(await loginOwner('ieee', b.username)).accountId]: { id: 'ieee' } };
+  await rex.run(ctx);
+  assert.ok(!reads.some(([, user]) => user === b.username));
+  mem.removedAccounts = {};
+  const signIn = ctx.signIn;
+  ctx.signIn = async (opts) => { await signIn(opts); throw Error('offline-b'); };
+  assert.ok((await rex.run(ctx)).warnings.length);
+  restored();
+  const original = ctx.request;
+  ctx.signIn = async (opts) => {
+    const data = await signIn(opts);
+    ctx.request = async () => ({ status: 401 });
+    return data;
+  };
+  assert.ok((await rex.run(ctx)).warnings.length);
+  assert.ok(logs.some(([, level]) => level === 'error'));
+  assert.equal(mem.rotationStopped, true);
+  ctx.request = original;
+  ctx.signIn = signIn;
+  reads.length = 0;
+  await rex.run(ctx);
+  assert.ok(!reads.some(([, user]) => user === b.username));
+  assert.doesNotMatch(JSON.stringify(logs), /offline-b/);
+  restored();
+});
+
+test('临时 Cookie 清除异常时仍尽力清理并恢复，停止轮换且记录错误', async (t) => {
+  const { ctx, mem, restored, logs } = fixture(t);
+  await enable(t, 'rex');
+  const set = chrome.cookies.set;
+  let failed = false;
+  chrome.cookies.set = async (args) => {
+    if (!failed && args.expirationDate === 1 && args.value === b.username) {
+      failed = true;
+      throw Error('private');
+    }
+    return set(args);
+  };
+  await rex.run(ctx);
+  assert.ok(failed);
+  assert.ok(mem.rotationStopped);
+  assert.ok(logs.some(([, level]) => level === 'error'));
+  assert.doesNotMatch(JSON.stringify(logs), /private/);
+  restored();
+});
+
+test('ScholarOne 先用原令牌，切换到单刊账号，恢复后仍使用原会话与原登录名', async (t) => {
+  const id = 'scholarone:demo';
+  const { ctx, mem, login, current, restored } = fixture(t, id);
+  await enable(t, 'scholarone');
+  const owner = await loginOwner('scholarone', a.username);
+  const pairs = () => [['XIK_CUR_USER_ID', 'session-' + current()]];
+  mem.tokens = { demo: { login: owner, pairs: pairs(), roleId: 'role' } };
+  ctx.getCreds = async () => [{ ...b, id }, { ...a, id: 'scholarone' }];
+  ctx.request = async (url, { form }) => {
+    if (!form) return { text: { kind: 'login', action: url, loginAction: 'submit', pairs: [] } };
+    if (form.has('USERID')) login(form.get('USERID'));
+    return { text: { kind: 'dashboard', roleId: 'role', pairs: pairs(), queues: [], rows: [{ id: current() }] } };
+  };
+  ctx.extract = async (_, page) => page;
+  const result = await scholarone.run(ctx);
+  assert.deepEqual(result.items.map((it) => it.owner.shortName), [a.username, b.username]);
+  restored();
+  assert.deepEqual(mem.tokens.demo.login, owner);
+  assert.deepEqual(mem.tokens.demo.pairs, pairs());
+});
+
+for (const id of ['em:demo', 'emsubmit']) test('经典 EM 轮读并复查作者菜单，保留原会话归属 ' + id, async (t) => {
+  const { ctx, mem, current, restored, reads } = fixture(t, id);
+  await enable(t, 'em');
+  const site = 'editorialmanager.com/demo';
+  const owner = await loginOwner(id, a.username);
+  mem['emLogin:' + site] = owner;
+  mem.pages = { [site]: { site, url: 'https://www.editorialmanager.com/demo/default.aspx', journal: 'demo', emIdentity: id === 'emsubmit' } };
+  ctx.request = async (url) => {
+    if (url.endsWith('login.asp')) return { ok: true, url };
+    reads.push(current());
+    return { url, text: current() };
+  };
+  ctx.extract = async (name, text) => name === 'emIdentity' ? id === 'emsubmit' : {
+    menu: true, tables: 1, folders: [], frames: [], rows: [{ id: text, status: 'Submitted' }],
+  };
+  const result = await web.run(ctx);
+  assert.deepEqual(result.items.map((it) => it.owner.shortName), [a.username, b.username]);
+  assert.deepEqual(reads, [a.username, b.username, a.username]);
+  assert.deepEqual(mem['emLogin:' + site], owner);
+  restored();
+});

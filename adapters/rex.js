@@ -2,6 +2,7 @@
 // 会话靠 Cookie（"记住我" 30 天）；失效时在最小化窗口里走 ieee.org 统一登录（有 AWS WAF，只能用真实页面）。
 
 import { loginOwner, rexOwner } from '../lib/accounts.js';
+import { REX_HOSTS, rotate, canRenew } from '../lib/rotation.js';
 import { needCredential, parseError } from '../lib/errors.js';
 import { B } from '../lib/i18n.js';
 import { throwIfDown } from '../lib/http.js';
@@ -68,7 +69,7 @@ export async function currentOwner(fetcher, login) {
 async function search(fetcher) {
   const owner = await currentOwner(fetcher);
   const data = await searchPages(fetcher);
-  if (data?.hits.length && owner) {
+  if (data && owner) {
     const after = await currentOwner(fetcher);
     if (after?.accountId === owner.accountId) data.owner = owner;
     else data.changedUser = true;
@@ -125,9 +126,9 @@ function diagnostic(h, d) {
 }
 
 /** ReX 会话失效时，打开看板让 Keycloak 用浏览器的登录续登。有账号时仍可自动填表。 */
-async function signIn(ctx) {
+async function signIn(ctx, credential) {
   const data = await ctx.signIn({
-    credId: 'ieee',
+    credId: 'ieee', credential,
     url: `${ORIGIN}/submission/dashboard`,
     label: 'IEEE Author Portal',
     // 登录完成后不一定回到看板：ReX 的 Keycloak 会跳回"最后一次未登录时请求的地址"，
@@ -135,8 +136,10 @@ async function signIn(ctx) {
     ready: (_w, tab) => !!tab.url?.startsWith(`${ORIGIN}/`),
     check: async (w) => {
       const result = await search(ctx.request).catch(() => null) || await search((u, o) => fetchViaTab(w.tabId, u, o)).catch(() => null);
+      if (credential && result && (!w.attempts || result.changedUser || !result.owner)) throw new Error('Unconfirmed sign-in');
       if (result && w.attempts && !result.changedUser) {
-        const login = await loginOwner('ieee', (await ctx.getCred('ieee'))?.username);
+        const login = await loginOwner('ieee', (credential || await ctx.getCred('ieee'))?.username);
+        if (credential && result.owner.loginId && result.owner.loginId !== login.accountId) throw new Error('Unexpected account');
         if (login) result.owner = result.owner ? { ...result.owner, loginId: login.accountId, shortName: login.shortName } : login;
       }
       return result;
@@ -162,77 +165,99 @@ export default {
 
   async run(ctx) {
     let data = await search(ctx.request);
+    if (!data && !await canRenew(ctx, 'rex', 'ieee'))
+      throw needCredential(B('请登录一次 IEEE', 'Sign in to IEEE once'), { retryLater: ctx.retryRotation });
     if (!data) data = await signIn(ctx);
-
-    const items = [], warnings = [], skipped = [];
-    if (data.partial) {
-      const total = data.total ?? '?';
-      const count = data.hits.length;
-      warnings.push(B(`接口 total=${total}，取到 ${count} 条，部分稿件可能缺失`, `API total=${total}, fetched ${count}. Some manuscripts may be missing.`));
-      await ctx.log(warnings.at(-1), 'warn');
-    }
-    const known = new Set((await ctx.known?.() || []).map((it) => it.key));
-    let drafts = 0, fallback = 0;
-    for (const h of data.hits) {
-      const d = h.actualStage?.data || {};
-      if ([d.workflowState, d.state, d.substate].some((s) => DRAFT.test(s))) {
-        drafts++;
-        continue;
-      }
-      const ref = identifier(d.editorialReferenceCode);
-      const alt = fallbackId(h, d);
-      const status = d.workflowState || d.state;
-      const submittedAt = parseDate(d.dateSubmitted);
-      const decidedAt = parseDate(d.decisionDate);
-      // 草稿也有 id。缺编辑部稿号时，还须有本轮的投稿、决定日期或明确的已投稿状态。
-      const submitted = submittedAt || decidedAt || stageOf(status) !== 'unknown';
-      if (!ref && (!alt || !submitted)) {
-        skipped.push(diagnostic(h, d));
-        continue;
-      }
-      if (!ref) fallback++;
-      // 正式稿号后补时沿用已有记录，避免多出一篇和重复提醒。归档编号只作最后的兜底。
-      const key = `rex:${ref}`;
-      items.push({
-        key: !ref || (alt && known.has(alt.key) && !known.has(key)) ? alt.key : key,
-        platform: 'rex',
-        ...(data.owner && { owner: data.owner }),
-        venue: h.journal?.name,
-        manuscriptId: ref || alt.id,
-        title: d.name,
-        status,
-        submittedAt,
-        decidedAt,
-        updatedAt: parseDate(d.modified),
-        extra: { productCode: h.journal?.productCode, eeoSystem: d.eeoSystem, journalId: h.journal?.id },
-        url: `${ORIGIN}/submission/dashboard`,
+    const result = await readDashboard(ctx, data);
+    if (data.owner && !data.changedUser) {
+      const others = await rotate(ctx, {
+        platform: 'rex', hosts: REX_HOSTS, id: 'ieee', owner: data.owner, warnings: result.warnings,
+        read: async (cred) => {
+          const next = await signIn(ctx, cred);
+          if (next.owner?.accountId === data.owner.accountId) throw new Error('Account unchanged');
+          return readDashboard(ctx, next, true);
+        },
+        verify: async () => (await currentOwner(ctx.request))?.accountId === data.owner.accountId,
       });
+      for (const other of others) {
+        result.items.push(...other.items);
+        result.warnings.push(...other.warnings);
+      }
     }
-
-    if (skipped.length) {
-      warnings.push(B(`${skipped.length} 条记录缺少编号或投稿信息，已跳过`, `Skipped ${skipped.length} records missing an identifier or submission details`));
-      for (const fields of [...new Set(skipped)].slice(0, 5)) await ctx.log(`role=all skipped ${fields}`, 'warn');
-    }
-
-    // 在审数量覆盖整个作者看板，只有 S1M 稿件用于发现 ScholarOne 站点。
-    const st = await ctx.getState();
-    const siteOf = { ...(st.siteOf || {}) };
-    const active = items.filter((it) => !STAGES[stageOf(it.status)].final && !/transfer|delete|archiv/i.test(it.status));
-    const s1 = active.filter((it) => it.extra.eeoSystem === 'S1M');
-    for (const it of s1) {
-      const jid = it.extra.journalId;
-      if (!jid || siteOf[jid]) continue;
-      const r = await ctx.request(`${ORIGIN}/api/rex/v2/journals/tenant/2/journal/${jid}`, { headers: { Accept: 'application/json' } }).catch(() => null);
-      try {
-        const j = JSON.parse(r?.text || '');
-        if (j.siteName) siteOf[jid] = { site: j.siteName, name: it.venue };
-      } catch {}
-    }
-    const sites = [...new Set(s1.map((it) => siteOf[it.extra.journalId]?.site).filter(Boolean))];
-    const siteNames = Object.fromEntries(Object.values(siteOf).map((x) => [x.site, x.name]));
-    await ctx.setState({ siteOf, sites, siteNames });
-    const stats = `role=all total=${data.total ?? '?'} hits=${data.hits.length} drafts=${drafts} fallback=${fallback} skipped=${skipped.length}`;
-    await ctx.log(B(`${stats}，${items.length} 篇，在审 ${active.length} 篇，ScholarOne 站点：${sites.join('、') || '无'}`, `${stats}, ${items.length} manuscripts, ${active.length} active, ScholarOne sites: ${sites.join(', ') || 'none'}`));
-    return { items, warnings };
+    if (ctx.retryRotation) result.retryLater = true;
+    return result;
   },
 };
+
+async function readDashboard(ctx, data, append = false) {
+  const items = [], warnings = [], skipped = [];
+  if (data.partial) {
+    const total = data.total ?? '?';
+    const count = data.hits.length;
+    warnings.push(B(`接口 total=${total}，取到 ${count} 条，部分稿件可能缺失`, `API total=${total}, fetched ${count}. Some manuscripts may be missing.`));
+    await ctx.log(warnings.at(-1), 'warn');
+  }
+  const known = new Set((await ctx.known?.() || []).map((it) => it.key));
+  let drafts = 0, fallback = 0;
+  for (const h of data.hits) {
+    const d = h.actualStage?.data || {};
+    if ([d.workflowState, d.state, d.substate].some((s) => DRAFT.test(s))) {
+      drafts++;
+      continue;
+    }
+    const ref = identifier(d.editorialReferenceCode);
+    const alt = fallbackId(h, d);
+    const status = d.workflowState || d.state;
+    const submittedAt = parseDate(d.dateSubmitted);
+    const decidedAt = parseDate(d.decisionDate);
+    // 草稿也有 id。缺编辑部稿号时，还须有本轮的投稿、决定日期或明确的已投稿状态。
+    const submitted = submittedAt || decidedAt || stageOf(status) !== 'unknown';
+    if (!ref && (!alt || !submitted)) {
+      skipped.push(diagnostic(h, d));
+      continue;
+    }
+    if (!ref) fallback++;
+    // 正式稿号后补时沿用已有记录，避免多出一篇和重复提醒。归档编号只作最后的兜底。
+    const key = `rex:${ref}`;
+    items.push({
+      key: !ref || (alt && known.has(alt.key) && !known.has(key)) ? alt.key : key,
+      platform: 'rex',
+      ...(data.owner && { owner: data.owner }),
+      venue: h.journal?.name,
+      manuscriptId: ref || alt.id,
+      title: d.name,
+      status,
+      submittedAt,
+      decidedAt,
+      updatedAt: parseDate(d.modified),
+      extra: { productCode: h.journal?.productCode, eeoSystem: d.eeoSystem, journalId: h.journal?.id },
+      url: `${ORIGIN}/submission/dashboard`,
+    });
+  }
+
+  if (skipped.length) {
+    warnings.push(B(`${skipped.length} 条记录缺少编号或投稿信息，已跳过`, `Skipped ${skipped.length} records missing an identifier or submission details`));
+    for (const fields of [...new Set(skipped)].slice(0, 5)) await ctx.log(`role=all skipped ${fields}`, 'warn');
+  }
+
+  // 在审数量覆盖整个作者看板，只有 S1M 稿件用于发现 ScholarOne 站点。
+  const st = await ctx.getState();
+  const siteOf = { ...(st.siteOf || {}) };
+  const active = items.filter((it) => !STAGES[stageOf(it.status)].final && !/transfer|delete|archiv/i.test(it.status));
+  const s1 = active.filter((it) => it.extra.eeoSystem === 'S1M');
+  for (const it of s1) {
+    const jid = it.extra.journalId;
+    if (!jid || siteOf[jid]) continue;
+    const r = await ctx.request(`${ORIGIN}/api/rex/v2/journals/tenant/2/journal/${jid}`, { headers: { Accept: 'application/json' } }).catch(() => null);
+    try {
+      const j = JSON.parse(r?.text || '');
+      if (j.siteName) siteOf[jid] = { site: j.siteName, name: it.venue };
+    } catch {}
+  }
+  const sites = [...new Set([...(append ? st.sites || [] : []), ...s1.map((it) => siteOf[it.extra.journalId]?.site).filter(Boolean)])];
+  const siteNames = Object.fromEntries(Object.values(siteOf).map((x) => [x.site, x.name]));
+  await ctx.setState({ siteOf, sites, siteNames });
+  const stats = `role=all total=${data.total ?? '?'} hits=${data.hits.length} drafts=${drafts} fallback=${fallback} skipped=${skipped.length}`;
+  await ctx.log(B(`${stats}，${items.length} 篇，在审 ${active.length} 篇，ScholarOne 站点：${sites.join('、') || '无'}`, `${stats}, ${items.length} manuscripts, ${active.length} active, ScholarOne sites: ${sites.join(', ') || 'none'}`));
+  return { items, warnings };
+}

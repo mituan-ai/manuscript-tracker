@@ -28,9 +28,9 @@ export async function manualOwners({ ctx, sw, p, send, waitUntil, idle }) {
       '<button type="submit" id="logInButton">Login</button></form>';
     await tab.route(login, (r) => r.fulfill({ contentType: 'text/html', body: form }));
     await tab.route(board, (r) => r.fulfill({ contentType: 'text/html', body: platform === 'rex' ? '<main>Dashboard</main>' : dash }));
-    const enter = async () => {
+    const enter = async (name = 'sample') => {
       await tab.goto(login);
-      await tab.fill('#username', 'sample@example.invalid');
+      await tab.fill('#username', name + '@example.invalid');
       await tab.fill('#password', 'offline-only');
       await tab.click('button');
       await waitUntil(pending, () => '未暂存 ' + id);
@@ -57,6 +57,37 @@ export async function manualOwners({ ctx, sw, p, send, waitUntil, idle }) {
       const links = await sw.evaluate(async () => (await chrome.storage.local.get('accountLinks')).accountLinks || {});
       assert.ok(!Object.values(links).some((o) => o.loginId === owner.accountId));
     }
+    if (platform === 'rex') await sw.evaluate(() => { ownerTest.user = 'second-id'; });
+    const stop = () => sw.evaluate(async (key) => {
+      const state = (await chrome.storage.local.get(key))[key];
+      await chrome.storage.local.set({ [key]: { ...state, rotationStopped: true } });
+    }, 'state:' + platform);
+    const stopped = () => sw.evaluate(async (key) => (await chrome.storage.local.get(key))[key]?.rotationStopped, 'state:' + platform);
+    await stop();
+    await enter('second');
+    await waitUntil(async () => (await send('state')).creds.creds[id]?.username.startsWith('sec'), () => '未记住第二个账号');
+    const both = (await send('state')).creds.creds[id];
+    assert.ok(!await stopped(), '手动登录未解除停止轮换');
+    assert.equal(both.others?.[0]?.username, state.creds.creds[id].username);
+    assert.ok(both.accountId && both.accountId !== both.others[0].accountId);
+    if (platform === 'rex') {
+      await p.goto(new URL('options.html#accounts/ieee', p.url()).href);
+      await p.waitForSelector('[data-delete="ieee"][data-account-id]');
+      assert.equal(await p.locator('[data-delete="ieee"]').count(), 2);
+      await p.click('[data-delete="ieee"][data-account-id="' + both.accountId + '"]');
+      await p.click('#removeAccount [value=remove]');
+      await waitUntil(async () => !(await send('state')).creds.creds[id]?.others, () => '未单独移除');
+      await p.goto(new URL('options.html#settings', p.url()).href);
+      await sw.evaluate(() => { ownerTest.user = 'test-id'; });
+    } else {
+      await send('deleteCred', { id, savedAt: both.savedAt, accountId: both.accountId });
+    }
+    await idle();
+    assert.equal((await send('state')).creds.creds[id].username, state.creds.creds[id].username);
+    await stop();
+    await send('saveCred', { id, username: 'sample@example.invalid', password: 'offline-only' });
+    await idle();
+    assert.ok(!await stopped(), '重新添加未解除停止轮换');
     await send('deleteCred', { id });
     await idle();
     await enter();
@@ -66,6 +97,7 @@ export async function manualOwners({ ctx, sw, p, send, waitUntil, idle }) {
     assert.ok(!after.items[key] && !after.creds.creds[id]);
   }
   await tab.close();
+  console.log('✓ IEEE 和 ScholarOne 手动登录第二个账号后保留首个账号，逐个移除');
   // 用真实凭据库移除并重新添加。匿名读取同批出现旧稿和新稿，核对入库与通知候选。
   const results = await p.evaluate(async () => {
     const { setCredential, removeAccount } = await import('../lib/vault.js');
@@ -98,6 +130,8 @@ export async function manualOwners({ ctx, sw, p, send, waitUntil, idle }) {
     globalThis.fetch = ownerTest.fetch;
     delete globalThis.ownerTest;
     await chrome.alarms.clearAll();
+    const { settings } = await chrome.storage.local.get('settings');
+    if (settings) await chrome.storage.local.set({ settings: { ...settings, scholaroneSites: settings.scholaroneSites?.filter((s) => s !== 'demo') } });
     await chrome.storage.local.remove(['state:rex', 'state:scholarone', 'platforms', 'accountLinks', 'removedAccounts', 'items']);
   });
   console.log('✓ IEEE 按用户编号、ScholarOne 按登录名识别归属，同会话刷新保留归属，移除后再次登录不记密码、不写稿');

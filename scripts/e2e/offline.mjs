@@ -11,6 +11,7 @@ import { naturePage } from '../../test/nature-page.mjs';
 import { dove } from './dove.mjs';
 import { editorialSystem } from './editorialsystem.mjs';
 import { manualOwners } from './accounts.mjs';
+import { cookiesRoundTrip } from './rotation.mjs';
 import { classicEm } from './em-classic.mjs';
 import { ojs } from './ojs.mjs';
 
@@ -78,6 +79,7 @@ try {
     globalThis.fetch = async (url) => new Response(JSON.stringify(url.includes('tracker/')
       ? { PubdNumber: 'DEMO-123', JournalName: 'Demo', Status: 3 } : { stage: 0 }), { headers: { 'Content-Type': 'application/json' } });
   });
+  await cookiesRoundTrip(p);
   await manualOwners({ ctx, sw, p, send, waitUntil, idle });
   assert.ok(await p.isHidden('#removedItems'));
   await sw.evaluate(async () => {
