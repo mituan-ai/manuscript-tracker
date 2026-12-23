@@ -1281,12 +1281,12 @@ function confirmRemoval(id, cred) {
   const n = cred.exclusive;
   dialog.innerHTML = `<form method="dialog">
     <b id="removeTitle">${L('移除账号', 'Remove account')} ${esc(cred.username)}?</b>
-    <label class="row"><input type="checkbox" id="removePapers" checked>${L(`同时移除它的 ${n} 篇稿件`, `Also remove its ${n} manuscript${n === 1 ? '' : 's'}`)}</label>
+    ${n ? `<label class="row"><input type="checkbox" id="removePapers" checked>${L(`同时移除它的 ${n} 篇稿件`, `Also remove its ${n} manuscript${n === 1 ? '' : 's'}`)}</label>` : ''}
     <div class="acts"><button class="sm" value="cancel" autofocus>${L('取消', 'Cancel')}</button>
       <button class="sm danger" value="remove">${L('移除', 'Remove')}</button></div>
   </form>`;
   dialog.onclose = async () => {
-    const removePapers = $('#removePapers', dialog).checked;
+    const removePapers = $('#removePapers', dialog)?.checked ?? true;
     dialog.remove();
     if (dialog.returnValue !== 'remove') return;
     const result = await send('ui:deleteCred', { id, savedAt: cred.savedAt, accountId: cred.accountId, removePapers });

@@ -11,7 +11,7 @@ import { applyResults, snapshot } from '../lib/store.js';
 import { rotate, ROTATION, withCookies } from '../lib/rotation.js';
 import rex from '../adapters/rex.js';
 import web from '../adapters/web.js';
-import scholarone from '../adapters/scholarone.js';
+import scholarone, { scholaroneReadStatus } from '../adapters/scholarone.js';
 
 const a = { username: 'demo-one', password: 'offline-a', savedAt: 1 };
 const b = { username: 'demo-two', password: 'offline-b', savedAt: 2 };
@@ -391,6 +391,25 @@ test('ScholarOne 轮换从首页进入空作者看板，只列说明和邮件时
   assert.deepEqual(result.items.map((it) => it.manuscriptId), ['EX-1']);
   assert.deepEqual(result.warnings, []);
   restored();
+});
+
+test('ScholarOne 空看板记住本刊和凭据版本，不能把轮换账号当成原登录', async (t) => {
+  const { mem } = await alternateScholar(t, emptyDashboard);
+  const { accountId } = await loginOwner('scholarone:demo', b.username);
+  assert.equal(mem.rotationRead?.['demo:' + accountId], b.savedAt);
+  assert.ok(!mem.confirmedLogins[accountId]);
+  const cred = { id: 'scholarone:demo', accountId, savedAt: b.savedAt };
+  assert.equal(scholaroneReadStatus(mem, ['demo'], cred), 'ok');
+  assert.equal(scholaroneReadStatus(mem, ['demo'], { ...cred, savedAt: b.savedAt + 1 }), undefined);
+});
+
+test('ScholarOne 默认账号部分拒绝、其他站点尚未读取时不能当成全部被拒', () => {
+  const cred = { id: 'scholarone', accountId: 'a'.repeat(64), savedAt: 7 };
+  const st = { rejected: { first: 'scholarone@7' }, rotationRejected: { ['second:' + cred.accountId]: 7 } };
+  assert.equal(scholaroneReadStatus(st, [], cred), undefined);
+  assert.equal(scholaroneReadStatus(st, ['first', 'second', 'pending'], cred), undefined);
+  assert.equal(scholaroneReadStatus(st, ['first', 'second'], cred), 'rejected');
+  assert.equal(scholaroneReadStatus(st, ['first', 'second'], { ...cred, savedAt: 8 }), undefined);
 });
 
 const rotationWarning = B('另一个账号未能读取', 'Could not check another account');

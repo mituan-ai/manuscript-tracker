@@ -2,7 +2,7 @@
 // 定时调度各平台适配器，合并结果，状态变化时发通知。
 
 import rex, { currentOwner } from './adapters/rex.js';
-import scholarone, { sameSessionLogin } from './adapters/scholarone.js';
+import scholarone, { sameSessionLogin, scholaroneReadStatus } from './adapters/scholarone.js';
 import paperplaza, { css, ras } from './adapters/paperplaza.js';
 import tcct from './adapters/tcct.js';
 import emsubmit, { emSignedIn } from './adapters/emsubmit.js';
@@ -1557,20 +1557,30 @@ async function uiState() {
     return {};
   });
   const creds = await credentialSummary(vault);
+  const ownSites = Object.keys(creds.creds).filter((k) => k.startsWith('scholarone:')).map((k) => k.slice(11));
+  const discovered = [...new Set([...(rexState.sites || []), ...Object.keys(s1.tokens || {}), ...ownSites])];
+  const clues = makeS1Clues({ rex: rexState, chosen: s1.families, manual: settings.scholaroneSites, items: all.items, names: s1.names });
+  const defaultSites = [...new Set([...discovered, ...(settings.scholaroneSites || [])])]
+    .filter((site) => !site.includes('/') && familyOfS1(site, clues).id === 'ieee');
   const { labels, counts } = accountView(all);
   for (const [key, label] of labels) all.items[key].accountLabel = label;
   for (const [id, entry] of Object.entries(creds.creds)) {
     if (!entry.accountId) continue;
     const st = id === 'ieee' ? rexState : id.startsWith('scholarone') ? s1 : all['state:web'];
-    for (const c of [entry, ...(entry.others || [])]) {
+    const saved = credentialRows(vault.creds[id]);
+    for (const [index, c] of [entry, ...(entry.others || [])].entries()) {
       Object.assign(c, counts.get(c.accountId) || { count: 0, exclusive: 0 });
       c.confirmed = c.source === 'captured' || st?.confirmedLogins?.[c.accountId] >= c.savedAt;
-      if (st === s1 && (Object.values(s1.rejected || {}).includes(id + '@' + c.savedAt) ||
-          Object.entries(s1.rotationRejected || {}).some(([key, at]) => key.endsWith(':' + c.accountId) && at === c.savedAt)))
-        c.rejected = true;
+      if (st === s1) {
+        // 与 getCredentials 一致，单刊已有同名登录时不再用默认账号查该刊。
+        const sites = id === 'scholarone' ? defaultSites.filter((site) =>
+          !credentialRows(vault.creds['scholarone:' + site]).some((x) => sameLogin(x, saved[index]))) : [id.slice(11)];
+        const status = scholaroneReadStatus(s1, sites, { id, ...c });
+        c.confirmed ||= status === 'ok';
+        c.rejected = status === 'rejected';
+      }
     }
   }
-  const ownSites = Object.keys(creds.creds).filter((k) => k.startsWith('scholarone:')).map((k) => k.slice(11));
   return {
     items: all.items || {},
     removedItems: Object.values(all.removedItems || {}).filter((it) => !it.removedWith)
@@ -1582,7 +1592,7 @@ async function uiState() {
     amsRefs: await Promise.all((vault.track?.ams || []).map(trackRef)),
     elsevierRefs: await Promise.all((vault.elsevier || []).map(trackRef)),
     discovered: {
-      scholaroneSites: [...new Set([...(rexState.sites || []), ...Object.keys(s1.tokens || {}), ...ownSites])],
+      scholaroneSites: discovered,
       siteNames: rexState.siteNames || {},
       ieeeSites: rexState.sites || [],
       s1Families: s1.families || {},

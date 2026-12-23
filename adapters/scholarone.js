@@ -72,6 +72,13 @@ const credStamp = (cred) => `${cred.id}@${cred.savedAt}`;
 const rejectedAt = (st, site) => (cred, accountId) =>
   st.rejected?.[site] === credStamp(cred) || st.rotationRejected?.[site + ':' + accountId] === cred.savedAt;
 
+// 只看该账号实际可用的站点，未试过的站点不算拒绝。轮换成功不参与原会话续登选择。
+export function scholaroneReadStatus(st, sites, cred) {
+  const available = sites.filter((site) => !rejectedAt(st, site)(cred, cred.accountId));
+  if (sites.length && !available.length) return 'rejected';
+  if (available.some((site) => st.rotationRead?.[site + ':' + cred.accountId] === cred.savedAt)) return 'ok';
+}
+
 async function credFor(ctx, site) {
   const st = await ctx.getState();
   const cred = await renewalCredential(ctx, 'scholarone:' + site, st.tokens?.[site]?.login, rejectedAt(st, site));
@@ -221,7 +228,11 @@ async function rotateSite(ctx, site, venue, warnings) {
           if (e.code !== 'blocked') throw e;
           page = await loginWindow(ctx, s, site, cred, true);
         }
-        return await collect(ctx, s, site, venue, page, warnings, true);
+        const rows = await collect(ctx, s, site, venue, page, warnings, true);
+        // 空看板也能确认这份凭据在本刊可用。只记凭据版本，不覆盖原登录的令牌或成功时间。
+        await ctx.updateState((st) => st.rotationRead?.[key] === cred.savedAt ? st :
+          { ...st, rotationRead: { ...st.rotationRead, [key]: cred.savedAt } });
+        return rows;
       } catch (e) {
         if (e.code === 'auth-rejected')
           await ctx.updateState((st) => ({ ...st, rotationRejected: { ...st.rotationRejected, [key]: cred.savedAt } }));
