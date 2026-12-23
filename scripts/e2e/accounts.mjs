@@ -136,3 +136,127 @@ export async function manualOwners({ ctx, sw, p, send, waitUntil, idle }) {
   });
   console.log('✓ IEEE 按用户编号、ScholarOne 按登录名识别归属，同会话刷新保留归属，移除后再次登录不记密码、不写稿');
 }
+
+// 在一次性扩展里从旧版单条凭据开始，投稿接口只返回虚构稿件。
+export async function accountUI({ p, sw, send, open, idle, waitUntil }) {
+  const before = await sw.evaluate(async () => {
+    const old = await chrome.storage.local.get(null);
+    globalThis.uiTest = { fetch, create: chrome.notifications.create, titles: [], name: 'alpha' };
+    chrome.notifications.create = async (_, opts) => uiTest.titles.push(opts.title);
+    globalThis.fetch = async (url) => {
+      const name = uiTest.name;
+      if (url.endsWith('/api/rex/v2/user')) return Response.json({ userId: name, username: name + '@example.invalid' });
+      return Response.json({ total: 1, hits: [{ journal: { name: 'Demo Journal' }, actualStage: { data: {
+        editorialReferenceCode: name + '-01', state: 'Submitted', dateSubmitted: Date.now(),
+      } } }] });
+    };
+    await chrome.storage.local.set({ platforms: { rex: { lastOkAt: 1 } } });
+    return old;
+  });
+  await p.evaluate(async () => {
+    const { setCredential } = await import('../lib/vault.js');
+    await setCredential('ieee', 'alpha@example.invalid', 'offline');
+  });
+  await send('refresh', { id: 'rex' });
+  await idle();
+  await open('accounts/ieee');
+  const ieee = p.locator('[data-cred=ieee]');
+  await ieee.locator('[data-delete]').waitFor();
+  assert.equal(await ieee.locator('[data-who] b').innerText(), 'alp***@example.invalid');
+  assert.equal(await ieee.locator('[data-acts] button').count(), 2);
+  assert.ok(await ieee.locator('[data-edit]').isVisible() && await ieee.locator('form').isHidden());
+  const single = await ieee.locator('[data-add-account]').count();
+  await open('all');
+  await p.waitForSelector('.ms');
+  assert.equal(await p.locator('.account-label').count(), 0);
+  await sw.evaluate(() => { uiTest.name = 'beta'; });
+  await send('refresh', { id: 'rex' });
+  await idle();
+  const titles = await sw.evaluate(() => uiTest.titles);
+  await open('accounts/ieee');
+  await ieee.locator('[data-add-account]').press('Enter');
+  await ieee.locator('[name=username]').fill('beta@example.invalid');
+  await ieee.locator('[name=password]').fill('offline');
+  await ieee.locator('[type=submit]').press('Enter');
+  await waitUntil(async () => (await send('state')).creds.creds.ieee.others, () => '未添加第二个账号');
+  await idle();
+  await p.evaluate(async () => {
+    const { updateVault } = await import('../lib/vault.js');
+    const { loginOwner } = await import('../lib/accounts.js');
+    const cred = (name) => ({ username: name + '@example.invalid', password: 'offline', savedAt: 2 });
+    const site = 'editorialmanager.com/demo';
+    const items = (await chrome.storage.local.get('items')).items;
+    const owner = await loginOwner('scholarone:demo', 'gamma@example.invalid');
+    const other = await loginOwner('scholarone', 'delta@example.invalid');
+    for (const [id, owners] of [['D-1', [owner]], ['D-2', [owner, other]]]) {
+      const key = 'scholarone:demo:' + id;
+      items[key] = { key, platform: 'scholarone', venue: 'IEEE Demo', site: 'demo', manuscriptId: id, owners, status: 'Submitted' };
+    }
+    await updateVault((v, patch) => {
+      v.creds.scholarone = cred('delta');
+      v.creds['scholarone:demo'] = cred('gamma');
+      v.creds['em:demo'] = { ...cred('epsilon'), others: [{ ...cred('zeta'), rejected: true }] };
+      Object.assign(patch, { items, 'state:web': { pages: { [site]: {
+        site, family: 'elsevier', journal: 'Demo', url: 'https://www.editorialmanager.com/demo/default.aspx', emIdentity: false,
+      } } } });
+    });
+  });
+  await open('settings');
+  await p.reload();
+  await open('accounts/ieee');
+  await ieee.locator('[data-delete]').first().waitFor();
+  const s1 = p.locator('[data-cred=scholarone]');
+  const em = p.locator('[data-em-site]');
+  const rows = (slot) => slot.locator('.account-row');
+  await open('all');
+  await p.waitForSelector('.ms[data-key="scholarone:demo:D-1"]');
+  const labels = await p.locator('.account-label').allTextContents();
+  assert.deepEqual({
+    single, rows: await Promise.all([ieee, s1, em].map((slot) => rows(slot).count())),
+    advanced: await p.locator('.adv [data-site-form], .adv [data-overrides]').count(),
+    labels: labels.sort(), titles: titles.map((t) => t.split(' · ')[1] || ''),
+  }, { single: 1, rows: [2, 2, 2], advanced: 0,
+    labels: ['· alpha', '· beta', '· delta / gamma', '· gamma'], titles: ['', 'beta'] });
+  await p.goto(new URL('popup.html', p.url()).href);
+  await p.waitForSelector('a.ms');
+  assert.deepEqual((await p.locator('.account-label').allTextContents()).sort(), labels);
+  assert.match(await p.innerText('#summary'), /2 (本期刊|journals)/);
+  await open('accounts/ieee');
+  await rows(ieee).first().waitFor();
+  assert.equal(await rows(em).locator('.pill.bad').count(), 1);
+  assert.equal(await rows(ieee).locator('.pill.ok').count(), 2);
+  const journal = rows(s1).filter({ hasText: 'gam***' });
+  assert.match(await journal.innerText(), /2 (篇|papers)/);
+  assert.equal(await journal.locator('.journal-code').innerText(), 'demo');
+  assert.equal(await journal.locator('[data-delete]').getAttribute('data-delete'), 'scholarone:demo');
+  const originalSize = p.viewportSize();
+  await p.setViewportSize({ width: 390, height: 844 });
+  assert.ok(await p.locator('.fam.open .account-row').evaluateAll((rows) =>
+    rows.length === 4 && rows.every((r) => r.clientWidth === r.scrollWidth && r.clientHeight === rows[0].clientHeight)));
+  await s1.locator('[data-add-account]').press('Enter');
+  await s1.locator('[name=site]').fill('demo');
+  await s1.locator('[name=username]').fill('draft');
+  await s1.locator('[data-cancel]').press('Enter');
+  assert.ok(await s1.locator('form').isHidden());
+  assert.ok(await s1.locator('[data-add-account]').evaluate((el) => el === document.activeElement));
+  await p.setViewportSize(originalSize);
+  await journal.locator('[data-delete]').press('Enter');
+  assert.ok(await p.isChecked('#removePapers'));
+  assert.match(await p.innerText('#removeAccount'), /1/);
+  await p.click('#removeAccount [value=remove]');
+  await waitUntil(async () => !(await send('state')).creds.creds['scholarone:demo'], () => '未移除单刊账号');
+  await idle();
+  const state = await send('state');
+  assert.ok(!state.items['scholarone:demo:D-1']);
+  assert.deepEqual(state.items['scholarone:demo:D-2'].owners.map((o) => o.shortName), ['delta']);
+  await open('settings');
+  await sw.evaluate(async (old) => {
+    globalThis.fetch = uiTest.fetch;
+    chrome.notifications.create = uiTest.create;
+    delete globalThis.uiTest;
+    await chrome.alarms.clearAll();
+    await chrome.storage.local.clear();
+    await chrome.storage.local.set(old);
+  }, before);
+  console.log('✓ 单账号保留原控件，多账号按归属列行、键盘添加与移除单刊账号，列表和通知仅在多账号读到稿件时加短名');
+}

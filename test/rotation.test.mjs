@@ -8,7 +8,7 @@ import { loginOwner, rexOwner } from '../lib/accounts.js';
 import { cleanVault, mergeVault, restoreAccounts } from '../lib/backup.js';
 import { credentialSummary } from '../lib/vault.js';
 import { applyResults, snapshot } from '../lib/store.js';
-import { EM_HOSTS, ROTATION, withCookies } from '../lib/rotation.js';
+import { rotate, ROTATION, withCookies } from '../lib/rotation.js';
 import rex from '../adapters/rex.js';
 import web from '../adapters/web.js';
 import scholarone from '../adapters/scholarone.js';
@@ -34,9 +34,9 @@ test('旧库与多账号备份按登录名合并，单独拦截移除的账号�
 });
 
 function fixture(t, id = 'ieee') {
-  // 续登用例关闭轮换，轮换用例再单独开启所测平台。
+  // 只在 ScholarOne 轮换用例开启。
   const previous = { ...ROTATION };
-  Object.assign(ROTATION, { scholarone: false, em: false });
+  ROTATION.scholarone = false;
   t.after(() => Object.assign(ROTATION, previous));
   const mem = {}, logs = [], reads = [];
   let jar = [];
@@ -176,7 +176,7 @@ for (const blocked of [false, true]) test('关闭轮换仍续登 ScholarOne，�
   assert.equal(result.items[0].owner.shortName, expected.username);
 });
 
-for (const id of ['em:demo', 'emsubmit']) test('关闭轮换仍续登经典 EM，在清掉失效会话前认出原账号 ' + id, async (t) => {
+for (const id of ['em:demo', 'emsubmit']) test('经典 EM 不提供轮换，仍续登并保留归属，在清掉失效会话前认出原账号 ' + id, async (t) => {
   const { ctx, mem } = fixture(t, id);
   const site = 'editorialmanager.com/demo';
   const owner = await loginOwner(id, b.username);
@@ -201,6 +201,7 @@ for (const id of ['em:demo', 'emsubmit']) test('关闭轮换仍续登经典 EM�
   signed = false;
   await web.run(ctx);
   assert.deepEqual(selected, [b.username, b.username]);
+  assert.equal('em' in ROTATION, false);
 });
 
 test('同批合著稿只提醒一次、归属两人，已移除账号先返回也不能遮住另一人的稿件', async (t) => {
@@ -227,19 +228,19 @@ test('ReX 没有轮换开关，只读当前登录，保留未查账号的稿件'
 });
 
 test('各主机按名补取，和已枚举的父域 Cookie 去重，恢复属性不符时禁止复核', async (t) => {
-  fixture(t, 'em:demo');
-  const shared = { url: 'https://' + EM_HOSTS[0] + '/', domain: '.editorialmanager.com', path: '/',
-    name: 'EMIdentity', value: 'shared', secure: true, httpOnly: true, sameSite: 'lax', storeId: '0' };
+  fixture(t, 'scholarone:demo');
+  const hosts = ['mc.manuscriptcentral.com', 'mc03.manuscriptcentral.com'];
+  const shared = { url: 'https://' + hosts[0] + '/', domain: '.manuscriptcentral.com', path: '/',
+    name: 'AWSALB', value: 'shared', secure: true, httpOnly: true, sameSite: 'lax', storeId: '0' };
   await chrome.cookies.set(shared);
   const get = t.mock.method(chrome.cookies, 'get');
   const set = chrome.cookies.set;
   const writes = t.mock.method(chrome.cookies, 'set', (args) => set(
-    args.name === 'EMSessionID' && !args.expirationDate ? { ...args, httpOnly: false } : args));
+    args.name === 'SESSION' && !args.expirationDate ? { ...args, httpOnly: false } : args));
   let verified = false;
-  await assert.rejects(withCookies(EM_HOSTS, async () => {}, async () => (verified = true),
-    'https://www.editorialmanager.com/Demo/AuthorMainMenu.aspx'), { restoreFailed: true });
+  await assert.rejects(withCookies(hosts, async () => {}, async () => (verified = true)), { restoreFailed: true });
   assert.equal(verified, false);
-  for (const host of EM_HOSTS) for (const name of ['EMSessionID', 'EMIdentity', 'csrfToken', 'CurrentLang'])
+  for (const host of hosts) for (const name of ['SESSION', 'AWSALB'])
     assert.ok(get.mock.calls.some(({ arguments: [q] }) => q.url === 'https://' + host + '/' && q.name === name));
   // 首次还原和失败后的重试各写一次。
   assert.equal(writes.mock.calls.filter(({ arguments: [q] }) => q.name === shared.name && !q.expirationDate).length, 2);
@@ -247,43 +248,40 @@ test('各主机按名补取，和已枚举的父域 Cookie 去重，恢复属性
 
 const rotationInfo = (logs) => logs.filter(([, level]) => level === 'info').map(([msg]) => pair(msg)[0]);
 
-test('开着站点或已移除不轮换，读取失败恢复，复核不通过要报错', async (t) => {
-  const { ctx, mem, logs, reads, restored } = await emFixture(t);
+async function rotationFixture(t) {
+  const id = 'scholarone:demo';
+  const f = fixture(t, id);
+  enable('scholarone');
+  const owner = await loginOwner(id, a.username);
+  const run = (verify = true) => rotate(f.ctx, {
+    id, site: 'demo', owner, hosts: ['mc.manuscriptcentral.com'], warnings: [],
+    read: async (cred) => { f.login(cred.username); f.reads.push(cred.username); return []; },
+    verify: async () => verify,
+  });
+  return { ...f, run };
+}
+
+test('ScholarOne 开着站点或已移除不轮换，复核失败时恢复并停止轮换', async (t) => {
+  const { ctx, mem, logs, reads, restored, run } = await rotationFixture(t);
   chrome.tabs.query = async () => [{ id: 7 }];
-  const result = await web.run(ctx);
-  assert.equal(result.retryLater, true);
-  assert.deepEqual(rotationInfo(logs), ['editorialmanager.com/demo：网站页面已打开，跳过轮换']);
+  await run();
+  assert.equal(ctx.retryRotation, true);
+  assert.deepEqual(rotationInfo(logs), ['demo：网站页面已打开，跳过轮换']);
   chrome.tabs.query = async () => [];
-  mem.removedAccounts = { [(await loginOwner('em:demo', b.username)).accountId]: { id: 'em:demo' } };
-  await web.run(ctx);
-  assert.ok(!reads.includes(b.username));
+  mem.removedAccounts = { [(await loginOwner('scholarone:demo', b.username)).accountId]: {} };
+  await run();
+  assert.deepEqual(reads, []);
   mem.removedAccounts = {};
-  const signIn = ctx.signIn;
-  ctx.signIn = async (opts) => { await signIn(opts); throw Error('offline-b'); };
-  assert.ok((await web.run(ctx)).warnings.length);
-  restored();
-  const original = ctx.request;
-  ctx.signIn = async (opts) => {
-    const data = await signIn(opts);
-    ctx.request = async (url) => ({ url, text: 'expired' });
-    return data;
-  };
-  assert.ok((await web.run(ctx)).warnings.length);
-  assert.ok(logs.some(([, level]) => level === 'error'));
+  await run(false);
   assert.equal(mem.rotationStopped, true);
-  assert.match(logs.find(([, level]) => level === 'error')[0], /editorialmanager\.com\/demo.*Session mismatch/);
-  ctx.request = original;
-  ctx.signIn = signIn;
-  reads.length = 0;
-  await web.run(ctx);
-  assert.ok(!reads.includes(b.username));
-  assert.deepEqual(rotationInfo(logs), ['editorialmanager.com/demo：网站页面已打开，跳过轮换']);
-  assert.doesNotMatch(JSON.stringify(logs), /offline-b/);
+  assert.match(logs.find(([, level]) => level === 'error')[0], /demo.*Session mismatch/);
+  await run();
+  assert.deepEqual(reads, [b.username]);
   restored();
 });
 
 test('临时 Cookie 清除异常时仍尽力清理并恢复，停止轮换且记录错误', async (t) => {
-  const { ctx, mem, restored, logs } = await emFixture(t);
+  const { run, mem, restored, logs } = await rotationFixture(t);
   const set = chrome.cookies.set;
   let failed = false;
   chrome.cookies.set = async (args) => {
@@ -293,10 +291,10 @@ test('临时 Cookie 清除异常时仍尽力清理并恢复，停止轮换且记
     }
     return set(args);
   };
-  await web.run(ctx);
+  await run();
   assert.ok(failed);
   assert.ok(mem.rotationStopped);
-  assert.match(logs.find(([, level]) => level === 'error')[0], /editorialmanager\.com\/demo.*Cookie restore failed/);
+  assert.match(logs.find(([, level]) => level === 'error')[0], /demo.*Cookie restore failed/);
   assert.doesNotMatch(JSON.stringify(logs), /private/);
   restored();
 });
@@ -328,7 +326,6 @@ test('ScholarOne 先用原令牌，切换到单刊账号，恢复后仍使用原
 async function emFixture(t, id = 'em:demo') {
   const f = fixture(t, id);
   const { ctx, mem, current, reads } = f;
-  enable('em');
   const site = 'editorialmanager.com/demo';
   const owner = await loginOwner(id, a.username);
   mem['emLogin:' + site] = owner;
@@ -345,13 +342,13 @@ async function emFixture(t, id = 'em:demo') {
   return { ...f, site, owner };
 }
 
-for (const id of ['em:demo', 'emsubmit']) test('经典 EM 轮读并复查作者菜单，保留原会话归属 ' + id, async (t) => {
+for (const id of ['em:demo', 'emsubmit']) test('经典 EM 只读当前账号，保留原会话归属 ' + id, async (t) => {
   const { ctx, mem, site, owner, reads, restored } = await emFixture(t, id);
   const result = await web.run(ctx);
-  assert.deepEqual(result.items.map((it) => it.owner.shortName), [a.username, a.username, b.username, b.username]);
+  assert.deepEqual(result.items.map((it) => it.owner.shortName), [a.username, a.username]);
   await applyResults(snapshot(result.items), { firstRun: false });
-  assert.equal(mem.items['web:' + site + ':SHARED'].owners.length, 2);
-  assert.deepEqual(reads, [a.username, b.username, a.username]);
+  assert.deepEqual(mem.items['web:' + site + ':SHARED'].owners, [owner]);
+  assert.deepEqual(reads, [a.username]);
   assert.deepEqual(mem['emLogin:' + site], owner);
   restored();
 });
@@ -418,26 +415,4 @@ test('ScholarOne 拒绝临时登录时日志有错误码，不写网站回显的
   assert.deepEqual(rotationInfo(logs), ['demo：另一个账号此前登录被拒，跳过']);
   assert.equal(writes.mock.callCount(), 0);
   assert.doesNotMatch(JSON.stringify(logs), /demo-two|offline-b/i);
-});
-
-test('经典 EM 统一登录轮换失败时日志按刊定位，警告不变', async (t) => {
-  const { ctx, logs } = await emFixture(t, 'emsubmit');
-  ctx.signIn = async () => { throw Error('Sign-in failed'); };
-  assert.deepEqual((await web.run(ctx)).warnings, [rotationWarning]);
-  assert.match(logs.find(([, level]) => level === 'warn')[0], /editorialmanager\.com\/demo.*Sign-in failed/);
-});
-
-test('经典 EM 每读完一个其他账号记一行篇数，先前被拒的账号只记跳过', async (t) => {
-  const { ctx, logs, restored } = await emFixture(t, 'emsubmit');
-  ctx.getCreds = async () => [a, b, { username: 'demo-three', rejected: true }, { username: 'demo-four' }]
-    .map((c) => ({ ...c, id: 'emsubmit' }));
-  const result = await web.run(ctx);
-  assert.deepEqual(result.warnings, []);
-  assert.deepEqual(rotationInfo(logs), [
-    'editorialmanager.com/demo：另一个账号 2 篇',
-    'editorialmanager.com/demo：另一个账号此前登录被拒，跳过',
-    'editorialmanager.com/demo：另一个账号 2 篇',
-  ]);
-  assert.doesNotMatch(JSON.stringify(logs), /demo-|offline-/i);
-  restored();
 });

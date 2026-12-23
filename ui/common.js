@@ -169,7 +169,8 @@ export function watchUnread(root) {
 export function journalHead(g) {
   const n = g.items.length;
   const count = n > 1 ? `<span class="count">${L(`${n} 篇`, `${n} manuscripts`)}</span>` : '';
-  return `<header><h3 title="${esc(g.name)}">${esc(g.name)}</h3>${g.abbr ? `<span class="abbr">${esc(g.abbr)}</span>` : ''}${count}</header>`;
+  const account = g.accountLabel ? `<span class="account-label" title="${esc(g.accountLabel)}">· ${esc(g.accountLabel)}</span>` : '';
+  return `<header><h3 title="${esc(g.name)}">${esc(g.name)}</h3>${account}${g.abbr ? `<span class="abbr">${esc(g.abbr)}</span>` : ''}${count}</header>`;
 }
 
 /** 线条图标，来自 Lucide（ISC 许可）。 */
