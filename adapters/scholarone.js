@@ -69,11 +69,12 @@ class Session {
 }
 
 const credStamp = (cred) => `${cred.id}@${cred.savedAt}`;
+const rejectedAt = (st, site) => (cred, accountId) =>
+  st.rejected?.[site] === credStamp(cred) || st.rotationRejected?.[site + ':' + accountId] === cred.savedAt;
 
 async function credFor(ctx, site) {
   const st = await ctx.getState();
-  const cred = await renewalCredential(ctx, 'scholarone:' + site, st.tokens?.[site]?.login,
-    (c, accountId) => st.rejected?.[site] === credStamp(c) || st.rotationRejected?.[site + ':' + accountId] === c.savedAt);
+  const cred = await renewalCredential(ctx, 'scholarone:' + site, st.tokens?.[site]?.login, rejectedAt(st, site));
   if (!cred) throw needCredential(B('请打开一次该期刊的作者中心', "Open the journal's Author Center once"));
   return cred;
 }
@@ -202,17 +203,17 @@ async function collect(ctx, s, site, venue, start, warnings, temporary = false) 
 
 // 轮换使用独立窗口和表单，不能让临时令牌覆盖用户的作者中心令牌。
 async function rotateSite(ctx, site, venue, warnings) {
-  const token = (await ctx.getState()).tokens?.[site];
+  const state = await ctx.getState();
+  const token = state.tokens?.[site];
   const session = token && sessionOf(token);
   if (!session) return [];
   const groups = await rotate(ctx, {
-    platform: 'scholarone', hosts: [new URL(s1Url(site)).hostname], id: 'scholarone:' + site, owner: token.login, warnings,
+    platform: 'scholarone', hosts: [new URL(s1Url(site)).hostname], site, id: 'scholarone:' + site,
+    owner: token.login, rejected: rejectedAt(state, site), warnings,
     read: async (cred, login) => {
       const s = new Session(ctx);
       const key = site + ':' + login.accountId;
       try {
-        const state = await ctx.getState();
-        if (state.rejected?.[site] === credStamp(cred) || state.rotationRejected?.[key] === cred.savedAt) return [];
         let page;
         try {
           page = await submitLogin(s, site, await openLoginPage(s, site), cred);

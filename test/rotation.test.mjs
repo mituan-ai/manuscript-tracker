@@ -242,11 +242,14 @@ test('各主机按名补取，和已枚举的父域 Cookie 去重，恢复属性
   assert.equal(writes.mock.calls.filter(({ arguments: [q] }) => q.name === shared.name && !q.expirationDate).length, 2);
 });
 
+const rotationInfo = (logs) => logs.filter(([, level]) => level === 'info').map(([msg]) => pair(msg)[0]);
+
 test('开着站点或已移除不轮换，读取失败恢复，复核不通过要报错', async (t) => {
   const { ctx, mem, logs, reads, restored } = await emFixture(t);
   chrome.tabs.query = async () => [{ id: 7 }];
   const result = await web.run(ctx);
   assert.equal(result.retryLater, true);
+  assert.deepEqual(rotationInfo(logs), ['editorialmanager.com/demo：网站页面已打开，跳过轮换']);
   chrome.tabs.query = async () => [];
   mem.removedAccounts = { [(await loginOwner('em:demo', b.username)).accountId]: { id: 'em:demo' } };
   await web.run(ctx);
@@ -271,6 +274,7 @@ test('开着站点或已移除不轮换，读取失败恢复，复核不通过�
   reads.length = 0;
   await web.run(ctx);
   assert.ok(!reads.includes(b.username));
+  assert.deepEqual(rotationInfo(logs), ['editorialmanager.com/demo：网站页面已打开，跳过轮换']);
   assert.doesNotMatch(JSON.stringify(logs), /offline-b/);
   restored();
 });
@@ -380,7 +384,9 @@ async function alternateScholar(t, page, rejected = false) {
 }
 
 test('ScholarOne 轮换从首页进入空作者看板，只列说明和邮件时成功读取零篇', async (t) => {
-  const { seen, result, restored } = await alternateScholar(t, emptyDashboard);
+  const { seen, result, restored, logs } = await alternateScholar(t, emptyDashboard);
+  assert.deepEqual(rotationInfo(logs), ['demo：另一个账号 0 篇']);
+  assert.doesNotMatch(JSON.stringify(logs), /demo-one|demo-two|offline-/i);
   assert.deepEqual(seen, [a, b, a].map((c) => [c.username, 'AUTHOR_VIEW_MANUSCRIPTS', 'author']));
   assert.deepEqual(result.items.map((it) => it.manuscriptId), ['EX-1']);
   assert.deepEqual(result.warnings, []);
@@ -400,9 +406,14 @@ test('ScholarOne 有稿件队列但缺表时不能当作零篇，日志给出站
 });
 
 test('ScholarOne 拒绝临时登录时日志有错误码，不写网站回显的用户名和密码', async (t) => {
-  const { logs, result } = await alternateScholar(t, '', true);
+  const { ctx, logs, result } = await alternateScholar(t, '', true);
   assert.deepEqual(result.warnings, [rotationWarning]);
   assert.match(logs.find(([, level]) => level === 'warn')[0], /demo.*auth-rejected.*拒绝/);
+  assert.deepEqual(rotationInfo(logs), []);
+  const writes = t.mock.method(chrome.cookies, 'set');
+  assert.deepEqual((await scholarone.run(ctx)).warnings, []);
+  assert.deepEqual(rotationInfo(logs), ['demo：另一个账号此前登录被拒，跳过']);
+  assert.equal(writes.mock.callCount(), 0);
   assert.doesNotMatch(JSON.stringify(logs), /demo-two|offline-b/i);
 });
 
@@ -411,4 +422,19 @@ test('经典 EM 统一登录轮换失败时日志按刊定位，警告不变', a
   ctx.signIn = async () => { throw Error('Sign-in failed'); };
   assert.deepEqual((await web.run(ctx)).warnings, [rotationWarning]);
   assert.match(logs.find(([, level]) => level === 'warn')[0], /editorialmanager\.com\/demo.*Sign-in failed/);
+});
+
+test('经典 EM 每读完一个其他账号记一行篇数，先前被拒的账号只记跳过', async (t) => {
+  const { ctx, logs, restored } = await emFixture(t, 'emsubmit');
+  ctx.getCreds = async () => [a, b, { username: 'demo-three', rejected: true }, { username: 'demo-four' }]
+    .map((c) => ({ ...c, id: 'emsubmit' }));
+  const result = await web.run(ctx);
+  assert.deepEqual(result.warnings, []);
+  assert.deepEqual(rotationInfo(logs), [
+    'editorialmanager.com/demo：另一个账号 2 篇',
+    'editorialmanager.com/demo：另一个账号此前登录被拒，跳过',
+    'editorialmanager.com/demo：另一个账号 2 篇',
+  ]);
+  assert.doesNotMatch(JSON.stringify(logs), /demo-|offline-/i);
+  restored();
 });
