@@ -179,6 +179,7 @@ function detailHtml(it) {
     ${it.lastSeenAt ? `<div class="small muted">${L('上次确认', 'Last seen')} ${fmtDate(it.lastSeenAt)}</div>` : ''}
     ${timelineHtml(it)}
     <div class="row">${['elsevier', 'aps', 'ams'].includes(it.platform) ? `<button class="sm" data-tracked="${esc(it.key)}">${ICON.external}${L('去投稿网站查看', 'View on website')}</button>` : it.url ? `<a class="button sm" href="${esc(it.url)}" target="_blank">${ICON.external}${L('去投稿网站查看', 'View on website')}</a>` : ''}${it.manuscriptId ? `<button class="sm ghost" data-copy="${esc(it.manuscriptId)}">${L('复制稿件号', 'Copy ID')}</button>` : ''}${it.relation === 'resubmission' ? unlinkButton(it) : ''}${endActions(it)}
+      <button class="sm ghost danger" data-stop="${esc(it.key)}">${L('不再追踪', 'Stop tracking')}</button>
       <button class="sm ghost" data-report-item="${esc(it.key)}">${L('反馈这篇', 'Report this manuscript')}</button>
     </div>
   </div>`;
@@ -897,7 +898,7 @@ function renderSession(blk, id, family) {
   if (loginBlocked && granted) acts.push(`<button class="sm primary" type="button" data-login-grant="${id}">${L('允许', 'Allow')}</button>`);
   const target = missing || (family === 'pnas' ? 'www.pnascentral.org' : '');
   if (sessionOn && !granted) acts.push(`<button class="sm primary" type="button" data-session-on="${id}" data-site="${esc(target)}">${L('允许', 'Allow')}</button>`);
-  if (canSave && sessionOn) acts.push(c && id !== 'aip' ? `<button class="sm ghost" type="button" data-edit>${L('更换账号', 'Change account')}</button><button class="sm ghost danger" type="button" data-delete="${id}">${L('删除账号', 'Delete account')}</button>` : `<button class="sm ghost" type="button" data-edit>${L('填写账号', 'Add account')}</button>${c ? `<button class="sm ghost danger" type="button" data-delete="${id}">${L('删除通用账号', 'Delete shared account')}</button>` : ''}`);
+  if (canSave && sessionOn) acts.push(c && id !== 'aip' ? `<button class="sm ghost" type="button" data-edit>${L('更换账号', 'Change account')}</button><button class="sm ghost danger" type="button" data-delete="${id}">${id === 'emsubmit' ? L('移除账号', 'Remove account') : L('删除账号', 'Delete account')}</button>` : `<button class="sm ghost" type="button" data-edit>${L('填写账号', 'Add account')}</button>${c ? `<button class="sm ghost danger" type="button" data-delete="${id}">${L('删除通用账号', 'Delete shared account')}</button>` : ''}`);
   if (sessionOn || !ejp || family === 'aip' || target) acts.push(sessionOn ? `<button class="sm ghost danger" type="button" data-session-off="${id}">${L('断开', 'Disconnect')}</button>` : `<button class="sm primary" type="button" data-session-on="${id}" data-site="${esc(target)}">${L('连接', 'Connect')}</button>`);
   // 只能从期刊网站发起连接的期刊，保留按需查看的操作入口。
   if (!acts.length && ejp) acts.push(`<details class="howto"><summary>${L('添加方法', 'How to add')}</summary>${esc(L(...SESSION_SITES.aip.connectHint))}</details>`);
@@ -931,7 +932,7 @@ function renderCredSlots(card, fam) {
       ? `<b>${esc(c.username)}</b>${rejected ? ` · ${badText(L('密码被拒绝，请更新', 'Password rejected; please update it'))}` : ''}`
       : '';
     setHtml($('[data-acts]', slot), c
-      ? `<button class="sm ghost" type="button" data-edit>${L('更换', 'Change')}</button><button class="sm ghost danger" type="button" data-delete="${s.cred}">${L('删除', 'Delete')}</button>`
+      ? `<button class="sm ghost" type="button" data-edit>${L('更换', 'Change')}</button><button class="sm ghost danger" type="button" data-delete="${s.cred}">${c.exclusive != null ? L('移除', 'Remove') : L('删除', 'Delete')}</button>`
       : `<button class="sm${s.optional ? ' ghost' : ''}" type="button" data-edit>${L('填写', 'Add')}</button>`);
     // 密码被拒时直接展开表单，其余情况等你点「填写」「更换」
     const form = $('form', slot);
@@ -948,7 +949,7 @@ function renderCredSlots(card, fam) {
     : '');
   const overrides = Object.keys(creds).filter((k) => k.startsWith('scholarone:') && familyOfS1(k.slice(11), s1Clues(state)) === fam);
   setHtml($('[data-overrides]', card), overrides.length
-    ? `${L('单独账号：', 'Separate accounts: ')}${overrides.map((k) => `<code>${esc(k.slice(11))}</code>${state.s1Rejected?.includes(k.slice(11)) ? ` <span class="bad">${L('密码被拒绝，在该期刊网站登录一次即可更新', 'Password rejected; sign in on the journal site once to update it')}</span>` : ''} <button class="sm ghost danger" type="button" data-delete="${esc(k)}">${L('删除', 'Delete')}</button>`).join(' ')}`
+    ? `${L('单独账号：', 'Separate accounts: ')}${overrides.map((k) => `<code>${esc(k.slice(11))}</code>${state.s1Rejected?.includes(k.slice(11)) ? ` <span class="bad">${L('密码被拒绝，在该期刊网站登录一次即可更新', 'Password rejected; sign in on the journal site once to update it')}</span>` : ''} <button class="sm ghost danger" type="button" data-delete="${esc(k)}">${L('移除', 'Remove')}</button>`).join(' ')}`
     : '');
   // 单独账号被拒：展开「高级」，免得你找不到
   if (overrides.some((k) => state.s1Rejected?.includes(k.slice(11)))) $('details.adv', card).open = true;
@@ -975,7 +976,7 @@ function s1Html(site) {
     <div class="grow"><b>${esc(name)}</b><div class="small muted">ScholarOne · <code>${esc(site)}</code>${acct}</div></div>
     ${ungranted ? `<button class="sm" type="button" data-grant-s1="${esc(site)}">${L('允许', 'Allow')}</button>` : ''}
     ${familySelect('s1', site, familyOfS1(site, clues))}
-    ${own ? `<button class="sm ghost danger" type="button" data-delete="${esc(`scholarone:${site}`)}">${L('删除账号', 'Delete account')}</button>` : ''}
+    ${own ? `<button class="sm ghost danger" type="button" data-delete="${esc(`scholarone:${site}`)}">${L('移除', 'Remove')}</button>` : ''}
   </div>`;
 }
 
@@ -995,7 +996,7 @@ function webHtml(w) {
     <div class="grow"><b>${esc(w.journal)}</b><div class="small muted">${esc(w.host)}${account ? ' · <b>' + esc(account.username) + '</b>' : ''} · ${L(`${n} 篇`, `${n} manuscript${n === 1 ? '' : 's'}`)}${when ? ` · ${when}` : ''}</div></div>
     ${w.granted ? '' : `<button class="sm" type="button" data-grant>${L('允许后台更新', 'Allow background updates')}</button>`}
     ${code ? `<button class="sm ghost" type="button" data-edit>${account ? L('修改账号', 'Edit account') : L('填写账号', 'Add account')}</button>` : ''}
-    ${account ? `<button class="sm ghost danger" type="button" data-delete="${id}">${L('删除账号', 'Delete account')}</button>` : ''}
+    ${account ? `<button class="sm ghost danger" type="button" data-delete="${id}">${code ? L('移除账号', 'Remove account') : L('删除账号', 'Delete account')}</button>` : ''}
     ${familySelect('web', w.site, familyOfPage(w))}
     <a class="button sm ghost" href="${esc(w.url)}" target="_blank" rel="noopener">${L('打开', 'Open')}</a>
     <button class="sm ghost danger" type="button" data-remove-web>${L('移除', 'Remove')}</button>
@@ -1158,7 +1159,10 @@ async function onAccountClick(e) {
     if (t.closest('[data-em-site]')) render(false);
   }
   else if (t.matches('[data-delete]')) {
-    if (confirm(L('删除此账号？之后将不再使用它自动查询。', 'Delete this account? It will no longer be used for automatic checks.'))) await send('ui:deleteCred', { id: t.dataset.delete });
+    const id = t.dataset.delete;
+    const cred = state.creds.creds[id];
+    if (cred?.exclusive != null) confirmRemoval(id, cred);
+    else if (confirm(L('删除此账号？之后将不再使用它自动查询。', 'Delete this account? It will no longer be used for automatic checks.'))) await send('ui:deleteCred', { id });
   } else if (t.matches('[data-ids-add], [data-ids-edit]')) {
     const form = $('form[data-ids]', t.closest('.blk'));
     const edit = t.matches('[data-ids-edit]');
@@ -1232,7 +1236,38 @@ async function onAccountClick(e) {
 const freqLabel = (m) => (m === 240 ? L('每 4 小时（推荐）', 'Every 4 hours (recommended)') : m === 60 ? L('每 1 小时', 'Every hour') : L(`每 ${m / 60} 小时`, `Every ${m / 60} hours`));
 const IS_EDGE = /Edg\//.test(navigator.userAgent);
 
+function confirmRemoval(id, cred) {
+  const dialog = document.createElement('dialog');
+  dialog.id = 'removeAccount';
+  dialog.className = 'card';
+  dialog.setAttribute('aria-labelledby', 'removeTitle');
+  const n = cred.exclusive;
+  dialog.innerHTML = `<form method="dialog">
+    <b id="removeTitle">${L('移除账号', 'Remove account')} ${esc(cred.username)}?</b>
+    <label class="row"><input type="checkbox" id="removePapers" checked>${L(`同时移除它的 ${n} 篇稿件`, `Also remove its ${n} manuscript${n === 1 ? '' : 's'}`)}</label>
+    <div class="acts"><button class="sm" value="cancel" autofocus>${L('取消', 'Cancel')}</button>
+      <button class="sm danger" value="remove">${L('移除', 'Remove')}</button></div>
+  </form>`;
+  dialog.onclose = async () => {
+    const removePapers = $('#removePapers', dialog).checked;
+    dialog.remove();
+    if (dialog.returnValue !== 'remove') return;
+    const result = await send('ui:deleteCred', { id, savedAt: cred.savedAt, removePapers });
+    if (!result?.ok) toast(L('移除失败，请重试', 'Could not remove account. Try again.'));
+    await render();
+  };
+  document.body.append(dialog);
+  dialog.showModal();
+}
+
 function renderSettings() {
+  const removed = state.removedItems || [];
+  const box = $('#removedItems');
+  box.hidden = !removed.length;
+  const n = removed.length;
+  setHtml(box, !n ? '' : `<summary>${L(`已移除 ${n} 篇 · 恢复`, `${n} removed · Restore`)}</summary>` +
+    removed.map((it) => `<div class="set"><div class="txt">${esc([it.venue, it.manuscriptId, it.title].filter(Boolean).join(' · ') || it.key)}</div>
+      <button class="sm" data-restore="${esc(it.key)}">${L('恢复', 'Restore')}</button></div>`).join(''));
   const s = state.settings;
   $('#vaultWarning').hidden = !state.vaultError;
   $('#backupExport').disabled = state.vaultError;
@@ -1338,6 +1373,14 @@ $('#journals').addEventListener('keydown', (e) => {
   }
 });
 document.body.addEventListener('click', async (e) => {
+  const trackingButton = e.target.closest('[data-stop], [data-restore]');
+  if (trackingButton) {
+    const key = trackingButton.dataset.stop || trackingButton.dataset.restore;
+    const result = await send('ui:trackItem', { key, restore: !!trackingButton.dataset.restore });
+    if (!result?.ok) toast(L('操作失败，请重试', 'Could not update. Try again.'));
+    expanded.delete(key);
+    return render();
+  }
   const g = e.target.closest('[data-goto]');
   if (g) {
     if (location.hash === g.dataset.goto) route();

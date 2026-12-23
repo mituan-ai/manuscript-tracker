@@ -234,6 +234,11 @@
     details.logs { padding: 14px 22px; }
     details.logs summary { font-size: 13.5px; }
     #logs { margin-top: 12px; max-height: 360px; overflow: auto; font: 12px/1.7 var(--mono); white-space: pre-wrap; color: var(--muted); }
+    #removedItems .txt { overflow-wrap: anywhere; }
+    #removeAccount { width: min(380px, calc(100vw - 24px)); background: var(--card-solid); color: var(--text); }
+    #removeAccount::backdrop { background: rgba(0, 0, 0, .35); }
+    #removeAccount form { display: grid; gap: 16px; overflow-wrap: anywhere; }
+    #removeAccount .acts { display: flex; gap: 8px; justify-content: flex-end; }
     #logs .err { color: var(--bad); }
 
     @media (max-width: 900px) {
@@ -431,6 +436,7 @@
       <summary><span data-l="zh">运行日志</span><span data-l="en">Activity log</span></summary>
       <div id="logs"></div>
     </details>
+    <details class="card logs" id="removedItems" hidden></details>
   </section>
 
   <footer id="footer"></footer>

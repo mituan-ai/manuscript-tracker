@@ -254,3 +254,70 @@ test('「不是同一篇」：同一稿件从新来源出现时继承，旧来�
   const { items } = await chrome.storage.local.get('items');
   assert.deepEqual(items['scholarone:ja:EX-1'].unlinked, ['EX-2']);
 });
+
+test('不再追踪按键阻断再读及通知，恢复保留历史并重新接收更新', async () => {
+  const { trackItem } = await import('../lib/store.js');
+  const row = item('STOP', 'Submitted', { submittedAt: Date.now() });
+  await applyResults([row], { firstRun: false });
+  const history = mem.items[row.key].history;
+  await trackItem(row.key, false);
+  assert.deepEqual(await applyResults([{ ...row, status: 'Accepted' }], { firstRun: false }), []);
+  assert.equal(mem.items[row.key], undefined);
+  await trackItem(row.key, true);
+  assert.deepEqual(mem.items[row.key].history, history);
+  assert.ok(!mem.items[row.key].unseen);
+  assert.equal((await applyResults([{ ...row, status: 'Accepted' }], { firstRun: false })).length, 1);
+});
+
+test('移除账号后阻断独有稿和共享稿更新，其他账号照常更新', async (t) => {
+  t.after(() => { delete mem.removedAccounts; delete mem.accountLinks; });
+  const a = { accountId: 'a'.repeat(64), loginId: 'c'.repeat(64), shortName: 'one' };
+  const b = { accountId: 'b'.repeat(64), shortName: 'two' };
+  const shared = item('SHARED', 'Submitted'), only = item('ONLY', 'Submitted');
+  await applyResults([{ ...shared, owner: a }, { ...only, owner: a }], { firstRun: true });
+  await applyResults([{ ...shared, owner: b }], { firstRun: true });
+  assert.deepEqual(mem.items[shared.key].owners, [a, b]);
+  const { removeOwned } = await import('../lib/accounts.js');
+  mem.removedAccounts = { [a.loginId]: 'scholarone' };
+  removeOwned(mem.items, mem.accountLinks, a.loginId, true);
+  assert.equal(mem.items[only.key], undefined);
+  assert.deepEqual(mem.items[shared.key].owners, [b]);
+  const update = (owner) => applyResults([shared, only].map((it) => ({ ...it, owner, status: 'Accepted' })), { firstRun: false });
+  assert.deepEqual(await update({ accountId: a.accountId }), []);
+  assert.equal(mem.items[only.key], undefined);
+  assert.equal(mem.items[shared.key].status, 'Submitted');
+  assert.equal((await update(b)).length, 1);
+});
+
+test('不再追踪同时移走已折叠的同版来源，逐篇恢复且不动其他版本', async () => {
+  const { trackItem } = await import('../lib/store.js');
+  const s1 = item('DEMO-77', 'Submitted', { venue: 'Demo' });
+  const rex = { ...s1, key: 'rex:DEMO-77', platform: 'rex' };
+  const revision = item('DEMO-77.R1', 'Submitted', { venue: 'Demo' });
+  await applyResults([s1, rex, revision], { firstRun: true });
+  await trackItem(s1.key, false);
+  assert.ok(!mem.items[rex.key] && mem.items[revision.key]);
+  assert.deepEqual(await applyResults([{ ...rex, status: 'Rejected' }], { firstRun: false }), []);
+  await trackItem(s1.key, true);
+  assert.equal(mem.items[rex.key].status, 'Submitted');
+});
+
+for (const [id, platform, site] of [['emsubmit', 'web', 'editorialmanager.com/demo'], ['scholarone:demo', 'scholarone', 'demo']]) {
+  test(id + ' 借会话只跳过已删除键，已识别的其他账号仍可读同键', async (t) => {
+    t.after(() => { delete mem.removedAccounts; });
+    const row = (manuscriptId) => ({ platform, site, manuscriptId, key: [platform, site, manuscriptId].join(':'),
+      submittedAt: Date.now(), status: 'Submitted' });
+    const old = row('OLD-7'), fresh = row('NEW-8');
+    const a = { accountId: 'a'.repeat(64) }, b = { accountId: 'b'.repeat(64) };
+    mem.items = {};
+    mem.removedAccounts = { [a.accountId]: { id, keys: [old.key] } };
+    const read = (rows) => applyResults(rows, { firstRun: false });
+    assert.deepEqual(await read([{ ...fresh, owner: a }]), []);
+    const changes = await read([old, fresh]);
+    assert.deepEqual(changes.map((c) => c.item.key), [fresh.key]);
+    assert.equal(mem.items[old.key], undefined);
+    assert.equal(mem.items[fresh.key].owners, undefined);
+    await read([{ ...old, owner: b }]);
+    assert.deepEqual(mem.items[old.key].owners, [b]);
+  });
+}

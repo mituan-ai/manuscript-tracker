@@ -11,6 +11,7 @@
 // 安全：只允许两种登录页、首页和作者看板。
 // 各站点的账号相互独立：某个站点拒绝了密码，只停这个站点，直到你更新它的密码。
 
+import { loginOwner } from '../lib/accounts.js';
 import { needCredential, authRejected, needHuman, parseError } from '../lib/errors.js';
 import { B, prefixB } from '../lib/i18n.js';
 import { formWith, assertCredentialOrigin, sleep, throwIfDown } from '../lib/http.js';
@@ -103,6 +104,7 @@ async function submitLogin(s, site, p, cred) {
   );
   if (r.kind === 'login') throw authRejected(r.loginError || B('ScholarOne 拒绝了账号或密码', 'ScholarOne rejected the account or password'));
   if (!r.roleId && r.kind !== 'dashboard') throw needHuman(B(`登录后要你处理一下：请打开 ${s1Url(site)}`, `Something needs your attention after sign-in: open ${s1Url(site)}`));
+  r.login = await loginOwner(cred.id, cred.username);
   return r;
 }
 
@@ -117,12 +119,14 @@ async function loginWindow(ctx, s, site, cred) {
   }
   s.tabMode = true;
   const page = await waitWorker(s.worker, async (w) => (w.page && /^(menu|dashboard)$/.test(w.page.kind) ? w.page : null));
-  return ctx.extract('s1Page', page.html, page.url);
+  const home = await ctx.extract('s1Page', page.html, page.url);
+  if (s.worker.attempts) home.login = await loginOwner(cred.id, cred.username);
+  return home;
 }
 
 async function saveTokens(ctx, site, page) {
   if (!page?.pairs?.length || !page.roleId) return;
-  await ctx.updateState((st) => ({ ...st, tokens: { ...st.tokens, [site]: { pairs: page.pairs, roleId: page.roleId, at: Date.now() } } }));
+  await ctx.updateState((st) => ({ ...st, tokens: { ...st.tokens, [site]: { pairs: page.pairs, roleId: page.roleId, login: page.login, at: Date.now() } } }));
 }
 
 /** 用保存的令牌打开作者看板；会话已失效时返回 null。 */
@@ -130,7 +134,17 @@ async function tryTokens(ctx, s, site) {
   const tok = (await ctx.getState()).tokens?.[site];
   if (!tok?.pairs || !tok.roleId) return null;
   const dash = await s.page(s1Url(site), formWith(tok.pairs, { ...DASH, XIK_CUR_ROLE_ID: tok.roleId }));
-  return dash.kind === 'dashboard' ? dash : null;
+  if (dash.kind !== 'dashboard') return null;
+  dash.login = sameSessionLogin(tok, dash);
+  return dash;
+}
+
+// 同一账号重新登录后 XIK_CUR_USER_ID 也会变，只用来核对本刊的两页是否属于同一会话。
+const sessionOf = (page) => page.pairs?.find(([name]) => name === 'XIK_CUR_USER_ID')?.[1]?.trim();
+
+export function sameSessionLogin(previous, page) {
+  const session = sessionOf(page);
+  return session && previous?.login && sessionOf(previous) === session ? previous.login : undefined;
 }
 
 /** 从作者看板（或登录后的首页）出发，读完所有队列：有决定的、修改中的、合著的……跳过草稿和邮件。 */
@@ -144,12 +158,15 @@ async function collect(ctx, s, site, venue, start, warnings) {
   // 页面顶部的期刊名记下来：这本期刊没有稿件时，账号页也能据此判断它归哪家出版社
   const name = dash.journal || start.journal;
   if (name) await ctx.updateState((st) => (st.names?.[site] === name ? st : { ...st, names: { ...st.names, [site]: name } }));
+  const initial = sessionOf(start);
+  const session = sessionOf(dash) || initial;
+  const owner = initial && initial !== session ? undefined : start.login;
   const rows = dash.rows.map((r) => ({ ...r, queue: null }));
   let last = dash;
   for (const q of dash.queues.filter((x) => !x.skip)) {
     await sleep(600);
     const p = await s.page(last.action || url, formWith(last.pairs, { ...DASH, MS_LIST_TO_DISPLAY: q.value }));
-    if (p.kind !== 'dashboard') {
+    if (p.kind !== 'dashboard' || (session && sessionOf(p) && sessionOf(p) !== session)) {
       warnings.push(prefixB(site, B('部分队列未能读取', 'Some queues could not be read')));
       ctx.log(B(`${site}：队列「${q.name}」没有打开（${p.kind}）`, `${site}: could not open ${q.name} (${p.kind})`), 'error');
       continue;
@@ -157,7 +174,7 @@ async function collect(ctx, s, site, venue, start, warnings) {
     rows.push(...p.rows.map((r) => ({ ...r, queue: q.name })));
     last = p;
   }
-  await saveTokens(ctx, site, { pairs: last.pairs, roleId: last.roleId || dash.roleId });
+  await saveTokens(ctx, site, { pairs: last.pairs, roleId: last.roleId || dash.roleId, login: owner });
 
   const seen = new Set();
   return rows
@@ -165,6 +182,7 @@ async function collect(ctx, s, site, venue, start, warnings) {
     .map((r) => ({
       key: `scholarone:${site}:${r.id}`,
       platform: 'scholarone',
+      ...(owner && { owner }),
       site,
       venue,
       manuscriptId: r.id,
