@@ -9,7 +9,7 @@ import { credentialOriginOk } from '../lib/http.js';
 import { stageOf } from '../lib/normalize.js';
 import { cleanVault, newItems } from '../lib/backup.js';
 import { NATIVE_HOSTS } from '../lib/scan.js';
-import { pageSummary } from '../lib/report.js';
+import { buildReport, pageSummary } from '../lib/report.js';
 
 const origin = 'https://www.dovepress.com';
 const list = origin + '/script_status.php';
@@ -123,6 +123,106 @@ test('Dove 缺标题、稿号或分组拒绝整页，诊断只留出错块的标
     assert.doesNotMatch(ctx.state.failure.outline, /body|h1|html-submission/);
     assert.doesNotMatch(JSON.stringify([ctx.state.failure, pageSummary(doc(page), list)]), /SECRET|Hidden|Private|Accepted|Logout/);
   }
+});
+
+const table = (rows) => '<table><tbody>' + rows.map(([label, value, cell = 'td']) =>
+  `<tr><${cell}>${label}</${cell}><td><p>${value}</p></td></tr>`).join('') + '</tbody></table><div></div>';
+
+test('Dove 表格从相邻单元格读五个字段，已有编号优先于表格和链接', async () => {
+  const rows = table([
+    ['<h2><a href="?id=700">Manuscript No.:</a></h2>', 'DEMO-701'],
+    ['<h2>Manuscript Title</h2>', 'Demo label test'],
+    ['<h2>Journal Name</h2>', '<a href="?id=702">Demo venue</a>'],
+    ['<h2>Date of Submission</h2>', '2026-03-12'],
+    ['<h2>Current Status:</h2>', '2a - Demo'],
+    ['<h2>Author</h2>', 'Demo person'], ['<h2>Type</h2>', 'Demo type'], ['<h2>More</h2>', 'Demo value'],
+  ]);
+  const ctx = context(board(2, block('peer_review', rows) + block('revision', rows + '<button data-submission_id="703"></button>')));
+  const { items } = await dove.run(ctx);
+  assert.deepEqual(items.map((it) => it.manuscriptId), ['DEMO-701', '703']);
+  const { title, venue, submittedAt, status } = items[0];
+  assert.deepEqual([title, venue, submittedAt, status], ['Demo label test', 'Demo venue', new Date(2026, 2, 12).getTime(), '2a - Demo']);
+  assert.deepEqual(ctx.calls, [[list, 'GET', undefined]]);
+});
+
+test('Dove 表格识别表头、加粗和纯文字，缺号时只读本站标签链接', async () => {
+  const sample = (label, href) => block('in_progress', table([
+    [`<h3><a href="${href}">${label}</a></h3>`, 'EX-41', 'th'],
+    ['<strong>Paper Title</strong>', 'Demo table'], ['Journal', 'Demo journal', 'th'],
+    ['Submitted on', '2026-02-04'], ['Submission Status', '1f'],
+  ]));
+  for (const [label, href, id] of [
+    ...['Manuscript ID', 'Manuscript Number', 'Submission ID', 'Paper ID'].map((l) => [l, '?id=42', 'EX-41']),
+    ['Reference', '/view?submission_id=43', '43'], ['Reference', list + '?manuscript_id=EX-44', 'EX-44'],
+    ['Reference', '?id=45', '45'],
+  ]) {
+    const ctx = context(board(1, sample(label, href)));
+    const { items: [it] } = await dove.run(ctx);
+    assert.deepEqual([it.manuscriptId, it.title, it.venue, it.submittedAt, it.status],
+      [id, 'Demo table', 'Demo journal', new Date(2026, 1, 4).getTime(), '1f']);
+    assert.equal(ctx.calls.length, 1);
+  }
+});
+
+test('Dove 左列 h2 链接可作标题，明确的 Title 优先，字段名不能作标题', async () => {
+  const sample = (linked, extra = []) => context(board(1, block('peer_review', table([
+    [`<h2><a href="?submission_id=731">${linked}</a></h2>`, 'Demo journal or author'],
+    ['<h2>Current Status</h2>', '2a'], ...extra,
+  ]))));
+  const linked = 'Private synthetic heading for a sample';
+  const { items: [item] } = await dove.run(sample(linked));
+  assert.equal(item.manuscriptId, '731');
+  assert.equal(item.title, linked);
+  const explicit = await dove.run(sample(linked, [['<h2>Title</h2>', 'Explicit demo']]));
+  assert.equal(explicit.items[0].title, 'Explicit demo');
+  for (const label of ['Manuscript No.:', 'Journal Name', 'Date of Submission', 'Submission Status', 'Authors'])
+    await assert.rejects(dove.run(sample(label)), /title/);
+});
+
+test('Dove 链接标题、短文本及长文本均不进入本地诊断和报告', async () => {
+  const page = board(1, block('peer_review', table([
+    ['<h2><a href="/view">Hidden synthetic heading</a></h2>', 'Private journal'],
+    ['<h2>Hidden short</h2>', 'Private author'],
+    ['<h2>Hidden long heading in first column</h2>', 'Private value'],
+    ['<h2><a href="/info">Journal</a></h2>', 'Private journal'],
+    ['<h2>Status</h2>', 'Private status'],
+    ['<h2>Title: Hidden inline</h2>', 'Private value'],
+  ])));
+  const ctx = context(page);
+  await assert.rejects(dove.run(ctx), /manuscriptId/);
+  assert.deepEqual(ctx.state.failure.labels, ['[link]', '[text]', '[text]', '[link]', 'Status', '[text]']);
+  chrome.runtime = { getManifest: () => ({ version: '1' }) };
+  chrome.storage = { local: { get: async () => ({ 'state:dove': ctx.state }) } };
+  const state = { adapters: [dove], items: {}, settings: {}, platforms: { dove: { status: 'parse-error' } } };
+  const report = await buildReport(state, [pageSummary(doc(page), list)]);
+  assert.deepEqual(report.platforms.dove.failure.labels, ctx.state.failure.labels);
+  assert.doesNotMatch(JSON.stringify([ctx.state.failure, report]), /Private|Hidden/);
+  // 旧诊断可能仍有原文，构建报告时也要拦截。
+  ctx.state.failure.labels = ['Hidden synthetic heading', 'Journal Name'];
+  assert.deepEqual((await buildReport(state)).platforms.dove.failure.labels, ['[text]', 'Journal Name']);
+});
+
+test('Dove 表格缺字段时不拿标签当标题，诊断只留脱敏的左列，最多 12 个、各 40 字符', async () => {
+  const html = table([
+    ['<h2><a href="//www.dovepress.com.invalid/?id=123">Reference 123</a></h2>', 'PrivateID'],
+    ['<h2>Unknown Title</h2>', 'PrivateTitle'],
+    ['<h2>Contact fake123@example.invalid</h2>', '<a href="?submission_id=99">PrivatePerson</a>'],
+    ['<h2>' + 'Long label '.repeat(6) + '</h2>', 'PrivateValue'],
+    ...Array(8).fill(['<h2>Extra</h2>', 'PrivateExtra']), ['<h2>Overflow</h2>', 'PrivateLast'],
+  ]);
+  const ctx = context(board(1, block('peer_review', html)));
+  await assert.rejects(dove.run(ctx), /title, manuscriptId/);
+  const { labels, outline } = ctx.state.failure;
+  assert.match(outline, /table/);
+  assert.deepEqual(labels.slice(0, 4), ['[link]', '[text]', '[text]', '[text]']);
+  assert.equal(labels.length, 12);
+  assert.ok(labels.every((label) => label.length <= 40));
+  chrome.runtime = { getManifest: () => ({ version: '1' }) };
+  chrome.storage = { local: { get: async () => ({ 'state:dove': ctx.state }) } };
+  const report = await buildReport({ adapters: [dove], items: {}, settings: {}, platforms: { dove: { status: 'parse-error' } } });
+  assert.deepEqual(report.platforms.dove.failure.labels, labels);
+  assert.doesNotMatch(JSON.stringify([ctx.state.failure, report.platforms.dove.failure], (k, v) => k === 'at' ? undefined : v),
+    /Private|Overflow|fake|invalid|123|submission_id/);
 });
 
 test('Dove 跳回 login_required.php 或列表出现登录表单都触发一次续登', async () => {

@@ -787,6 +787,26 @@ try {
     console.log('✓ IEEE Publishing Portal 未保存账号时引导到 IEEE 卡，已保存时不显示入口，两种情况都跳过通用识别');
   }
 
+  {
+    const kind = 'aps';
+    const shapes = () => sw.evaluate(async () => (await chrome.storage.local.get('apsInputShapes')).apsInputShapes);
+    const before = ['BX10234R1 Demo-Test'];
+    assert.ok((await send('setIds', { kind, append: true, text: 'Demo-Test　bx10234r1' })).ok);
+    await idle();
+    assert.deepEqual((await send('getIds', { kind })).lines, before);
+    await open('accounts/aps');
+    await p.click('[data-blk="ids:aps"] [data-ids-edit]');
+    await p.fill('form[data-ids=aps] textarea', 'ZZ12345');
+    await p.click('form[data-ids=aps] [data-submit]');
+    await waitUntil(async () => (await shapes())?.length, () => '未记录 APS 错行形状');
+    assert.deepEqual(await shapes(), ['AA99999']);
+    assert.deepEqual((await send('getIds', { kind })).lines, before);
+    assert.ok((await send('setIds', { kind, before, text: '' })).ok);
+    await idle();
+    assert.deepEqual(await shapes(), []);
+    console.log('✓ APS 修改稿与姓在前可保存，错误编辑只记形状，保留原列表，保存后清除诊断');
+  }
+
   const ids = ['AA-10000', 'BB-20000', 'CC-30000'];
   const add = (text) => send('setIds', { kind: 'iop', text, append: true });
   const results = await Promise.all(ids.map(add));

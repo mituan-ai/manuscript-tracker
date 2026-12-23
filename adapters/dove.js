@@ -22,7 +22,7 @@ async function submissions(ctx, tabId) {
   if (page.kind === 'verification') throw verify();
   if (page.kind === 'incomplete') throw parseError(B('Dove 稿件列表不完整', 'Incomplete Dove manuscript list'));
   if (page.kind === 'fields') {
-    await ctx.setState({ failure: { at: Date.now(), reason: 'fields', outline: page.outline } });
+    await ctx.setState({ failure: { at: Date.now(), reason: 'fields', outline: page.outline, labels: page.labels } });
     const names = page.missing.join(', ');
     throw parseError(B('Dove 稿件缺少字段 ' + names, 'Missing Dove fields ' + names));
   }
