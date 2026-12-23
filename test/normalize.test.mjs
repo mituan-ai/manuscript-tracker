@@ -1,7 +1,7 @@
 // 状态归类、日期、合并逻辑和导出。不依赖真实样本。
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { stageOf, parseDate, fmtDate, baseManuscriptId, titleMatch } from '../lib/normalize.js';
+import { stageOf, parseDate, fmtDate, baseManuscriptId, titleMatch, workId, duplicatePairs } from '../lib/normalize.js';
 import { prepareItems, isActive, toMarkdown } from '../ui/common.js';
 import { setLang } from '../lib/i18n.js';
 
@@ -302,6 +302,29 @@ test('ScholarOne 有详情时隐藏 Author Portal 的重复条目', () => {
     'rex:MM-000001': { platform: 'rex', manuscriptId: 'MM-000001', status: 'In Review' },
   });
   assert.deepEqual(items.map((i) => i.key).sort(), ['rex:MM-000001', 'scholarone:tii:TII-26-0001.R1']);
+});
+
+test('ReX 修改稿只有 UUID 时按刊号或刊名和规范化标题合并，保留 ScholarOne 稿号与状态', () => {
+  const uuid = '12345678-abcd-4000-8000-123456789abc';
+  const draft = { key: 'rex:id:' + uuid, platform: 'rex', manuscriptId: uuid, status: 'In Revision',
+    title: 'Synthetic Study — Part 1', venue: 'Journal of Examples', extra: { productCode: 'T-ASE' } };
+  const original = { key: 'scholarone:t-ase:T-ASE-2099-0001', platform: 'scholarone', manuscriptId: 'T-ASE-2099-0001',
+    title: 'synthetic study:  PART 1', venue: 't-ase', status: 'Revise and Resubmit (01-Jan-2099) / a revision has been started' };
+  for (const paper of [original, { ...original, site: 'other-site', venue: 'JOURNAL OF EXAMPLES' }]) {
+    assert.equal(duplicatePairs([draft, paper]).get(draft), paper);
+    for (const pair of [[draft, paper], [paper, draft]]) {
+      const items = prepareItems(Object.fromEntries(pair.map((it) => [it.key, it])));
+      assert.deepEqual(items.map((it) => [it.key, it.manuscriptId, it.status]), [[paper.key, paper.manuscriptId, paper.status]]);
+    }
+  }
+  const separate = (a, b) => assert.equal(prepareItems({ [a.key]: a, [b.key]: b }).length, 2);
+  for (const patch of [{ title: 'Synthetic Study Part 2' }, { title: '' }, { site: 'other', venue: 'Other Journal' },
+    { status: 'Accepted' }, { status: 'Under Review' }, { status: 'Major Revision / a revision has been submitted' },
+    { manualEnd: { status: original.status, stage: 'expired' } }, { unlinked: [workId(draft)] }])
+    separate(draft, { ...original, ...patch });
+  separate({ ...draft, unlinked: [workId(original)] }, original);
+  separate({ ...draft, manuscriptId: 'T-ASE-2099-0002' }, original);
+  assert.equal(duplicatePairs([draft, original, { ...original, manuscriptId: 'T-ASE-2099-0003' }]).size, 0);
 });
 
 test('Markdown 导出按论文分组，标题跟随界面语言', () => {

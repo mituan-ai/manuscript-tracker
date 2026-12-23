@@ -241,6 +241,21 @@ test('ScholarOne 汇总站先收录：期刊站后来收录同一版只接过未
   assert.ok(!mem.items[broker.key].unseen);
 });
 
+test('ReX 修改稿先入库时 ScholarOne 不重复提醒，停止追踪时两条一起移走', async () => {
+  const { trackItem } = await import('../lib/store.js');
+  const uuid = '99999999-0000-4000-8000-111111111111';
+  const draft = { key: 'rex:id:' + uuid, manuscriptId: uuid, platform: 'rex', title: 'Synthetic Revision',
+    status: 'In Revision', submittedAt: Date.now(), extra: { productCode: 'TII' } };
+  const paper = item('TII-2099-003', 'Major Revision', { title: draft.title, submittedAt: draft.submittedAt });
+  assert.equal((await applyResults([draft], { firstRun: false })).length, 1);
+  assert.deepEqual(await applyResults([paper], { firstRun: false }), []);
+  assert.ok(mem.items[paper.key].unseen && !mem.items[draft.key].unseen);
+  await trackItem(paper.key, false);
+  assert.ok(!mem.items[paper.key] && !mem.items[draft.key]);
+  await trackItem(paper.key, true);
+  assert.ok(mem.items[paper.key] && mem.items[draft.key]);
+});
+
 test('没有投稿日期及旧稿近期更新不触发新稿提醒', async () => {
   const old = item('old', 'Under Review', { submittedAt: Date.now() - 60 * DAY, updatedAt: Date.now() });
   assert.deepEqual(await applyResults([old, item('undated', 'Submitted')], { firstRun: false }), []);
