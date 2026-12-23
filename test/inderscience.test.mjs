@@ -7,7 +7,7 @@ import './fake.mjs';
 import inderscience from '../adapters/inderscience.js';
 import { EXTRACTORS } from '../lib/extract.js';
 import { platformOrigins, connectionOrigins, queryOrigins, sessionSiteOf, SESSION_SITES } from '../lib/hosts.js';
-import { SIGN_IN_FAILED } from '../lib/worker.js';
+import { SIGN_IN_FAILED, signInWindow, onWorkerAttempt, onWorkerPage } from '../lib/worker.js';
 import { credentialOriginOk } from '../lib/http.js';
 import { stageOf } from '../lib/normalize.js';
 import { cleanVault } from '../lib/backup.js';
@@ -97,6 +97,42 @@ test('Inderscience 会话失效只尝试一次，错密、超时和无账号分�
     };
     await assert.rejects(inderscience.run(ctx), { code: 'need-human', message: /请登录一次 Inderscience/ });
     assert.equal(windows, 1);
+  }
+});
+
+test('Inderscience 提交后跳到裸域登录页只回查一次 www，确认成功即关窗，否则仍处理拒绝和验证', async (t) => {
+  t.mock.method(globalThis, 'setTimeout', (fn) => setImmediate(fn));
+  t.after(() => { delete chrome.windows; delete chrome.tabs; });
+  for (const [html, last] of [[empty], [table(row('DEMO-901', 'Screening'))], [login, 'rejected'], [login, 'verification']]) {
+    const ctx = context(login);
+    const events = [];
+    const pages = ['login', 'login', 'login', last];
+    chrome.windows = {
+      create: async () => ({ id: 6, tabs: [{ id: 7 }] }),
+      remove: async () => events.push('close'),
+    };
+    chrome.tabs = { get: async (id) => {
+      const kind = pages.shift();
+      if (!kind) return null;
+      const url = (pages.length === 3 ? host : bare) + '/index.php';
+      onWorkerPage(id, { kind, url });
+      if (kind === 'login' && onWorkerAttempt(id)) events.push('submit');
+      return { url, status: 'complete' };
+    } };
+    ctx.getCred = async () => ({ username: 'demo', password: 'offline' });
+    ctx.signIn = (opts) => signInWindow(ctx, opts);
+    ctx.request = async (url) => {
+      events.push(url);
+      return { url, status: 200, text: events.length === 1 ? login : html };
+    };
+    if (last === 'verification') await assert.rejects(inderscience.run(ctx), { code: 'need-human', windowId: 6 });
+    else if (last === 'rejected') await assert.rejects(inderscience.run(ctx), { code: 'auth-rejected' });
+    else {
+      const { items } = await inderscience.run(ctx);
+      assert.deepEqual(items.map((item) => item.manuscriptId), html === empty ? [] : ['DEMO-901']);
+      assert.equal(pages.length, 2);
+    }
+    assert.deepEqual(events, [list, 'submit', list, ...(last === 'verification' ? [] : ['close'])]);
   }
 });
 

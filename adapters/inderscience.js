@@ -82,10 +82,15 @@ export default {
   },
   async run(ctx) {
     await requireAccess('inderscience', B('请允许访问 Inderscience', 'Allow access to Inderscience'));
-    const result = await submissions(ctx, (url) => ctx.request(url, { allowDown: true })) || await ctx.signIn({
+    const readWww = () => submissions(ctx, (url) => ctx.request(url, { allowDown: true }));
+    let checkedWww = false;
+    const result = await readWww() || await ctx.signIn({
       credId: 'inderscience', url: INDERSCIENCE + '/index.php', label: 'Inderscience', maxAttempts: 1,
       timeoutError: () => parseError(B('等待 Inderscience 登录超时', 'Inderscience sign-in timed out')),
       ready: async (w) => {
+        // 两个主机的会话独立。www 提交后可能跳回裸域登录页，先查一次 www 的作者列表。
+        if (w.attempts && !checkedWww && ['login', 'rejected'].includes(w.page?.kind) &&
+            SESSION_SITES.inderscience.pages.test(w.page.url) && new URL(w.page.url).origin !== INDERSCIENCE) return true;
         if (w.page?.kind === 'rejected' && w.attempts) throw authRejected();
         if (w.page?.kind === 'missing-form' || w.page?.kind === 'rejected') {
           const tab = await chrome.tabs.sendMessage(w.tabId, { type: 'tracker:html' }).catch(() => null);
@@ -97,6 +102,12 @@ export default {
       check: async (w) => {
         try {
           if (!SESSION_SITES.inderscience.pages.test(w.page?.url)) return SIGN_IN_FAILED;
+          if (w.page.kind === 'login' || w.page.kind === 'rejected') {
+            checkedWww = true;
+            const result = await readWww();
+            if (!result && w.page?.kind === 'rejected') throw authRejected();
+            return result;
+          }
           const origin = new URL(w.page.url).origin;
           return await submissions(ctx, (url) => ctx.request(() => inWindow(w.tabId, url)), origin) || SIGN_IN_FAILED;
         } catch (e) {
