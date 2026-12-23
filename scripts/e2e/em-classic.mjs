@@ -48,6 +48,19 @@ export async function classicEm({ ctx, sw, p, open, send, waitUntil, idle }) {
   await ctx.addInitScript(() => addEventListener('message', (e) => { if (e.data === 'author') console.log('classic-author'); }));
   ctx.on('console', (m) => { if (m.text() === 'classic-author') attempts.push(mode); });
   await ctx.route(origin + '**', routePage);
+  const site = 'editorialmanager.com/cell-reports';
+  const status = 'Transfer Pending';
+  await send('webAdd', { url: origin + 'cell-reports/list', family: 'elsevier', rows: [{ id: 'C-1', status }] });
+  const stage = () => p.evaluate(async () => {
+    const { resolveItems } = await import('../lib/normalize.js');
+    const { items } = await chrome.runtime.sendMessage({ type: 'ui:state' });
+    return resolveItems(items).find((it) => it.manuscriptId === 'C-1').stage;
+  });
+  assert.equal(await stage(), 'rejected');
+  assert.equal((await send('manualEnd', { key: 'web:' + site + ':C-1', status, stage: 'expired' })).ok, false);
+  await send('setFamily', { site, family: 'springer-nature' });
+  assert.equal(await stage(), 'unknown');
+  await send('webRemove', { site });
   await send('webAdd', { url: origin + 'local/Default.aspx', journal: 'Local', family: 'other-publishers', rows: [] });
   const tab = await ctx.newPage();
   const manual = async (url) => {

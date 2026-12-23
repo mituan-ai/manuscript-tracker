@@ -46,7 +46,7 @@ import { withTimeout } from './lib/timeout.js';
 import { openPanel } from './ui/common.js';
 import { serial, DEFAULT_SETTINGS, getSettings, saveSettings, getPlatformState, patchPlatformState, updatePlatformState, setPlatformStatus, snapshot, applyResults, trackItem, markSeen, setManualEnd, deleteItems, updateItems, clearLocal, log } from './lib/store.js';
 import { getWorker, isWorkerTab, onWorkerPage, onWorkerAttempt, closeAllWorkers, closeHandedWindow, signInWindow } from './lib/worker.js';
-import { stageOf, STAGES, resolveItems, workId, sameSubmission, duplicatePairs, canNotify } from './lib/normalize.js';
+import { stageOf, STAGES, resolveItems, withWebFamilies, workId, sameSubmission, duplicatePairs, canNotify } from './lib/normalize.js';
 import { familyOf, familyOfS1, s1ProblemFamily, makeS1Clues, FAMILY_CHOICES, ACCOUNT_LABEL, PLATFORM_NAME, needsYou, problems } from './lib/view.js';
 import { L, B, loc, pair, mapB, setLang, resolveLang } from './lib/i18n.js';
 
@@ -255,7 +255,8 @@ async function runPlatform(id, { reason = '定时', families, scheduled } = {}) 
     // 程序异常（不是平台返回的已知情况）带上调用栈，诊断报告里能定位到代码
     await ctx.log(mapB(e.message, (t, l) => (l === 'zh' ? `失败（${code}）：${t}` : `Failed (${code}): ${t}`)), 'error', code === 'error' ? e.stack : undefined);
     // 要你处理时通知：刚变成要处理的时候、或又开了一个等你验证的窗口（同样的问题不每轮都通知）
-    const { items = {} } = await chrome.storage.local.get('items');
+    const stored = await chrome.storage.local.get(['items', 'state:web']);
+    const items = withWebFamilies(stored.items, stored['state:web']?.pages);
     if (!before && ctx.alive() && needsYou(id, now, items) && (e.windowId || !needsYou(id, prev, items) || prev.status !== code)) await notifyAttention(adapter, e);
     if (code === 'error') console.error(e);
   } finally {
@@ -310,8 +311,8 @@ async function notifyChanges(changes) {
   if (!(await getSettings()).notify) return log(B('通知', 'Notify'), B(`${changes.length} 处变化，通知已关闭`, `${changes.length} changes; notifications off`));
   // 和列表一样：同一篇稿件在两处都有时（IEEE Author Portal 和 ScholarOne、通用识别和专门支持的平台）只按一处通知；
   // 已经重投、交了修改稿的旧记录不再通知（它的变化你不用处理，新的那条才是当前进度）
-  const all = await chrome.storage.local.get(['items', 'accountLinks', 'removedAccounts']);
-  const { items = {} } = all;
+  const all = await chrome.storage.local.get(['items', 'accountLinks', 'removedAccounts', 'state:web']);
+  const items = withWebFamilies(all.items, all['state:web']?.pages);
   const shown = new Map(resolveItems(items).filter(canNotify).map((i) => [i.key, i.manuscriptId]));
   const total = changes.length;
   changes = changes.filter((c) => shown.has(c.item.key));
@@ -381,7 +382,9 @@ async function journalActions(st, items) {
 }
 
 async function updateBadge() {
-  const { items = {}, platforms = {}, 'state:aip': journals = {} } = await chrome.storage.local.get(['items', 'platforms', 'state:aip']);
+  const stored = await chrome.storage.local.get(['items', 'platforms', 'state:aip', 'state:web']);
+  const { platforms = {}, 'state:aip': journals = {} } = stored;
+  const items = withWebFamilies(stored.items, stored['state:web']?.pages);
   const unseen = resolveItems(items).filter((i) => i.unseen && canNotify(i)).length;
   const attention = Object.entries(platforms).some(([id, p]) => id !== 'aip' && needsYou(id, p, items)) || (await journalActions(journals, items)).length;
   await chrome.action.setBadgeBackgroundColor({ color: attention && !unseen ? '#dc2626' : '#2b50c0' });
@@ -1581,7 +1584,7 @@ async function uiState() {
     }
   }
   return {
-    items: all.items || {},
+    items: withWebFamilies(all.items, all['state:web'].pages),
     removedItems: Object.values(all.removedItems || {}).filter((it) => !it.removedWith)
       .map((it) => ({ key: it.key, venue: it.venue, manuscriptId: manuscriptIdOf(it), title: it.title })),
     platforms: all.platforms || {},
