@@ -23,6 +23,71 @@ const paper = {
 };
 const response = (status, data) => ({ ok: status === 200, status, text: JSON.stringify(data) });
 
+test('新版 EM 跨刊列表从 7 篇缩到 1 篇，复查仍缺的在投稿件提示部分读取', async () => {
+  const rows = Array.from({ length: 7 }, (_, i) => ({
+    ...paper, id: 'abcdef00-1111-2222-3333-44444444444' + i, journal: 'J' + i, journalTitle: 'Journal ' + i,
+    emManuscriptNumber: null, metadata: {}, emStatus: 'Under Review',
+  }));
+  let list = rows, known = [];
+  const calls = [], logs = [];
+  const ctx = {
+    known: async () => known, log: (msg) => logs.push(msg),
+    request: async (url) => {
+      calls.push(url);
+      return response(200, url.endsWith('/submissions') ? list : { userId: 'private-user' });
+    },
+  };
+  const first = await emsubmit.run(ctx);
+  known = first.items;
+  assert.equal(known.length, 7);
+  assert.ok(!first.warnings?.length);
+  list = [rows[6]];
+  const next = await emsubmit.run(ctx);
+  assert.deepEqual(next.items, [known[6]]);
+  assert.match(next.warnings?.join(' ') || '', /6 篇/);
+  const api = core + '/core/v1/user/';
+  assert.deepEqual(calls, ['submissions', 'submissions', 'session/J0', 'submissions'].map((s) => api + s));
+  assert.doesNotMatch(JSON.stringify([logs, next.warnings]), /abcdef00|private-user|Journal 0/);
+  list = rows;
+  assert.ok(!(await emsubmit.run(ctx)).warnings?.length);
+});
+
+test('新版 EM 按键发现同数量漏稿，核验会话后能补回，补读失败保留已读结果', async () => {
+  const other = { ...paper, id: 'different', journal: 'OTHER', emManuscriptNumber: null };
+  const known = parseSubmissions([paper], assert.fail);
+  for (const retry of [response(200, [paper, other]), response(401, {}), null]) {
+    let calls = 0;
+    const result = await emsubmit.run({
+      known: async () => known, log() {},
+      request: async () => {
+        if (++calls === 1) return response(200, [other]);
+        if (calls === 2) return response(200, { userId: 42 });
+        if (!retry) throw new Error('offline');
+        return retry;
+      },
+    });
+    assert.equal(calls, 3);
+    const recovered = retry?.ok === true;
+    assert.deepEqual(result.items.map((it) => it.key).sort(), recovered ? ['emsubmit:different', 'emsubmit:fake-id'] : ['emsubmit:different']);
+    assert.equal(!!result.warnings?.length, !recovered);
+  }
+});
+
+test('新版 EM 空列表只提示未查到的进行中稿件，已结束和手动结束不触发补读', async () => {
+  const [item] = parseSubmissions([paper], assert.fail);
+  const known = [{ ...item, status: 'Transfer Pending' },
+    { ...item, key: 'emsubmit:ended', manualEnd: { status: item.status, stage: 'expired' } }];
+  let calls = 0;
+  const ctx = { known: async () => known, log() {}, request: async () => { calls++; return response(200, []); } };
+  assert.ok(!(await emsubmit.run(ctx)).warnings?.length);
+  assert.equal(calls, 1);
+  known.push({ ...item, key: 'emsubmit:active' });
+  const result = await emsubmit.run(ctx);
+  assert.deepEqual(result.items, []);
+  assert.match(result.warnings?.join(' ') || '', /1 篇/);
+  assert.equal(calls, 3);
+});
+
 test('新版 EM 跨刊列表跳过 INIT 和缺投稿时间的草稿，按稿件所属期刊打开', async () => {
   const logs = [];
   const rows = [

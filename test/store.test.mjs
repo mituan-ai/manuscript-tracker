@@ -206,11 +206,36 @@ test('Elsevier 人数不变但日期前进时只记一次，不通知，回退�
   assert.equal(mem.items[key].history.length, 3);
 });
 
-test('仅 Elsevier 两次都有日期且人数相同时记录站点更新，状态或人数变化仍只通知一次', async () => {
+test('新版 EM 同状态日期前进只记站点更新，缺失、回退、重复不重记，状态变化仍通知', async (t) => {
+  const key = 'emsubmit:dates';
+  const refresh = (updatedAt, status = 'Under Review') => applyResults([{ key, platform: 'emsubmit', status, updatedAt }], { firstRun: false });
+  await refresh(null);
+  await refresh(100);
+  assert.equal(mem.items[key].history.length, 1);
+  const before = mem.items[key].lastChangedAt;
+  for (const at of [200, null, 100, 200]) assert.deepEqual(await refresh(at), []);
+  const row = mem.items[key];
+  assert.equal(row.history.length, 2);
+  assert.ok(row.lastChangedAt > before);
+  assert.ok(!row.unseen);
+  assert.equal(row.updatedAt, 200);
+  const restored = newItems({}, { [key]: row }, new Set(['emsubmit']));
+  const lang = getLang();
+  t.after(() => setLang(lang));
+  setLang('zh');
+  assert.match(toMarkdown(restored), /站点有更新/);
+  setLang('en');
+  assert.match(toMarkdown(restored), /Site updated the submission/);
+  assert.equal((await refresh(300, 'Accepted')).length, 1);
+  assert.equal(mem.items[key].history.length, 3);
+  assert.ok(mem.items[key].unseen);
+});
+
+test('Elsevier Track 两次都有日期且人数相同时记录站点更新，状态或人数变化仍只通知一次', async () => {
   for (const [first, next] of [
     [progress(null), progress(100)], [progress(100), progress(null)], [progress(200), progress(100)],
     [progress(100, { extra: null }), progress(200)], [progress(100), progress(200, { extra: null })],
-    [100, 200].map((at) => progress(at, { key: 'emsubmit:dates', platform: 'emsubmit' })),
+    [100, 200].map((at) => progress(at, { key: 'snapp:dates', platform: 'snapp' })),
   ]) {
     delete mem.items?.[first.key];
     await applyResults([first], { firstRun: true });

@@ -1,8 +1,9 @@
-// Submit your manuscript 的列表接口跨期刊，期刊代码只决定登录和打开哪个入口。
+// Submit your manuscript 的看板先核验本刊会话，再从同一份列表中分出本刊和其他期刊。
 import { EM_CORE, EM_SUBMIT, EM_ID, emJournal, emJournalCode, SESSION_SITES, requireAccess } from '../lib/hosts.js';
 import { SIGN_IN_FAILED } from '../lib/worker.js';
 import { needHuman } from '../lib/errors.js';
-import { parseDate } from '../lib/normalize.js';
+import { parseDate, resolveItems } from '../lib/normalize.js';
+import { isActive } from '../lib/view.js';
 import { B } from '../lib/i18n.js';
 
 const API = EM_CORE + '/core/v1/user/';
@@ -88,7 +89,7 @@ export function parseSubmissions(data, log, stats = {}) {
   return items;
 }
 
-async function read(ctx) {
+async function readList(ctx) {
   const r = await ctx.request(API + 'submissions', { headers });
   if (r.status === 401 || r.status === 403 || r.url?.startsWith(EM_ID + '/')) return null;
   if (!r.ok) throw new Error('Submit your manuscript HTTP ' + r.status);
@@ -101,7 +102,31 @@ async function read(ctx) {
   const stats = `total=${total ?? '?'} drafts=${drafts} skipped=${skipped} parsed=${items.length}`;
   const details = Object.entries(reasons).map(([reason, n]) => `${reason}=${n}`).join(' ');
   await ctx.log(`Submit your manuscript ${stats} ${details}`.trim());
-  return { items };
+  return items;
+}
+
+async function read(ctx) {
+  const items = await readList(ctx);
+  if (!items) return null;
+  const known = await ctx.known?.() || [];
+  const seen = new Set(items.map((it) => it.key));
+  if (known.every((it) => seen.has(it.key))) return { items };
+  const previous = resolveItems(Object.fromEntries(known.map((it) => [it.key, it])));
+  const missing = previous.filter((it) => isActive(it) && !seen.has(it.key));
+  if (!missing.length) return { items };
+
+  // 只重试一次跨刊列表，不假设切换期刊能改变服务端范围。补读失败也保留已读结果。
+  const journal = missing.map((it) => emJournal(it.url)).find(Boolean);
+  if (journal && await emSignedIn(ctx.request, journal).catch(() => false)) {
+    const retry = await readList(ctx).catch(() => null);
+    // 同一批次的重复、冲突行仍交给后台 snapshot 统一处理。
+    if (retry) items.push(...retry.filter((it) => !seen.has(it.key)));
+  }
+  const returned = new Set(items.map((it) => it.key));
+  const n = missing.filter((it) => !returned.has(it.key)).length;
+  if (!n) return { items };
+  return { items, warnings: [B(`有 ${n} 篇在投稿件未查到，已保留上次记录，请确认登录的是投稿账号`,
+    `${n} active submission${n === 1 ? ' was' : 's were'} not returned. Previous records kept. Check your submission account.`)] };
 }
 
 export default {

@@ -182,6 +182,35 @@ try {
   assert.equal(emState.items['emsubmit:paper'].url, emSite + '/OTHER/submissions');
   assert.equal(emState.items['emsubmit:paper'].status, 'Under Review');
   assert.doesNotMatch(JSON.stringify(emState), /private-user|private@example|emsubmit:draft/);
+  await sw.evaluate(() => {
+    for (let i = 0; i < 6; i++) em.rows.push({ ...em.rows[1], id: 'missing-' + i, journal: 'DEMO',
+      emNumber: null, journalTitle: 'Demo Journal', metadata: {} });
+  });
+  await send('refresh', { id: 'emsubmit' });
+  await idle();
+  const full = await send('state');
+  assert.equal(full.platforms.emsubmit.count, 7);
+  await sw.evaluate(() => { em.missing = em.rows.splice(2); });
+  await send('refresh', { id: 'emsubmit' });
+  await idle();
+  const short = await send('state');
+  assert.equal(short.platforms.emsubmit.status, 'partial');
+  assert.equal(short.platforms.emsubmit.count, 1);
+  for (let i = 0; i < 6; i++) {
+    const key = 'emsubmit:missing-' + i;
+    assert.deepEqual(short.items[key], full.items[key]);
+  }
+  await sw.evaluate(() => {
+    em.missing[0].emUpdatedTime = '2026-05-04T10:00:00Z';
+    em.rows.push(...em.missing);
+  });
+  await send('refresh', { id: 'emsubmit' });
+  await idle();
+  const resumed = await send('state');
+  assert.equal(resumed.platforms.emsubmit.status, 'ok');
+  assert.equal(resumed.platforms.emsubmit.count, 7);
+  assert.equal(resumed.items['emsubmit:missing-0'].history.length, 2);
+  assert.ok(!resumed.items['emsubmit:missing-0'].unseen);
   await open('accounts/elsevier');
   await p.waitForSelector('[data-session=emsubmit] [data-edit]');
   await sw.evaluate(() => { em.signedIn = false; });
@@ -233,7 +262,7 @@ try {
   assert.ok(!ctx.pages().some((tab) => tab.url() === emBoard || tab.url().startsWith(emId)));
   assert.ok((await send('session', { id: 'emsubmit', connect: false })).ok);
   await open('settings');
-  console.log('✓ Elsevier 新版投稿会话确认、自动连接、三站授权、跨刊读取、排除草稿、401 回本刊首页后借会话和两步登录');
+  console.log('✓ Elsevier 新版投稿会话确认、自动连接、三站授权、跨刊读取、7→1→7 部分读取与恢复、排除草稿、401 回本刊首页后借会话和两步登录');
 
   // Frontiers 的密码错误只出现在登录接口响应。临时浏览器实际注入两种脚本，站点和接口均离线。
   {
