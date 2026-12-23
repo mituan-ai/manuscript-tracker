@@ -2,7 +2,7 @@
 // 会话靠 Cookie（"记住我" 30 天）；失效时在最小化窗口里走 ieee.org 统一登录（有 AWS WAF，只能用真实页面）。
 
 import { loginOwner, rexOwner } from '../lib/accounts.js';
-import { REX_HOSTS, rotate, renewalCredential, confirmedLogin } from '../lib/rotation.js';
+import { renewalCredential, confirmedLogin } from '../lib/rotation.js';
 import { needCredential, parseError } from '../lib/errors.js';
 import { B } from '../lib/i18n.js';
 import { throwIfDown } from '../lib/http.js';
@@ -126,9 +126,9 @@ function diagnostic(h, d) {
 }
 
 /** ReX 会话失效时，打开看板让 Keycloak 用浏览器的登录续登。有账号时仍可自动填表。 */
-async function signIn(ctx, credential, temporary = false) {
+async function signIn(ctx, credential) {
   const data = await ctx.signIn({
-    credId: 'ieee', credential, temporary,
+    credId: 'ieee', credential,
     url: `${ORIGIN}/submission/dashboard`,
     label: 'IEEE Author Portal',
     // 登录完成后不一定回到看板：ReX 的 Keycloak 会跳回"最后一次未登录时请求的地址"，
@@ -136,10 +136,8 @@ async function signIn(ctx, credential, temporary = false) {
     ready: (_w, tab) => !!tab.url?.startsWith(`${ORIGIN}/`),
     check: async (w) => {
       const result = await search(ctx.request).catch(() => null) || await search((u, o) => fetchViaTab(w.tabId, u, o)).catch(() => null);
-      if (temporary && result && (!w.attempts || result.changedUser || !result.owner)) throw new Error('Unconfirmed sign-in');
       if (result && w.attempts && !result.changedUser) {
         const login = await loginOwner('ieee', (credential || await ctx.getCred('ieee'))?.username);
-        if (temporary && result.owner.loginId && result.owner.loginId !== login.accountId) throw new Error('Unexpected account');
         if (login) result.owner = result.owner ? { ...result.owner, loginId: login.accountId, shortName: login.shortName } : login;
       }
       return result;
@@ -166,28 +164,11 @@ export default {
   async run(ctx) {
     let data = await search(ctx.request);
     if (!data) data = await signIn(ctx, await renewalCredential(ctx, 'ieee'));
-    const result = await readDashboard(ctx, data);
-    if (data.owner && !data.changedUser) {
-      const others = await rotate(ctx, {
-        platform: 'rex', hosts: REX_HOSTS, id: 'ieee', owner: data.owner, warnings: result.warnings,
-        read: async (cred) => {
-          const next = await signIn(ctx, cred, true);
-          if (next.owner?.accountId === data.owner.accountId) throw new Error('Account unchanged');
-          return readDashboard(ctx, next, true);
-        },
-        verify: async () => (await currentOwner(ctx.request))?.accountId === data.owner.accountId,
-      });
-      for (const other of others) {
-        result.items.push(...other.items);
-        result.warnings.push(...other.warnings);
-      }
-    }
-    if (ctx.retryRotation) result.retryLater = true;
-    return result;
+    return readDashboard(ctx, data);
   },
 };
 
-async function readDashboard(ctx, data, append = false) {
+async function readDashboard(ctx, data) {
   const items = [], warnings = [], skipped = [];
   if (data.partial) {
     const total = data.total ?? '?';
@@ -252,10 +233,10 @@ async function readDashboard(ctx, data, append = false) {
       if (j.siteName) siteOf[jid] = { site: j.siteName, name: it.venue };
     } catch {}
   }
-  const sites = [...new Set([...(append ? st.sites || [] : []), ...s1.map((it) => siteOf[it.extra.journalId]?.site).filter(Boolean)])];
+  const sites = [...new Set(s1.map((it) => siteOf[it.extra.journalId]?.site).filter(Boolean))];
   const siteNames = Object.fromEntries(Object.values(siteOf).map((x) => [x.site, x.name]));
-  // 空看板也能确认本人。轮换的临时登录不能顶替原账号。
-  const owner = !append && data.owner;
+  // 空看板也能确认本人。
+  const owner = data.owner;
   const patch = { siteOf, sites, siteNames };
   if (owner) {
     const { accountLinks } = await chrome.storage?.local?.get('accountLinks') || {};

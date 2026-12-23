@@ -5,6 +5,7 @@ import { loginOwner, rexOwner } from '../lib/accounts.js';
 import { cleanVault, mergeVault, restoreAccounts } from '../lib/backup.js';
 import { credentialSummary } from '../lib/vault.js';
 import { applyResults, snapshot } from '../lib/store.js';
+import { EM_HOSTS, ROTATION, withCookies } from '../lib/rotation.js';
 import rex from '../adapters/rex.js';
 import web from '../adapters/web.js';
 import scholarone from '../adapters/scholarone.js';
@@ -39,16 +40,25 @@ function fixture(t, id = 'ieee') {
   };
   chrome.storage = { local, session: local };
   chrome.tabs = { query: async () => [] };
-  const cookie = (domain, value) => ({ name: 'session', domain, hostOnly: true, path: '/', secure: true,
+  const scholar = id.startsWith('scholarone');
+  const cookie = (domain, value) => ({ name: id === 'ieee' ? 'session' : scholar ? 'SESSION' : 'EMSessionID', domain, hostOnly: true,
+    path: id.startsWith('em') ? '/Demo/' : '/', secure: id === 'ieee',
     httpOnly: true, sameSite: 'lax', storeId: '0', session: true, value });
   const host = id === 'ieee' ? 'ieee.submission.researchexchange.com' :
-    id.startsWith('scholarone') ? 'mc.manuscriptcentral.com' : 'www.editorialmanager.com';
+    scholar ? 'mc.manuscriptcentral.com' : 'www.editorialmanager.com';
   const login = (user) => jar.push(cookie(host, user));
   const current = () => jar.find((c) => c.domain === host)?.value;
   login(a.username);
   const original = structuredClone(jar);
   chrome.cookies = {
-    getAll: async ({ domain }) => structuredClone(jar.filter((c) => c.domain.endsWith('.' + domain))),
+    getAll: async ({ domain }) => structuredClone(jar.filter((c) => c.secure && c.domain.endsWith('.' + domain))),
+    get: async ({ url, name, partitionKey }) => {
+      const u = new URL(url);
+      assert.equal(u.protocol, 'https:');
+      assert.deepEqual(partitionKey, {});
+      return structuredClone(jar.find((c) => c.name === name && u.pathname.startsWith(c.path) &&
+        (c.hostOnly ? u.hostname === c.domain : u.hostname.endsWith(c.domain))) || null);
+    },
     set: async ({ url, domain, ...args }) => {
       const d = domain || new URL(url).hostname;
       jar = jar.filter((c) => c.domain !== d || c.name !== args.name);
@@ -81,8 +91,7 @@ function fixture(t, id = 'ieee') {
   return { ctx, mem, reads, logs, login, current, restored: () => assert.deepEqual(jar, original) };
 }
 
-async function enable(t, platform) {
-  const { ROTATION } = await import('../lib/rotation.js');
+function enable(t, platform) {
   assert.equal(ROTATION[platform], false);
   ROTATION[platform] = true;
   t.after(() => { ROTATION[platform] = false; });
@@ -200,58 +209,70 @@ test('同批合著稿只提醒一次、归属两人，已移除账号先返回�
   assert.deepEqual(mem.items['rex:S'].owners, [owners[1]]);
 });
 
-test('ReX 默认只读当前登录，保留未查账号的稿件，开关打开才切换并复核原用户', async (t) => {
+test('ReX 没有轮换开关，只读当前登录，保留未查账号的稿件', async (t) => {
   const { ctx, mem, reads, restored } = fixture(t);
   const other = { key: 'rex:old', platform: 'rex', status: 'Submitted', owners: [await loginOwner('ieee', b.username)] };
   mem.items = { [other.key]: other };
   await applyResults(snapshot((await rex.run(ctx)).items), { firstRun: false });
   assert.deepEqual(mem.items[other.key], other);
   assert.deepEqual(reads.filter(([x]) => x === 'read'), [['read', a.username]]);
-  await enable(t, 'rex');
-  const result = await rex.run(ctx);
-  assert.equal(result.items.length, 4);
-  assert.deepEqual(reads.slice(-3), [['read', b.username], ['self', b.username], ['self', a.username]]);
+  assert.equal('rex' in ROTATION, false);
   restored();
-  await applyResults(snapshot(result.items), { firstRun: false });
-  assert.equal(mem.items['rex:SHARED'].owners.length, 2);
+});
+
+test('各主机按名补取，和已枚举的父域 Cookie 去重，恢复属性不符时禁止复核', async (t) => {
+  fixture(t, 'em:demo');
+  const shared = { url: 'https://' + EM_HOSTS[0] + '/', domain: '.editorialmanager.com', path: '/',
+    name: 'EMIdentity', value: 'shared', secure: true, httpOnly: true, sameSite: 'lax', storeId: '0' };
+  await chrome.cookies.set(shared);
+  const get = t.mock.method(chrome.cookies, 'get');
+  const set = chrome.cookies.set;
+  const writes = t.mock.method(chrome.cookies, 'set', (args) => set(
+    args.name === 'EMSessionID' && !args.expirationDate ? { ...args, httpOnly: false } : args));
+  let verified = false;
+  await assert.rejects(withCookies(EM_HOSTS, async () => {}, async () => (verified = true),
+    'https://www.editorialmanager.com/Demo/AuthorMainMenu.aspx'), { restoreFailed: true });
+  assert.equal(verified, false);
+  for (const host of EM_HOSTS) for (const name of ['EMSessionID', 'EMIdentity', 'csrfToken', 'CurrentLang'])
+    assert.ok(get.mock.calls.some(({ arguments: [q] }) => q.url === 'https://' + host + '/' && q.name === name));
+  // 首次还原和失败后的重试各写一次。
+  assert.equal(writes.mock.calls.filter(({ arguments: [q] }) => q.name === shared.name && !q.expirationDate).length, 2);
 });
 
 test('开着站点或已移除不轮换，读取失败恢复，复核不通过要报错', async (t) => {
-  const { ctx, mem, logs, reads, restored } = fixture(t);
-  await enable(t, 'rex');
+  const { ctx, mem, logs, reads, restored } = await emFixture(t);
   chrome.tabs.query = async () => [{ id: 7 }];
-  const result = await rex.run(ctx);
+  const result = await web.run(ctx);
   assert.equal(result.retryLater, true);
   chrome.tabs.query = async () => [];
-  mem.removedAccounts = { [(await loginOwner('ieee', b.username)).accountId]: { id: 'ieee' } };
-  await rex.run(ctx);
-  assert.ok(!reads.some(([, user]) => user === b.username));
+  mem.removedAccounts = { [(await loginOwner('em:demo', b.username)).accountId]: { id: 'em:demo' } };
+  await web.run(ctx);
+  assert.ok(!reads.includes(b.username));
   mem.removedAccounts = {};
   const signIn = ctx.signIn;
   ctx.signIn = async (opts) => { await signIn(opts); throw Error('offline-b'); };
-  assert.ok((await rex.run(ctx)).warnings.length);
+  assert.ok((await web.run(ctx)).warnings.length);
   restored();
   const original = ctx.request;
   ctx.signIn = async (opts) => {
     const data = await signIn(opts);
-    ctx.request = async () => ({ status: 401 });
+    ctx.request = async (url) => ({ url, text: 'expired' });
     return data;
   };
-  assert.ok((await rex.run(ctx)).warnings.length);
+  assert.ok((await web.run(ctx)).warnings.length);
   assert.ok(logs.some(([, level]) => level === 'error'));
   assert.equal(mem.rotationStopped, true);
   ctx.request = original;
   ctx.signIn = signIn;
   reads.length = 0;
-  await rex.run(ctx);
-  assert.ok(!reads.some(([, user]) => user === b.username));
+  await web.run(ctx);
+  assert.ok(!reads.includes(b.username));
   assert.doesNotMatch(JSON.stringify(logs), /offline-b/);
   restored();
 });
 
 test('临时 Cookie 清除异常时仍尽力清理并恢复，停止轮换且记录错误', async (t) => {
-  const { ctx, mem, restored, logs } = fixture(t);
-  await enable(t, 'rex');
+  const { ctx, mem, restored, logs } = await emFixture(t);
   const set = chrome.cookies.set;
   let failed = false;
   chrome.cookies.set = async (args) => {
@@ -261,7 +282,7 @@ test('临时 Cookie 清除异常时仍尽力清理并恢复，停止轮换且记
     }
     return set(args);
   };
-  await rex.run(ctx);
+  await web.run(ctx);
   assert.ok(failed);
   assert.ok(mem.rotationStopped);
   assert.ok(logs.some(([, level]) => level === 'error'));
@@ -272,14 +293,17 @@ test('临时 Cookie 清除异常时仍尽力清理并恢复，停止轮换且记
 test('ScholarOne 先用原令牌，切换到单刊账号，恢复后仍使用原会话与原登录名', async (t) => {
   const id = 'scholarone:demo';
   const { ctx, mem, login, current, restored } = fixture(t, id);
-  await enable(t, 'scholarone');
+  enable(t, 'scholarone');
   const owner = await loginOwner('scholarone', a.username);
   const pairs = () => [['XIK_CUR_USER_ID', 'session-' + current()]];
   mem.tokens = { demo: { login: owner, pairs: pairs(), roleId: 'role' } };
   ctx.getCreds = async () => [{ ...b, id }, { ...a, id: 'scholarone' }];
   ctx.request = async (url, { form }) => {
     if (!form) return { text: { kind: 'login', action: url, loginAction: 'submit', pairs: [] } };
-    if (form.has('USERID')) login(form.get('USERID'));
+    if (form.has('USERID')) {
+      assert.equal(current(), undefined);
+      login(form.get('USERID'));
+    }
     return { text: { kind: 'dashboard', roleId: 'role', pairs: pairs(), queues: [], rows: [{ id: current() }] } };
   };
   ctx.extract = async (_, page) => page;
@@ -290,23 +314,32 @@ test('ScholarOne 先用原令牌，切换到单刊账号，恢复后仍使用原
   assert.deepEqual(mem.tokens.demo.pairs, pairs());
 });
 
-for (const id of ['em:demo', 'emsubmit']) test('经典 EM 轮读并复查作者菜单，保留原会话归属 ' + id, async (t) => {
-  const { ctx, mem, current, restored, reads } = fixture(t, id);
-  await enable(t, 'em');
+async function emFixture(t, id = 'em:demo') {
+  const f = fixture(t, id);
+  const { ctx, mem, current, reads } = f;
+  enable(t, 'em');
   const site = 'editorialmanager.com/demo';
   const owner = await loginOwner(id, a.username);
   mem['emLogin:' + site] = owner;
-  mem.pages = { [site]: { site, url: 'https://www.editorialmanager.com/demo/default.aspx', journal: 'demo', emIdentity: id === 'emsubmit' } };
+  mem.pages = { [site]: { site, url: 'https://www.editorialmanager.com/Demo/default.aspx', journal: 'demo', emIdentity: id === 'emsubmit' } };
   ctx.request = async (url) => {
     if (url.endsWith('login.asp')) return { ok: true, url };
     reads.push(current());
     return { url, text: current() };
   };
   ctx.extract = async (name, text) => name === 'emIdentity' ? id === 'emsubmit' : {
-    menu: true, tables: 1, folders: [], frames: [], rows: [{ id: text, status: 'Submitted' }],
+    login: text === 'expired', menu: true, tables: 1, folders: [], frames: [],
+    rows: [text, 'SHARED'].map((id) => ({ id, status: 'Submitted' })),
   };
+  return { ...f, site, owner };
+}
+
+for (const id of ['em:demo', 'emsubmit']) test('经典 EM 轮读并复查作者菜单，保留原会话归属 ' + id, async (t) => {
+  const { ctx, mem, site, owner, reads, restored } = await emFixture(t, id);
   const result = await web.run(ctx);
-  assert.deepEqual(result.items.map((it) => it.owner.shortName), [a.username, b.username]);
+  assert.deepEqual(result.items.map((it) => it.owner.shortName), [a.username, a.username, b.username, b.username]);
+  await applyResults(snapshot(result.items), { firstRun: false });
+  assert.equal(mem.items['web:' + site + ':SHARED'].owners.length, 2);
   assert.deepEqual(reads, [a.username, b.username, a.username]);
   assert.deepEqual(mem['emLogin:' + site], owner);
   restored();
