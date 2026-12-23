@@ -8,8 +8,16 @@ import { loginOwner } from '../lib/accounts.js';
 import { applyResults } from '../lib/store.js';
 import { s1Page } from '../lib/extract.js';
 import './fake.mjs';
+import { ROTATION } from '../lib/rotation.js';
 import { onWorkerAttempt, onWorkerPage } from '../lib/worker.js';
 import scholarone from '../adapters/scholarone.js';
+
+// 本文件只测当前会话的读取、续登和归属，多账号切换由 rotation.test.mjs 覆盖。
+test.beforeEach((t) => {
+  const previous = ROTATION.scholarone;
+  ROTATION.scholarone = false;
+  t.after(() => { ROTATION.scholarone = previous; });
+});
 
 const dashboard = '<table id="authorDashboardQueue"><tr><td data-label="id">EX-1</td></tr></table>';
 

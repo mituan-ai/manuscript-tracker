@@ -34,6 +34,10 @@ test('旧库与多账号备份按登录名合并，单独拦截移除的账号�
 });
 
 function fixture(t, id = 'ieee') {
+  // 续登用例关闭轮换，轮换用例再单独开启所测平台。
+  const previous = { ...ROTATION };
+  Object.assign(ROTATION, { scholarone: false, em: false });
+  t.after(() => Object.assign(ROTATION, previous));
   const mem = {}, logs = [], reads = [];
   let jar = [];
   const local = {
@@ -94,10 +98,9 @@ function fixture(t, id = 'ieee') {
   return { ctx, mem, reads, logs, login, current, restored: () => assert.deepEqual(jar, original) };
 }
 
-function enable(t, platform) {
+function enable(platform) {
   assert.equal(ROTATION[platform], false);
   ROTATION[platform] = true;
-  t.after(() => { ROTATION[platform] = false; });
 }
 
 test('多个手填账号都没有成功登录记录时不擅自选择一个登录', async (t) => {
@@ -301,7 +304,7 @@ test('临时 Cookie 清除异常时仍尽力清理并恢复，停止轮换且记
 test('ScholarOne 先用原令牌，切换到单刊账号，恢复后仍使用原会话与原登录名', async (t) => {
   const id = 'scholarone:demo';
   const { ctx, mem, login, current, restored } = fixture(t, id);
-  enable(t, 'scholarone');
+  enable('scholarone');
   const owner = await loginOwner('scholarone', a.username);
   const pairs = () => [['XIK_CUR_USER_ID', 'session-' + current()]];
   mem.tokens = { demo: { login: owner, pairs: pairs(), roleId: 'role' } };
@@ -325,7 +328,7 @@ test('ScholarOne 先用原令牌，切换到单刊账号，恢复后仍使用原
 async function emFixture(t, id = 'em:demo') {
   const f = fixture(t, id);
   const { ctx, mem, current, reads } = f;
-  enable(t, 'em');
+  enable('em');
   const site = 'editorialmanager.com/demo';
   const owner = await loginOwner(id, a.username);
   mem['emLogin:' + site] = owner;
@@ -363,7 +366,7 @@ const emptyDashboard = `<script>var AKA_PAGE_NAME='AUTHOR_VIEW_MANUSCRIPTS';</sc
 async function alternateScholar(t, page, rejected = false) {
   const f = fixture(t, 'scholarone:demo');
   const { ctx, mem, login, current } = f;
-  enable(t, 'scholarone');
+  enable('scholarone');
   const owner = await loginOwner('scholarone:demo', a.username);
   mem.tokens = { demo: { login: owner, pairs: [['XIK_CUR_USER_ID', 'first']], roleId: 'author' } };
   const loginForm = `<form><input name="USERID"><input type="password"><script>var loginAction = 'submit';</script></form>`;
