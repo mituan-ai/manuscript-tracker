@@ -862,6 +862,11 @@ function renderIdSlot(blk, kind) {
 
 const badText = (t) => `<span class="bad">${esc(t)}</span>`;
 
+function additionalAccounts(id, c) {
+  return (c?.others || []).map((x) => `<br><b>${esc(x.username)}</b> ` +
+    `<button class="sm ghost danger" type="button" data-delete="${esc(id)}" data-account-id="${x.accountId}">${L('移除', 'Remove')}</button>`).join('');
+}
+
 function renderSession(blk, id, family) {
   const name = sessionName(id, family);
   const ejp = id === 'aip' && ejpSession(state, family);
@@ -893,7 +898,7 @@ function renderSession(blk, id, family) {
   const blockedLine = loginBlocked ? badText(id === 'aip'
     ? L('允许访问 CONNECT，才能自动登录', 'Allow access to CONNECT for automatic sign-in')
     : L(`允许访问 ${loginHost}，才能自动登录 ${name}`, `Allow access to ${loginHost} for automatic ${name} sign-in`)) : '';
-  setHtml($('[data-who]', blk), [conn, account, ownLine, blockedLine].filter(Boolean).join('<br>'));
+  setHtml($('[data-who]', blk), [conn, account + additionalAccounts(id, c), ownLine, blockedLine].filter(Boolean).join('<br>'));
   const acts = [];
   if (loginBlocked && granted) acts.push(`<button class="sm primary" type="button" data-login-grant="${id}">${L('允许', 'Allow')}</button>`);
   const target = missing || (family === 'pnas' ? 'www.pnascentral.org' : '');
@@ -929,10 +934,10 @@ function renderCredSlots(card, fam) {
     slot.dataset.saved = c ? '1' : '';
     slot.dataset.rejected = rejected ? '1' : '';
     $('[data-who]', slot).innerHTML = c
-      ? `<b>${esc(c.username)}</b>${rejected ? ` · ${badText(L('密码被拒绝，请更新', 'Password rejected; please update it'))}` : ''}`
+      ? `<b>${esc(c.username)}</b>${rejected ? ` · ${badText(L('密码被拒绝，请更新', 'Password rejected; please update it'))}` : ''}${additionalAccounts(s.cred, c)}`
       : '';
     setHtml($('[data-acts]', slot), c
-      ? `<button class="sm ghost" type="button" data-edit>${L('更换', 'Change')}</button><button class="sm ghost danger" type="button" data-delete="${s.cred}">${c.exclusive != null ? L('移除', 'Remove') : L('删除', 'Delete')}</button>`
+      ? `<button class="sm ghost" type="button" data-edit>${L('更换', 'Change')}</button><button class="sm ghost danger" type="button" data-delete="${s.cred}"${c.others ? ` data-account-id="${c.accountId}"` : ''}>${c.exclusive != null ? L('移除', 'Remove') : L('删除', 'Delete')}</button>`
       : `<button class="sm${s.optional ? ' ghost' : ''}" type="button" data-edit>${L('填写', 'Add')}</button>`);
     // 密码被拒时直接展开表单，其余情况等你点「填写」「更换」
     const form = $('form', slot);
@@ -949,7 +954,7 @@ function renderCredSlots(card, fam) {
     : '');
   const overrides = Object.keys(creds).filter((k) => k.startsWith('scholarone:') && familyOfS1(k.slice(11), s1Clues(state)) === fam);
   setHtml($('[data-overrides]', card), overrides.length
-    ? `${L('单独账号：', 'Separate accounts: ')}${overrides.map((k) => `<code>${esc(k.slice(11))}</code>${state.s1Rejected?.includes(k.slice(11)) ? ` <span class="bad">${L('密码被拒绝，在该期刊网站登录一次即可更新', 'Password rejected; sign in on the journal site once to update it')}</span>` : ''} <button class="sm ghost danger" type="button" data-delete="${esc(k)}">${L('移除', 'Remove')}</button>`).join(' ')}`
+    ? `${L('单独账号：', 'Separate accounts: ')}${overrides.map((k) => `<code>${esc(k.slice(11))}</code>${creds[k].others ? ` ${esc(creds[k].username)}` : ''}${state.s1Rejected?.includes(k.slice(11)) ? ` <span class="bad">${L('密码被拒绝，在该期刊网站登录一次即可更新', 'Password rejected; sign in on the journal site once to update it')}</span>` : ''} <button class="sm ghost danger" type="button" data-delete="${esc(k)}">${L('移除', 'Remove')}</button>${additionalAccounts(k, creds[k])}`).join(' ')}`
     : '');
   // 单独账号被拒：展开「高级」，免得你找不到
   if (overrides.some((k) => state.s1Rejected?.includes(k.slice(11)))) $('details.adv', card).open = true;
@@ -973,7 +978,7 @@ function s1Html(site) {
     : L('密码被拒绝，请在 IEEE 的高级设置中更新该期刊账号', 'Password rejected. Update this journal account under IEEE → Advanced.');
   const acct = (own ? ` · ${L('账号', 'account')} <b>${esc(own.username)}</b>` : '') + (rejected ? ` · <span class="bad">${fix}</span>` : '');
   return `<div class="web" data-s1site="${esc(site)}">
-    <div class="grow"><b>${esc(name)}</b><div class="small muted">ScholarOne · <code>${esc(site)}</code>${acct}</div></div>
+    <div class="grow"><b>${esc(name)}</b><div class="small muted">ScholarOne · <code>${esc(site)}</code>${acct}${additionalAccounts(`scholarone:${site}`, own)}</div></div>
     ${ungranted ? `<button class="sm" type="button" data-grant-s1="${esc(site)}">${L('允许', 'Allow')}</button>` : ''}
     ${familySelect('s1', site, familyOfS1(site, clues))}
     ${own ? `<button class="sm ghost danger" type="button" data-delete="${esc(`scholarone:${site}`)}">${L('移除', 'Remove')}</button>` : ''}
@@ -993,7 +998,7 @@ function webHtml(w) {
     : w.lastOkAt ? L(`${ago(w.lastOkAt)}更新`, `updated ${ago(w.lastOkAt)}`) : '';
   const n = w.count ?? 0;
   const row = `<div class="web" data-site="${esc(w.site)}" data-pattern="${esc(originPattern(w.url))}">
-    <div class="grow"><b>${esc(w.journal)}</b><div class="small muted">${esc(w.host)}${account ? ' · <b>' + esc(account.username) + '</b>' : ''} · ${L(`${n} 篇`, `${n} manuscript${n === 1 ? '' : 's'}`)}${when ? ` · ${when}` : ''}</div></div>
+    <div class="grow"><b>${esc(w.journal)}</b><div class="small muted">${esc(w.host)}${account ? ' · <b>' + esc(account.username) + '</b>' : ''} · ${L(`${n} 篇`, `${n} manuscript${n === 1 ? '' : 's'}`)}${when ? ` · ${when}` : ''}${additionalAccounts(id, account)}</div></div>
     ${w.granted ? '' : `<button class="sm" type="button" data-grant>${L('允许后台更新', 'Allow background updates')}</button>`}
     ${code ? `<button class="sm ghost" type="button" data-edit>${account ? L('修改账号', 'Edit account') : L('填写账号', 'Add account')}</button>` : ''}
     ${account ? `<button class="sm ghost danger" type="button" data-delete="${id}">${code ? L('移除账号', 'Remove account') : L('删除账号', 'Delete account')}</button>` : ''}
@@ -1160,7 +1165,9 @@ async function onAccountClick(e) {
   }
   else if (t.matches('[data-delete]')) {
     const id = t.dataset.delete;
-    const cred = state.creds.creds[id];
+    const entry = state.creds.creds[id];
+    const cred = t.dataset.accountId ? [entry, ...(entry?.others || [])].find((x) => x?.accountId === t.dataset.accountId) : entry;
+    if (!cred) return;
     if (cred?.exclusive != null) confirmRemoval(id, cred);
     else if (confirm(L('删除此账号？之后将不再使用它自动查询。', 'Delete this account? It will no longer be used for automatic checks.'))) await send('ui:deleteCred', { id });
   } else if (t.matches('[data-ids-add], [data-ids-edit]')) {
@@ -1252,7 +1259,7 @@ function confirmRemoval(id, cred) {
     const removePapers = $('#removePapers', dialog).checked;
     dialog.remove();
     if (dialog.returnValue !== 'remove') return;
-    const result = await send('ui:deleteCred', { id, savedAt: cred.savedAt, removePapers });
+    const result = await send('ui:deleteCred', { id, savedAt: cred.savedAt, accountId: cred.accountId, removePapers });
     if (!result?.ok) toast(L('移除失败，请重试', 'Could not remove account. Try again.'));
     await render();
   };

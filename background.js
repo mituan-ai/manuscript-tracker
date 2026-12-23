@@ -38,7 +38,8 @@ import { noteOrcidUse, orcidInfo } from './lib/orcid.js';
 import { extract } from './lib/dom.js';
 import { credentialOriginOk, sleep, request, trackedRequest, formWith } from './lib/http.js';
 import { supportsOwners, loginOwner, emLogin, setEmLogin, exclusiveCount, mergeOwners } from './lib/accounts.js';
-import { removeAccount, CRED_ID, getCredential, setCredential, removeCredential, credentialSummary, getTrackIds, readVault, updateVault, clearVault } from './lib/vault.js';
+import { confirmedLogin } from './lib/rotation.js';
+import { removeAccount, CRED_ID, getCredential, getCredentials, credentialRows, sameLogin, setCredential, removeCredential, credentialSummary, getTrackIds, readVault, updateVault, clearVault } from './lib/vault.js';
 import { saveTracking, trackingLines, trackingUrl, stripTrackingUrls } from './lib/tracking.js';
 import { sealBackup, openBackup, mergeVault, cleanVault, cleanSettings, strArr, isObj, restoreAccounts, restoreItems } from './lib/backup.js';
 import { serial, getSettings, saveSettings, getPlatformState, patchPlatformState, updatePlatformState, setPlatformStatus, snapshot, applyResults, trackItem, markSeen, setManualEnd, deleteItems, updateItems, clearLocal, log } from './lib/store.js';
@@ -116,11 +117,16 @@ function credStamp(adapter, creds) {
 }
 
 /** 密码被拒后、你更新账号之前，不再自动拿同一个密码去试（避免账号被锁）。 */
-const stillRejected = (adapter, p, creds) => p.status === 'auth-rejected' && p.rejectedStamp != null && p.rejectedStamp === credStamp(adapter, creds);
+function stillRejected(adapter, p, creds) {
+  if (p.status !== 'auth-rejected' || p.rejectedStamp == null || p.rejectedStamp !== credStamp(adapter, creds)) return false;
+  // ReX 多账号按实际提交的密码停用，不能因此挡住其他已确认的账号。
+  return !(adapter.id === 'rex' && creds.ieee?.others && credentialRows(creds.ieee).some((c) => !c.rejected));
+}
 
 async function makeCtx(adapter, { signal, alive = () => true } = {}) {
   const settings = await getSettings();
   const requests = [];
+  const useDefault = (id) => id.startsWith('scholarone:') ? !id.includes('/') && isIeeeS1Site(id.slice(11)) : true;
   const ctx = {
     requests,
     platform: adapter.id,
@@ -128,11 +134,8 @@ async function makeCtx(adapter, { signal, alive = () => true } = {}) {
     alive, // false：这次查询已作废（你断开了平台或全部清除），不要再发请求、改状态
     log: (msg, level, stack) => alive() && log(adapter.label, msg, level, stack),
     request: trackedRequest(requests, signal),
-    getCred: async (id) => {
-      if (!id.startsWith('scholarone:')) return getCredential(id);
-      const site = id.slice(11);
-      return getCredential(id, !site.includes('/') && await isIeeeS1Site(site));
-    },
+    getCred: async (id) => getCredential(id, await useDefault(id)),
+    getCreds: async (id) => getCredentials(id, await useDefault(id)),
     credIds: async () => Object.keys((await credentialSummary()).creds),
     getState: (id = adapter.id) => getPlatformState(id),
     // 列表忽然空了时，适配器据此判断是不是登错了账号
@@ -540,7 +543,7 @@ async function emHello(msg, sender, w) {
     const base = { role: 'worker', platform: 'web', site: code };
     if (!w.credId) return base;
     if (id !== w.credId || !credentialOriginOk(id, sender.url, code) || (!identity && msg.emIdentity !== false)) return null;
-    const cred = await getCredential(id, false);
+    const cred = w.credential || await getCredential(id, false);
     if (!cred || cred.rejected || !w.alive() || getWorker(tabId) !== w) return null;
     return { ...base, username: cred.username, password: cred.password };
   }
@@ -651,8 +654,8 @@ async function onContentMessage(msg, sender) {
       if (w.platform === 'editorialsystem' && (msg.platform !== w.platform || sender.frameId || !msg.loginForm || w.site !== esJournal(sender.url))) return base;
       const allowed = (credId !== 'inderscience' || msg.loginForm) && credentialOriginOk(credId, sender.url) && (credId !== 'orcid' || (!!w.orcid && orcidReturnOf(sender.url) === w.orcid));
       if ((w.alive && !w.alive()) || !allowed) return base;
-      const cred = w.credId ? await getCredential(w.credId) : null;
-      if (w.alive && !w.alive()) return base;
+      const cred = w.credId ? w.credential || await getCredential(w.credId) : null;
+      if ((w.alive && !w.alive()) || getWorker(tabId) !== w) return base;
       return { ...base, site: w.site, username: cred?.username, password: cred?.password };
     }
     case 'tracker:page':
@@ -1113,14 +1116,12 @@ async function saveCaptured(c) {
     // 默认的 ScholarOne 账号是 IEEE 期刊用的（在 IEEE 卡里）：别的出版社的期刊（Wiley、Taylor & Francis……）上的登录
     // 存成这本期刊自己的账号，免得没投过 IEEE 的人在 IEEE 卡里看到自己的账号
     await rememberS1Name(c.site, c.journal);
-    const def = creds.scholarone;
-    const same = (x) => x && x.username === c.username && x.password === c.password;
-    const own = c.site && creds[`scholarone:${c.site}`];
+    const own = creds[`scholarone:${c.site}`];
     const shared = !c.site.includes('/') && await isIeeeS1Site(c.site);
-    if (shared && same(def)) {
-      // 和默认账号一样：这本期刊单独记下的账号用不着了，免得以后改了默认账号，这里还用旧密码
-      if (own) await removeCredential(`scholarone:${c.site}`);
-    } else if (def || own || !shared) id = `scholarone:${c.site}`;
+    // 仍按原范围保存。新增的单刊登录不覆盖默认账号，也不把它的密码发给其他刊。
+    const knownDefault = credentialRows(creds.scholarone).some((x) => sameLogin(x, c) && x.password === c.password);
+    if (!shared || credentialRows(own).some((x) => sameLogin(x, c)) || (!knownDefault && (creds.scholarone || own)))
+      id = `scholarone:${c.site}`;
   } else if (c.platform === 'aip') id = `aip:${c.site}`; // 各期刊账号分开：记在这本期刊上，不当通用账号
   const cur = creds[id];
   const changed = cur?.rejected || !(cur && cur.username === c.username && cur.password === c.password);
@@ -1134,6 +1135,17 @@ async function saveCaptured(c) {
     if (!await setCredential(id, c.username, c.password, 'captured')) return;
     await log(B('账号', 'Account'), B(`已记住 ${id} 的账号（来自你的手动登录）`, `Saved ${id} from manual sign-in`));
   }
+  const login = await loginOwner(id, c.username);
+  if (login) await updatePlatformState(id === 'emsubmit' ? 'web' : adapterId, (st) => {
+    const next = confirmedLogin(st, login.accountId);
+    if (id === 'ieee') next.rexAccount = login.accountId;
+    if (st.rotationStopped) next.rotationStopped = false;
+    if (c.platform === 'scholarone' && st.rotationRejected) {
+      next.rotationRejected = { ...st.rotationRejected };
+      delete next.rotationRejected[c.site + ':' + login.accountId];
+    }
+    return next;
+  });
   // 这个密码刚刚登录成功：之前"被拒"的记录作废
   await clearNoSession(adapterId);
   if (byId[adapterId]?.rejectsPerSite && c.site) await updatePlatformState(adapterId, (st) => {
@@ -1144,7 +1156,7 @@ async function saveCaptured(c) {
   const p = platforms[adapterId] || {};
   if (p.rejectedStamp) await setPlatformStatus(adapterId, { rejectedStamp: null });
   if (changed || p.status !== 'ok') chrome.alarms.create(`soon:${adapterId}`, { delayInMinutes: 1 });
-  return loginOwner(id, c.username);
+  return login;
 }
 
 /** 用 ORCID 账号登录的平台（你用 ORCID 登录过的，加上 SIAM：它没有密码时本来就走 ORCID）。 */
@@ -1414,7 +1426,7 @@ async function restoreBackup(b, alive, replace) {
     for (const id of Object.keys(backup.creds))
       if (disconnected.has(adapterOfCred(id)) || off.includes(ejpCredFamily(id))) delete backup.creds[id];
     const merged = mergeVault(v, backup);
-    result.accounts = merged.taken;
+    result.accounts = merged.taken + merged.additional;
     result.links = count(merged.vault) - count(v);
     const cur = await getSettings();
     for (const k of ['scholaroneSites', 'tcctConfids']) if (settings[k]) settings[k] = [...new Set([...cur[k], ...settings[k]])];
@@ -1541,10 +1553,9 @@ async function uiState() {
     return {};
   });
   const creds = await credentialSummary(vault);
-  for (const [id, c] of Object.entries(creds.creds)) {
-    const owner = await loginOwner(id, vault.creds[id].username);
-    if (owner) c.exclusive = exclusiveCount(all.items || {}, all.accountLinks || {}, owner.accountId);
-  }
+  for (const entry of Object.values(creds.creds))
+    for (const c of [entry, ...(entry.others || [])])
+      if (c.accountId) c.exclusive = exclusiveCount(all.items || {}, all.accountLinks || {}, c.accountId);
   const ownSites = Object.keys(creds.creds).filter((k) => k.startsWith('scholarone:')).map((k) => k.slice(11));
   return {
     items: all.items || {},
@@ -1679,7 +1690,7 @@ async function onUiMessage(msg) {
       const pid = adapterOfCred(id);
       invalidate(pid);
       if (supportsOwners(id)) {
-        if (!await removeAccount(id, msg.savedAt, msg.removePapers !== false)) return { ok: false };
+        if (!await removeAccount(id, msg.savedAt, msg.removePapers !== false, msg.accountId)) return { ok: false };
       } else await removeCredential(id);
       await log(B('账号', 'Account'), B(`已删除 ${id} 的账号`, `Removed ${id} account`));
       // 删掉了这个平台的最后一个账号、又不是靠连接查询的平台：当作不再用它，以后缺账号时不再提醒（见 runPlatform）

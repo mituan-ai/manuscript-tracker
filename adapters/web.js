@@ -3,6 +3,7 @@
 // 需要你允许扩展访问该网站，否则只在你打开页面、点扩展图标时更新。
 
 import { emLogin, loginOwner, setEmLogin } from '../lib/accounts.js';
+import { EM_HOSTS, ROTATION, rotate, renewalCredential, confirmedLogin } from '../lib/rotation.js';
 import { EM_CLASSIC, classicCode, classicPageCode, classicLogin, emAccount, emOrigins, readEmIdentity } from '../lib/em-login.js';
 import { needHuman } from '../lib/errors.js';
 import { sleep } from '../lib/http.js';
@@ -103,26 +104,59 @@ async function scan(ctx, url, done, depth = 0, findPublisher = false) {
 }
 
 // 每轮先完成所有网站的会话读取。再逐刊开窗、关窗并重读，避免换刊时冲掉上一刊的会话。
-async function renew(ctx, page, status) {
+async function renew(ctx, page, status, { credential, previous } = {}) {
   const site = classicPageCode(page);
   const identity = await readEmIdentity(ctx, site);
   if (identity == null) return false;
   status.emIdentity = identity;
   if (identity && !await chrome.permissions.contains({ origins: emOrigins(true) })) return false;
   const id = emAccount(site, identity);
-  const cred = await ctx.getCred(id);
+  if (credential && credential.id !== id) return false;
+  const cred = credential || await renewalCredential(ctx, id, previous);
   if (cred?.rejected || (!identity && !cred)) return false;
   // 需要本人处理时沿用网站行的打开入口，关掉本轮工作窗口再查下一刊。
   const manual = () => needHuman(B('请在期刊网站完成登录', 'Finish signing in on the journal site'));
   return ctx.signIn({
-    site, credId: cred ? id : null, url: classicLogin(site, identity), label: page.journal, maxAttempts: 1,
+    site, credId: cred ? id : null, credential: cred, temporary: !!credential, url: classicLogin(site, identity), label: page.journal, maxAttempts: 1,
     verificationError: manual, timeoutError: manual, timeoutMs: 45000,
     ready: (w, tab) => w.page?.kind === 'author' && classicCode(tab.url) === site,
     check: async (w) => {
-      await setEmLogin(page.site, w.attempts && cred ? await loginOwner(id, cred.username) : null);
+      if (credential) {
+        if (!w.attempts) throw new Error('Unconfirmed sign-in');
+        return true;
+      }
+      const owner = w.attempts && cred ? await loginOwner(id, cred.username) : null;
+      await setEmLogin(page.site, owner);
+      if (owner) await ctx.updateState((st) => confirmedLogin(st, owner.accountId));
       return true;
     },
   });
+}
+
+const authorMenu = (page) => EM_CLASSIC + '/' + new URL(page.url).pathname.split('/')[1] + '/AuthorMainMenu.aspx';
+
+async function rotateEm(ctx, page, status, warnings) {
+  const code = classicPageCode(page);
+  const identity = status.emIdentity ?? page.emIdentity ?? await readEmIdentity(ctx, code);
+  if (identity == null) return [];
+  const url = authorMenu(page);
+  const groups = await rotate(ctx, {
+    platform: 'em', hosts: EM_HOSTS, id: emAccount(code, identity), owner: await emLogin(page.site), warnings,
+    read: async (cred, login) => {
+      if (!await renew(ctx, page, {}, { credential: cred })) throw new Error('Sign-in failed');
+      const result = await scan(ctx, url, new Set());
+      if (result.login || result.missed || (!result.menu && !result.tables)) throw new Error('Missing author menu');
+      if (result.truncated) warnings.push(prefixB(page.journal, B('列表较长，可能未查全', 'Long list, results may be incomplete')));
+      return toItems(page, result.rows, login);
+    },
+    verify: async () => {
+      const r = await ctx.request(url);
+      if (classicCode(r.url) !== code) return false;
+      const p = await ctx.extract('webPage', r.text, r.url);
+      return !p.notAuthor && !p.login && !!(p.menu || p.tables);
+    },
+  });
+  return groups.flat();
 }
 
 export default {
@@ -162,8 +196,8 @@ export default {
         const done = new Set();
         // 经典 EM 的外壳由脚本设置框架地址，more 也只记得添加时的文件夹。
         // 每轮直接读当前作者菜单，保留原路径的刊代码大小写，账号和稿件仍用原来的键。
-        const journal = classicPageCode(page) && new URL(page.url).pathname.split('/')[1];
-        const urls = journal ? [`${EM_CLASSIC}/${journal}/AuthorMainMenu.aspx`] : [page.url, ...(page.more || [])].slice(0, 6);
+        const journal = classicPageCode(page);
+        const urls = journal ? [authorMenu(page)] : [page.url, ...(page.more || [])].slice(0, 6);
         const findPublisher = !page.family && isEditorialManager(page.url);
         let publisher = null;
         for (const url of urls) {
@@ -191,8 +225,8 @@ export default {
           // 打开的是登录页或别的页面：多半是登录过期了
           status[page.site] = { ...status[page.site], status: 'expired' };
           if (!retry && journal) {
+            expired.push({ page, previous: await emLogin(page.site) });
             await setEmLogin(page.site, null);
-            expired.push(page);
             return;
           }
           ctx.log(B(`${page.journal}：${login ? '登录已过期' : '没有识别到稿件列表'}，等你再打开一次`, `${page.journal}: ${login ? 'sign-in expired' : 'list not found'}. Open the site again.`));
@@ -209,12 +243,21 @@ export default {
         ctx.log(prefixB(page.journal, e.message), 'error');
       }
     }
+    async function otherAccounts(page) {
+      const st = status[page.site];
+      if (!ROTATION.em || st?.status !== 'ok' || !classicPageCode(page) || !ctx.alive()) return;
+      items.push(...await rotateEm(ctx, page, st, warnings));
+      st.count = new Set(items.filter((it) => it.site === page.site).map((it) => it.key)).size;
+    }
     for (const page of pages) await read(page);
-    for (const page of expired) {
+    // 先核对有效的原会话，避免另一刊续登后才给原账号做快照。
+    for (const page of pages) await otherAccounts(page);
+    for (const { page, previous } of expired) {
       if (ctx.alive && !ctx.alive()) break;
       try {
-        if (await renew(ctx, page, status[page.site])) {
+        if (await renew(ctx, page, status[page.site], { previous })) {
           await read(page, true);
+          await otherAccounts(page);
           continue;
         }
       } catch (e) {
@@ -233,6 +276,6 @@ export default {
         if (next[site]) next[site] = { ...next[site], message: null, ...s, ...(family && !next[site].family && { family }) };
       return { ...st, pages: next };
     });
-    return { items, warnings, checked: Object.values(status).some((s) => s.status === 'ok'), note: pages.length ? B(`${pages.length} 个网站`, `${pages.length} site${pages.length > 1 ? 's' : ''}`) : B('还没有添加网站', 'No sites added yet') };
+    return { items, warnings, retryLater: !!ctx.retryRotation, checked: Object.values(status).some((s) => s.status === 'ok'), note: pages.length ? B(`${pages.length} 个网站`, `${pages.length} site${pages.length > 1 ? 's' : ''}`) : B('还没有添加网站', 'No sites added yet') };
   },
 };

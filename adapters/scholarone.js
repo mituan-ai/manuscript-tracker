@@ -12,6 +12,7 @@
 // 各站点的账号相互独立：某个站点拒绝了密码，只停这个站点，直到你更新它的密码。
 
 import { loginOwner } from '../lib/accounts.js';
+import { rotate, ROTATION, renewalCredential, confirmedLogin } from '../lib/rotation.js';
 import { needCredential, authRejected, needHuman, parseError } from '../lib/errors.js';
 import { B, prefixB } from '../lib/i18n.js';
 import { formWith, assertCredentialOrigin, sleep, throwIfDown } from '../lib/http.js';
@@ -70,11 +71,10 @@ class Session {
 const credStamp = (cred) => `${cred.id}@${cred.savedAt}`;
 
 async function credFor(ctx, site) {
-  const cred = await ctx.getCred(`scholarone:${site}`);
-  if (!cred) throw needCredential(B('请打开一次该期刊的作者中心', "Open the journal's Author Center once"));
   const st = await ctx.getState();
-  if (st.rejected?.[site] === credStamp(cred))
-    throw authRejected(B('密码被拒绝：请在账号页更新', 'Password rejected: update it on the Accounts tab'));
+  const cred = await renewalCredential(ctx, 'scholarone:' + site, st.tokens?.[site]?.login,
+    (c, accountId) => st.rejected?.[site] === credStamp(c) || st.rotationRejected?.[site + ':' + accountId] === c.savedAt);
+  if (!cred) throw needCredential(B('请打开一次该期刊的作者中心', "Open the journal's Author Center once"));
   return cred;
 }
 
@@ -108,17 +108,19 @@ async function submitLogin(s, site, p, cred) {
   return r;
 }
 
-async function loginWindow(ctx, s, site, cred) {
+async function loginWindow(ctx, s, site, cred, temporary = false) {
   const url = s1Url(site);
   if (!ctx.alive()) throw new Error('Cancelled');
   const label = `ScholarOne ${site}`;
-  if (s.worker && isWorkerTab(s.worker.tabId)) await navigateWorker(s.worker, url, { site, credId: cred.id, label });
+  if (s.worker && isWorkerTab(s.worker.tabId)) await navigateWorker(s.worker, url, { site, credId: cred.id, credential: cred, label });
   else {
     s.worker = await openWorker({ platform: 'scholarone', credId: cred.id, site, url, label });
+    s.worker.credential = cred;
     s.worker.alive = ctx.alive; // 断开平台、删除账号、全部清除后不再等
   }
   s.tabMode = true;
-  const page = await waitWorker(s.worker, async (w) => (w.page && /^(menu|dashboard)$/.test(w.page.kind) ? w.page : null));
+  const page = await waitWorker(s.worker, async (w) => (w.page && /^(menu|dashboard)$/.test(w.page.kind) ? w.page : null),
+    120000, temporary ? () => needHuman(label) : undefined);
   const home = await ctx.extract('s1Page', page.html, page.url);
   if (s.worker.attempts) home.login = await loginOwner(cred.id, cred.username);
   return home;
@@ -126,7 +128,8 @@ async function loginWindow(ctx, s, site, cred) {
 
 async function saveTokens(ctx, site, page) {
   if (!page?.pairs?.length || !page.roleId) return;
-  await ctx.updateState((st) => ({ ...st, tokens: { ...st.tokens, [site]: { pairs: page.pairs, roleId: page.roleId, login: page.login, at: Date.now() } } }));
+  await ctx.updateState((st) => ({ ...confirmedLogin(st, page.login?.accountId),
+    tokens: { ...st.tokens, [site]: { pairs: page.pairs, roleId: page.roleId, login: page.login, at: Date.now() } } }));
 }
 
 /** 用保存的令牌打开作者看板；会话已失效时返回 null。 */
@@ -148,7 +151,7 @@ export function sameSessionLogin(previous, page) {
 }
 
 /** 从作者看板（或登录后的首页）出发，读完所有队列：有决定的、修改中的、合著的……跳过草稿和邮件。 */
-async function collect(ctx, s, site, venue, start, warnings) {
+async function collect(ctx, s, site, venue, start, warnings, temporary = false) {
   const url = s1Url(site);
   let dash = start;
   if (dash.kind !== 'dashboard') dash = await s.page(start.action || url, formWith(start.pairs, { ...DASH, XIK_CUR_ROLE_ID: start.roleId }));
@@ -161,6 +164,7 @@ async function collect(ctx, s, site, venue, start, warnings) {
   const initial = sessionOf(start);
   const session = sessionOf(dash) || initial;
   const owner = initial && initial !== session ? undefined : start.login;
+  if (temporary && !owner) throw new Error('Unconfirmed sign-in');
   const rows = dash.rows.map((r) => ({ ...r, queue: null }));
   let last = dash;
   for (const q of dash.queues.filter((x) => !x.skip)) {
@@ -174,7 +178,7 @@ async function collect(ctx, s, site, venue, start, warnings) {
     rows.push(...p.rows.map((r) => ({ ...r, queue: q.name })));
     last = p;
   }
-  await saveTokens(ctx, site, { pairs: last.pairs, roleId: last.roleId || dash.roleId, login: owner });
+  if (!temporary) await saveTokens(ctx, site, { pairs: last.pairs, roleId: last.roleId || dash.roleId, login: owner });
 
   const seen = new Set();
   return rows
@@ -194,6 +198,45 @@ async function collect(ctx, s, site, venue, start, warnings) {
       extra: { queue: r.queue, action: r.action },
       url,
     }));
+}
+
+// 轮换使用独立窗口和表单，不能让临时令牌覆盖用户的作者中心令牌。
+async function rotateSite(ctx, site, venue, warnings) {
+  const token = (await ctx.getState()).tokens?.[site];
+  const session = token && sessionOf(token);
+  if (!session) return [];
+  const groups = await rotate(ctx, {
+    platform: 'scholarone', hosts: [new URL(s1Url(site)).hostname], id: 'scholarone:' + site, owner: token.login, warnings,
+    read: async (cred, login) => {
+      const s = new Session(ctx);
+      const key = site + ':' + login.accountId;
+      try {
+        const state = await ctx.getState();
+        if (state.rejected?.[site] === credStamp(cred) || state.rotationRejected?.[key] === cred.savedAt) return [];
+        let page;
+        try {
+          page = await submitLogin(s, site, await openLoginPage(s, site), cred);
+        } catch (e) {
+          if (e.code !== 'blocked') throw e;
+          page = await loginWindow(ctx, s, site, cred, true);
+        }
+        return await collect(ctx, s, site, venue, page, warnings, true);
+      } catch (e) {
+        if (e.code === 'auth-rejected')
+          await ctx.updateState((st) => ({ ...st, rotationRejected: { ...st.rotationRejected, [key]: cred.savedAt } }));
+        throw e;
+      } finally {
+        await s.close();
+      }
+    },
+    verify: async () => {
+      const dash = await tryTokens(ctx, new Session(ctx), site);
+      if (!dash || sessionOf(dash) !== session) return false;
+      await saveTokens(ctx, site, dash);
+      return true;
+    },
+  });
+  return groups.flat();
 }
 
 const DEFERRED = B('需要重新登录，等你用完 ScholarOne 后再查', 'Needs sign-in; will retry after you finish using ScholarOne');
@@ -253,8 +296,11 @@ export default {
       done.add(site);
       ctx.log(B(`${site}：${rows.length} 篇`, `${site}: ${rows.length} manuscripts`));
     };
-    const markRejected = (site, cred) =>
-      ctx.updateState((st) => ({ ...st, rejected: { ...st.rejected, [site]: credStamp(cred) } }));
+    const markRejected = async (site, cred) => {
+      const owner = await loginOwner(cred.id, cred.username);
+      await ctx.updateState((st) => ({ ...st, rejected: { ...st.rejected, [site]: credStamp(cred) },
+        ...(owner && { rotationRejected: { ...st.rotationRejected, [site + ':' + owner.accountId]: cred.savedAt } }) }));
+    };
 
     try {
       // 1. 先用令牌。打开任何一个登录页都会让所有站点掉线，所以令牌必须在登录之前用掉
@@ -337,6 +383,10 @@ export default {
       }
     } finally {
       await s.close();
+    }
+    if (ROTATION.scholarone && !attention && ctx.alive()) {
+      for (const site of done) items.push(...await rotateSite(ctx, site, venue(site), warnings));
+      retryLater ||= !!ctx.retryRotation;
     }
     // 一本都没查成功才算失败（查成功、但没有稿件的期刊也算成功）
     if (!done.size && firstError) throw Object.assign(attention || firstError, { retryLater });
