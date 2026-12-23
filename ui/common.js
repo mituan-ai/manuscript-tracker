@@ -250,6 +250,7 @@ export function reviewText(it) {
 
 /** 时间线上审稿进度的变化（lib/store.js 的 reviewCounts：「邀请/接受/完成」），只列变了的几项。 */
 export function reviewChange(from, to) {
+  if (to && from === to) return L('站点更新了审稿进度', 'Site updated review progress');
   const a = String(from || '').split('/');
   const b = String(to || '').split('/');
   const names = [L('审稿邀请', 'invited'), L('接受', 'accepted'), L('完成', 'completed')];

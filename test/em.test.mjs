@@ -135,6 +135,16 @@ for (const offset of [-1, 0, 1]) {
   });
 }
 
+test('Track 隐藏后仍能在合并稿件时间线看见站点更新，不改新版 EM 的存储记录', () => {
+  const event = { at: 5, from: track.status, status: track.status, review: '4/3/3', reviewFrom: '4/3/3' };
+  const items = records(current, { ...track, history: [event], lastChangedAt: 5 });
+  const [shown] = resolveItems(items);
+  assert.equal(shown.key, current.key);
+  assert.deepEqual(shown.history, [event]);
+  assert.equal(shown.lastChangedAt, 5);
+  assert.equal(items[current.key].history, undefined);
+});
+
 test('经典 EM 跨日仍要求同刊同题、相差至多一天、双向唯一', () => {
   const earlier = { ...classic, submittedAt: new Date(2026, 3, 30).getTime() };
   for (const extra of [row(page, 'DEMO-D-26-00043'), api()]) {
