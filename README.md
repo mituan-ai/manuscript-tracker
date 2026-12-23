@@ -17,7 +17,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-1.0.0-2b50c0" alt="版本 1.0.0">
+  <img src="https://img.shields.io/badge/version-1.6.0-2b50c0" alt="版本 1.6.0">
   <img src="https://img.shields.io/badge/Edge%20%7C%20Chrome-Manifest%20V3-9c7633" alt="Edge 和 Chrome，Manifest V3">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-PolyForm%20Strict%201.0.0-596070" alt="许可证 PolyForm Strict 1.0.0"></a>
 </p>
@@ -35,7 +35,6 @@
 - **按期刊组织**：每本期刊一张卡片，标出每篇稿件所处的阶段：已投稿、编辑处理、审稿中、待决定、需修改、接收或拒稿。你不用关心它在哪个投稿系统里。
 - **变化即通知**：状态一变就发桌面通知，图标上显示角标。每篇稿件都有状态时间线，全部记录可以导出成 Markdown。
 - **一键添加其他网站**：在其他投稿网站的稿件列表页点扩展图标，识别到稿件时会出现「追踪这些稿件」。
-- **账号只在本机**：账号加密存储，只发往所属平台的登录地址；只读访问，不会提交、修改或撤回任何稿件。
 
 ## 支持范围
 
@@ -72,8 +71,6 @@ Sage、Oxford、Cambridge、The BMJ、SciELO 和 Duke UP 仅支持使用 Scholar
 
 装好后浏览器会自动打开写着「安装成功」的页面，在那里选择期刊类型、连接账号。
 
-以前用 zip 手动安装过的：移除会删掉本机的账号和稿件记录，所以先在旧版的「设置」里点「导出备份」（旧版没有这个按钮就跳过），再在扩展页（`edge://extensions` 或 `chrome://extensions`）点旧版卡片上的「移除」，从商店安装后在「设置」里点「从备份恢复」。手动安装的版本以后不再更新。
-
 ## 使用
 
 点击工具栏上的 mituan 图标，打开「追踪面板」。在[支持范围](#支持范围)中找到投稿系统，按表中的方式连接。
@@ -84,7 +81,7 @@ Sage、Oxford、Cambridge、The BMJ、SciELO 和 Duke UP 仅支持使用 Scholar
 
 之后的事都是自动的：所有平台默认每 4 小时查一次，可以在「设置」里改成每 1 小时或每 12 小时。点工具栏图标能看到按期刊分组的进行中稿件。追踪面板里有全部稿件，点开一篇可以看它的状态时间线。
 
-你在投稿网站登录时，扩展会记下账号（可在设置里关闭）。登录过期后，扩展在最小化窗口里自动重新登录；要验证码时会通知你。通过通用识别添加的网站不保存密码，登录过期时面板上会提示，再打开一次那个页面就好。没有允许访问的网站，打开那个页面、点扩展图标时更新。
+你在投稿网站登录时，扩展会记下账号（可在设置里关闭）。登录过期后，扩展在最小化窗口里自动重新登录；要验证码时会通知你。ScholarOne 可以保存多个账号并轮流查询；其他平台只查当前登录的账号，其他账号的稿件保留上次结果。通过通用识别添加的网站（Editorial Manager 和 OJS 除外）不保存密码，登录过期时面板上会提示，再打开一次那个页面就好。没有允许访问的网站，打开那个页面、点扩展图标时更新。
 
 ## 账号与隐私
 
@@ -108,7 +105,7 @@ Sage、Oxford、Cambridge、The BMJ、SciELO 和 Duke UP 仅支持使用 Scholar
 <details>
 <summary><b>ScholarOne 动不动就掉线？</b></summary>
 
-所有 IEEE 期刊站点共用一个会话，从书签或地址栏打开任何一个站点首页，都会让全部站点退出登录。扩展会先打开所有要登录站点的登录页，再逐个提交账号，让各站点同时保持登录。你最近 10 分钟用过 ScholarOne，或者正停在 ScholarOne 页面上时，扩展会跳过这一轮，不打断你。
+同一服务器上的 ScholarOne 期刊站点共用一个会话，从书签或地址栏打开任何一个站点首页，都会让这些站点全部退出登录。扩展会先打开所有要登录站点的登录页，再逐个提交账号，让各站点同时保持登录。你最近 10 分钟用过 ScholarOne，或者正停在 ScholarOne 页面上时，扩展只查不需要重新登录的期刊，重新登录推迟到稍后，不打断你。
 
 </details>
 
@@ -139,13 +136,6 @@ Sage、Oxford、Cambridge、The BMJ、SciELO 和 Duke UP 仅支持使用 Scholar
 在追踪面板「设置 → 反馈问题」中提交。查不到稿件时，打开投稿网站的稿件列表，点扩展图标反馈。
 
 mituan@eonmaze.com
-
-</details>
-
-<details>
-<summary><b>更新到新版本后扩展被停用了？</b></summary>
-
-0.7 一次性加入了常见投稿系统的访问权限，0.8 又加入了 Wiley 和 AIP Publishing 的网站。浏览器遇到新权限时会先停用扩展，等你确认：打开扩展页（`edge://extensions` 或 `chrome://extensions`），在 mituan 投稿追踪的卡片上点「重新启用」或「接受权限」即可。账号和稿件记录都还在。
 
 </details>
 

@@ -17,7 +17,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-1.0.0-2b50c0" alt="Version 1.0.0">
+  <img src="https://img.shields.io/badge/version-1.6.0-2b50c0" alt="Version 1.6.0">
   <img src="https://img.shields.io/badge/Edge%20%7C%20Chrome-Manifest%20V3-9c7633" alt="Edge and Chrome, Manifest V3">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-PolyForm%20Strict%201.0.0-596070" alt="License: PolyForm Strict 1.0.0"></a>
 </p>
@@ -35,7 +35,6 @@
 - **Organized by journal**: Each journal gets its own card showing the stage of every manuscript: submitted, with editor, under review, awaiting decision, revision, accepted or rejected. You don't need to remember which submission system it is in.
 - **Notified on change**: You get a desktop notification and a badge on the icon as soon as a status changes. Every manuscript has a status timeline, and you can export all records as Markdown.
 - **Add other sites in one click**: On another submission site's manuscript list, click the extension icon. If manuscripts are found, choose "Track these manuscripts".
-- **Accounts stay on your computer**: Accounts are stored encrypted and sent only to the sign-in page of the platform they belong to. Access is read-only: the extension never submits, edits or withdraws a manuscript.
 
 ## Supported platforms
 
@@ -72,8 +71,6 @@ Install from your browser's extension store. Updates are automatic.
 
 When the extension is installed, the browser opens a page that says it was installed successfully. Choose your journal types and connect your accounts there.
 
-If you installed the zip manually before: removing it deletes your accounts and manuscript records on this computer, so first click "Export" in the old version's Settings (skip this if it has no such button). Then click "Remove" on the old card on the extensions page (`edge://extensions` or `chrome://extensions`), install from the store, and click "Restore" in Settings. The manually installed version no longer gets updates.
-
 ## Usage
 
 Click the mituan icon on the toolbar and open "Dashboard". Find your submission system under [Supported platforms](#supported-platforms) and follow the connection instructions.
@@ -84,7 +81,7 @@ Click the mituan icon on the toolbar and open "Dashboard". Find your submission 
 
 Everything after that is automatic. All platforms are checked every 4 hours by default; you can change this to every hour or every 12 hours in "Settings". Click the toolbar icon to see active manuscripts grouped by journal. The dashboard lists all manuscripts; open one to see its status timeline.
 
-When you sign in on a submission site, the extension saves the account (you can turn this off in Settings). When a sign-in expires, it signs in again in a minimized window; if a CAPTCHA is needed, you are notified. Sites added through generic recognition store no password; when their sign-in expires, the panel tells you, and opening the page once more brings it back. Sites you haven't allowed access to update when you open the page and click the extension icon.
+When you sign in on a submission site, the extension saves the account (you can turn this off in Settings). When a sign-in expires, it signs in again in a minimized window; if a CAPTCHA is needed, you are notified. ScholarOne can save several accounts and check them in turn; other platforms check only the account you are signed in with and keep the last results of your other accounts. Sites added through generic recognition (except Editorial Manager and OJS) store no password; when their sign-in expires, the panel tells you, and opening the page once more brings it back. Sites you haven't allowed access to update when you open the page and click the extension icon.
 
 ## Accounts and privacy
 
@@ -108,7 +105,7 @@ No. Sign-in and checks run in the background. Even after you close all browser w
 <details>
 <summary><b>Why does ScholarOne keep signing me out?</b></summary>
 
-All IEEE journal sites share one session, so opening any site's home page from a bookmark or the address bar signs you out of all of them. The extension first opens the sign-in pages of every site it needs, then submits the accounts one by one, so all sites stay signed in at once. If you have used ScholarOne in the last 10 minutes, or you are on a ScholarOne page right now, the extension skips that round so it doesn't interrupt you.
+ScholarOne journal sites on the same server share one session, so opening any site's home page from a bookmark or the address bar signs you out of all of them. The extension first opens the sign-in pages of every site it needs, then submits the accounts one by one, so all sites stay signed in at once. If you have used ScholarOne in the last 10 minutes, or you are on a ScholarOne page right now, the extension checks only the journals that don't need a new sign-in and signs in to the rest later, so it doesn't interrupt you.
 
 </details>
 
@@ -139,13 +136,6 @@ No. A userscript runs only while you have the matching page open, so it can't ch
 Use Settings → Report a problem in the dashboard. If manuscripts are missing, open the site's manuscript list and report from the extension icon.
 
 mituan@eonmaze.com
-
-</details>
-
-<details>
-<summary><b>The extension was turned off after an update?</b></summary>
-
-Version 0.7 added access to common submission systems in one go, and 0.8 added the Wiley and AIP Publishing sites. When an extension asks for new permissions, the browser turns it off until you confirm: open the extensions page (`edge://extensions` or `chrome://extensions`) and click "Enable" or "Accept permissions" on the mituan Manuscript Tracker card. Your accounts and records are kept.
 
 </details>
 
