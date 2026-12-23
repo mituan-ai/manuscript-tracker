@@ -42,7 +42,8 @@ import { confirmedLogin } from './lib/rotation.js';
 import { removeAccount, CRED_ID, getCredential, getCredentials, credentialRows, sameLogin, setCredential, removeCredential, credentialSummary, getTrackIds, readVault, updateVault, clearVault } from './lib/vault.js';
 import { saveTracking, trackingLines, trackingUrl, stripTrackingUrls } from './lib/tracking.js';
 import { sealBackup, openBackup, mergeVault, cleanVault, cleanSettings, strArr, isObj, restoreAccounts, restoreItems } from './lib/backup.js';
-import { serial, getSettings, saveSettings, getPlatformState, patchPlatformState, updatePlatformState, setPlatformStatus, snapshot, applyResults, trackItem, markSeen, setManualEnd, deleteItems, updateItems, clearLocal, log } from './lib/store.js';
+import { withTimeout } from './lib/timeout.js';
+import { serial, DEFAULT_SETTINGS, getSettings, saveSettings, getPlatformState, patchPlatformState, updatePlatformState, setPlatformStatus, snapshot, applyResults, trackItem, markSeen, setManualEnd, deleteItems, updateItems, clearLocal, log } from './lib/store.js';
 import { getWorker, isWorkerTab, onWorkerPage, onWorkerAttempt, closeAllWorkers, closeHandedWindow, signInWindow } from './lib/worker.js';
 import { stageOf, STAGES, resolveItems, workId, sameSubmission, duplicatePairs, canNotify } from './lib/normalize.js';
 import { familyOf, familyOfS1, s1ProblemFamily, makeS1Clues, FAMILY_CHOICES, ACCOUNT_LABEL, PLATFORM_NAME, needsYou, problems } from './lib/view.js';
@@ -1515,8 +1516,7 @@ const sameOrigin = (url, origin) => {
 
 // ───────────────────────── 追踪面板与弹窗的消息 ─────────────────────────
 
-async function webPages() {
-  const { pages = {} } = await getPlatformState('web');
+async function webPages({ pages = {} }) {
   return Promise.all(
     Object.values(pages)
       .sort((a, b) => a.addedAt - b.addedAt)
@@ -1542,20 +1542,35 @@ function rejectedSites(platform, rejected, creds) {
 }
 
 async function uiState() {
-  const all = await chrome.storage.local.get(['items', 'platforms', 'state:aip', 'state:web', 'removedItems', 'accountLinks', 'removedAccounts']);
-  const journals = all['state:aip'] || {};
-  const settings = await getSettings();
-  const s1 = await getPlatformState('scholarone');
-  const rexState = await getPlatformState('rex');
-  const tcctState = await getPlatformState('tcct');
-  let vaultError = false, vaultErrorType;
-  const vault = await readVault().catch((error) => {
-    vaultError = true;
-    const cause = error?.cause || error;
-    // DOMException 名称原样带上（UnknownError、QuotaExceededError 等），只允许字母
-    vaultErrorType = /^[A-Za-z]{1,40}$/.test(cause?.name) ? cause.name : 'Error';
-    return {};
-  });
+  // 每个键只读一次，并行等待。坏键不能拖住其余数据，也不能把读取失败当成新安装。
+  const storageErrors = [];
+  const platforms = new Set(['aip', 'web', 'scholarone', 'rex', 'tcct', 'orcid', ...Object.keys(SESSION_SITES),
+    ...ADAPTERS.filter((a) => a.openUrlFor).map((a) => a.id)]);
+  const keys = ['items', 'platforms', 'removedItems', 'accountLinks', 'removedAccounts', 'settings',
+    ...Array.from(platforms, (id) => 'state:' + id)];
+  const read = async (key) => {
+    try {
+      const value = key === 'settings' ? await withTimeout(getSettings(), 5000)
+        : (await withTimeout(chrome.storage.local.get(key), 5000))[key];
+      if (value !== undefined && !isObj(value)) throw new Error('Invalid storage value');
+      return [key, value || {}];
+    } catch {
+      storageErrors.push(key);
+      return [key, key === 'settings' ? DEFAULT_SETTINGS : {}];
+    }
+  };
+  let vaultErrorType;
+  const [entries, vault] = await Promise.all([
+    Promise.all(keys.map(read)),
+    // 账号库还有写队列和解密，留出比单次 IndexedDB 请求更长的时间。
+    withTimeout(readVault(), 7000).catch((error) => {
+      const cause = error?.cause || error;
+      vaultErrorType = /^[A-Za-z]{1,40}$/.test(cause?.name) ? cause.name : 'Error';
+      return {};
+    }),
+  ]);
+  const all = Object.fromEntries(entries);
+  const { settings, 'state:aip': journals, 'state:scholarone': s1, 'state:rex': rexState, 'state:tcct': tcctState } = all;
   const creds = await credentialSummary(vault);
   const ownSites = Object.keys(creds.creds).filter((k) => k.startsWith('scholarone:')).map((k) => k.slice(11));
   const discovered = [...new Set([...(rexState.sites || []), ...Object.keys(s1.tokens || {}), ...ownSites])];
@@ -1588,7 +1603,7 @@ async function uiState() {
     platforms: all.platforms || {},
     settings,
     creds,
-    vaultError, vaultErrorType,
+    storageErrors, vaultError: !!vaultErrorType, vaultErrorType,
     amsRefs: await Promise.all((vault.track?.ams || []).map(trackRef)),
     elsevierRefs: await Promise.all((vault.elsevier || []).map(trackRef)),
     discovered: {
@@ -1602,9 +1617,9 @@ async function uiState() {
     },
     ejpOff: ejpOff(journals),
     // 已连接的平台；AIP 另外带上加进来的期刊和其中登录过期的期刊
-    orcid: await orcidInfo(),
+    orcid: await orcidInfo(all['state:orcid'], vault.creds?.orcid),
     sessions: Object.fromEntries(await Promise.all(Object.keys(SESSION_SITES).map(async (k) => {
-      const st = k === 'aip' ? journals : await getPlatformState(k);
+      const st = all['state:' + k];
       const sites = st.sites || {};
       const connect = {};
       const loginPermissions = {};
@@ -1629,13 +1644,13 @@ async function uiState() {
       } : null];
     }))),
     // 你断开过的（打开它的页面时不会自动连上）
-    sessionOff: (await Promise.all(Object.keys(SESSION_SITES).map(async (k) => (await getPlatformState(k)).off && k))).filter(Boolean),
+    sessionOff: Object.keys(SESSION_SITES).filter((k) => all['state:' + k].off),
     granted: Object.fromEntries(await Promise.all(Object.keys(SITE_PERMISSION).map(async (k) => [k, await chrome.permissions.contains({ origins: queryOrigins(k) })]))),
     loginGranted: Object.fromEntries(await Promise.all(Object.entries(LOGIN_PERMISSION).map(async ([k, o]) => [k, await chrome.permissions.contains({ origins: [o] })]))),
     s1Rejected: rejectedSites('scholarone', s1.rejected, creds.creds),
-    web: await webPages(),
+    web: await webPages(all['state:web']),
     // 错误提示只供界面使用，按状态从适配器恢复，避免更改已存的平台记录。
-    adapters: await Promise.all(ADAPTERS.map(async (a) => ({ id: a.id, label: a.label, errorHints: a.errorHints, openUrl: a.openUrlFor ? a.openUrlFor(await getPlatformState(a.id)) : a.openUrl }))),
+    adapters: ADAPTERS.map((a) => ({ id: a.id, label: a.label, errorHints: a.errorHints, openUrl: a.openUrlFor ? a.openUrlFor(all['state:' + a.id]) : a.openUrl })),
     stages: STAGES,
     running: busy(),
     ejpRunning: [...new Set([current, waiting.get('aip')].filter((j) => j?.id === 'aip').flatMap((j) => j.families ? [...j.families] : EJP_FAMILIES))],

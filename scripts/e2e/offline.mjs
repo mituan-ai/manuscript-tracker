@@ -13,6 +13,7 @@ import { editorialSystem } from './editorialsystem.mjs';
 import { accountUI, manualOwners, scholarDots } from './accounts.mjs';
 import { cookiesRoundTrip } from './rotation.mjs';
 import { classicEm } from './em-classic.mjs';
+import { harden } from './harden.mjs';
 import { ojs } from './ojs.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
@@ -42,10 +43,14 @@ try {
   manifest.host_permissions.push('https://cts.sciencemag.org/*', 'https://www.editorialsystem.com/*');
   manifest.host_permissions.push('https://journals.example/*', 'https://www.dovepress.com/*');
   writeFileSync(join(extension, 'manifest.json'), JSON.stringify(manifest));
-  ctx = await chromium.launchPersistentContext('', {
+  const launch = () => chromium.launchPersistentContext('', {
     headless: true, executablePath: browserPath(),
     args: ['--disable-extensions-except=' + extension, '--load-extension=' + extension, '--host-resolver-rules=MAP * ~NOTFOUND', '--no-proxy-server'],
   });
+  ctx = await launch();
+  await harden(ctx);
+  await ctx.close();
+  ctx = await launch();
   const sw = ctx.serviceWorkers()[0] || await ctx.waitForEvent('serviceworker');
   const base = new URL('ui/', sw.url()).href;
   const p = await ctx.newPage();

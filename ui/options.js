@@ -1,14 +1,16 @@
 import { openReport, showReceipts } from "./feedback.js";
 // 追踪面板：稿件（按期刊）、账号（按期刊类型）、设置。
 import {
-  watchUnread, send, esc, ago, fmtDate, STAGES, stageOf, prepareItems, isActive, groupByJournal, FILTERS, ENDED_FILTERS, FAMILIES, problems, lastCheckedAt,
+  watchUnread, send, showReadError, openIssue, readLocal, esc, ago, fmtDate, STAGES, stageOf, prepareItems, isActive, groupByJournal, FILTERS, ENDED_FILTERS, FAMILIES, problems, lastCheckedAt,
   msRow, canNotify, rateUrl, journalHead, cleanStatus, peopleText, reviewText, reviewChange, toMarkdown, ICON, BRAND, footerHtml, toast,
   L, loc, currentLangPref, setLangPref, currentTheme, setTheme, THEME_TITLE, localizeAttrs, setHtml, onlyLogs, hasConnection,
   workId, familyOfItem, familyOfPage, familyOfS1, familyById, s1Clues, FAMILY_CHOICES,
 } from './common.js';
 import { ejpHome, ejpFamily } from '../lib/ejp.js';
 import { ejpSession } from '../lib/view.js';
-import { INTERVALS } from '../lib/store.js';
+import { deleteVaultDatabase } from '../lib/vault.js';
+import { withTimeout } from '../lib/timeout.js';
+import { DEFAULT_SETTINGS, INTERVALS } from '../lib/store.js';
 import { MIN_PASSWORD } from '../lib/backup.js';
 import { parseIds, trackingKeys } from '../lib/tracking.js';
 import { classicPageCode, emAccount, emOrigins } from '../lib/em-login.js';
@@ -47,11 +49,11 @@ function route() {
     pendingFocus = ['conferences', 'more'].includes(id) ? { group: id } : { family: familyById(id)?.id || 'ieee', id };
   }
   if (!pendingFocus) scrollTo({ top: 0 });
-  if (state) render(false);
+  render(false);
 }
 
 function applyFocus() {
-  if (!pendingFocus || !state) return;
+  if (!pendingFocus || (!state && pendingFocus.ms)) return;
   const f = pendingFocus;
   pendingFocus = null;
   if (f.ms) {
@@ -234,9 +236,16 @@ function unlinkButton(it) {
 
 const observeList = watchUnread($('#journals'));
 
+function hideManuscripts() {
+  $('#dash').hidden = $('#onboard').hidden = $('#rate').hidden = true;
+  setHtml($('#alerts'), '');
+  setHtml($('#journals'), '');
+}
+
 function renderManuscripts() {
   for (const i of Object.values(state.items)) if (i.unseen) seenThisVisit.add(i.key);
   const all = prepareItems(state.items).map((it) => ({ ...it, unseen: canNotify(it) && (it.unseen || seenThisVisit.has(it.key)) }));
+  if (!all.length && state.storageErrors?.length) return hideManuscripts();
   const fresh = !state.vaultError && !all.length && !hasConnection(state) && !state.running.length;
   $('#onboard').hidden = !fresh;
   $('#installed').hidden = location.hash !== '#welcome';
@@ -548,6 +557,7 @@ function buildFamilies() {
   $('#extra').innerHTML = shortcut(L('OpenReview（TMLR）', 'OpenReview (TMLR)'), 'openreview');
   $('#accountFoot').innerHTML = askLine();
   const root = $('#view-accounts');
+  for (const form of $$('form[data-ids]', root)) idMode(form, 'add', false);
   $('#extraToggle').insertAdjacentHTML('beforeend', chevron);
   $('#extraToggle').addEventListener('click', () => showExtra($('#extra').hidden));
   root.addEventListener('submit', onSubmit);
@@ -708,6 +718,7 @@ function blockActive(b, f) {
 }
 
 function renderAccounts() {
+  if (!state) return;
   const counts = new Map();
   for (const item of prepareItems(state.items)) {
     const fam = familyOfItem(item, state);
@@ -1298,16 +1309,17 @@ function confirmRemoval(id, cred) {
 }
 
 function renderSettings() {
-  const removed = state.removedItems || [];
+  const removed = state?.removedItems || [];
   const box = $('#removedItems');
   box.hidden = !removed.length;
   const n = removed.length;
   setHtml(box, !n ? '' : `<summary>${L(`已移除 ${n} 篇 · 恢复`, `${n} removed · Restore`)}</summary>` +
     removed.map((it) => `<div class="set"><div class="txt">${esc([it.venue, it.manuscriptId, it.title].filter(Boolean).join(' · ') || it.key)}</div>
       <button class="sm" data-restore="${esc(it.key)}">${L('恢复', 'Restore')}</button></div>`).join(''));
-  const s = state.settings;
-  $('#vaultWarning').hidden = !state.vaultError;
-  $('#backupExport').disabled = state.vaultError;
+  const s = state?.settings || DEFAULT_SETTINGS;
+  $('#vaultWarning').hidden = !state?.vaultError;
+  $('#copyMd').disabled = $('#downloadMd').disabled = !state || state.storageErrors?.includes('items');
+  $('#backupExport').disabled = !!state?.vaultError;
   $('#notify').checked = s.notify;
   $('#capture').checked = s.captureLogins;
   setHtml($('#freq'), INTERVALS.map((m) => `<option value="${m}">${freqLabel(m)}</option>`).join(''));
@@ -1324,12 +1336,12 @@ async function saveSetting(patch, msg = L('已保存', 'Saved')) {
     renderSettings();
     return toast(L('保存失败', 'Save failed'));
   }
-  state.settings = r.settings;
+  if (state) state.settings = r.settings;
   toast(msg);
 }
 
 async function renderLogs() {
-  const { logs = [] } = await chrome.storage.local.get('logs');
+  const { logs = [] } = await readLocal('logs').catch(() => ({}));
   $('#logs').innerHTML =
     logs
       .slice(-200)
@@ -1343,10 +1355,19 @@ async function renderLogs() {
 async function render(fetch = true) {
   if (fetch) {
     const s = await send('ui:state');
-    if (!s || s.ok === false) return;
-    state = s;
+    state = s?.items && s.ok !== false ? s : null;
+    if (!state || state.storageErrors?.length) showReadError($('#readError'));
+    else setHtml($('#readError'), '');
   }
-  if (!state) return;
+  if (!state) {
+    $('#refreshAll').classList.remove('spin');
+    $('#refreshAll').disabled = false;
+    $('#checked').textContent = '';
+    hideManuscripts();
+    renderSettings();
+    if (fetch || $('#readError').childElementCount) applyFocus();
+    return;
+  }
   renderBar();
   if (!$('#view-manuscripts').hidden) renderManuscripts();
   renderAccounts();
@@ -1374,6 +1395,11 @@ $$('.ki').forEach((el) => {
   el.setAttribute('aria-label', el.title);
 });
 $('#footer').innerHTML = footerHtml();
+$('#footer [data-panel="#feedback"]').addEventListener('click', (e) => {
+  if (state) return;
+  e.preventDefault();
+  openIssue();
+});
 $('#picks').innerHTML = FAMILIES.filter((f) => f.main)
   .map((f) => `<button type="button" data-goto="#accounts/${f.id}">${logoHtml(f)}</button>`)
   .join('');
@@ -1444,7 +1470,11 @@ document.body.addEventListener('click', async (e) => {
 $('#refreshAll').addEventListener('click', async () => {
   $('#refreshAll').classList.add('spin');
   $('#refreshAll').disabled = true;
-  await send('ui:refresh');
+  if (!(await send('ui:refresh'))?.ok) {
+    $('#refreshAll').classList.remove('spin');
+    $('#refreshAll').disabled = false;
+    return showReadError($('#readError'));
+  }
   toast(L('已开始查询，结果将自动显示', 'Check started. Results will appear automatically.'));
 });
 
@@ -1453,7 +1483,6 @@ $('#capture').addEventListener('change', (e) => saveSetting({ captureLogins: e.t
 $('#freq').addEventListener('change', async (e) => {
   const m = Number(e.target.value);
   await saveSetting({ interval: m }, L(`查询频率：${freqLabel(m)}`, `Check frequency: ${freqLabel(m)}`));
-  state = await send('ui:state');
 });
 $('#theme').addEventListener('change', (e) => setTheme(e.target.value));
 $('#lang').addEventListener('change', (e) => setLangPref(e.target.value));
@@ -1528,8 +1557,8 @@ async function submitBackup() {
     closeBackupForm();
     return toast(L('备份已下载，请妥善保管文件和密码', 'Backup downloaded. Keep the file and its password safe.'));
   }
-  if (state.vaultError && !confirm(L('本机账号库无法读取。用此备份替换账号库？', 'Replace the unreadable account vault with this backup?'))) return;
-  const r = await send('ui:importBackup', { text: backupText, password: password.value, replace: state.vaultError });
+  if (state?.vaultError && !confirm(L('本机账号库无法读取。用此备份替换账号库？', 'Replace the unreadable account vault with this backup?'))) return;
+  const r = await send('ui:importBackup', { text: backupText, password: password.value, replace: !!state?.vaultError });
   if (!r?.ok)
     return toast(
       r?.code === 'bad-password' ? L('备份密码不对，或者文件已损坏', 'Wrong backup password, or the file is damaged')
@@ -1557,16 +1586,26 @@ $('#copyMd').addEventListener('click', async () => {
 $('#sendReport').addEventListener('click', () => openReport({ state, context: { from: 'settings' } }));
 $('#receipts').addEventListener('click', showReceipts);
 const refreshReceipts = async () => {
-  $('#receipts').hidden = !(await chrome.storage.local.get('receipts')).receipts?.length;
+  const data = await readLocal('receipts').catch(() => ({}));
+  $('#receipts').hidden = !data.receipts?.length;
 };
 refreshReceipts();
 chrome.storage.onChanged.addListener((changes) => { if (changes.receipts) refreshReceipts(); });
 $('#clearAll').addEventListener('click', async () => {
   if (!confirm(L('确定删除本机保存的全部账号、稿件记录和日志？此操作不能撤销。', 'Delete all accounts, manuscript records and logs stored on this device? This cannot be undone.'))) return;
-  const r = await send('ui:clearAll');
-  if (r?.ok) return;
-  toast(L('没有清除完，请再点一次', "Couldn't clear everything; try again"));
-  render();
+  $('#clearAll').disabled = true;
+  try {
+    // 正常时让后台中止查询、关闭窗口、收回权限。读失败时绕过消息和可能已挂起的写队列。
+    if (state && !state.storageErrors?.length && !state.vaultError && (await send('ui:clearAll'))?.ok) return;
+    await withTimeout(Promise.all([
+      chrome.storage.local.clear(), chrome.storage.session.clear(), deleteVaultDatabase(),
+    ]), 6000);
+    chrome.runtime.reload();
+  } catch {
+    toast(L('没有清除完，请再点一次', "Couldn't clear everything; try again"));
+  } finally {
+    $('#clearAll').disabled = false;
+  }
 });
 
 /** 语言偏好以本页的 localStorage 为准（theme.js 绘制前读它），同步给后台用于通知。 */
@@ -1591,9 +1630,7 @@ chrome.runtime.onMessage.addListener((msg) => {
   if (msg.type === 'checks-finished') render();
 });
 
-(async () => {
-  state = await send('ui:state');
-  if (!state || state.ok === false) return;
-  if ((state.settings.lang || 'auto') !== currentLangPref()) syncLangSetting();
-  route();
-})();
+route();
+render().then(() => {
+  if (state && !state.storageErrors?.includes('settings') && (state.settings.lang || 'auto') !== currentLangPref()) syncLangSetting();
+});

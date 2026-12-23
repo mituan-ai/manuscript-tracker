@@ -1,6 +1,6 @@
 import { openReport } from "./feedback.js";
 // 弹窗：一眼看到各期刊里进行中的稿件和未读结果。账号、全部稿件和设置在追踪面板里。
-import { watchUnread, send, esc, ago, prepareItems, isActive, showInPopup, groupByJournal, problems, lastCheckedAt, msRow, journalHead, ICON, openPanel, BRAND, footerHtml, L, localizeAttrs, setHtml, onlyLogs, hasConnection, isEditorialManager, familyById, ACCOUNT_LABEL } from './common.js';
+import { watchUnread, send, showReadError, esc, ago, prepareItems, isActive, showInPopup, groupByJournal, problems, lastCheckedAt, msRow, journalHead, ICON, openPanel, BRAND, footerHtml, L, localizeAttrs, setHtml, onlyLogs, hasConnection, isEditorialManager, familyById, ACCOUNT_LABEL } from './common.js';
 import { editFlowLink, parseAmsEntries } from '../adapters/ams.js';
 import { amsPage } from '../lib/extract.js';
 import { trackRef } from '../adapters/elsevier.js';
@@ -31,7 +31,16 @@ let displayed;
 
 async function render() {
   const s = await send('ui:state');
-  if (!s || s.ok === false) return;
+  if (!s?.items || s.ok === false) {
+    displayed = null;
+    $('#refresh').classList.remove('spin');
+    $('#refresh').disabled = false;
+    here('');
+    setHtml($('#summary'), '');
+    setHtml($('#alerts'), '');
+    showReadError($('#list'));
+    return;
+  }
   const running = s.running.length > 0;
   $('#refresh').classList.toggle('spin', running);
   $('#refresh').disabled = running;
@@ -40,6 +49,7 @@ async function render() {
   setHtml($('#alerts'), problems(s).filter((p) => p.level === 'action').map((p) => alertHtml(p, s)).join(''));
 
   if (s.vaultError) setHtml($('#alerts'), `<button data-panel="#settings">${L('账号库无法读取，请到设置恢复备份', 'Cannot read accounts. Restore a backup in Settings.')}</button>`);
+  if (s.storageErrors?.length) showReadError($('#alerts'));
   const all = prepareItems(s.items);
   const shown = all.filter(showInPopup);
   const counts = {};
@@ -57,6 +67,7 @@ async function render() {
       : '',
   );
 
+  if (!all.length && s.storageErrors?.length) return setHtml($('#list'), '');
   if (!all.length) {
     setHtml(
       $('#list'),
@@ -109,6 +120,7 @@ function bindReport(s, tab, platform) {
     if (!link) return;
     e.preventDefault();
     const snapshot = displayed;
+    if (!snapshot) return openReport({ state: null });
     const frames = await readFrames(tab).catch(() => []);
     const pages = pagesSummary(frames, (html) => new DOMParser().parseFromString(html, 'text/html'));
     openReport({ state: snapshot?.state || s, pages, category: link.dataset.report || 'missing', platform,
@@ -434,5 +446,4 @@ chrome.storage.onChanged.addListener((changes) => {
   timer = setTimeout(render, 300);
 });
 
-render();
-send('ui:state').then((s) => s && detectHere(s)).catch(() => {});
+render().then(() => displayed && detectHere(displayed.state)).catch(() => {});
