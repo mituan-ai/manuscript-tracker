@@ -3,7 +3,7 @@
 // 需要你允许扩展访问该网站，否则只在你打开页面、点扩展图标时更新。
 
 import { emLogin, loginOwner, setEmLogin } from '../lib/accounts.js';
-import { EM_HOSTS, ROTATION, rotate, canRenew } from '../lib/rotation.js';
+import { EM_HOSTS, ROTATION, rotate, renewalCredential, confirmedLogin } from '../lib/rotation.js';
 import { EM_CLASSIC, classicCode, classicPageCode, classicLogin, emAccount, emOrigins, readEmIdentity } from '../lib/em-login.js';
 import { needHuman } from '../lib/errors.js';
 import { sleep } from '../lib/http.js';
@@ -104,21 +104,20 @@ async function scan(ctx, url, done, depth = 0, findPublisher = false) {
 }
 
 // 每轮先完成所有网站的会话读取。再逐刊开窗、关窗并重读，避免换刊时冲掉上一刊的会话。
-async function renew(ctx, page, status, credential) {
+async function renew(ctx, page, status, { credential, previous } = {}) {
   const site = classicPageCode(page);
   const identity = await readEmIdentity(ctx, site);
   if (identity == null) return false;
   status.emIdentity = identity;
   if (identity && !await chrome.permissions.contains({ origins: emOrigins(true) })) return false;
   const id = emAccount(site, identity);
-  if (!credential && !await canRenew(ctx, 'em', id)) return false;
   if (credential && credential.id !== id) return false;
-  const cred = credential || await ctx.getCred(id);
+  const cred = credential || await renewalCredential(ctx, id, previous);
   if (cred?.rejected || (!identity && !cred)) return false;
   // 需要本人处理时沿用网站行的打开入口，关掉本轮工作窗口再查下一刊。
   const manual = () => needHuman(B('请在期刊网站完成登录', 'Finish signing in on the journal site'));
   return ctx.signIn({
-    site, credId: cred ? id : null, credential, url: classicLogin(site, identity), label: page.journal, maxAttempts: 1,
+    site, credId: cred ? id : null, credential: cred, temporary: !!credential, url: classicLogin(site, identity), label: page.journal, maxAttempts: 1,
     verificationError: manual, timeoutError: manual, timeoutMs: 45000,
     ready: (w, tab) => w.page?.kind === 'author' && classicCode(tab.url) === site,
     check: async (w) => {
@@ -126,7 +125,9 @@ async function renew(ctx, page, status, credential) {
         if (!w.attempts) throw new Error('Unconfirmed sign-in');
         return true;
       }
-      await setEmLogin(page.site, w.attempts && cred ? await loginOwner(id, cred.username) : null);
+      const owner = w.attempts && cred ? await loginOwner(id, cred.username) : null;
+      await setEmLogin(page.site, owner);
+      if (owner) await ctx.updateState((st) => confirmedLogin(st, owner.accountId));
       return true;
     },
   });
@@ -142,7 +143,7 @@ async function rotateEm(ctx, page, status, warnings) {
   const groups = await rotate(ctx, {
     platform: 'em', hosts: EM_HOSTS, id: emAccount(code, identity), owner: await emLogin(page.site), warnings,
     read: async (cred, login) => {
-      if (!await renew(ctx, page, {}, cred)) throw new Error('Sign-in failed');
+      if (!await renew(ctx, page, {}, { credential: cred })) throw new Error('Sign-in failed');
       const result = await scan(ctx, url, new Set());
       if (result.login || result.missed || (!result.menu && !result.tables)) throw new Error('Missing author menu');
       if (result.truncated) warnings.push(prefixB(page.journal, B('列表较长，可能未查全', 'Long list, results may be incomplete')));
@@ -224,8 +225,8 @@ export default {
           // 打开的是登录页或别的页面：多半是登录过期了
           status[page.site] = { ...status[page.site], status: 'expired' };
           if (!retry && journal) {
+            expired.push({ page, previous: await emLogin(page.site) });
             await setEmLogin(page.site, null);
-            expired.push(page);
             return;
           }
           ctx.log(B(`${page.journal}：${login ? '登录已过期' : '没有识别到稿件列表'}，等你再打开一次`, `${page.journal}: ${login ? 'sign-in expired' : 'list not found'}. Open the site again.`));
@@ -251,10 +252,10 @@ export default {
     for (const page of pages) await read(page);
     // 先核对有效的原会话，避免另一刊续登后才给原账号做快照。
     for (const page of pages) await otherAccounts(page);
-    for (const page of expired) {
+    for (const { page, previous } of expired) {
       if (ctx.alive && !ctx.alive()) break;
       try {
-        if (await renew(ctx, page, status[page.site])) {
+        if (await renew(ctx, page, status[page.site], { previous })) {
           await read(page, true);
           await otherAccounts(page);
           continue;

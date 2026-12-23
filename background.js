@@ -38,6 +38,7 @@ import { noteOrcidUse, orcidInfo } from './lib/orcid.js';
 import { extract } from './lib/dom.js';
 import { credentialOriginOk, sleep, request, trackedRequest, formWith } from './lib/http.js';
 import { supportsOwners, loginOwner, emLogin, setEmLogin, exclusiveCount, mergeOwners } from './lib/accounts.js';
+import { confirmedLogin } from './lib/rotation.js';
 import { removeAccount, CRED_ID, getCredential, getCredentials, credentialRows, sameLogin, setCredential, removeCredential, credentialSummary, getTrackIds, readVault, updateVault, clearVault } from './lib/vault.js';
 import { saveTracking, trackingLines, trackingUrl, stripTrackingUrls } from './lib/tracking.js';
 import { sealBackup, openBackup, mergeVault, cleanVault, cleanSettings, strArr, isObj, restoreAccounts, restoreItems } from './lib/backup.js';
@@ -116,7 +117,11 @@ function credStamp(adapter, creds) {
 }
 
 /** 密码被拒后、你更新账号之前，不再自动拿同一个密码去试（避免账号被锁）。 */
-const stillRejected = (adapter, p, creds) => p.status === 'auth-rejected' && p.rejectedStamp != null && p.rejectedStamp === credStamp(adapter, creds);
+function stillRejected(adapter, p, creds) {
+  if (p.status !== 'auth-rejected' || p.rejectedStamp == null || p.rejectedStamp !== credStamp(adapter, creds)) return false;
+  // ReX 多账号按实际提交的密码停用，不能因此挡住其他已确认的账号。
+  return !(adapter.id === 'rex' && creds.ieee?.others && credentialRows(creds.ieee).some((c) => !c.rejected));
+}
 
 async function makeCtx(adapter, { signal, alive = () => true } = {}) {
   const settings = await getSettings();
@@ -1129,10 +1134,18 @@ async function saveCaptured(c) {
     if (id === 'emsubmit') invalidate(c.emSite ? 'emsubmit' : 'web');
     if (!await setCredential(id, c.username, c.password, 'captured')) return;
     await log(B('账号', 'Account'), B(`已记住 ${id} 的账号（来自你的手动登录）`, `Saved ${id} from manual sign-in`));
-  } else if (supportsOwners(id)) {
-    // 同一密码手动登录时不会重写凭据，也应解除此前复核失败的停用标记。
-    await updatePlatformState(id === 'emsubmit' ? 'web' : adapterId, (st) => st.rotationStopped ? { ...st, rotationStopped: false } : st);
   }
+  const login = await loginOwner(id, c.username);
+  if (login) await updatePlatformState(id === 'emsubmit' ? 'web' : adapterId, (st) => {
+    const next = confirmedLogin(st, login.accountId);
+    if (id === 'ieee') next.rexAccount = login.accountId;
+    if (st.rotationStopped) next.rotationStopped = false;
+    if (c.platform === 'scholarone' && st.rotationRejected) {
+      next.rotationRejected = { ...st.rotationRejected };
+      delete next.rotationRejected[c.site + ':' + login.accountId];
+    }
+    return next;
+  });
   // 这个密码刚刚登录成功：之前"被拒"的记录作废
   await clearNoSession(adapterId);
   if (byId[adapterId]?.rejectsPerSite && c.site) await updatePlatformState(adapterId, (st) => {
@@ -1143,7 +1156,7 @@ async function saveCaptured(c) {
   const p = platforms[adapterId] || {};
   if (p.rejectedStamp) await setPlatformStatus(adapterId, { rejectedStamp: null });
   if (changed || p.status !== 'ok') chrome.alarms.create(`soon:${adapterId}`, { delayInMinutes: 1 });
-  return loginOwner(id, c.username);
+  return login;
 }
 
 /** 用 ORCID 账号登录的平台（你用 ORCID 登录过的，加上 SIAM：它没有密码时本来就走 ORCID）。 */

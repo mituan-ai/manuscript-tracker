@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import './fake.mjs';
-import { loginOwner } from '../lib/accounts.js';
+import { loginOwner, rexOwner } from '../lib/accounts.js';
 import { cleanVault, mergeVault, restoreAccounts } from '../lib/backup.js';
 import { credentialSummary } from '../lib/vault.js';
 import { applyResults, snapshot } from '../lib/store.js';
@@ -88,13 +88,104 @@ async function enable(t, platform) {
   t.after(() => { ROTATION[platform] = false; });
 }
 
-test('同一范围保存了多个账号，开关关闭且原会话已失效时不擅自选择一个登录', async (t) => {
+test('多个手填账号都没有成功登录记录时不擅自选择一个登录', async (t) => {
   const { ctx } = fixture(t);
   ctx.request = async () => ({ status: 401 });
   let opened = false;
   ctx.signIn = async () => { opened = true; return null; };
   await assert.rejects(rex.run(ctx), { code: 'need-credential' });
   assert.equal(opened, false);
+});
+
+function expiredRex(ctx) {
+  const selected = [];
+  let user;
+  ctx.request = async (url) => !user ? { status: 401 } : {
+    status: 200, url, contentType: 'application/json', text: JSON.stringify(url.endsWith('/user')
+      ? { userId: 'id-' + user, username: user } : { hits: [] }),
+  };
+  ctx.signIn = async (opts) => {
+    user = opts.credential.username;
+    selected.push(user);
+    return opts.check({ attempts: 1 });
+  };
+  return selected;
+}
+
+test('关闭轮换仍续登 ReX，原账号从本人编号找到，空看板也能确认，下次不被新填账号顶替', async (t) => {
+  const { ctx, mem } = fixture(t);
+  const owner = await rexOwner('id-' + b.username, await loginOwner('ieee', b.username));
+  mem.accountLinks = { [owner.accountId]: owner };
+  mem.rexAccount = owner.accountId;
+  mem.rotationStopped = true;
+  ctx.getCreds = async () => [{ ...a, id: 'ieee', source: 'captured', savedAt: 9 }, { ...b, id: 'ieee' }];
+  const selected = expiredRex(ctx);
+  await rex.run(ctx);
+  assert.deepEqual(selected, [b.username]);
+  delete mem.rexAccount;
+  const again = expiredRex(ctx);
+  await rex.run(ctx);
+  assert.deepEqual(again, [b.username]);
+});
+
+for (const skip of ['removed', 'rejected', 'unknown']) test('关闭轮换回退到最近确认成功的登录，跳过 ' + skip, async (t) => {
+  const { ctx, mem } = fixture(t);
+  const owner = await loginOwner('ieee', a.username);
+  if (skip !== 'unknown') mem.rexAccount = owner.accountId;
+  if (skip === 'removed') mem.removedAccounts = { [owner.accountId]: { id: 'ieee' } };
+  ctx.getCreds = async () => [
+    { ...a, id: 'ieee', savedAt: 20, rejected: skip === 'rejected', source: skip === 'unknown' ? 'manual' : 'captured' },
+    { ...b, id: 'ieee', source: 'captured' },
+  ];
+  const selected = expiredRex(ctx);
+  await rex.run(ctx);
+  assert.deepEqual(selected, [b.username]);
+});
+
+for (const blocked of [false, true]) test('关闭轮换仍续登 ScholarOne，优先原令牌账号，跳过本刊错密 ' + blocked, async (t) => {
+  const { ctx, mem } = fixture(t, 'scholarone:demo');
+  const user = await loginOwner('scholarone', b.username);
+  mem.tokens = { demo: { pairs: [['XIK_CUR_USER_ID', 'expired']], roleId: 'r', login: user } };
+  if (blocked) mem.rotationRejected = { ['demo:' + user.accountId]: b.savedAt };
+  ctx.getCreds = async () => [{ ...a, id: 'scholarone:demo', source: 'captured' }, { ...b, id: 'scholarone' }];
+  ctx.extract = async (_, page) => page;
+  const submits = [];
+  ctx.request = async (url, { form }) => {
+    if (!form?.has('PASSWORD')) return { text: { kind: 'login', action: url, loginAction: 'submit', pairs: [] } };
+    submits.push([form.get('USERID'), form.get('PASSWORD')]);
+    return { text: { kind: 'dashboard', roleId: 'r', pairs: [['XIK_CUR_USER_ID', 'new']], queues: [], rows: [{ id: 'S' }] } };
+  };
+  const result = await scholarone.run(ctx);
+  const expected = blocked ? a : b;
+  assert.deepEqual(submits, [[expected.username, expected.password]]);
+  assert.equal(result.items[0].owner.shortName, expected.username);
+});
+
+for (const id of ['em:demo', 'emsubmit']) test('关闭轮换仍续登经典 EM，在清掉失效会话前认出原账号 ' + id, async (t) => {
+  const { ctx, mem } = fixture(t, id);
+  const site = 'editorialmanager.com/demo';
+  const owner = await loginOwner(id, b.username);
+  mem['emLogin:' + site] = owner;
+  mem.pages = { [site]: { site, url: 'https://www.editorialmanager.com/demo/default.aspx', journal: 'demo' } };
+  let signed = false;
+  ctx.request = async (url) => ({ url, ok: true });
+  ctx.extract = async (kind) => kind === 'emIdentity' ? id === 'emsubmit' : {
+    login: !signed, menu: signed, tables: 0, folders: [], frames: [], rows: signed ? [{ id: 'E', status: 'Submitted' }] : [],
+  };
+  const selected = [];
+  ctx.signIn = async (opts) => {
+    assert.equal(mem['emLogin:' + site], undefined);
+    selected.push(opts.credential.username);
+    signed = true;
+    return opts.check({ attempts: 1 });
+  };
+  const result = await web.run(ctx);
+  assert.deepEqual(selected, [b.username]);
+  assert.deepEqual(result.items[0].owner, owner);
+  delete mem['emLogin:' + site];
+  signed = false;
+  await web.run(ctx);
+  assert.deepEqual(selected, [b.username, b.username]);
 });
 
 test('同批合著稿只提醒一次、归属两人，已移除账号先返回也不能遮住另一人的稿件', async (t) => {
