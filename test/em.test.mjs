@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import webAdapter, { toItems } from '../adapters/web.js';
 import { NATIVE_HOSTS, siteOf } from '../lib/scan.js';
 import { resolveItems, sameSubmission, sameVersion, workId } from '../lib/normalize.js';
-import { msRow } from '../ui/common.js';
+import { msRow, toMarkdown } from '../ui/common.js';
+import { parseSubmissions } from '../adapters/emsubmit.js';
+import { buildReport } from '../lib/report.js';
 import { emSite, migrateEm } from '../lib/em.js';
 import { applyResults, setManualEnd, snapshot } from '../lib/store.js';
 
@@ -104,7 +106,7 @@ const api = (props = {}) => ({
   title: 'Example manuscript title', status: 'Under Review', submittedAt: new Date(2026, 4, 1, 12).getTime(), ...props,
 });
 
-const uuid = '00000000-1111-2222-3333-444444444444';
+const uuid = 'abcdef00-1111-2222-3333-444444444444';
 const current = api({ key: 'emsubmit:' + uuid, manuscriptId: uuid, submittedAt: new Date(2026, 4, 1, 22).getTime() });
 const track = { platform: 'elsevier', key: 'elsevier:DEMO-D-26-001', manuscriptId: 'DEMO-D-26-001',
   title: current.title, venue: current.venue, submittedAt: new Date(2026, 4, 2, 2).getTime(),
@@ -158,10 +160,38 @@ for (const source of [classic, { ...track, manuscriptId: 'DEMO-D-26-00042R1' }])
   });
 }
 
-test('只有新版或其他来源没有 EM 正式稿号时仍显示 UUID', () => {
+test('旧版存下的内部编号不会作为稿号或标题显示、导出或报告', async () => {
   for (const other of [[], [row(page, '12345')], [row(page, 'DEMO-X-26-00042')], [{ ...track, manuscriptId: 'temporary' }]]) {
     const [shown] = resolveItems(records(current, ...other));
-    assert.ok(msRow(shown).includes(`class="id">${uuid}</span>`));
+    assert.equal(shown.manuscriptId, '');
+    assert.ok(!msRow(shown).includes('>' + uuid + '<'));
+  }
+  const items = records({ ...current, title: '' });
+  assert.doesNotMatch(msRow(resolveItems(items)[0]), /class="t idt"/);
+  assert.ok(!toMarkdown(items).includes(uuid));
+  globalThis.chrome = { runtime: { getManifest: () => ({ version: '1' }) }, storage: { local: { get: async () => ({}) } } };
+  const report = await buildReport({ items, settings: {}, adapters: [] });
+  assert.equal(report.manuscripts[0].idShape, null);
+  assert.ok(!JSON.stringify(report).includes(uuid));
+});
+
+test('新版 EM 刷新清除旧 UUID 稿号，仍能配对、补号和沿用旧排除关系', async () => {
+  const row = { id: uuid, journal: 'DEMO', journalTitle: current.venue, metadata: { title: current.title },
+    status: current.status, submittedTime: new Date(current.submittedAt).toISOString(), updatedTime: '2026-05-05' };
+  const [missing, numbered] = parseSubmissions([{ ...row, emManuscriptNumber: uuid }, { ...row, emManuscriptNumber: classic.manuscriptId }], assert.fail);
+  const old = api({ key: 'emsubmit:previous', manuscriptId: 'DEMO-D-25-00001', submittedAt: new Date(2025, 0, 1).getTime(), unlinked: [uuid.toUpperCase()] });
+  const mem = { items: records(old, { ...current, history: [{ at: 1, status: current.status, initial: true }] }) };
+  globalThis.chrome = { storage: { local: { get: async () => structuredClone(mem), set: async (v) => Object.assign(mem, v) } } };
+  for (const it of [missing, numbered]) {
+    assert.equal(it.key, current.key);
+    assert.deepEqual(await applyResults([it], { firstRun: false }), []);
+    assert.equal(mem.items[current.key].manuscriptId, it === missing ? '' : classic.manuscriptId);
+    assert.equal(mem.items[current.key].history.length, 1);
+    assert.equal(resolveItems(mem.items).find((i) => i.key === old.key).supersededBy, undefined);
+    const shown = resolveItems(records(mem.items[current.key], classic, { ...track, manuscriptId: classic.manuscriptId }));
+    assert.equal(shown.length, 1);
+    assert.equal(shown[0].manuscriptId, classic.manuscriptId);
+    assert.deepEqual(shown[0].extra.reviewSummary, track.extra.reviewSummary);
   }
 });
 

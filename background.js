@@ -31,7 +31,7 @@ import web, { toItems, originPattern, rekeyLegacy } from './adapters/web.js';
 import { ojsPage, ojsSite } from './lib/ojs.js';
 import { siteOf, listUrl, NATIVE_HOSTS } from './lib/scan.js';
 import { EM_CLASSIC, classicCode, classicPageCode, classicIdentityCode, emAccount, emOrigins, readEmIdentity } from './lib/em-login.js';
-import { isSubmitUrl } from './lib/em-match.js';
+import { isSubmitUrl, manuscriptIdOf } from './lib/em-match.js';
 import { emSite, migrateEm } from './lib/em.js';
 import { s1SiteOf, parseS1Site, S1_SITE, s1Pattern, s1NeedsGrant, PERMISSION, SITE_PERMISSION, SESSION_SITES, LOGIN_PERMISSION, platformOrigins, queryOrigins, connectionOrigins, pxpSite, PXP_SITE, pxpNeedsGrant, pxpPattern, ORCID_PERMISSION, SIAM_PERMISSION, MSUBMIT_PERMISSION, orcidKeyOf, orcidReturnOf, nestorJournal, emJournal, emJournalCode } from './lib/hosts.js';
 import { noteOrcidUse, orcidInfo } from './lib/orcid.js';
@@ -1583,7 +1583,7 @@ async function uiState() {
   return {
     items: all.items || {},
     removedItems: Object.values(all.removedItems || {}).filter((it) => !it.removedWith)
-      .map(({ key, venue, manuscriptId, title }) => ({ key, venue, manuscriptId, title })),
+      .map((it) => ({ key: it.key, venue: it.venue, manuscriptId: manuscriptIdOf(it), title: it.title })),
     platforms: all.platforms || {},
     settings,
     creds,
@@ -1738,7 +1738,7 @@ async function onUiMessage(msg) {
         if (!old) return;
         const pairs = duplicatePairs(Object.values(all));
         for (const [k, it] of Object.entries(all)) {
-          if (k === msg.key || (old.manuscriptId && sameSubmission(it, old, pairs))) it.unlinked = [...new Set([...(it.unlinked || []), other])];
+          if (k === msg.key || ((old.manuscriptId || old.platform === 'emsubmit') && sameSubmission(it, old, pairs))) it.unlinked = [...new Set([...(it.unlinked || []), other])];
         }
       });
       return { ok: true };
