@@ -283,3 +283,60 @@ export async function accountUI({ p, sw, send, open, idle, waitUntil }) {
   }, before);
   console.log('✓ 单账号保留原控件，多账号按归属列行、键盘添加与移除单刊账号，列表和通知仅在多账号读到稿件时加短名');
 }
+
+// 同一默认账号在四个 IEEE 站点中只注册了一本，轮换读到空看板也算成功。
+export async function scholarDots({ p, sw, send, open, idle, waitUntil }) {
+  const before = await sw.evaluate(async () => {
+    const old = await chrome.storage.local.get(null);
+    globalThis.dotTest = { fetch };
+    globalThis.fetch = async (url, opts) => {
+      const user = opts.body?.get('USERID');
+      const accepted = user === 'second' && url.endsWith('/demo-a');
+      const text = !opts.body || (user && !accepted)
+        ? `<form><input name="USERID"><input type="password"><script>var loginAction = 'submit';</script></form>`
+        : `<form><input name="XIK_CUR_USER_ID" value="${accepted ? 'secondary' : 'primary'}"></form>
+          <a href="javascript:go('AUTHOR_VIEW_MANUSCRIPTS','XIK_CUR_ROLE_ID','role')">Author</a>
+          <table id="authorDashboardQueue"></table>`;
+      return Object.defineProperty(new Response(text), 'url', { value: url });
+    };
+    return old;
+  });
+  await p.evaluate(async () => {
+    const { setCredential } = await import('../lib/vault.js');
+    const { loginOwner } = await import('../lib/accounts.js');
+    for (const name of ['first', 'second', 'denied']) await setCredential('scholarone', name, 'offline');
+    const login = await loginOwner('scholarone', 'first');
+    const sites = ['demo-a', 'demo-b', 'demo-c', 'demo-d'];
+    const token = { login, pairs: [['XIK_CUR_USER_ID', 'primary']], roleId: 'role' };
+    await chrome.storage.local.set({ 'state:rex': { sites }, 'state:scholarone': {
+      tokens: Object.fromEntries(sites.map((site) => [site, token])),
+    } });
+  });
+  await send('refresh', { id: 'scholarone' });
+  await idle();
+  const { others: [second, first] } = (await send('state')).creds.creds.scholarone;
+  const state = await sw.evaluate(async () => (await chrome.storage.local.get('state:scholarone'))['state:scholarone']);
+  assert.equal(Object.keys(state.rotationRejected).length, 7);
+  assert.ok(state.confirmedLogins[first.accountId] && !state.confirmedLogins[second.accountId], '临时登录不改变续登选择');
+  await open('accounts/ieee');
+  const rows = p.locator('[data-cred=scholarone] .account-row');
+  await rows.nth(2).waitFor();
+  const dots = await rows.locator('.pill').evaluateAll((els) => els.map((el) => el.className));
+  await rows.locator('[data-account-id="' + second.accountId + '"]').click();
+  const dialog = p.locator('#removeAccount');
+  assert.deepEqual({ dots, count: second.count, labels: await dialog.locator('label, input').count(),
+    title: await dialog.locator('#removeTitle').count(), buttons: await dialog.locator('button').count() },
+  { dots: ['pill bad', 'pill ok', 'pill ok'], count: 0, labels: 0, title: 1, buttons: 2 });
+  await dialog.locator('[value=remove]').click();
+  await waitUntil(async () => (await send('state')).creds.creds.scholarone.others.length === 1, () => '未移除零篇账号');
+  await idle();
+  await open('settings');
+  await sw.evaluate(async (old) => {
+    globalThis.fetch = dotTest.fetch;
+    delete globalThis.dotTest;
+    await chrome.alarms.clearAll();
+    await chrome.storage.local.clear();
+    await chrome.storage.local.set(old);
+  }, before);
+  console.log('✓ ScholarOne 四刊中一刊读到 0 篇、三刊拒绝显示绿点，四刊全拒才红，零篇确认框只有标题和按钮，移除成功');
+}
