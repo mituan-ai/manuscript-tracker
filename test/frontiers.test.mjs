@@ -34,6 +34,18 @@ test('Frontiers 作者阶段逐一归类，建议拒稿未出决定，未知阶�
   }
 });
 
+test('Frontiers 截止日期提示不覆盖稿件阶段，缺少阶段时不猜', () => {
+  for (const [status, stage, expected] of [
+    ['delayed', 'inIndependentReview', 'reviewing'], ['delayed', 'editorialAssignment', 'editor'],
+    ['dueSoon', 'reviewFinalized', 'deciding'], ['onTime', 'initialValidation', 'submitted'],
+    ['delayed', null, 'unknown'], ['Delayed', 'accepted', 'unknown'],
+  ]) {
+    const { items: [item] } = parseProjects({ items: [{ ...author, status, stage }] });
+    assert.equal(resolveItems({ item })[0].stage, expected, status);
+    assert.equal(item.status, expected === 'unknown' ? status : stage);
+  }
+});
+
 test('Frontiers 优先状态文字和稿号，分开记录投稿、拒稿和出版日期', () => {
   const suggestionDate = '2025-01-01T00:00:00Z', publicationDate = '2025-08-10T00:00:00Z', rejectionDate = '2025-02-01T00:00:00Z';
   const { items: [a, b, c] } = parseProjects({ items: [
