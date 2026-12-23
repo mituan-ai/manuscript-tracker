@@ -36,14 +36,21 @@ export async function harden(ctx) {
     return p;
   };
   const popup = await page('popup.html', 'hang', 'light');
+  // 首次安装会异步打开欢迎页。若只关此刻可见的页面，稍后出现的欢迎页会被首次点击复用。
+  const welcome = await popup.waitForFunction(async (url) => {
+    const tabs = await chrome.runtime.getContexts({ contextTypes: ['TAB'] });
+    return tabs.find((c) => c.documentUrl === url)?.tabId;
+  }, base + 'options.html#welcome', { timeout: 4000 });
+  await popup.evaluate((id) => chrome.tabs.remove(id), welcome);
   for (const p of ctx.pages()) if (p !== popup) await p.close();
   const issue = 'https://github.com/mituan-ai/manuscript-tracker/issues/new/choose';
   const failures = [];
   const check = (label, ok) => { if (!ok) failures.push(label); };
-  // 让浏览器实际创建和激活扩展标签页。后台完全不回消息，也只能有一个面板。
-  for (let n = 1; n <= 2; n++) {
+  // 在第一次查询返回前连点两次，随后再单击验证复用和激活。
+  for (const n of [2, 3]) {
     await popup.bringToFront();
-    await popup.click('#panel');
+    if (n === 2) await popup.locator('#panel').evaluate((button) => { button.click(); button.click(); });
+    else await popup.click('#panel');
     await popup.waitForFunction((n) => closes === n, n, { timeout: 4000 });
     // tabs.create 返回时页面可能还没加载。等面板文档出现，再用标签页编号核对是否激活。
     const panels = await popup.waitForFunction(async (url) => {
@@ -141,6 +148,6 @@ export async function harden(ctx) {
   await rejected.waitForSelector('#toast', { state: 'attached', timeout: 7000 });
   check('排队 15 秒保存成功', (await rejected.textContent('#toast')).includes('已保存'));
   assert.deepEqual([...failures, ...errors], []);
-  console.log('✓ 保存账号等 15 秒后仍提示成功，弹窗两次打开同一面板，面板和反馈均未请求后台开页');
+  console.log('✓ 保存账号等 15 秒后仍提示成功，弹窗连点两次再单击只创建一个面板，面板和反馈均未请求后台开页');
   console.log(`✓ 后台无响应和报错、默认设置、面板和反馈、单键故障、账号库超时 ${ms} ms、免读取清除，截图 ${dir}/t7-{light,dark}.png`);
 }
