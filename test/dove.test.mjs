@@ -164,6 +164,44 @@ test('Dove 表格识别表头、加粗和纯文字，缺号时只读本站标签
   }
 });
 
+test('Dove 左列 h2 链接可作标题，明确的 Title 优先，字段名不能作标题', async () => {
+  const sample = (linked, extra = []) => context(board(1, block('peer_review', table([
+    [`<h2><a href="?submission_id=731">${linked}</a></h2>`, 'Demo journal or author'],
+    ['<h2>Current Status</h2>', '2a'], ...extra,
+  ]))));
+  const linked = 'Private synthetic heading for a sample';
+  const { items: [item] } = await dove.run(sample(linked));
+  assert.equal(item.manuscriptId, '731');
+  assert.equal(item.title, linked);
+  const explicit = await dove.run(sample(linked, [['<h2>Title</h2>', 'Explicit demo']]));
+  assert.equal(explicit.items[0].title, 'Explicit demo');
+  for (const label of ['Manuscript No.:', 'Journal Name', 'Date of Submission', 'Submission Status', 'Authors'])
+    await assert.rejects(dove.run(sample(label)), /title/);
+});
+
+test('Dove 链接标题、短文本及长文本均不进入本地诊断和报告', async () => {
+  const page = board(1, block('peer_review', table([
+    ['<h2><a href="/view">Hidden synthetic heading</a></h2>', 'Private journal'],
+    ['<h2>Hidden short</h2>', 'Private author'],
+    ['<h2>Hidden long heading in first column</h2>', 'Private value'],
+    ['<h2><a href="/info">Journal</a></h2>', 'Private journal'],
+    ['<h2>Status</h2>', 'Private status'],
+    ['<h2>Title: Hidden inline</h2>', 'Private value'],
+  ])));
+  const ctx = context(page);
+  await assert.rejects(dove.run(ctx), /manuscriptId/);
+  assert.deepEqual(ctx.state.failure.labels, ['[link]', '[text]', '[text]', '[link]', 'Status', '[text]']);
+  chrome.runtime = { getManifest: () => ({ version: '1' }) };
+  chrome.storage = { local: { get: async () => ({ 'state:dove': ctx.state }) } };
+  const state = { adapters: [dove], items: {}, settings: {}, platforms: { dove: { status: 'parse-error' } } };
+  const report = await buildReport(state, [pageSummary(doc(page), list)]);
+  assert.deepEqual(report.platforms.dove.failure.labels, ctx.state.failure.labels);
+  assert.doesNotMatch(JSON.stringify([ctx.state.failure, report]), /Private|Hidden/);
+  // 旧诊断可能仍有原文，构建报告时也要拦截。
+  ctx.state.failure.labels = ['Hidden synthetic heading', 'Journal Name'];
+  assert.deepEqual((await buildReport(state)).platforms.dove.failure.labels, ['[text]', 'Journal Name']);
+});
+
 test('Dove 表格缺字段时不拿标签当标题，诊断只留脱敏的左列，最多 12 个、各 40 字符', async () => {
   const html = table([
     ['<h2><a href="//www.dovepress.com.invalid/?id=123">Reference 123</a></h2>', 'PrivateID'],
@@ -176,9 +214,9 @@ test('Dove 表格缺字段时不拿标签当标题，诊断只留脱敏的左列
   await assert.rejects(dove.run(ctx), /title, manuscriptId/);
   const { labels, outline } = ctx.state.failure;
   assert.match(outline, /table/);
-  assert.deepEqual(labels.slice(0, 3), ['Reference', 'Unknown Title', 'Contact']);
+  assert.deepEqual(labels.slice(0, 4), ['[link]', '[text]', '[text]', '[text]']);
   assert.equal(labels.length, 12);
-  assert.equal(labels[3].length, 40);
+  assert.ok(labels.every((label) => label.length <= 40));
   chrome.runtime = { getManifest: () => ({ version: '1' }) };
   chrome.storage = { local: { get: async () => ({ 'state:dove': ctx.state }) } };
   const report = await buildReport({ adapters: [dove], items: {}, settings: {}, platforms: { dove: { status: 'parse-error' } } });
