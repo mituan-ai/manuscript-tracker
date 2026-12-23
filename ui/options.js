@@ -1102,7 +1102,11 @@ async function saveIds(form) {
     const old = trackingKeys(fam, parseIds(fam, before.join('\n')));
     adding = [...now].some((id) => !old.has(id));
     const gone = [...old].filter((id) => !now.has(id)).length;
-    if (text.trim() && !now.size) return toast(cfg.none);
+    if (text.trim() && !now.size) {
+      // 全部没认出的编辑也走后台校验，记录 APS 错行形状，不会改列表。
+      if (fam === 'aps') await send('ui:setIds', { kind: fam, text, append, before });
+      return toast(cfg.none);
+    }
     if (gone && !confirm(now.size
       ? L(`有 ${gone} 条删掉了：这些稿件不再追踪，记录也会删除。继续？`, `${gone} removed: those manuscripts will no longer be tracked and their records will be deleted. Continue?`)
       : L('清空后，这里的稿件都不再追踪，记录也会删除。继续？', 'Clearing stops tracking all of these manuscripts and deletes their records. Continue?'))) return;

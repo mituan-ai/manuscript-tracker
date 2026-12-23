@@ -9,15 +9,44 @@ import { B } from '../lib/i18n.js';
 
 const FORM = 'https://authors.aps.org/Submissions/status/';
 
-/** 每行一篇：稿件号加作者姓，例如 "LL12345 Smith"。返回 ["LL12345|Smith", …]；已经是这种格式的也原样认（备份、恢复时会再解析一遍）。 */
-export function parseApsEntries(text) {
-  const out = [];
-  for (const line of String(text || '').split(/[\n;；]+/)) {
-    const m = /\b([A-Z]{1,3}\d{4,6})\b[\s,，:：|]*([^\s,，|].*)?$/i.exec(line.trim());
-    const author = m?.[2]?.replace(/\|/g, ' ').trim().replace(/\s+/g, ' ').slice(0, 60);
-    if (author) out.push(`${m[1].toUpperCase()}|${author}`);
+const CODE = /^[A-Z]{1,3}\d{4,6}(?:[A-Z]{1,2}|R\d{1,2})?$/i;
+
+function apsEntry(line) {
+  let code, author;
+  if (/^https?:\/\//i.test(line)) {
+    if (!URL.canParse(line)) return;
+    const u = new URL(line);
+    if (u.username || u.password || u.origin + u.pathname.replace(/\/$/, '') + '/' !== FORM) return;
+    code = u.searchParams.get('accode');
+    author = u.searchParams.get('author');
+  } else {
+    // 旧库的姓可能含标点。恢复时只修复旧版本多写的竖线，保留原来的姓。
+    const saved = /^([a-z]{1,3}\d{4,6})\|+([^|].*)$/i.exec(line);
+    if (saved) {
+      const surname = saved[2].replace(/\|/g, ' ').trim().replace(/\s+/g, ' ');
+      if (surname) return saved[1].toUpperCase() + '|' + surname.slice(0, 60);
+    }
+    // 只从两端取完整稿号，避免从其他平台的长编号中间截出一段。
+    const parts = line.split(/[\s,，:：|]+/);
+    code = CODE.test(parts[0]) ? parts.shift() : parts.pop();
+    author = parts.join(' ');
   }
-  return [...new Set(out)];
+  if (!CODE.test(code) || !author) return;
+  author = author.trim().replace(/\s+/g, ' ');
+  if (!/\p{L}/u.test(author) || /[^\p{L}\p{M}\p{Pd} .'’‘·ʼ]/u.test(author)) return;
+  return `${code.toUpperCase()}|${author.slice(0, 60)}`;
+}
+
+/** 备份恢复也走这里。仅在用户保存时收集未识别的行，交给表单提示。 */
+export function parseApsEntries(text, bad) {
+  const out = new Set();
+  for (const line of String(text || '').split(/[\r\n;；]+/)) {
+    if (!line.trim()) continue;
+    const entry = apsEntry(line.trim());
+    if (entry) out.add(entry);
+    else bad?.push(line);
+  }
+  return [...out];
 }
 
 export const statusUrl = (code, author) => `${FORM.replace(/\/$/, '')}?accode=${encodeURIComponent(code)}&author=${encodeURIComponent(author)}`;
