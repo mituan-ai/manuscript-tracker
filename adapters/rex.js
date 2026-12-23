@@ -1,7 +1,7 @@
 // IEEE Author Portal（ReX）。按作者分页读取 IEEE 稿件的粗粒度状态，并用来自动发现 ScholarOne 站点。
 // 会话靠 Cookie（"记住我" 30 天）；失效时在最小化窗口里走 ieee.org 统一登录（有 AWS WAF，只能用真实页面）。
 
-import { loginOwner, siteOwner } from '../lib/accounts.js';
+import { loginOwner, rexOwner } from '../lib/accounts.js';
 import { needCredential, parseError } from '../lib/errors.js';
 import { B } from '../lib/i18n.js';
 import { throwIfDown } from '../lib/http.js';
@@ -58,7 +58,7 @@ export async function currentOwner(fetcher, login) {
     const user = JSON.parse(r.text);
     const id = identifier(user?.userId);
     const name = identifier(user?.username) || identifier(user?.email);
-    return siteOwner('rex', id, login || await loginOwner('ieee', name));
+    return rexOwner(id, login || await loginOwner('ieee', name));
   } catch {
     return null;
   }

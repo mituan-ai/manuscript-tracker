@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { parseHTML } from 'linkedom';
+import { loginOwner } from '../lib/accounts.js';
+import { applyResults } from '../lib/store.js';
 import { s1Page } from '../lib/extract.js';
 import './fake.mjs';
 import { onWorkerAttempt, onWorkerPage } from '../lib/worker.js';
@@ -158,29 +160,44 @@ test('ScholarOne 使用中：用令牌查询，不登录', async () => {
   assert.deepEqual(urls, []);
 });
 
-test('归属取本刊 XIK_CUR_USER_ID，换会话不按默认账号猜测', async () => {
-  const ctx = siteContext({ tokens: { demo: { pairs: [['X', '1']], roleId: 'r' } }, account: true });
-  const read = async (id) => {
-    ctx.respond = () => '<form><input name="XIK_CUR_USER_ID" value="' + id + '"></form>' + dashboard;
-    return (await scholarone.run(ctx)).items[0].owner;
-  };
-  const first = await read('Actor-A');
-  assert.match(first.accountId, /^[0-9a-f]{64}$/);
-  assert.equal(first.shortName, undefined);
-  assert.equal((await read('actor-a')).accountId, first.accountId);
-  assert.notEqual((await read('actor-b')).accountId, first.accountId);
-  assert.equal(await read(''), undefined);
-});
+const sessionDashboard = (id) => '<form><input name="XIK_CUR_USER_ID" value="' + id + '"></form>' + dashboard;
 
-test('归属缺编号只用本次登录账号，有编号时同时关联用户名', async (t) => {
-  t.mock.method(globalThis, 'setTimeout', (fn) => setImmediate(fn));
-  for (const id of ['', 'Actor-A']) {
-    const ctx = siteContext({ account: true });
-    ctx.respond = (form) => !form ? '<form></form>' : form.has('PASSWORD')
-      ? '<form><input name="XIK_CUR_USER_ID" value="' + id + '"></form>' + dashboard : login();
-    const { owner } = (await scholarone.run(ctx)).items[0];
-    assert.equal(owner.shortName, 'test');
-    assert.match(owner.accountId, /^[0-9a-f]{64}$/);
-    assert.equal(!!owner.loginId, !!id);
+test('ScholarOne 借会话没有确认登录名，即使有编号和保存账号也不写归属', async () => {
+  const ctx = siteContext({ tokens: { demo: { pairs: [['XIK_CUR_USER_ID', 'session-a']], roleId: 'r' } }, account: true });
+  for (const id of ['session-a', 'session-b', '']) {
+    ctx.respond = () => sessionDashboard(id);
+    assert.equal((await scholarone.run(ctx)).items[0].owner, undefined);
   }
 });
+
+test('ScholarOne 只在同一会话沿用令牌里的登录名，换会话或编号缺失时不猜', async () => {
+  const login = await loginOwner('scholarone', 'test');
+  for (const [before, after] of [['a', 'a'], ['a', 'b'], ['', '']]) {
+    const ctx = siteContext({ tokens: { demo: { pairs: [['XIK_CUR_USER_ID', before]], roleId: 'r', login } } });
+    ctx.respond = () => sessionDashboard(after);
+    assert.deepEqual((await scholarone.run(ctx)).items[0].owner, before && before === after ? login : undefined);
+  }
+});
+
+for (const id of ['scholarone', 'scholarone:demo']) {
+  test(id + ' 同一用户名重新登录两次，会话编号变化仍只有同一个归属', async (t) => {
+    t.mock.method(globalThis, 'setTimeout', (fn) => setImmediate(fn));
+    const mem = {};
+    chrome.storage = { local: { get: async () => structuredClone(mem), set: async (patch) => Object.assign(mem, structuredClone(patch)) } };
+    t.after(() => { delete chrome.storage; });
+    const owners = [];
+    for (const session of ['session-a', 'session-b', '']) {
+      const ctx = siteContext({ account: true });
+      ctx.getCred = async () => ({ id, savedAt: 1, username: 'test', password: 'fake' });
+      ctx.respond = (form) => !form ? '<form></form>' : form.has('PASSWORD') ? sessionDashboard(session) : login();
+      const { items } = await scholarone.run(ctx);
+      owners.push(items[0].owner);
+      await applyResults(items, { firstRun: true });
+    }
+    const expected = await loginOwner(id, 'test');
+    assert.equal(mem.items['scholarone:demo:EX-1'].owners.length, 1);
+    assert.deepEqual(mem.items['scholarone:demo:EX-1'].owners, [expected]);
+    assert.deepEqual(owners, [expected, expected, expected]);
+    assert.deepEqual(mem.accountLinks || {}, {});
+  });
+}

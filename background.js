@@ -2,7 +2,7 @@
 // 定时调度各平台适配器，合并结果，状态变化时发通知。
 
 import rex, { currentOwner } from './adapters/rex.js';
-import scholarone, { s1UserOf } from './adapters/scholarone.js';
+import scholarone, { sameSessionLogin } from './adapters/scholarone.js';
 import paperplaza, { css, ras } from './adapters/paperplaza.js';
 import tcct from './adapters/tcct.js';
 import emsubmit, { emSignedIn } from './adapters/emsubmit.js';
@@ -37,7 +37,7 @@ import { s1SiteOf, parseS1Site, S1_SITE, s1Pattern, s1NeedsGrant, PERMISSION, SI
 import { noteOrcidUse, orcidInfo } from './lib/orcid.js';
 import { extract } from './lib/dom.js';
 import { credentialOriginOk, sleep, request, trackedRequest, formWith } from './lib/http.js';
-import { supportsOwners, loginOwner, siteOwner, emLogin, setEmLogin, exclusiveCount, mergeOwners } from './lib/accounts.js';
+import { supportsOwners, loginOwner, emLogin, setEmLogin, exclusiveCount, mergeOwners } from './lib/accounts.js';
 import { removeAccount, CRED_ID, getCredential, setCredential, removeCredential, credentialSummary, getTrackIds, readVault, updateVault, clearVault } from './lib/vault.js';
 import { saveTracking, trackingLines, trackingUrl, stripTrackingUrls } from './lib/tracking.js';
 import { sealBackup, openBackup, mergeVault, cleanVault, cleanSettings, strArr, isObj, restoreAccounts, restoreItems } from './lib/backup.js';
@@ -685,11 +685,12 @@ async function onContentMessage(msg, sender) {
       const key = 's1Login:' + tabId;
       const recent = (await chrome.storage.session.get(key))[key];
       await chrome.storage.session.remove(key);
-      const login = recent?.site === site && Date.now() - recent.at < 60000 ? recent.login : undefined;
-      if (login) await rememberLogin(await siteOwner('scholarone:' + site, s1UserOf(msg), login));
+      const confirmed = recent?.site === site && Date.now() - recent.at < 60000 ? recent.login : undefined;
       let added = false;
       await updatePlatformState('scholarone', (st) => {
-        added = !st.tokens?.[site];
+        const previous = st.tokens?.[site];
+        added = !previous;
+        const login = confirmed || sameSessionLogin(previous, msg);
         return { ...st, tokens: { ...st.tokens, [site]: { pairs: msg.pairs, roleId: msg.roleId, login, at: Date.now() } } };
       });
       await rememberS1Name(site, msg.journal);
@@ -1070,7 +1071,7 @@ async function isIeeeS1Site(site) {
   return familyOfS1(site, clues).id === 'ieee';
 }
 
-// 手动登录刚确认时保存对应关系，避免随后打开的页面覆盖令牌，丢掉这次登录的身份。
+// 手动登录 ReX 后记住稳定用户编号与登录名的对应关系。
 async function rememberLogin(owner) {
   if (!owner?.loginId) return;
   await serial(async () => {

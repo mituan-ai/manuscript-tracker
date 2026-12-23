@@ -11,7 +11,7 @@
 // 安全：只允许两种登录页、首页和作者看板。
 // 各站点的账号相互独立：某个站点拒绝了密码，只停这个站点，直到你更新它的密码。
 
-import { loginOwner, siteOwner } from '../lib/accounts.js';
+import { loginOwner } from '../lib/accounts.js';
 import { needCredential, authRejected, needHuman, parseError } from '../lib/errors.js';
 import { B, prefixB } from '../lib/i18n.js';
 import { formWith, assertCredentialOrigin, sleep, throwIfDown } from '../lib/http.js';
@@ -135,12 +135,17 @@ async function tryTokens(ctx, s, site) {
   if (!tok?.pairs || !tok.roleId) return null;
   const dash = await s.page(s1Url(site), formWith(tok.pairs, { ...DASH, XIK_CUR_ROLE_ID: tok.roleId }));
   if (dash.kind !== 'dashboard') return null;
-  // 只有同一登录留下的令牌才能带回登录名。看板编号变了就不沿用。
-  if (s1UserOf(tok) === s1UserOf(dash)) dash.login = tok.login;
+  dash.login = sameSessionLogin(tok, dash);
   return dash;
 }
 
-export const s1UserOf = (page) => page.pairs?.find(([name]) => name === 'XIK_CUR_USER_ID')?.[1]?.trim();
+// 同一账号重新登录后 XIK_CUR_USER_ID 也会变，只用来核对本刊的两页是否属于同一会话。
+const sessionOf = (page) => page.pairs?.find(([name]) => name === 'XIK_CUR_USER_ID')?.[1]?.trim();
+
+export function sameSessionLogin(previous, page) {
+  const session = sessionOf(page);
+  return session && previous?.login && sessionOf(previous) === session ? previous.login : undefined;
+}
 
 /** 从作者看板（或登录后的首页）出发，读完所有队列：有决定的、修改中的、合著的……跳过草稿和邮件。 */
 async function collect(ctx, s, site, venue, start, warnings) {
@@ -153,15 +158,15 @@ async function collect(ctx, s, site, venue, start, warnings) {
   // 页面顶部的期刊名记下来：这本期刊没有稿件时，账号页也能据此判断它归哪家出版社
   const name = dash.journal || start.journal;
   if (name) await ctx.updateState((st) => (st.names?.[site] === name ? st : { ...st, names: { ...st.names, [site]: name } }));
-  const user = s1UserOf(dash) || s1UserOf(start);
-  const login = s1UserOf(start) && s1UserOf(start) !== user ? undefined : start.login;
-  const owner = await siteOwner('scholarone:' + site, user, login);
+  const initial = sessionOf(start);
+  const session = sessionOf(dash) || initial;
+  const owner = initial && initial !== session ? undefined : start.login;
   const rows = dash.rows.map((r) => ({ ...r, queue: null }));
   let last = dash;
   for (const q of dash.queues.filter((x) => !x.skip)) {
     await sleep(600);
     const p = await s.page(last.action || url, formWith(last.pairs, { ...DASH, MS_LIST_TO_DISPLAY: q.value }));
-    if (p.kind !== 'dashboard' || (user && s1UserOf(p) && s1UserOf(p) !== user)) {
+    if (p.kind !== 'dashboard' || (session && sessionOf(p) && sessionOf(p) !== session)) {
       warnings.push(prefixB(site, B('部分队列未能读取', 'Some queues could not be read')));
       ctx.log(B(`${site}：队列「${q.name}」没有打开（${p.kind}）`, `${site}: could not open ${q.name} (${p.kind})`), 'error');
       continue;
@@ -169,7 +174,7 @@ async function collect(ctx, s, site, venue, start, warnings) {
     rows.push(...p.rows.map((r) => ({ ...r, queue: q.name })));
     last = p;
   }
-  await saveTokens(ctx, site, { pairs: last.pairs, roleId: last.roleId || dash.roleId, login });
+  await saveTokens(ctx, site, { pairs: last.pairs, roleId: last.roleId || dash.roleId, login: owner });
 
   const seen = new Set();
   return rows

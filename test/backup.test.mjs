@@ -112,11 +112,11 @@ test('旧记录迁移保留关联，普通稿件不带完整追踪链接和作�
 
 test('移除备份往返保留归属、移除选择，旧备份不能找回本机移除的稿件或凭据', async () => {
   const { restoreAccounts, restoreItems } = await import('../lib/backup.js');
-  const { loginOwner, siteOwner } = await import('../lib/accounts.js');
+  const { loginOwner, rexOwner } = await import('../lib/accounts.js');
   const cred = { username: 'Sample@example.invalid', password: 'offline' };
   const login = await loginOwner('ieee', cred.username);
-  const a = await siteOwner('rex', 'actor', login);
-  const b = await siteOwner('rex', 'other');
+  const a = await rexOwner('actor', login);
+  const b = await rexOwner('other');
   const row = (key, ...owners) => ({ key, platform: 'rex', status: 'Submitted', owners });
   const original = {
     items: { 'rex:ab': row('rex:ab', b) }, removedItems: { 'rex:stop': row('rex:stop', b) },

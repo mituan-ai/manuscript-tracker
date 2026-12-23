@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 
-// 两站的本人页面都只给编号，没有用户名。另一次打开作者页会更新令牌，不能丢掉已确认的对应关系。
+// ReX 返回稳定编号。ScholarOne 刷新同一会话的作者页要保留已确认的登录名。
 export async function manualOwners({ ctx, sw, p, send, waitUntil, idle }) {
   const s1 = 'https://mc.manuscriptcentral.com/demo';
   const ieee = 'https://services10.ieee.org/login';
@@ -51,6 +51,12 @@ export async function manualOwners({ ctx, sw, p, send, waitUntil, idle }) {
     const state = await send('state');
     assert.equal(state.items[key]?.owners?.[0].shortName, 'sample', id);
     assert.equal(state.creds.creds[id].exclusive, 1);
+    if (platform === 'scholarone') {
+      const owner = await p.evaluate(async (id) => (await import('../lib/accounts.js')).loginOwner(id, 'sample@example.invalid'), id);
+      assert.deepEqual(state.items[key].owners, [owner]);
+      const links = await sw.evaluate(async () => (await chrome.storage.local.get('accountLinks')).accountLinks || {});
+      assert.ok(!Object.values(links).some((o) => o.loginId === owner.accountId));
+    }
     await send('deleteCred', { id });
     await idle();
     await enter();
@@ -94,5 +100,5 @@ export async function manualOwners({ ctx, sw, p, send, waitUntil, idle }) {
     await chrome.alarms.clearAll();
     await chrome.storage.local.remove(['state:rex', 'state:scholarone', 'platforms', 'accountLinks', 'removedAccounts', 'items']);
   });
-  console.log('✓ IEEE 与 ScholarOne 手动登录后只凭编号识别归属，移除后再次登录不记密码、不写稿');
+  console.log('✓ IEEE 按用户编号、ScholarOne 按登录名识别归属，同会话刷新保留归属，移除后再次登录不记密码、不写稿');
 }
