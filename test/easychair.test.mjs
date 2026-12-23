@@ -122,7 +122,9 @@ test('EasyChair 会议结构不明、稿件缺字段，保存只有标签的诊�
   pages[board] = overview(row(1).replace('Example 1', ''));
   await assert.rejects(easychair.run(ctx), { code: 'parse-error', message: /缺少字段 Title/ });
   assert.equal(ctx.state.failure.page, 'overview');
-  assert.doesNotMatch(JSON.stringify(ctx.state.failure), /demo|submission|123/i);
+  // 时间戳可能含 123，只检查时间以外的字段。
+  const { at, ...saved } = ctx.state.failure;
+  assert.doesNotMatch(JSON.stringify(saved), /demo|submission|123/i);
   pages[home] = empty;
   await easychair.run(ctx);
   assert.equal(ctx.state.failure, null);
