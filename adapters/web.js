@@ -141,7 +141,7 @@ async function rotateEm(ctx, page, status, warnings) {
   if (identity == null) return [];
   const url = authorMenu(page);
   const groups = await rotate(ctx, {
-    platform: 'em', hosts: EM_HOSTS, id: emAccount(code, identity), owner: await emLogin(page.site), warnings,
+    platform: 'em', hosts: EM_HOSTS, menuUrl: url, site: page.site, id: emAccount(code, identity), owner: await emLogin(page.site), warnings,
     read: async (cred, login) => {
       if (!await renew(ctx, page, {}, { credential: cred })) throw new Error('Sign-in failed');
       const result = await scan(ctx, url, new Set());
