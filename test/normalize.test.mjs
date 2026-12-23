@@ -1,7 +1,7 @@
 // 状态归类、日期、合并逻辑和导出。不依赖真实样本。
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { stageOf, parseDate, fmtDate, baseManuscriptId, titleMatch, workId, duplicatePairs } from '../lib/normalize.js';
+import { stageOf, parseDate, fmtDate, baseManuscriptId, titleMatch, workId, duplicatePairs, sameSubmission, hideDuplicates } from '../lib/normalize.js';
 import { prepareItems, isActive, toMarkdown } from '../ui/common.js';
 import { setLang } from '../lib/i18n.js';
 
@@ -306,6 +306,34 @@ test('ScholarOne 有详情时隐藏 Author Portal 的重复条目', () => {
   assert.deepEqual(items.map((i) => i.key).sort(), ['rex:MM-000001', 'scholarone:tii:TII-26-0001.R1']);
 });
 
+for (const [site, manuscriptId, prefix, venue] of [
+  ['tmech-ieee', 'TMECH-99-9999-99999', 'IEEE/ASME', 'Transactions on Mechatronics'],
+  ['tie-ieee', '25-TIE-1234', 'IEEE', 'Transactions on Industrial Electronics'],
+  ['example', 'EX-99-1234.R1', 'IEEE/ACM', 'Transactions on Examples'],
+  ['mc03/example', 'EX-99-1235', 'IEEE/CAA', 'Journal of Examples'],
+]) {
+  test(`IEEE 同稿去重：${site} 缺少 ${prefix} 前缀时只保留 ScholarOne`, () => {
+    const rex = { platform: 'rex', manuscriptId, venue: prefix + ' ' + venue };
+    const s1 = { platform: 'scholarone', site, manuscriptId, venue };
+    assert.deepEqual(hideDuplicates([rex, s1]), [s1]);
+    assert.ok(sameSubmission(rex, s1) && sameSubmission(s1, rex));
+  });
+}
+
+test('IEEE 同稿去重：不同刊名、修订号、非 IEEE 前缀或其他来源不放宽匹配', () => {
+  const s1 = { platform: 'scholarone', site: 'tie-ieee', manuscriptId: '25-TIE-1234', venue: 'Transactions on X' };
+  const rex = { platform: 'rex', manuscriptId: s1.manuscriptId, venue: 'IEEE Transactions on X' };
+  for (const patch of [
+    { venue: 'IEEE Transactions on Y' }, { venue: 'IEEE Transactions on X and Y' },
+    { venue: 'Other Transactions on X' }, { manuscriptId: '25-TIE-1234.R1' },
+    { platform: 'web' }, { platform: 'scholarone', site: 'broker' },
+  ]) {
+    const other = { ...rex, ...patch };
+    assert.equal(sameSubmission(other, s1), false);
+    assert.equal(hideDuplicates([other, s1]).length, 2);
+  }
+});
+
 test('ReX 修改稿只有 UUID 时按刊号或刊名和规范化标题合并，保留 ScholarOne 稿号与状态', () => {
   const uuid = '12345678-abcd-4000-8000-123456789abc';
   const draft = { key: 'rex:id:' + uuid, platform: 'rex', manuscriptId: uuid, status: 'In Revision',
@@ -346,8 +374,7 @@ test('Markdown 导出按论文分组，标题跟随界面语言', () => {
   assert.doesNotMatch(en, /[\u4e00-\u9fa5（）]/);
 });
 
-test('同一篇稿件 ScholarOne 和 IEEE Author Portal 都有时只算一次（通知、角标、列表一致）', async () => {
-  const { hideDuplicates } = await import('../lib/normalize.js');
+test('同一篇稿件 ScholarOne 和 IEEE Author Portal 都有时只算一次（通知、角标、列表一致）', () => {
   const items = [
     { platform: 'scholarone', manuscriptId: 'TII-26-1234.R1' },
     { platform: 'rex', manuscriptId: 'tii-26-1234' },

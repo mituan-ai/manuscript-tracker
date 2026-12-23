@@ -287,6 +287,34 @@ test('跨来源的同一修订版只提醒一次，已读确认不覆盖后续�
   assert.ok(!mem.items[s.key].unseen);
 });
 
+test('IEEE 同稿去重：第二个来源只接过未读标记，不重复提醒新稿', async () => {
+  const manuscriptId = '25-TIE-1234', submittedAt = Date.now() - DAY;
+  const rex = { platform: 'rex', key: 'rex:' + manuscriptId, manuscriptId, submittedAt,
+    venue: 'IEEE Transactions on Industrial Electronics', status: 'In Review' };
+  const s1 = item(manuscriptId, 'Under Review', { key: 'scholarone:tie-ieee:' + manuscriptId,
+    site: 'tie-ieee', venue: 'Transactions on Industrial Electronics', submittedAt });
+  assert.deepEqual((await applyResults([rex], { firstRun: false })).map((c) => c.type), ['new']);
+  assert.deepEqual(await applyResults([s1], { firstRun: false }), []);
+  assert.ok(mem.items[s1.key].unseen && !mem.items[rex.key].unseen);
+});
+
+test('IEEE 同稿去重：旧版已存的两条拒稿记录立即合并，刷新不补发通知', async () => {
+  const manuscriptId = 'TMECH-99-9999-99999', submittedAt = Date.now() - DAY;
+  const rex = { platform: 'rex', key: 'rex:' + manuscriptId, manuscriptId, submittedAt,
+    venue: 'IEEE/ASME Transactions on Mechatronics', status: 'Rejected' };
+  const s1 = item(manuscriptId, 'Immediate Reject (12-Apr-2026)', { key: 'scholarone:tmech-ieee:' + manuscriptId,
+    site: 'tmech-ieee', venue: 'Transactions on Mechatronics', submittedAt });
+  const rows = [rex, s1];
+  mem.items = Object.fromEntries(rows.map((row) => [row.key, { ...row, history: [{ at: submittedAt, status: row.status, initial: true }] }]));
+  const shown = () => prepareItems(mem.items);
+  assert.deepEqual(shown().map((it) => [it.key, it.status]), [[s1.key, s1.status]]);
+  for (const row of rows) {
+    assert.deepEqual(await applyResults([row], { firstRun: false }), []);
+    assert.equal(mem.items[row.key].history.length, 1);
+  }
+  assert.deepEqual(shown().map((it) => it.key), [s1.key]);
+});
+
 test('ScholarOne 汇总站先收录：期刊站后来收录同一版只接过未读标记', async () => {
   const broker = item('EX-26-204.R1', 'Submitted', { key: 'scholarone:broker:EX-26-204.R1', site: 'broker', venue: 'Journal of Examples', submittedAt: Date.now() - DAY });
   const journal = { ...broker, site: 'examples', key: 'scholarone:examples:EX-26-204.R1' };
