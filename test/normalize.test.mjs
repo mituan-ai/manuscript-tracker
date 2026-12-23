@@ -92,6 +92,22 @@ test('通用规则只认完整状态，平台枚举和有歧义的词不跨平�
   assert.equal(stageOf('constructor', undefined, 'frontiers'), 'unknown');
 });
 
+test('IEEE TPEL 明确允许不作修改的决定归为接收', () => {
+  const decision = 'Accept with minor revisions or without change';
+  const status = decision + ' (12-Apr-2026)';
+  const [paper] = prepareItems({ tpel: { platform: 'scholarone', site: 'tpel-ieee', status } });
+  assert.equal(paper.stage, 'accepted');
+  assert.equal(stageOf(decision), 'accepted');
+  assert.equal(stageOf(status + ' / a revision has been submitted'), 'revised');
+});
+
+test('IEEE TPEL 的接收措辞不改变普通小修决定', () => {
+  for (const status of ['Accept with minor revisions', 'Accept with minor revisions (12-Apr-2026)', 'Minor Revision']) {
+    assert.equal(stageOf(status, undefined, 'scholarone'), 'revision', status);
+    assert.equal(stageOf(status), 'revision', status);
+  }
+});
+
 test('否定录用决定、审稿邀请和允许重投分别判断', () => {
   const cases = {
     'Do not accept (12-Jan-2026)': 'rejected',
