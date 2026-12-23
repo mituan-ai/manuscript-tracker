@@ -32,7 +32,9 @@ async function read(ctx, url, tabId) {
   if (status >= 400 || !text?.trim()) throw parseError(B('无法读取 EasyChair 页面（HTTP ' + status + '）', 'Could not read EasyChair (HTTP ' + status + ')'));
   const expected = new URL(url);
   const actual = URL.canParse(res.url) && new URL(res.url);
-  const match = actual && actual.origin === EASYCHAIR && actual.pathname === expected.pathname &&
+  // 登录后会议列表可能落到欢迎页，仍按原请求的会议列表解析。
+  const match = actual && actual.origin === EASYCHAIR && !actual.username && !actual.password &&
+    (actual.pathname === expected.pathname || (url === HOME && actual.pathname === '/my/welcome')) &&
     [...expected.searchParams].every(([k, v]) => actual.searchParams.get(k) === v);
   const page = match ? await ctx.extract('easychairPage', text, url) : { kind: 'unknown' };
   if (page.kind === 'login') return null;
