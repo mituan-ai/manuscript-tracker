@@ -60,10 +60,17 @@ export async function readAcsDashboard(verifyOnly = false, timeout = 15000) {
   const rows = [];
   const truncated = [];
   const text = (...values) => values.find((v) => typeof v === 'string' && v.trim())?.trim() || '';
-  // 与看板 Status 组件一致。status 是工作流名，documentStatus.status 才是当前处理进度。
-  const workflows = Array.isArray(data.workflows) ? data.workflows : [];
-  function cardStatus(card, name) {
+  function workflowTitle(workflows, flow) {
+    if (!flow || !Array.isArray(workflows)) return '';
+    return text(workflows.find((w) => text(w?.flow).toLowerCase() === flow)?.title);
+  }
+
+  function cardStatus(card, name, lane) {
     const { status, decisionType, documentStatus, transferInfo } = card;
+    // 新版 AuthorCard 直接显示 label。缺少它时沿用旧版 Status 的标题规则。
+    const inProcess = lane.key === 'inProcess';
+    const label = text(card.label);
+    if (inProcess && label) return label;
     const detail = text(documentStatus?.status);
     if (status === 'submitted' && detail) return detail;
     if (status === 'revisionsRequested')
@@ -83,8 +90,13 @@ export async function readAcsDashboard(verifyOnly = false, timeout = 15000) {
       if (name === 'Withdrawn') return 'Withdrawn';
       return name === 'Revised' ? 'Revision Offer Expired' : 'Resubmission Offer Expired';
     }
-    const workflow = status && workflows.find((w) => w?.flow === status);
-    return text(workflow?.title, status, card.manuscriptStatus, card.statusName, card.decision);
+    const raw = text(status);
+    const flow = raw.toLowerCase();
+    const title = workflowTitle(lane.workflows, flow) || workflowTitle(data.workflows, flow);
+    if (title) return title;
+    // 处理中保留 With Editor 等可读状态。裸工作流名回退到栏标题，缺失时由 toItem 补足。
+    const bare = flow === 'submitted' || /^[a-z][\w-]*$/.test(raw);
+    return text(inProcess && bare ? '' : raw, card.manuscriptStatus, card.statusName, card.decision, inProcess && lane.title);
   }
 
   // 日志只记录短枚举和日期形状，不写稿名、状态标题或日期原文。
@@ -126,7 +138,7 @@ export async function readAcsDashboard(verifyOnly = false, timeout = 15000) {
       const title = text(card?.title, card?.manuscriptTitle);
       const venue = text(card?.journalName, card?.journal?.name, card?.journal);
       const name = text(card?.documentStatusName, card?.documentStatus?.documentStatusName);
-      const status = card && cardStatus(card, name);
+      const status = card && cardStatus(card, name, lane);
       if (!manuscriptId || !title || !venue || (!status && lane.key === 'decisioned')) {
         return { kind: 'card', step: lane.key, keys: card && typeof card === 'object' ? Object.keys(card) : [] };
       }

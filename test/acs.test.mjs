@@ -63,12 +63,43 @@ test('ACS 作者看板按分栏读稿，草稿跳过，决定和审理细分状�
   assert.equal(items[2].manuscriptId, 'DEMO-3');
 });
 
-test('ACS 按网站卡片显示标题，按通用规则归类，工作流配置缺失时保留原状态', async () => {
+test('ACS 处理中 submitted 采用新版作者卡片标题，无标题时使用分栏文字', async () => {
+  const data = board({ inProcess: [
+    { ...card, status: 'submitted', label: 'In Peer Review' },
+    { ...card, manuscriptId: 2, status: 'submitted' },
+    { ...card, manuscriptId: 3, status: 'submitted', documentStatus: { status: 'With Editor' } },
+  ] });
+  data.swimlanes.find((s) => s.key === 'inProcess').title = 'In Review';
+  const calls = [];
+  const { items } = await run(await read(data, { calls }));
+  assert.equal(calls.length, 2);
+  assert.deepEqual(items.map((it) => [it.status, stageOf(it.status)]), [
+    ['In Peer Review', 'reviewing'], ['In Review', 'reviewing'], ['With Editor', 'editor'],
+  ]);
+});
+
+test('ACS 分栏工作流忽略大小写，优先于顶层配置，其他分栏保留未匹配状态', async () => {
+  const data = board({
+    inProcess: [{ ...card, status: 'submitted' }, { ...card, manuscriptId: 2, status: 'editorAssigned' }],
+    decisioned: [{ ...card, manuscriptId: 3, status: 'chronosHubOther' }],
+  });
+  const lane = data.swimlanes.find((s) => s.key === 'inProcess');
+  lane.title = 'In Process';
+  lane.workflows = [{ flow: 'Submitted', title: 'In Peer Review' }];
+  data.workflows = [{ flow: 'submitted', title: 'Submitted' }, { flow: 'EDITORASSIGNED', title: 'With Editor' }];
+  const { items } = await run(await read(data));
+  assert.deepEqual(items.map((it) => [it.status, stageOf(it.status)]), [
+    ['In Peer Review', 'reviewing'], ['With Editor', 'editor'], ['chronosHubOther', 'unknown'],
+  ]);
+});
+
+test('ACS 按网站卡片显示标题，按通用规则归类，处理中缺少标题时按分栏兜底', async () => {
   const revised = { documentStatus: { documentStatusName: 'Revised' } };
   const transfer = { decisionType: 'REJECT_WITH_TRANSFER' };
   const cases = [
     ['submitted', { documentStatus: { status: 'In Peer Review' } }, 'In Peer Review', 'reviewing'],
-    ['submitted', {}, 'submitted', 'submitted'],
+    ['submitted', {}, 'Under Review', 'reviewing'],
+    ['Withdrawn', {}, 'Withdrawn', 'withdrawn'],
     ['revisionsRequested', { decisionType: 'REJECT_WITH_RESUBMIT' }, 'Rejected: Option to Resubmit', 'revision'],
     ['revisionsRequested', {}, 'Revision Requested', 'revision'],
     ['revisionReceived', { documentStatus: { status: 'With Editor', documentStatusName: 'Revised' } }, 'With Editor', 'editor'],
@@ -86,7 +117,7 @@ test('ACS 按网站卡片显示标题，按通用规则归类，工作流配置�
     ['expired', revised, 'Revision Offer Expired', 'expired'],
     ['expired', {}, 'Resubmission Offer Expired', 'expired'],
     ['chronosHubProduction', {}, 'In Production', 'accepted'],
-    ['chronosHubOther', {}, 'chronosHubOther', 'unknown'],
+    ['chronosHubOther', {}, 'Under Review', 'reviewing'],
   ];
   const data = board({ inProcess: cases.map(([status, fields], i) => ({ ...card, manuscriptId: i + 1, status, ...fields })) });
   data.workflows = [{ flow: 'unsubmitted', title: 'Sent Back to Author' }, { flow: 'chronosHubProduction', title: 'In Production' }];
