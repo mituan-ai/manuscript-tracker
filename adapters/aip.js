@@ -94,7 +94,8 @@ export async function readSite(ctx, site, get = ctx.request, login = {}) {
   const unknown = async (reason, message = B('没有认出作者稿件', 'Could not read author submissions'), page = current) => {
     const { form, actual, html } = page;
     const failure = { at: Date.now(), form: formName(form), actual: formName(actual), reason };
-    ctx.log(`${site} form_type=${failure.form} actual=${failure.actual} reason=${reason}`, 'error');
+    const roles = page.roles?.length ? ` roles=${page.roles.join(',')}` : '';
+    ctx.log(`${site} form_type=${failure.form} actual=${failure.actual} reason=${reason}${roles}`, 'error');
     try {
       failure.outline = await ctx.extract('failureOutline', html);
       await ctx.updateState((st) => st.sites?.[site]
@@ -118,6 +119,7 @@ export async function readSite(ctx, site, get = ctx.request, login = {}) {
     const actual = final.searchParams.get('form_type') || form;
     current = { form, actual, html: r.text || '<html></html>' };
     const p = await ctx.extract('pxpPage', current.html, final.searchParams.has('form_type') ? r.url : url);
+    current.roles = p.roles;
     if (p.login) {
       login.connect = p.connect;
       return p;

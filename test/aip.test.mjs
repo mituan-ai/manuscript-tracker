@@ -8,7 +8,7 @@ import { request } from '../lib/http.js';
 import { needHuman } from '../lib/errors.js';
 import { onWorkerPage, getWorker } from '../lib/worker.js';
 
-const { default: aip } = await import('../adapters/aip.js');
+const { default: aip, pxpHome, readSite } = await import('../adapters/aip.js');
 
 const page = (body) => `<html><head><title>Journal</title><base href="/"></head><body>${body}</body></html>`;
 const LOGIN = page('<form><input name="login"><input type="password" name="password"></form>');
@@ -41,6 +41,59 @@ const A = 'jap.peerx-press.org';
 const B_ = 'apl.peerx-press.org';
 const S = 'simax.siam.org';
 const PNAS = 'www.pnascentral.org';
+
+const POF = 'pof.peerx-press.org';
+const taskRows = (role, count) => `<tr><td colspan="2"><font>${role} Tasks</font></td></tr>
+  <tr><td></td><td><font><a href="cgi-bin/main.plex?form_type=dt_folder&folder=${role}">Live Manuscripts (${count})</a></font></td></tr>`;
+const mixedHome = page(`${LOGOUT}<table><tbody><tr><td><div><table>
+  <tbody>${taskRows('Reviewer', 3)}</tbody>
+  <tbody>${taskRows('Author', 1)}</tbody>
+  <tbody>${taskRows('Editor', 2)}</tbody>
+</table></div></td></tr></tbody></table>`);
+
+test('AIP：同表三个 tbody 中只读 font 标题对应的作者文件夹和计数', () => {
+  const p = EXTRACTORS.pxpPage(parseHTML(mixedHome).document, pxpHome(POF));
+  const folder = `https://${POF}/cgi-bin/main.plex?form_type=dt_folder&folder=Author`;
+  assert.deepEqual({ author: p.author, signedIn: p.signedIn }, { author: true, signedIn: true });
+  assert.deepEqual(p.folders, [folder]);
+  assert.deepEqual(p.folderCount, { [folder]: 1 });
+});
+
+test('AIP：同表三个 tbody 只请求作者文件夹和对应稿件', async () => {
+  const { ctx } = setup({}, { [POF]: {} });
+  const calls = [];
+  const result = await readSite(ctx, POF, async (url) => {
+    const params = new URL(url).searchParams;
+    const form = params.get('form_type');
+    calls.push(params.get('folder') || form);
+    return { url, status: 200, ok: true, text: { home: mixedHome, dt_folder: HOME, view_ms: DETAIL }[form] };
+  });
+  assert.deepEqual(calls, ['home', 'Author', 'view_ms']);
+  assert.deepEqual(result.items.map((i) => i.manuscriptId), ['JAP26-AR-00001']);
+});
+
+test('AIP：作者 tbody 直接列稿件时只读该分区，审稿区的标识优先于文字', () => {
+  const grid = (role, id) => `<tbody><tr><th colspan="2">${role} Tasks</th></tr>
+    <tr><th>Manuscript #</th><th>Current Stage</th></tr><tr><td>${id}</td><td>Under Review</td></tr></tbody>`;
+  const html = page(`<table>${grid('Author', 'A-1')}${grid('Reviewer', 'R-1')}</table>`);
+  const parse = (body) => EXTRACTORS.pxpPage(parseHTML(body).document, pxpHome(POF));
+  assert.deepEqual(parse(html).rows.map((r) => r.id), ['A-1']);
+  assert.equal(parse(html.replace('<tbody>', '<tbody id="reviewer-contents">')).author, false);
+});
+
+test('AIP：同一 tbody 混有作者和审稿任务时拒绝读取，失败日志只列固定角色标题', async () => {
+  const home = page(`${LOGOUT}<table>
+    <tbody>${taskRows('Author', 1)}${taskRows('Reviewer', 3)}</tbody>
+    <tbody>${taskRows('Editor', 2)}<tr><td>Referee Tasks: Private Title</td></tr></tbody>
+  </table>`);
+  const { ctx, state } = setup({ [POF]: { home } }, { [POF]: {} });
+  const logs = [];
+  ctx.log = (msg) => logs.push(msg);
+  await assert.rejects(readSite(ctx, POF), { code: 'parse-error' });
+  assert.equal(state().sites[POF].failure.reason, 'no-author-or-sign-in');
+  assert.match(logs[0], /reason=no-author-or-sign-in roles=Author Tasks,Reviewer Tasks,Editor Tasks$/);
+  assert.doesNotMatch(logs.join(' '), /Private|Referee|Manuscripts|folder=/);
+});
 
 test('同一轮查询各刊独立记状态，单行复查只触及该行，保留其他期刊的失败', async () => {
   const pages = { [A]: { home: HOME, detail: DETAIL }, [S]: { home: page('<main>Closed</main>') }, [PNAS]: { home: LOGIN } };
