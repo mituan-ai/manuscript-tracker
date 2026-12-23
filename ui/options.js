@@ -1318,7 +1318,7 @@ function renderSettings() {
   box.hidden = !removed.length;
   const n = removed.length;
   setHtml(box, !n ? '' : `<summary>${L(`已移除 ${n} 篇 · 恢复`, `${n} removed · Restore`)}</summary>` +
-    removed.map((it) => `<div class="set"><div class="txt">${esc([it.venue, it.manuscriptId, it.title].filter(Boolean).join(' · ') || it.key)}</div>
+    removed.map((it) => `<div class="set"><div class="txt">${esc([it.venue, it.manuscriptId, it.title].filter(Boolean).join(' · ') || (it.key.startsWith('emsubmit:') ? L('（无标题）', '(Untitled)') : it.key))}</div>
       <button class="sm" data-restore="${esc(it.key)}">${L('恢复', 'Restore')}</button></div>`).join(''));
   const s = state?.settings || DEFAULT_SETTINGS;
   $('#vaultWarning').hidden = !state?.vaultError;

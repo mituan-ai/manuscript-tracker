@@ -82,7 +82,7 @@ export function parseSubmissions(data, log, stats = {}) {
     }
     if (!title || !venue || !updatedAt) warn(row);
     // UUID 不随分配稿号而改变，避免下一次查询把同一篇当作新稿。
-    items.push({ platform: 'emsubmit', key: 'emsubmit:' + id, manuscriptId: number || id,
+    items.push({ platform: 'emsubmit', key: 'emsubmit:' + id, manuscriptId: number || '',
       title, venue, status, submittedAt, updatedAt, url: dashboard({ journal }) });
   }
   return items;

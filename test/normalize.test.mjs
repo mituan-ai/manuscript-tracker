@@ -127,6 +127,8 @@ test('区分单独结束、明确决定、分派审稿人和建议转投', () =>
 for (const [status, stage] of [
   ['Revision Incomplete', 'revision'], ['Submission Returned to Author', 'revision'],
   ['Author Agrees to Transfer', 'transferred'],
+  ['Submission Transferred', 'transferred'],
+  ['Transfer offered', 'unknown'],
 ]) test('完整状态 ' + status, () => {
   assert.equal(stageOf(status), stage);
   assert.equal(stageOf('Not ' + status), 'unknown');

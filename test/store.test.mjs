@@ -2,6 +2,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { prepareItems, isActive, showInPopup, needsYou, canNotify, FILTERS } from '../lib/view.js';
+import { newItems } from '../lib/backup.js';
+import { toMarkdown } from '../ui/common.js';
+import { getLang, setLang } from '../lib/i18n.js';
 
 const mem = {};
 globalThis.chrome = {
@@ -170,6 +173,58 @@ test('Elsevier 审稿人数变化也算变化', async () => {
   const last = mem.items['elsevier:1'].history.at(-1);
   assert.equal(last.reviewFrom, '?/?/0');
   assert.equal(last.review, '?/?/1');
+});
+
+const progress = (updatedAt, props) => ({
+  key: 'elsevier:dates', platform: 'elsevier', status: 'Under Review', updatedAt,
+  extra: { reviewSummary: { ReviewInvitationsSent: '2+', ReviewInvitationsAccepted: 2, ReviewsCompleted: 1 } }, ...props,
+});
+
+test('Elsevier 人数不变但日期前进时只记一次，不通知，回退和缺失不重复记', async (t) => {
+  const { key } = progress();
+  const refresh = (at) => applyResults([progress(at)], { firstRun: false });
+  await refresh(100);
+  const before = mem.items[key].lastChangedAt;
+  assert.deepEqual(await refresh(200), []);
+  const { history, lastChangedAt, unseen } = mem.items[key];
+  assert.equal(history.length, 2);
+  assert.ok(lastChangedAt > before);
+  assert.ok(!unseen);
+  for (const at of [200, 100, 200, null, 200]) {
+    assert.deepEqual(await refresh(at), []);
+    assert.deepEqual(mem.items[key].history, history);
+    assert.equal(mem.items[key].lastChangedAt, lastChangedAt);
+  }
+  const restored = newItems({}, { [key]: mem.items[key] }, new Set(['elsevier']));
+  const lang = getLang();
+  t.after(() => setLang(lang));
+  setLang('zh');
+  assert.match(toMarkdown(restored), /站点更新了审稿进度/);
+  setLang('en');
+  assert.match(toMarkdown(restored), /Site updated review progress/);
+  assert.deepEqual(await refresh(300), []);
+  assert.equal(mem.items[key].history.length, 3);
+});
+
+test('仅 Elsevier 两次都有日期且人数相同时记录站点更新，状态或人数变化仍只通知一次', async () => {
+  for (const [first, next] of [
+    [progress(null), progress(100)], [progress(100), progress(null)], [progress(200), progress(100)],
+    [progress(100, { extra: null }), progress(200)], [progress(100), progress(200, { extra: null })],
+    [100, 200].map((at) => progress(at, { key: 'emsubmit:dates', platform: 'emsubmit' })),
+  ]) {
+    delete mem.items?.[first.key];
+    await applyResults([first], { firstRun: true });
+    assert.deepEqual(await applyResults([next], { firstRun: false }), []);
+    assert.equal(mem.items[first.key].history.length, 1);
+  }
+  for (const patch of [{ status: 'Required Reviews Complete' }, { extra: { reviewSummary: { ReviewsCompleted: 2 } } }]) {
+    const { key } = progress();
+    delete mem.items[key];
+    await applyResults([progress(100)], { firstRun: true });
+    assert.equal((await applyResults([progress(200, patch)], { firstRun: false })).length, 1);
+    assert.equal(mem.items[key].history.length, 2);
+    assert.ok(mem.items[key].unseen);
+  }
 });
 
 test('Elsevier 只有字段顺序或其他字段变了：不算变化', async () => {
