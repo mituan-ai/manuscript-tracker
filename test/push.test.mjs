@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { response } from './fake.mjs';
 import { parseHTML } from 'linkedom';
-import { PHONE_NAMES, barkKey, hasPush, ntfyTopic, wecomKey, pushPermission, pushRequest, pushTitle, readSendKey, removeWeChatNotice, sendPush, sendPushes, sendWeChatTest } from '../lib/push.js';
+import { PHONE_NAMES, barkKey, hasPush, ntfyTopic, pushPermission, pushRequest, pushTitle, readSendKey, removeWeChatNotice, sendPush, sendPushes, sendWeChatTest } from '../lib/push.js';
 import { B, setLang } from '../lib/i18n.js';
 import { buildReport } from '../lib/report.js';
 import { DEFAULT_SETTINGS, getSettings } from '../lib/store.js';
@@ -80,11 +80,9 @@ test('微信提醒只向固定源 POST 标题和全文，绑定与手动测试�
 });
 
 const key = 'abcDEFghiJKL1234567890';
-const bot = 'https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=';
 const phones = {
   bark: { on: true, key },
   ntfy: { on: true, key: ntfyTopic() },
-  wecom: { on: true, key: 'group-private-token' },
 };
 
 test('iPhone 从完整地址、带示例内容的文本或裸 key 提取第一段，只接受 api.day.app', () => {
@@ -97,18 +95,6 @@ test('iPhone 从完整地址、带示例内容的文本或裸 key 提取第一�
   assert.deepEqual(pushRequest({ kind: 'bark', key }, title, text), {
     url: 'https://api.day.app/push', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ device_key: key, title, body: text, group: 'mituan' }),
-  });
-});
-
-test('企业微信群只接受指定的 HTTPS 地址、路径和非空 key，发送文本', () => {
-  const key = phones.wecom.key;
-  assert.equal(wecomKey(' ' + bot + key + '\n'), key);
-  for (const input of [bot, key, bot + 'a&b=c', bot.replace('https:', 'http:') + key, bot.replace('.com', '.com.example') + key,
-    bot.replace('send', 'upload') + key, bot.replace('key=', 'token=') + key])
-    assert.equal(wecomKey(input), undefined);
-  assert.deepEqual(pushPermission('wecom'), { origins: ['https://qyapi.weixin.qq.com/*'] });
-  assert.deepEqual(pushRequest({ kind: 'wecom', key }, title, text), {
-    url: bot + key, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ msgtype: 'text', text: { content: title + '\n' + text } }),
   });
 });
 
@@ -128,51 +114,52 @@ test('开发版微信保留，废弃地址从设置剔除', async () => {
   assert.deepEqual(await getSettings(), { ...DEFAULT_SETTINGS, push });
 });
 
-test('四路独立开关，未配置和暂停时不发，全部开启时并发 POST', async (t) => {
-  const request = t.mock.method(globalThis, 'fetch', async () => Response.json({ errcode: 0 }));
+test('三路独立开关，未配置、暂停和已移除的企业微信都不发，全部开启时并发 POST', async (t) => {
+  const request = t.mock.method(globalThis, 'fetch', async (url) => response(url, 200));
   assert.deepEqual(DEFAULT_SETTINGS.push, { on: false, key: '' });
   assert.deepEqual(DEFAULT_SETTINGS.phones, {});
   assert.equal(hasPush(DEFAULT_SETTINGS), false);
-  assert.deepEqual(await sendPushes(DEFAULT_SETTINGS, title, text), [false, false, false, false]);
+  assert.deepEqual(await sendPushes(DEFAULT_SETTINGS, title, text), [false, false, false]);
+  const legacy = { push: DEFAULT_SETTINGS.push, phones: { wecom: { on: true, key } } };
+  assert.equal(hasPush(legacy), false);
+  assert.deepEqual(await sendPushes(legacy, title, text), [false, false, false]);
   for (const key of ['other', 'sctp123tdemo', '']) assert.equal(await sendPush({ on: true, key }, title, text), false);
   for (const disabled of [{ on: false, key }, { on: true, key: '' }]) {
-    const settings = { push: disabled, phones: { bark: disabled, ntfy: disabled, wecom: disabled } };
+    const settings = { push: disabled, phones: { bark: disabled, ntfy: disabled } };
     assert.equal(hasPush(settings), false);
-    assert.deepEqual(await sendPushes(settings, title, text), [false, false, false, false]);
+    assert.deepEqual(await sendPushes(settings, title, text), [false, false, false]);
   }
   assert.equal(request.mock.callCount(), 0);
   const paused = { push: { ...push, on: false }, phones: { ...phones, ntfy: { ...phones.ntfy, on: false } } };
   assert.equal(hasPush(paused), true);
-  assert.deepEqual(await sendPushes(paused, title, text), [false, true, true, false]);
-  assert.deepEqual(await sendPushes({ push, phones }, title, text), [true, true, true, true]);
-  assert.deepEqual(request.mock.calls.slice(-4).map(({ arguments: [url, init] }) => [new URL(url).host, init.method, init.redirect]),
-    ['sctapi.ftqq.com', 'qyapi.weixin.qq.com', 'api.day.app', 'ntfy.sh'].map((host) => [host, 'POST', 'error']));
+  assert.deepEqual(await sendPushes(paused, title, text), [false, true, false]);
+  assert.deepEqual(await sendPushes({ push, phones }, title, text), [true, true, true]);
+  assert.deepEqual(request.mock.calls.slice(-3).map(({ arguments: [url, init] }) => [new URL(url).host, init.method, init.redirect]),
+    ['sctapi.ftqq.com', 'api.day.app', 'ntfy.sh'].map((host) => [host, 'POST', 'error']));
 });
 
-test('单路失败不影响其余推送，HTTP 200 也检查群机器人错误，日志和诊断不带地址和密钥', async (t) => {
+test('单路失败不影响其余推送，日志和诊断不带地址和密钥', async (t) => {
   const store = {};
   chrome.storage = { local: { get: async () => store, set: async (o) => Object.assign(store, o) } };
   chrome.runtime = { getManifest: () => ({ version: '1' }) };
   const request = t.mock.method(globalThis, 'fetch', async (url, init) => {
     if (String(init.body).includes(key)) throw new Error(url + init.body);
-    if (url.startsWith(bot)) return Response.json({ errcode: 93000, errmsg: url });
     return response(url, 204);
   });
-  assert.deepEqual(await sendPushes({ push, phones }, title, text), [true, false, false, true]);
+  assert.deepEqual(await sendPushes({ push, phones }, title, text), [true, false, true]);
   request.mock.mockImplementation(async (url) => response(url, 503));
   assert.equal(await sendPush(push, title, text), false);
   t.mock.method(chrome.permissions, 'contains', async () => false);
   assert.equal(await sendPush({ kind: 'ntfy', ...phones.ntfy }, title, text), false);
-  assert.equal(request.mock.callCount(), 5);
+  assert.equal(request.mock.callCount(), 4);
   assert.deepEqual(store.logs.map(({ source, msg }) => [source, msg]), [
     [B('苹果手机通知', 'iPhone notifications'), B('发送失败', 'Send failed')],
-    [B('企业微信通知', 'WeCom notifications'), B('发送失败', 'Send failed')],
     [B('微信通知', 'WeChat notifications'), 'HTTP 503'],
     [B('安卓手机通知', 'Android notifications'), B('未授权', 'Access denied')],
   ]);
   const report = await buildReport({ items: {}, settings: { push, phones }, platforms: {}, adapters: [] });
   const data = JSON.stringify([store.logs, report]);
-  assert.doesNotMatch(data, /private-token|day\.app|ntfy\.sh|ftqq\.com|weixin\.qq\.com|bark|serverchan/i);
+  assert.doesNotMatch(data, /day\.app|ntfy\.sh|ftqq\.com|bark|serverchan/i);
   for (const channel of Object.values(phones)) assert.ok(!data.includes(channel.key));
 });
 
@@ -188,13 +175,11 @@ test('manifest 的可选权限覆盖各推送渠道要申请的地址', async ()
 test('超长正文按各渠道字节上限在整行处截断，中文不出现半个字', () => {
   const long = Array.from({ length: 200 }, (_, i) => `期刊 ${i}：审稿中 → 已接收`).join('\n');
   const size = (s) => new TextEncoder().encode(s).length;
-  const wecom = JSON.parse(pushRequest({ kind: 'wecom', key: 'k' }, title, long).body).text.content;
   const bark = JSON.parse(pushRequest({ kind: 'bark', key }, title, long).body).body;
   const ntfy = pushRequest({ kind: 'ntfy', key: 'mituan-test' }, title, long).body;
-  for (const [text, max] of [[wecom, 2048], [bark, 3000], [ntfy, 4000]]) {
+  for (const [text, max] of [[bark, 3000], [ntfy, 4000]]) {
     assert.ok(size(text) <= max, String(size(text)));
     assert.ok(text.endsWith('\n…') && !text.includes('\uFFFD'));
     assert.match(text.split('\n').at(-2), /^期刊 \d+：审稿中 → 已接收$/);
   }
-  assert.equal(JSON.parse(pushRequest({ kind: 'wecom', key: 'k' }, title, text).body).text.content, title + '\n' + text);
 });

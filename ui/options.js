@@ -11,7 +11,7 @@ import { ejpSession } from '../lib/view.js';
 import { deleteVaultDatabase } from '../lib/vault.js';
 import { withTimeout } from '../lib/timeout.js';
 import { DEFAULT_SETTINGS, INTERVALS } from '../lib/store.js';
-import { PHONE_NAMES, barkKey, ntfyTopic, wecomKey, pushPermission, sendPush, sendWeChatTest } from '../lib/push.js';
+import { PHONE_NAMES, barkKey, ntfyTopic, pushPermission, sendPush, sendWeChatTest } from '../lib/push.js';
 import { qrSvg } from '../lib/qrcode.js';
 import { MIN_PASSWORD } from '../lib/backup.js';
 import { parseIds, trackingKeys } from '../lib/tracking.js';
@@ -1562,12 +1562,6 @@ $('#testLinked').addEventListener('click', async (e) => {
 
 const phoneRows = {};
 const guides = {
-  wecom: {
-    service: L('企业微信群机器人（消息推送）', 'WeCom group bot (message push)'),
-    hint: L('右键群聊 → 管理聊天信息 → 消息推送，新建后把 Webhook 地址粘贴到这里（旧版为“添加群机器人”）',
-      'Right-click the group → Manage chat info → Message push, create one and paste its webhook URL here (older versions: Add group robot)'),
-    read: wecomKey, error: L('不是企业微信的 Webhook 地址', 'Not a WeCom webhook URL'),
-  },
   bark: {
     service: 'Bark',
     hint: L('扫码安装 Bark，把 App 首页的推送地址用微信发到电脑，粘贴到这里', 'Scan to install Bark, send the push address on its home screen to this computer (e.g. by WeChat), and paste it here'),

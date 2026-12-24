@@ -1064,10 +1064,10 @@ try {
     assert.ok(await p.evaluate(() => {
       const rect = (s) => document.querySelector(s).getBoundingClientRect();
       const rows = [...document.querySelectorAll('#pushList .set')];
-      return rows.length === 5 && rows.every((r) => r.offsetHeight === rows[0].offsetHeight &&
+      return rows.length === 4 && rows.every((r) => r.offsetHeight === rows[0].offsetHeight &&
         r.querySelector('.switch input').getBoundingClientRect().right === rect('#notify').right)
         && rect('#unlinkPush').right < rect('#pushOn').left && rect('#testLinked').top < rect('#pushOn').bottom;
-    }), '推送五行等高，微信操作与开关同行，所有开关对齐');
+    }), '推送四行等高，微信操作与开关同行，所有开关对齐');
     await p.evaluate(() => {
       globalThis.pushOrigins = [];
       globalThis.pushCalls = [];
@@ -1077,7 +1077,7 @@ try {
       chrome.permissions.contains = async () => true;
       globalThis.fetch = async (url, init) => {
         pushCalls.push([url, init.method]);
-        return Response.json({ errcode: 0 });
+        return new Response();
       };
     });
     const paste = (text) => p.locator('.push-guide input:visible').evaluate((input, text) => {
@@ -1104,30 +1104,27 @@ try {
     await p.click('label:has(#barkOn)');
     await p.waitForSelector('#barkStatus .unlink');
     await p.click('label:has(#ntfyOn)');
+    await p.click('#ntfyStatus .cancel');
+    assert.ok(!await p.isChecked('#ntfyOn'));
+    await p.click('label:has(#ntfyOn)');
     const topic = await p.innerText('.push-guide code');
     // ntfy App 没有扫码入口，二维码只放订阅名，手机扫出文字后复制到 App。
     assert.match(topic, /^mituan-[a-z2-9]{12}$/);
     assert.equal(await p.locator('.push-guide:visible svg').count(), 1);
     await p.click('.push-guide .done');
     await p.waitForSelector('#ntfyStatus .push-result:not(:empty)');
-    await p.click('label:has(#wecomOn)');
-    await p.click('#wecomStatus .cancel');
-    assert.ok(!await p.isChecked('#wecomOn'));
-    await p.click('label:has(#wecomOn)');
-    await paste('https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=demo');
-    await p.waitForSelector('#wecomStatus .push-result:not(:empty)');
     assert.deepEqual(await p.evaluate(() => pushOrigins.map((o) => o.join())), [
-      'https://api.day.app/*', 'https://api.day.app/*', 'https://ntfy.sh/*', 'https://qyapi.weixin.qq.com/*', 'https://qyapi.weixin.qq.com/*',
+      'https://api.day.app/*', 'https://api.day.app/*', 'https://ntfy.sh/*', 'https://ntfy.sh/*',
     ]);
-    assert.deepEqual(await p.evaluate(() => pushGestures), [true, true, true, true, true]);
+    assert.deepEqual(await p.evaluate(() => pushGestures), [true, true, true, true]);
     const { push, phones } = (await send('state')).settings;
-    assert.deepEqual(phones, { bark: { on: true, key }, ntfy: { on: true, key: topic }, wecom: { on: true, key: 'demo' } });
-    assert.equal(await p.evaluate(() => pushCalls.length), 3);
+    assert.deepEqual(phones, { bark: { on: true, key }, ntfy: { on: true, key: topic } });
+    assert.equal(await p.evaluate(() => pushCalls.length), 2);
     const backup = await send('exportBackup', { password: 'sample-123' });
     const { settings } = await openBackup(backup.text, 'sample-123');
     assert.ok(!('push' in settings) && !('phones' in settings));
     assert.deepEqual(cleanSettings({ push, phones }), {});
-    console.log('✓ 微信、企业微信、苹果手机、安卓手机通知均未写入备份，恢复忽略四路设置');
+    console.log('✓ 微信、苹果手机、安卓手机通知均未写入备份，恢复忽略三路设置');
     for (const kind of Object.keys(phones)) {
       await p.click('#' + kind + 'Status .unlink');
       await waitUntil(async () => !(await send('state')).settings.phones[kind].key, () => '解绑后仍有密钥');
@@ -1135,10 +1132,10 @@ try {
     assert.ok(await p.isVisible('#testLinked'));
     await p.click('#unlinkPush');
     await p.waitForSelector('#testLinked', { state: 'hidden' });
-    console.log('✓ 推送五行对齐，按源授权且在点击中同步申请，苹果手机粘贴自动保存并测试，暂停保留，恢复不重发，三路独立解绑');
+    console.log('✓ 推送四行对齐，按源授权且在点击中同步申请，苹果手机粘贴自动保存并测试，暂停保留，恢复不重发，两路独立解绑');
   }
   {
-    // 只替换文件、没重新加载扩展时，后台仍是旧代码，返回的设置没有 phones；三个开关不能因此停在禁用状态。
+    // 只替换文件、没重新加载扩展时，后台仍是旧代码，返回的设置没有 phones；开关不能因此停在禁用状态。
     const stale = await ctx.newPage();
     await stale.addInitScript(() => {
       const send = chrome.runtime.sendMessage.bind(chrome.runtime);
@@ -1152,7 +1149,7 @@ try {
     stale.on('pageerror', (e) => errors.push(e.message));
     await stale.goto(base + 'options.html#settings');
     await stale.waitForSelector('#pushOn:enabled');
-    assert.deepEqual(await stale.evaluate(() => ['bark', 'ntfy', 'wecom'].map((k) => document.getElementById(k + 'On').disabled)), [false, false, false]);
+    assert.deepEqual(await stale.evaluate(() => ['bark', 'ntfy'].map((k) => document.getElementById(k + 'On').disabled)), [false, false]);
     assert.deepEqual(errors, []);
     await stale.close();
     console.log('✓ 后台返回的设置缺少新字段时，推送开关仍可用');
@@ -1179,11 +1176,11 @@ try {
     assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'settings ' + width);
     await checkEdges('.setlist');
     if (width === 390) {
-      await p.hover('[aria-describedby=wecomTip]');
+      await p.hover('[aria-describedby=wechatTip]');
       assert.ok(await p.evaluate(() => {
         const rect = (s) => document.querySelector(s).getBoundingClientRect();
         const mid = (s) => rect(s).y + rect(s).height / 2;
-        return Math.abs(mid('#pushOn') - mid('.push-title')) < 1 && rect('#wecomTip').right <= rect('#notify').right
+        return Math.abs(mid('#pushOn') - mid('.push-title')) < 1 && rect('#wechatTip').right <= rect('#notify').right
           && [...document.querySelectorAll('.set select')].every((el) => el.getBoundingClientRect().right === rect('#notify').right);
       }), '窄屏微信开关对齐标题，推送说明不越界，所有下拉靠右对齐');
     }
