@@ -1567,7 +1567,7 @@ const guides = {
   },
   ntfy: {
     service: 'ntfy',
-    hint: L('安装 ntfy App 后用手机扫码订阅，完成后点', 'Install the ntfy app, scan to subscribe, then click'),
+    hint: L('用 ntfy App 扫码订阅后，点', 'Scan with the ntfy app to subscribe, then click'),
   },
   wecom: {
     service: L('企业微信群机器人 / 消息推送', 'WeCom group bot / Message push'),
