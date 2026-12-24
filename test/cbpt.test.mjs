@@ -36,6 +36,15 @@ test('腾云作者中心只取本刊稿件表，当前列表有稿件也要找�
   }
 });
 
+test('腾云未预设名称的作者文件夹既能直接读取，也能从菜单进入', () => {
+  const url = new URL('?type=5&v=e&vn=accepted', submitted).href;
+  const current = scanPage(doc(authorPage([['TEST-4', '录用']], 0, '已录用稿件')), url);
+  assert.deepEqual(current.rows.map((r) => [r.id, r.status]), [['TEST-4', '录用']]);
+  const menu = authorPage(entries, 0) + `<a href="${url}">已录用稿件(1)</a>
+    <a href="?type=6">其他稿件(1)</a><a href="?type=7">草稿件(1)</a><a href="?type=8">约稿(1)</a>`;
+  assert.deepEqual(scanPage(doc(menu), submitted).folders.map((f) => f.url), [url]);
+});
+
 test('腾云后台按本轮作者菜单读非空文件夹，保留查询参数', async (t) => {
   const { items, page, calls } = await refresh(t, (url) => ({
     url, text: url === submitted ? authorPage(entries) : authorPage([['TEST-3', '退改']], 1, '待修改稿件'),
