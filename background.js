@@ -428,8 +428,7 @@ chrome.runtime.onInstalled.addListener(async ({ reason }) => {
   if (reason === 'update') await migrate();
   await setActionTitle();
   await ensureAlarms();
-  await syncWebScripts();
-  await syncLoginScripts();
+  await syncScriptsOnEvent();
   await updateBadge();
   await injectIntoOpenTabs();
   // 安装前已打开的稿件页当作刚打开，页面脚本负责上报的除外
@@ -489,8 +488,7 @@ chrome.tabs.onActivated.addListener(async ({ tabId }) => {
 chrome.runtime.onStartup.addListener(async () => {
   await setActionTitle();
   await ensureAlarms();
-  await syncWebScripts();
-  await syncLoginScripts();
+  await syncScriptsOnEvent();
   await forgetWindows();
   chrome.alarms.create('startup', { delayInMinutes: 0.5 });
 });
@@ -867,14 +865,14 @@ async function connectSession(id, tabs, reason, { manual = false } = {}) {
   });
   if (skipped) return false;
   let added = false;
-  if (id === 'aip') for (const t of tabs) if (await addAipSite(t.url || '', t.title)) added = true;
+  if (id === 'aip') for (const t of tabs) if (await addAipSite(t.url || '', t.title, manual)) added = true;
   const checking = (await byId[id].enabled(await makeCtx(byId[id]))) && (!was || added || manual);
   if (checking && reason) enqueue(id, { reason, family, sites: family && tabs.length ? tabs.map((t) => pxpSite(t.url)) : undefined });
   return checking;
 }
 
 /** 把网址所在的 AIP 期刊加进要查询的期刊。是新期刊时返回 true；没连接时不加（断开时可能正好有页面在加载）。 */
-async function addAipSite(url, journal) {
+async function addAipSite(url, journal, manual) {
   const site = pxpSite(url);
   if (!site || !await chrome.permissions.contains({ origins: [pxpPattern(site)] })) return false;
   let added = false;
@@ -883,7 +881,7 @@ async function addAipSite(url, journal) {
     added = true;
     return { ...cur, sites: { ...cur.sites, [site]: { journal: journal || site, addedAt: Date.now() } } };
   });
-  if (added && pxpNeedsGrant(site)) await syncLoginScripts();
+  if (added && pxpNeedsGrant(site)) await syncLoginScripts({ background: !manual });
   return added;
 }
 
@@ -1269,51 +1267,64 @@ const WEB_SCRIPT = 'web-capture';
 const LOGIN_SCRIPT = 'login-extra';
 const cut = (v, n) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
 
-/** 页面脚本只注册到你添加过、并允许扩展访问的网站。 */
 /** 动态注册的页面脚本：matches 为空时注销。排成一队，免得同时注册同一个 id 报错。 */
 let scriptChain = Promise.resolve();
-function syncScript(def) {
+function syncScript(def, { background = false } = {}) {
   const run = async () => {
-    const [cur] = await chrome.scripting.getRegisteredContentScripts({ ids: [def.id] });
-    if (!def.matches.length) return cur && chrome.scripting.unregisterContentScripts({ ids: [def.id] });
-    await (cur ? chrome.scripting.updateContentScripts([def]) : chrome.scripting.registerContentScripts([def]));
+    for (const retry of [false, true]) {
+      const [cur] = await chrome.scripting.getRegisteredContentScripts({ ids: [def.id] });
+      if (!def.matches.length) return cur && chrome.scripting.unregisterContentScripts({ ids: [def.id] });
+      try {
+        return await (cur ? chrome.scripting.updateContentScripts([def]) : chrome.scripting.registerContentScripts([def]));
+      } catch (e) {
+        // 在队列内重试一次，避免旧配置覆盖后来的权限变更。
+        if (!retry) { await sleep(300); continue; }
+        if (!background) throw e; // 手动操作和备份恢复需要向界面报告失败
+        await log(B('页面脚本', 'Content script'), `${def.id}: ${e?.message || e}`, 'warn');
+      }
+    }
   };
   return (scriptChain = scriptChain.then(run, run));
+}
+
+// 安装、启动和权限事件没有调用方接收错误。单个脚本注册失败时，继续其余注册和调度。
+async function syncScriptsOnEvent() {
+  await syncWebScripts({ background: true });
+  await syncLoginScripts({ background: true });
 }
 
 const granted = async (patterns) => (await Promise.all(patterns.map(async (o) => ((await chrome.permissions.contains({ origins: [o] })) ? o : null)))).filter(Boolean);
 
 /** 你添加的网站：允许后台更新的，注入识别脚本。 */
-async function syncWebScripts() {
+async function syncWebScripts(options) {
   const { pages = {} } = await getPlatformState('web');
   // GEMS 同一页可能有多种身份，不能用只含表格的页面快照更新。
   const matches = await granted([...new Set(Object.values(pages).filter((p) => !pxpSite(p.url) && !isSubmitUrl(p.url)).map((p) => originPattern(p.url)))]);
-  await syncScript({ id: WEB_SCRIPT, matches, js: ['content/capture.js'], runAt: 'document_idle', allFrames: true });
+  await syncScript({ id: WEB_SCRIPT, matches, js: ['content/capture.js'], runAt: 'document_idle', allFrames: true }, options);
   const classic = matches.filter((o) => o === EM_CLASSIC + '/*');
-  await syncScript({ id: 'em-login', matches: classic, js: ['content/login.js'], runAt: 'document_idle', allFrames: true });
+  await syncScript({ id: 'em-login', matches: classic, js: ['content/login.js'], runAt: 'document_idle', allFrames: true }, options);
   const ojs = Object.values(pages).filter((p) => ojsPage(p) && matches.includes(originPattern(p.url)))
     .flatMap((p) => ['login', 'dashboard', 'submissions'].map((path) => 'https://' + p.site + '/' + path + '*'));
-  await syncScript({ id: 'ojs-login', matches: ojs, js: ['content/ojs.js'], runAt: 'document_idle' });
+  await syncScript({ id: 'ojs-login', matches: ojs, js: ['content/ojs.js'], runAt: 'document_idle' }, options);
 }
 
 // eJournalPress 只给已授权的期刊注入。SIAM 和 msubmit 的通配权限来自清单，其他站点逐个申请。
-async function syncLoginScripts() {
+async function syncLoginScripts(options) {
   const { sites } = await getPlatformState('aip');
   const journals = Object.keys(sites || {}).filter((site) => PXP_SITE.test(site) && pxpNeedsGrant(site)).map(pxpPattern);
   const origins = [...Object.values(LOGIN_PERMISSION), SITE_PERMISSION.nestor, SITE_PERMISSION.easychair, SITE_PERMISSION.editorialsystem, SITE_PERMISSION.dove, ...platformOrigins('inderscience'), SITE_PERMISSION.science, ORCID_PERMISSION, SIAM_PERMISSION, MSUBMIT_PERMISSION, ...journals];
   const matches = await granted([...new Set(origins)]);
-  await syncScript({ id: LOGIN_SCRIPT, matches, js: ['content/login.js'], runAt: 'document_idle' });
+  await syncScript({ id: LOGIN_SCRIPT, matches, js: ['content/login.js'], runAt: 'document_idle' }, options);
   // 只有登录页能看到密码被拒的响应，在网站保存 fetch 引用前开始监听。
   await syncScript({ id: 'science-response', matches: matches.includes(SITE_PERMISSION.science) ? [SITE_PERMISSION.science.slice(0, -1) + 'scc/*'] : [],
-    js: [SESSION_SITES.science.loginObserver], world: 'MAIN', runAt: 'document_start' });
+    js: [SESSION_SITES.science.loginObserver], world: 'MAIN', runAt: 'document_start' }, options);
   const login = LOGIN_PERMISSION.frontiers;
   await syncScript({ id: 'frontiers-response', matches: matches.includes(login) ? [login.slice(0, -1) + 'people/login*'] : [],
-    js: [SESSION_SITES.frontiers.loginObserver], world: 'MAIN', runAt: 'document_start' });
+    js: [SESSION_SITES.frontiers.loginObserver], world: 'MAIN', runAt: 'document_start' }, options);
 }
 
 chrome.permissions.onAdded.addListener(async (p) => {
-  await syncWebScripts();
-  await syncLoginScripts();
+  await syncScriptsOnEvent();
   const origins = p.origins || [];
   // 刚允许访问的平台（或它的登录页，例如 auth.mdpi.com）：已经在用的马上查一次
   const own = Object.keys(SITE_PERMISSION).map((id) => [id, platformOrigins(id)]);
@@ -1323,7 +1334,7 @@ chrome.permissions.onAdded.addListener(async (p) => {
   const known = [...own.flatMap(([, patterns]) => patterns), ORCID_PERMISSION];
   if (origins.some((o) => !/manuscriptcentral\.com/.test(o) && !known.includes(o)) && (await web.enabled(await makeCtx(web)))) enqueue('web', { reason: '允许后台更新' });
 });
-chrome.permissions.onRemoved.addListener(() => Promise.all([syncWebScripts(), syncLoginScripts()]));
+chrome.permissions.onRemoved.addListener(syncScriptsOnEvent);
 
 /** 弹窗或页面脚本识别出的稿件：记下网站，合并稿件。first 为 true 时只入库，不算"新稿件"。 */
 /** 网站、ScholarOne 期刊改归哪张卡（你选的为准）。网站不存在时返回 false。 */
