@@ -1049,10 +1049,16 @@ try {
   });
   await p.reload();
   await p.waitForSelector('#view-settings');
+  const checkEdges = async (selector) => assert.ok(await p.evaluate((selector) => {
+    const rect = (s) => document.querySelector(s).getBoundingClientRect();
+    const { left, right } = rect(selector);
+    return left === rect('#home').left && right === rect('#refreshAll').right;
+  }, selector), selector + ' 与顶栏左右对齐');
   for (const width of [320, 390, 480, 768, 1280]) {
     await p.setViewportSize({ width, height: 760 });
     await p.evaluate(() => document.fonts.ready.then(() => true));
     assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'settings ' + width);
+    await checkEdges('.setlist');
   }
   await p.waitForTimeout(3200);
   assert.equal(Object.values((await send('state')).items).filter((i) => i.unseen).length, 8);
@@ -1177,6 +1183,7 @@ try {
   await waitUntil(() => p.evaluate(async () => ((await chrome.storage.local.get('logs')).logs || []).some((l) => l.msg.includes('e2e-crash') && l.stack)), () => '未记录异常和调用栈');
   await open('manuscripts');
   await p.waitForSelector('.ms');
+  await checkEdges('.journal');
   await waitUntil(async () => Object.values((await send('state')).items).some((i) => !i.unseen), () => '可见稿件仍全部未读');
   assert.ok((await send('state')).items['web:demo:1'].unseen);
   await p.click('[data-filter=ended]');
@@ -2276,6 +2283,8 @@ try {
       await email.hover();
       assert.equal(await email.getAttribute('title'), 'author@example.test');
       if (width > 390) assert.ok(await email.evaluate((el) => el.scrollWidth === el.clientWidth), '邮箱被提前截断 ' + width);
+      await checkEdges('#mine');
+      await checkEdges('#more');
       const layout = await p.evaluate(async () => {
         await document.fonts.ready;
         const mine = document.querySelector('#mine');
@@ -2301,10 +2310,7 @@ try {
             fields.every((a, i) => a.left >= box.left && a.right <= box.right && fields.slice(i + 1).every((b) =>
               a.right < b.left || b.right < a.left || a.bottom <= b.top || b.bottom <= a.top));
         });
-        const rect = mine.getBoundingClientRect();
         return { heights: heights(rows), reasons, aligned, tiles: heights(tiles),
-          leftAligned: rect.left === document.querySelector('.bar .brand').getBoundingClientRect().left &&
-            rect.width === document.querySelector('#more').getBoundingClientRect().width && rect.width <= 760,
           arrows: new Set(rows.map((row) => row.querySelector('.chevron').getBoundingClientRect().right)).size,
           columns: new Set(rows.map((row) => row.offsetLeft)).size,
           across: new Set(tiles.map((tile) => tile.getBoundingClientRect().left)).size,
@@ -2314,8 +2320,7 @@ try {
       assert.deepEqual(layout.tiles, [width === 390 ? 44 : 40], '添加平台格高 ' + width);
       assert.equal(layout.columns, 1);
       assert.equal(layout.arrows, 1);
-      assert.ok(layout.leftAligned);
-      assert.ok((width === 390 ? [2] : width === 768 ? [3, 4] : [4]).includes(layout.across), '添加平台列数 ' + width);
+      assert.ok((width === 390 ? [2] : width === 768 ? [3, 4] : [5]).includes(layout.across), '添加平台列数 ' + width);
       assert.deepEqual(layout.reasons, [true], '处理按钮遮住原因 ' + width);
       assert.ok(layout.aligned, '账号、状态、稿件数、操作和箭头应各自对齐且互不遮挡 ' + width);
       assert.ok(layout.overflow <= 0, '账号页横向溢出 ' + width);
