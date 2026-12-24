@@ -1575,7 +1575,7 @@ const guides = {
   },
   ntfy: {
     service: 'ntfy',
-    hint: L('用 ntfy App 扫码订阅后，点', 'Scan with the ntfy app to subscribe, then click'),
+    hint: L('用手机扫码复制订阅名，在 ntfy App 里点 + 粘贴并订阅，然后点', 'Scan with your phone to copy the topic, tap + in the ntfy app, paste and subscribe, then click'),
   },
 };
 
@@ -1631,14 +1631,15 @@ for (const [kind, { service, hint, read, error }] of Object.entries(guides)) {
 
   function start() {
     const topic = kind === 'ntfy' ? ntfyTopic() : '';
-    const url = topic ? `ntfy://ntfy.sh/${topic}?display=mituan` : kind === 'bark' ? 'https://apps.apple.com/app/id1403753865' : '';
-    guide.innerHTML = (url ? qrSvg(url) : '') + (topic
-      ? `<div>${hint} <button class="link">${L('完成', 'Done')}</button></div><code class="muted">${topic}</code>`
+    // ntfy App 没有扫码入口，相机和微信扫出 ntfy:// 也打不开订阅；二维码只放订阅名，手机扫出来即可复制。
+    const qr = topic || (kind === 'bark' ? 'https://apps.apple.com/app/id1403753865' : '');
+    guide.innerHTML = (qr ? qrSvg(qr) : '') + (topic
+      ? `<div>${hint} <button class="link done">${L('完成', 'Done')}</button></div><code>${topic}</code>`
       : `<div><span aria-live="polite" id="${kind}Hint">${hint}</span><input type="password" autocomplete="off" aria-label="${name}" aria-describedby="${kind}Hint"></div>`);
     guide.hidden = false;
     renderPush();
     if (topic) {
-      $('button', guide).onclick = () => finish(topic);
+      $('.done', guide).onclick = () => finish(topic);
     } else {
       const input = $('input', guide);
       input.focus();

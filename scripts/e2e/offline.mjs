@@ -1105,7 +1105,10 @@ try {
     await p.waitForSelector('#barkStatus .unlink');
     await p.click('label:has(#ntfyOn)');
     const topic = await p.innerText('.push-guide code');
-    await p.click('.push-guide button');
+    // ntfy App 没有扫码入口，二维码只放订阅名，手机扫出文字后复制到 App。
+    assert.match(topic, /^[0-9a-f]{32}$/);
+    assert.equal(await p.locator('.push-guide:visible svg').count(), 1);
+    await p.click('.push-guide .done');
     await p.waitForSelector('#ntfyStatus .push-result:not(:empty)');
     await p.click('label:has(#wecomOn)');
     await p.click('#wecomStatus .cancel');
