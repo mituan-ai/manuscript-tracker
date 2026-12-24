@@ -82,7 +82,7 @@ async function coAuthored(ctx) {
 
 /** MDPI 前面的 CDN 认为是机器人时返回 403「Access Denied」（无头浏览器里能复现），任何一步都可能；打开一次网站通常就好。 */
 const isBlocked = (r) => r.status === 403 && /access denied/i.test(r.text);
-const blockedErr = () => blocked(B('MDPI 拦截了查询：打开 susy.mdpi.com，点一下扩展图标即可', 'MDPI blocked the check: open susy.mdpi.com and click the extension icon'));
+const blockedErr = () => blocked(B('MDPI 拦截了查询，请在 susy.mdpi.com 完成验证后刷新追踪面板', 'MDPI blocked the check. Complete verification on susy.mdpi.com and refresh the tracker'));
 const checkUp = (r) => {
   if (isBlocked(r)) throw blockedErr();
 };

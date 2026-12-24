@@ -523,6 +523,7 @@
     const report = (kind) => send({ type: 'tracker:page', page: { kind, url: location.href } });
     // CONNECT 同一页面也可能从登录变成授权。每次填表、点击前重看路径，绝不代点 Confirm。
     const leftLogin = () => (f.guardPath && !f.guardPath.test(location.pathname)) || (f.guardHash && !f.guardHash.test(location.hash));
+    if (ejpChallenge) return report('between');
     if (f.worker) return f.worker(info, f);
     if (f.beforeLogin && !f.beforeLogin(info, report)) return;
     // 这次用 ORCID 登录：点一次「用 ORCID 登录」（每个窗口只点一次，绕回来时不再点，免得来回跳）
@@ -741,7 +742,11 @@
     : platform === 'orcid' ? location.pathname.startsWith('/signin') : [...document.querySelectorAll('input[type=password]')].some((el) => el.offsetParent || el.getClientRects().length);
   // 登录失败后的错误页（PaperPlaza 是一个没有密码框的 "Error message" 页），不能当成登录成功
   const easychairChallenge = platform === 'easychair' && FORMS.easychair.verify();
-  const signedIn = platform === 'easychair' && !loginForm && !easychairChallenge &&
+  // eJP 登录页、挑战中转页和作者页共用 main.plex。普通标签也必须有已登录的页面证据。
+  const ejpChallenge = platform === 'aip' && (/^Just a moment/i.test(document.title) ||
+    !!$('#challenge-form, .cf-turnstile, iframe[src*="challenges.cloudflare.com"], #cf-challenge-running, #cf-wrapper #cf-error-details'));
+  const signedIn = platform === 'aip' ? !loginForm && !ejpChallenge && !!$(FORMS.aip.signedIn)
+    : platform === 'easychair' && !loginForm && !easychairChallenge &&
     (!!$('a[href="/account/signout"], a[href="https://easychair.org/account/signout"]') ||
       (FORMS.easychair.guardPath.test(location.pathname) && /you are already logged in/i.test(textOf(document.body))));
   const loginError = platform === 'easychair' ? !signedIn && !easychairChallenge && (!!loginErrorText() ||
@@ -760,6 +765,7 @@
     : doveKind ? doveKind === 'signed-in'
     : indPage ? indPage === 'signed-in'
     : platform === 'nestor' ? !nestorChallenge && [...document.querySelectorAll('.card .card-header h4')].some((h) => textOf(h) === 'To-do list') && !!$('.card ul.list-group')
+    : platform === 'tcct' ? !!$('a[href*="logout"]') || /投稿编号/.test(textOf(document.body))
     : platform === 'scholarone' && ['dashboard', 'menu'].includes(s1Info().kind);
   send({ type: 'tracker:hello', platform, loginForm, loginError, authorPage, signedIn,
     ...(platform === 'em' && { challenge, emIdentity: emMode() }) }).then((info) => {

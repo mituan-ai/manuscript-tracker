@@ -15,6 +15,7 @@ import { cookiesRoundTrip } from './rotation.mjs';
 import { classicEm } from './em-classic.mjs';
 import { harden } from './harden.mjs';
 import { ojs } from './ojs.mjs';
+import { verification, journalPopup } from './verification.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 // 与 browser.sh 一样，优先使用当前版本，缺失时可复用已安装的 Chrome for Testing。
@@ -84,6 +85,7 @@ try {
     globalThis.fetch = async (url) => new Response(JSON.stringify(url.includes('tracker/')
       ? { PubdNumber: 'DEMO-123', JournalName: 'Demo', Status: 3 } : { stage: 0 }), { headers: { 'Content-Type': 'application/json' } });
   });
+  await verification({ ctx, sw, send, waitUntil, idle });
   await scholarDots({ p, sw, send, open, idle, waitUntil });
   await accountUI({ p, sw, send, open, idle, waitUntil });
   await cookiesRoundTrip(p);
@@ -1786,6 +1788,9 @@ try {
       console.log(`✓ ACS 验证框延迟显示且未放行，${handed.ms} ms 后交接，无提前提交`);
     }
     assert.ok(handed.windowId);
+    await send('refresh', { id: 'acs' });
+    await idle();
+    assert.equal((await send('state')).platforms.acs.windowId, handed.windowId, '手动重查不能替换仍在等验证的 ACS 窗口');
     await send('focusWindow', { windowId: handed.windowId });
     await tab.frames()[1].getByRole('checkbox').check();
     await tab.getByText('Log In').click();
@@ -2042,7 +2047,7 @@ try {
     await row.locator('[data-session-off=aip]').click();
     await waitUntil(async () => (await send('state')).ejpOff.includes('pnas'), () => '断开 PNAS 未生效');
     const onlyPeer = async () => {
-      assert.equal((await send('aipSite', { url: pnasUrl })).added, false);
+      assert.equal(await journalPopup(ctx, sw, pnasUrl), 1);
       const s = await send('state');
       assert.deepEqual(s.ejpOff, ['pnas']);
       assert.deepEqual(s.sessions.aip.sites.map(([host]) => host), [peer]);

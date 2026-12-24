@@ -45,7 +45,7 @@ import { sealBackup, openBackup, mergeVault, cleanVault, cleanSettings, strArr, 
 import { withTimeout } from './lib/timeout.js';
 import { openPanel } from './ui/common.js';
 import { serial, DEFAULT_SETTINGS, getSettings, saveSettings, getPlatformState, patchPlatformState, updatePlatformState, setPlatformStatus, snapshot, applyResults, trackItem, markSeen, setManualEnd, deleteItems, updateItems, clearLocal, log } from './lib/store.js';
-import { getWorker, isWorkerTab, onWorkerPage, onWorkerAttempt, closeAllWorkers, closeHandedWindow, signInWindow } from './lib/worker.js';
+import { getWorker, isWorkerTab, onWorkerPage, onWorkerAttempt, closeAllWorkers, closeHandedWindow, handedTab, forgetHanded, signInWindow } from './lib/worker.js';
 import { stageOf, STAGES, resolveItems, withWebFamilies, workId, sameSubmission, duplicatePairs, canNotify } from './lib/normalize.js';
 import { familyOf, familyOfS1, s1ProblemFamily, makeS1Clues, FAMILY_CHOICES, ACCOUNT_LABEL, PLATFORM_NAME, needsYou, problems } from './lib/view.js';
 import { L, B, loc, pair, mapB, setLang, resolveLang } from './lib/i18n.js';
@@ -78,15 +78,15 @@ let epoch = 0; // "全部清除"后丢弃还在路上的结果
 function enqueue(id, opts = {}) {
   if (clearing || !byId[id]) return;
   const w = waiting.get(id);
-  const family = id === 'aip' && opts.family;
+  // 合并时保留每个请求自己的范围；手动刷新一本刊不能让同队的定时查询绕开其他刊的冷却。
+  const scope = { family: opts.family, sites: opts.sites, scheduled: opts.scheduled, recovery: opts.recovery };
   if (w?.epoch === epoch) {
-    if (!family) w.families = null;
-    else w.families?.add(family);
+    if (id === 'aip') w.scopes.push(scope);
     w.scheduled &&= !!opts.scheduled;
     return queue;
   }
   // epoch：全部清除之前排的队，清除后不再执行
-  const job = { id, reason: opts.reason || '定时', epoch, families: family ? new Set([family]) : null, scheduled: !!opts.scheduled };
+  const job = { id, reason: opts.reason || '定时', epoch, scopes: [scope], scheduled: !!opts.scheduled };
   waiting.set(id, job);
   queue = queue
     .catch(() => {})
@@ -167,7 +167,9 @@ function invalidate(id) {
 /** 你打开过登录后的页面、登录过、填了账号：借用浏览器登录的平台（IEEE、TCCT）开始查询。 */
 const clearNoSession = async (id) => byId[id]?.borrowsSession && updatePlatformState(id, (st) => (st.noSession === false ? st : { ...st, noSession: false }));
 
-async function runPlatform(id, { reason = '定时', families, scheduled } = {}) {
+const cooling = (check) => ['need-human', 'blocked'].includes(check?.status) && Date.now() - check.lastRunAt < 12 * 3600000;
+
+async function runPlatform(id, { reason = '定时', families, scheduled, scopes } = {}) {
   // 在第一次 await 之前记下：之后你断开平台或全部清除，这次查询的结果就不再写回
   const myEpoch = epoch;
   const myGen = generation[id];
@@ -188,11 +190,15 @@ async function runPlatform(id, { reason = '定时', families, scheduled } = {}) 
   if (before) {
     ctx.ejpSites = new Set(Object.keys(before.sites || {}).filter((site) => {
       const check = before.sites[site].check;
-      if (scheduled && check?.status === 'need-human' && Date.now() - check.lastRunAt < 12 * 3600000) return false;
-      return !ejpOff(before).includes(ejpFamily(site)) && (!families || families.has(ejpFamily(site)));
+      const family = ejpFamily(site);
+      if (ejpOff(before).includes(family) || (families && !families.has(family))) return false;
+      return (scopes || [{ scheduled }]).some((q) =>
+        (!q.sites || q.sites.includes(site)) && (!q.family || q.family === family) &&
+        (!q.scheduled || !cooling(check)) && (!q.recovery || aipWaiting(before, pxpHome(site))));
     }));
     if (!ctx.ejpSites.size) return;
   }
+  if (!before && scheduled && cooling(prev)) return;
   if (prev.status === 'auth-rejected' && stillRejected(adapter, prev, (await credentialSummary()).creds)) {
     await ctx.log(B('账号上次被拒绝，请更新密码', 'Please update the rejected password'));
     return;
@@ -201,9 +207,11 @@ async function runPlatform(id, { reason = '定时', families, scheduled } = {}) 
   await setPlatformStatus(id, { running: true });
   await ctx.log(B(`开始查询（${reason}）`, `Starting check (${reason})`));
   const started = Date.now();
+  let attentionWindow;
   try {
     if (!ctx.alive()) return;
     const res = await adapter.run(ctx);
+    attentionWindow = res.attention?.windowId;
     if (!ctx.alive()) return; // 运行期间你断开了平台、改了稿件号或全部清除
     if (res.skipped) {
       await setPlatformStatus(id, { status: prev.status === 'ok' ? 'ok' : 'skipped', message: res.note, running: false, retryAt: Date.now() + 15 * 60000 });
@@ -220,7 +228,10 @@ async function runPlatform(id, { reason = '定时', families, scheduled } = {}) 
       firstRun: before ? (it) => !before.sites?.[it.site]?.okAt : !prev.lastOkAt, alive: ctx.alive,
     });
     if (!ctx.alive()) return; // 写入期间作废：刚写的稿件会被随后排队的删除清掉，不再记状态、发通知
-    if (!before && prev.windowId && prev.windowId !== res.attention?.windowId) closeHandedWindow(prev.windowId);
+    if (!before && prev.windowId && prev.windowId !== res.attention?.windowId) {
+      await closeHandedWindow(prev.windowId);
+      if (!ctx.alive()) return;
+    }
     const warn = res.warnings?.length ? B(res.warnings.map((w) => pair(w)[0]).join('；'), res.warnings.map((w) => pair(w)[1]).join('; ')) : '';
     await setPlatformStatus(id, {
       windowId: res.attention?.windowId || null,
@@ -238,9 +249,10 @@ async function runPlatform(id, { reason = '定时', families, scheduled } = {}) 
     if (!ctx.alive()) return;
     await notifyChanges(changes);
     // 部分站点留了窗口给你处理（例如人机验证）
-    if (!before && res.attention && ctx.alive()) await notifyAttention(adapter, res.attention);
+    if (!before && res.attention && prev.windowId !== res.attention.windowId && ctx.alive()) await notifyAttention(adapter, res.attention);
   } catch (e) {
     if (!ctx.alive()) return;
+    attentionWindow = e.windowId;
     const code = e.code || 'error';
     // 各期刊分开记被拒的（ScholarOne、AIP）：一本期刊的密码被拒，不停掉整个平台，其他期刊照查
     const rejectedStamp = code === 'auth-rejected' && !adapter.rejectsPerSite ? credStamp(adapter, (await credentialSummary()).creds) : null;
@@ -257,23 +269,24 @@ async function runPlatform(id, { reason = '定时', families, scheduled } = {}) 
     // 要你处理时通知：刚变成要处理的时候、或又开了一个等你验证的窗口（同样的问题不每轮都通知）
     const stored = await chrome.storage.local.get(['items', 'state:web']);
     const items = withWebFamilies(stored.items, stored['state:web']?.pages);
-    if (!before && ctx.alive() && needsYou(id, now, items) && (e.windowId || !needsYou(id, prev, items) || prev.status !== code)) await notifyAttention(adapter, e);
+    if (!before && ctx.alive() && needsYou(id, now, items) && ((e.windowId && e.windowId !== prev.windowId) || !needsYou(id, prev, items) || prev.status !== code)) await notifyAttention(adapter, e);
     if (code === 'error') console.error(e);
   } finally {
     // 作废的查询只收起「查询中」；全部清除后不再写（存储已经清空）
     if (myEpoch === epoch && myGen !== generation[id]) await setPlatformStatus(id, { running: false });
+    if (ctx.alive() && (attentionWindow || prev.windowId)) await forgetWindows();
     if (before && ctx.alive()) {
       const { items } = await chrome.storage.local.get('items');
       const after = await ctx.getState();
       for (const site of ctx.ejpSites) {
         const win = before.sites[site].check?.windowId;
-        if (win && win !== after.sites?.[site]?.check?.windowId) closeHandedWindow(win);
+        if (win && win !== after.sites?.[site]?.check?.windowId) await closeHandedWindow(win);
       }
       const previous = await journalActions(before, items);
       for (const action of await journalActions(after, items)) {
         if (!ctx.ejpSites.has(action.site)) continue;
         if (!ctx.alive()) break;
-        if (action.windowId || !previous.some((p) => p.site === action.site && p.fix === action.fix))
+        if (!previous.some((p) => p.site === action.site && p.fix === action.fix && p.windowId === action.windowId))
           await notifyAttention(adapter, { windowId: action.windowId, action });
       }
     }
@@ -293,7 +306,7 @@ async function runDue(reason = '定时') {
     // 密码被拒：等你更新账号；需要人工处理：12 小时后再试
     if (stillRejected(a, p, creds)) continue;
     // 要人工处理的：12 小时后再试（密码被拒的由上面 stillRejected 管：换了账号就照常查）
-    if (a.id !== 'aip' && p.status === 'need-human' && Date.now() - (p.lastRunAt || 0) < 12 * 3600000) continue;
+    if (a.id !== 'aip' && cooling(p)) continue;
     if (p.retryAt ? Date.now() >= p.retryAt : !p.lastRunAt || Date.now() - p.lastRunAt >= interval * (0.9 + Math.random() * 0.2)) enqueue(a.id, { reason, scheduled: true });
   }
 }
@@ -364,7 +377,7 @@ chrome.notifications.onClicked.addListener(async (nid) => {
   chrome.notifications.clear(nid);
   if (nid.startsWith('window:')) {
     const winId = Number(nid.split(':')[1]);
-    await chrome.windows.update(winId, { state: 'normal', focused: true }).catch(() => openPanel());
+    await focusHandedWindow(winId);
   } else if (nid.startsWith('account:')) openPanel(`#accounts/${nid.split(':')[1]}`);
   else {
     const key = nid.split(':')[2];
@@ -478,24 +491,55 @@ chrome.runtime.onStartup.addListener(async () => {
   await ensureAlarms();
   await syncWebScripts();
   await syncLoginScripts();
-  await forgetWindows(() => true);
+  await forgetWindows();
   chrome.alarms.create('startup', { delayInMinutes: 0.5 });
 });
 
 /** 留给你验证的登录窗口不在了（你关掉了它，或浏览器重启过）：不再提示「登录窗口在等你」。 */
-async function forgetWindows(gone) {
-  const { platforms = {} } = await chrome.storage.local.get('platforms');
-  const ids = Object.keys(platforms).filter((id) => platforms[id].windowId && gone(platforms[id].windowId));
-  // 原来的说明是「请在登录窗口里完成验证」：窗口没了就不对了，清掉，提示改为「需要你登录一次」
-  for (const id of ids) await setPlatformStatus(id, { windowId: null, ...(platforms[id].status === 'need-human' && { message: null }) });
-  if (ids.length) await updateBadge();
+async function forgetWindows(removed) {
+  if (removed) await forgetHanded(removed);
+  const changed = await serial(async () => {
+    const { platforms = {}, 'state:aip': st } = await chrome.storage.local.get(['platforms', 'state:aip']);
+    let dirty = false;
+    async function clean(p, id, site) {
+      if (!p?.windowId || (removed && p.windowId !== removed) || await handedTab(p.windowId, id, site)) return;
+      p.windowId = null;
+      if (p.status === 'need-human') p.message = null;
+      dirty = true;
+    }
+    for (const [id, p] of Object.entries(platforms)) await clean(p, id);
+    for (const [site, journal] of Object.entries(st?.sites || {})) await clean(journal.check, 'aip', site);
+    if (dirty) await chrome.storage.local.set({ platforms, ...(st && { 'state:aip': st }) });
+    return dirty;
+  });
+  if (changed) await updateBadge();
 }
-chrome.windows.onRemoved.addListener((windowId) => forgetWindows((w) => w === windowId));
+
+async function focusHandedWindow(id) {
+  const tab = await handedTab(id);
+  if (!tab) {
+    await forgetWindows();
+    return openPanel();
+  }
+  await chrome.tabs.update(tab.id, { active: true }).catch(() => {});
+  await chrome.windows.update(id, { state: 'normal', focused: true }).catch(() => openPanel());
+}
+
+chrome.windows.onRemoved.addListener(forgetWindows);
+chrome.tabs.onRemoved.addListener(async (tabId, info) => {
+  if (info.isWindowClosing) return;
+  const { handed = {} } = await chrome.storage.session.get('handed');
+  if (handed[info.windowId]?.tabId === tabId) await forgetWindows(info.windowId);
+});
+// 扩展更新、后台重启后也核对会话内的原标签，不能用持久化的旧编号操作窗口。
+forgetWindows();
 chrome.alarms.onAlarm.addListener((a) => {
   if (a.name === 'tick') runDue('定时');
   else if (a.name === 'startup') runDue('浏览器启动');
   else if (a.name === 'installed') runDue('安装或更新');
-  else if (a.name.startsWith('soon:')) enqueue(a.name.slice(5), { reason: '账号或登录有更新' });
+  else if (a.name.startsWith('soon:aip:')) enqueue('aip', { reason: '期刊已登录', sites: [a.name.slice(9)], recovery: true });
+  // 旧版本的整组闹钟不代表某一家已验证。
+  else if (a.name.startsWith('soon:')) enqueue(a.name.slice(5), { reason: '账号或登录有更新', scheduled: a.name === 'soon:aip' });
 });
 
 // ───────────────────────── 页面脚本的消息 ─────────────────────────
@@ -604,7 +648,7 @@ async function onContentMessage(msg, sender) {
         if (msg.platform === 'easychair') {
           if (!(await getPlatformState('easychair')).connected) return null;
           // 登录后可能回到任意页面。页面脚本必须看见退出入口或已登录提示。
-          if (msg.signedIn && !msg.loginForm && !msg.loginError) await retrySoonIfStuck('easychair', 1);
+          if (msg.signedIn && !msg.loginForm && !msg.loginError) await retrySoonIfStuck('easychair', 1, sender.tab);
           else if (!msg.loginForm && !msg.loginError) return null;
         }
         if (['inderscience', 'editorialsystem', 'dove'].includes(msg.platform)) {
@@ -613,7 +657,7 @@ async function onContentMessage(msg, sender) {
           if (msg.platform === 'dove' && sender.frameId) return null;
           if (msg.platform === 'editorialsystem' && (sender.frameId || !Object.hasOwn(state.sites || {}, esJournal(sender.url)))) return null;
           // 登录后仍可能有隐藏的登录表单。只在页面确认登录后才保存并重查。
-          if (msg.authorPage) await retrySoonIfStuck(msg.platform, 1);
+          if (msg.authorPage) await retrySoonIfStuck(msg.platform, 1, sender.tab);
           else if (!msg.loginForm && !msg.loginError) return null;
         }
         if (msg.platform === 'science') {
@@ -628,14 +672,19 @@ async function onContentMessage(msg, sender) {
           if (msg.authorPage && SESSION_SITES.nestor.pages.test(sender.url)) {
             const journal = nestorJournal(sender.url);
             if (journal) await updatePlatformState('nestor', (st) => st.connected ? { ...st, journal } : st);
-            await retrySoonIfStuck('nestor', 1);
+            await retrySoonIfStuck('nestor', 1, sender.tab);
           }
+        }
+        if (!msg.loginForm && !msg.loginError) {
+          if (msg.platform === 'aip' && !msg.signedIn) return null;
+          if (msg.platform === 'tcct' && !msg.authorPage) return null;
+          if (msg.platform === 'rex' && !await currentOwner(request)) return null;
         }
         const login = await settleCapture(tabId, sender.url, !!msg.loginForm, !!msg.loginError, msg.platform, msg.authorPage);
         if (login && msg.platform === 'rex' && sender.url.startsWith('https://ieee.submission.researchexchange.com/'))
           await rememberLogin(await currentOwner(request, login));
         if (msg.platform === 'scholarone' && login) await chrome.storage.session.set({ ['s1Login:' + tabId]: { login, site: s1SiteOf(sender.url), at: Date.now() } });
-        if (!msg.loginForm && !msg.loginError) await noticeSession(sender.tab);
+        if (!msg.loginForm && !msg.loginError) await noticeSession({ ...sender.tab, url: sender.url });
         return { role: 'normal', capture: (await getSettings()).captureLogins };
       }
       // 账号只发给这个任务要登录的那本期刊（窗口途中跳到了别的期刊、别的平台，不给）
@@ -789,7 +838,7 @@ chrome.tabs.onRemoved.addListener((tabId) => chrome.storage.session.remove([`cap
 /** 你在已登录的页面上（ReX 看板、TCCT 作者工作区）时，说明浏览器里又有会话了，下一轮可以再试。 */
 async function noticeSession(tab) {
   if (!tab?.url) return;
-  // AIP 的登录页和作者主页是同一个网址：页面脚本看过没有密码框，才算登录了
+  // eJP 由页面脚本确认有作者区或退出入口后才来这里
   if (SESSION_SITES.aip.pages.test(tab.url)) return sessionPage('aip', tab);
   const u = new URL(tab.url);
   const id =
@@ -798,7 +847,7 @@ async function noticeSession(tab) {
     : null;
   if (!id) return;
   await clearNoSession(id);
-  await retrySoonIfStuck(id, 1);
+  await retrySoonIfStuck(id, 1, tab);
 }
 
 /**
@@ -820,7 +869,7 @@ async function connectSession(id, tabs, reason, { manual = false } = {}) {
   let added = false;
   if (id === 'aip') for (const t of tabs) if (await addAipSite(t.url || '', t.title)) added = true;
   const checking = (await byId[id].enabled(await makeCtx(byId[id]))) && (!was || added || manual);
-  if (checking && reason) enqueue(id, { reason, family });
+  if (checking && reason) enqueue(id, { reason, family, sites: family && tabs.length ? tabs.map((t) => pxpSite(t.url)) : undefined });
   return checking;
 }
 
@@ -890,7 +939,9 @@ async function noticeNatureSpd(tabId, manual = false) {
   if (journals.length && (manual || !st.connected || journals.some((site) => !st.sites?.[site]))) {
     const tabs = journals.map((site) => ({ url: pxpHome(site) }));
     await connectSession('aip', tabs, '打开了 Nature 跨刊账户页', { manual });
-  } else if (journals.some((site) => aipWaiting(st, pxpHome(site)))) retrySoon('aip', 1);
+  } else {
+    for (const site of journals) if (aipWaiting(st, pxpHome(site))) retrySoon('aip:' + site, 1);
+  }
   return { origins };
 }
 
@@ -902,7 +953,11 @@ async function noticeAcsDashboard(tabId, tab) {
   const handed = async () => {
     const { platforms } = await chrome.storage.local.get('platforms');
     const p = platforms?.acs;
-    return p?.status === 'need-human' && p.windowId === tab.windowId;
+    if (p?.status !== 'need-human' || p.windowId !== tab.windowId) return false;
+    // ACS 从登录站回跳到看板会换域，仍须是原来的标签，不能认同一窗口中新开的标签。
+    const { handed = {} } = await chrome.storage.session.get('handed');
+    const entry = handed[tab.windowId];
+    return entry?.platform === 'acs' && entry.tabId === tabId;
   };
   // 接管窗口只要路由已切到看板就可以开始确认，不依赖后续的 complete。
   if (tab.status !== 'complete' && !(await handed())) return;
@@ -918,8 +973,9 @@ async function noticeAcsDashboard(tabId, tab) {
       if (page?.kind === 'signed-in') {
         if (clearing || started !== epoch || !(await getPlatformState('acs')).connected) return;
         await settleCapture(tabId, tab.url, false, false, 'acs');
-        if (!(await handed())) return retrySoonIfStuck('acs', 1);
+        if (!(await handed())) return retrySoonIfStuck('acs', 1, tab);
         // 保存手动捕获的账号也可能设过一分钟后的重查，合并成一次。
+        await forgetHanded(tab.windowId);
         await chrome.alarms.clear('soon:acs');
         if (!busy().includes('acs')) enqueue('acs', { reason: '完成登录验证' });
         return;
@@ -949,7 +1005,7 @@ chrome.tabs.onUpdated.addListener(async (tabId, info, tab) => {
     if (credentialOriginOk('openreview', tab.url)) return injectInto(tabId);
     if (SESSION_SITES.openreview.pages.test(tab.url) && await openreviewProfile().catch(() => null)) {
       await settleCapture(tabId, tab.url, false, false, 'openreview');
-      await retrySoonIfStuck('openreview', 1);
+      await retrySoonIfStuck('openreview', 1, tab);
     }
     return;
   }
@@ -962,7 +1018,7 @@ chrome.tabs.onUpdated.addListener(async (tabId, info, tab) => {
       // 接口返回前可能又提交了另一个账号。
       if ((await chrome.storage.session.get(key))[key]?.at !== pending?.at) return;
       await settleCapture(tabId, tab.url, false, false, 'science');
-      await retrySoonIfStuck('science', 1);
+      await retrySoonIfStuck('science', 1, tab);
     }
     return;
   }
@@ -974,7 +1030,7 @@ chrome.tabs.onUpdated.addListener(async (tabId, info, tab) => {
     if (pending?.platform !== 'frontiers' && pending?.orcid !== 'frontiers' && !await sessionStuck('frontiers')) return;
     if (await frontiersProjects(request).catch(() => null)) {
       await settleCapture(tabId, tab.url, false, false, 'frontiers');
-      await retrySoonIfStuck('frontiers', 1);
+      await retrySoonIfStuck('frontiers', 1, tab);
     }
     return;
   }
@@ -986,14 +1042,12 @@ chrome.tabs.onUpdated.addListener(async (tabId, info, tab) => {
     const page = await dashboardInTab(tabId).catch(() => null);
     if (page?.kind === 'ready' || page?.kind === 'empty') {
       await settleCapture(tabId, tab.url, false, false, 'tandf');
-      await retrySoonIfStuck('tandf', 1);
+      await retrySoonIfStuck('tandf', 1, tab);
     }
     return;
   }
   const id = sessionPageOf(tab.url);
   if (!id) return;
-  // 在登录页记下的账号：回到了登录后的页面就算登录成功
-  await settleCapture(tabId, tab.url, false, false, id);
   await sessionPage(id, tab);
 });
 
@@ -1002,6 +1056,22 @@ const sessionPageOf = (url = '') => Object.keys(SESSION_SITES).find((k) => {
   const site = SESSION_SITES[k];
   return !site.reportedByScript && (!site.connectFirst || site.autoConnect) && site.pages.test(url);
 });
+
+// 这些平台的登录脚本只在统一登录站运行。作者站即使留在看板网址，也可能只显示验证中转页。
+// 只带回布尔值。Wiley 的看板是 SPA，使用同源会话接口。
+async function signedDashboard(id, expected) {
+  if (location.href !== expected || /^Just a moment/i.test(document.title) ||
+      document.querySelector('#challenge-form, .cf-turnstile, iframe[src*="challenges.cloudflare.com"], input[type=password]')) return false;
+  if (id === 'mdpi') return !!document.querySelector('a[href*="/user/logout"]') ||
+    [...document.scripts].some((s) => /susy_csrf_token:\s*'[^']+'/.test(s.textContent));
+  if (id === 'snapp') return !!document.querySelector('.c-submissions-list, ul.c-research-content-card-list, [data-test="empty-state-message-heading"], a[href*="/logout"]') ||
+    /current status/i.test(document.body.innerText);
+  if (id === 'wiley' && location.origin === 'https://authors.wiley.com') {
+    const r = await fetch('/dashboard/api/v1/auth/session', { redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(8000) });
+    return r.ok && (await r.json()).isAuthenticated === true;
+  }
+  return false;
+}
 
 // 打开了登录后的页面，说明你在用它：没连接的自动连上（你断开过的除外），新的 AIP、SIAM 期刊加进来，马上查询；
 // 已连接、而平台还停在「登录已过期」或「被拦截」时（AIP：打开的正是登录过期的那本期刊），一分钟后再查一次
@@ -1017,14 +1087,23 @@ async function sessionPage(id, tab) {
     if (clearing || started !== epoch) return;
     await updatePlatformState(id, (cur) => cur.off ? cur : { ...cur, journal });
   }
+  if (['mdpi', 'snapp', 'wiley'].includes(id)) {
+    const [frame] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: signedDashboard, args: [id, tab.url] }).catch(() => []);
+    if (!frame?.result || clearing || started !== epoch) return;
+    await settleCapture(tab.id, tab.url, false, false, id);
+  }
   if (!st.connected || (id === 'aip' && !st.sites?.[pxpSite(tab.url)])) {
     await connectSession(id, [tab], `打开了 ${SESSION_SITES[id].name} 的页面`);
     return;
   }
   if (id === 'aip') {
-    if (aipWaiting(st, tab.url)) retrySoon(id, 1);
-  }
-  else await retrySoonIfStuck(id, 1);
+    if (aipWaiting(st, tab.url)) {
+      const site = pxpSite(tab.url);
+      // 本人已经在交接的窗口完成登录。之后若后台仍被拦，允许重新由工作窗口读取。
+      if ((await handedTab(tab.windowId, id, site))?.id === tab.id) await forgetHanded(tab.windowId);
+      retrySoon('aip:' + site, 1);
+    }
+  } else await retrySoonIfStuck(id, 1, tab);
 }
 
 /** 这本 AIP 期刊在等你：登录过期了、要过人机验证，或者加进来以后还没读成功过。 */
@@ -1039,8 +1118,10 @@ async function sessionStuck(id) {
 }
 
 /** 你在网页上处理好了（登录、过了验证码），平台却还停在"需要处理"时，不等 12 小时，尽快再查一次。 */
-async function retrySoonIfStuck(id, minutes) {
-  if (await sessionStuck(id)) retrySoon(id, minutes);
+async function retrySoonIfStuck(id, minutes, tab) {
+  if (!await sessionStuck(id)) return;
+  if (tab && (await handedTab(tab.windowId, id))?.id === tab.id) await forgetHanded(tab.windowId);
+  retrySoon(id, minutes);
 }
 
 /** 正在查询时也设：你可能刚好在这次查询途中登录，它的结果不算数（到时还在查就排在后面）。 */
@@ -1147,7 +1228,7 @@ async function saveCaptured(c) {
   const { platforms = {} } = await chrome.storage.local.get('platforms');
   const p = platforms[adapterId] || {};
   if (p.rejectedStamp) await setPlatformStatus(adapterId, { rejectedStamp: null });
-  if (changed || p.status !== 'ok') chrome.alarms.create(`soon:${adapterId}`, { delayInMinutes: 1 });
+  if (changed || p.status !== 'ok') retrySoon(adapterId === 'aip' ? id : adapterId, 1);
   return login;
 }
 
@@ -1640,7 +1721,8 @@ async function uiState() {
     adapters: ADAPTERS.map((a) => ({ id: a.id, label: a.label, errorHints: a.errorHints, openUrl: a.openUrlFor ? a.openUrlFor(all['state:' + a.id]) : a.openUrl })),
     stages: STAGES,
     running: busy(),
-    ejpRunning: [...new Set([current, waiting.get('aip')].filter((j) => j?.id === 'aip').flatMap((j) => j.families ? [...j.families] : EJP_FAMILIES))],
+    ejpRunning: [...new Set([current, waiting.get('aip')].filter((j) => j?.id === 'aip')
+      .flatMap((j) => j.scopes).flatMap((q) => q.sites ? q.sites.map(ejpFamily) : q.family ? [q.family] : EJP_FAMILIES))],
   };
 }
 
@@ -1819,14 +1901,6 @@ async function onUiMessage(msg) {
     }
     case 'ui:natureSpd':
       return noticeNatureSpd(msg.tabId, !!msg.connect);
-    case 'ui:aipSite': {
-      // 在 AIP 期刊网站上点扩展图标（已连接 AIP）：这本期刊还没加进来就加上；在等你登录的，马上再查
-      const url = String(msg.url || '');
-      const added = await addAipSite(url, msg.journal);
-      const checking = added || aipWaiting(await getPlatformState('aip'), url);
-      if (checking) enqueue('aip', { family: ejpFamily(pxpSite(url)), reason: added ? '打开了新的期刊' : '打开了等待登录的期刊' });
-      return { ok: true, added, checking };
-    }
     case 'ui:s1Add': {
       const site = parseS1Site(msg.site);
       if (!site) return { ok: false };
@@ -1879,7 +1953,7 @@ async function onUiMessage(msg) {
       await updateBadge();
       return { ok: true };
     case 'ui:focusWindow':
-      await chrome.windows.update(msg.windowId, { state: 'normal', focused: true }).catch(() => openPanel());
+      await focusHandedWindow(msg.windowId);
       return { ok: true };
     case 'ui:exportBackup':
       return { ok: true, text: await sealBackup(await collectBackup(), String(msg.password || '')) };
