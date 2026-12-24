@@ -1562,6 +1562,12 @@ $('#testLinked').addEventListener('click', async (e) => {
 
 const phoneRows = {};
 const guides = {
+  wecom: {
+    service: L('企业微信群机器人（消息推送）', 'WeCom group bot (message push)'),
+    hint: L('右键群聊 → 管理聊天信息 → 消息推送，新建后把 Webhook 地址粘贴到这里（旧版为“添加群机器人”）',
+      'Right-click the group → Manage chat info → Message push, create one and paste its webhook URL here (older versions: Add group robot)'),
+    read: wecomKey, error: L('不是企业微信的 Webhook 地址', 'Not a WeCom webhook URL'),
+  },
   bark: {
     service: 'Bark',
     hint: L('扫码安装 Bark，把 App 首页的地址粘贴到这里', 'Scan to install Bark, then paste the address from its home screen here'),
@@ -1570,12 +1576,6 @@ const guides = {
   ntfy: {
     service: 'ntfy',
     hint: L('用 ntfy App 扫码订阅后，点', 'Scan with the ntfy app to subscribe, then click'),
-  },
-  wecom: {
-    service: L('企业微信群机器人（消息推送）', 'WeCom group bot (message push)'),
-    hint: L('右键群聊 → 管理聊天信息 → 消息推送，新建后把 Webhook 地址粘贴到这里（旧版为“添加群机器人”）',
-      'Right-click the group → Manage chat info → Message push, create one and paste its webhook URL here (older versions: Add group robot)'),
-    read: wecomKey, error: L('不是企业微信的 Webhook 地址', 'Not a WeCom webhook URL'),
   },
 };
 

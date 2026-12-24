@@ -141,10 +141,10 @@ test('四路独立开关，未配置和暂停时不发，全部开启时并发 P
   assert.equal(request.mock.callCount(), 0);
   const paused = { push: { ...push, on: false }, phones: { ...phones, ntfy: { ...phones.ntfy, on: false } } };
   assert.equal(hasPush(paused), true);
-  assert.deepEqual(await sendPushes(paused, title, text), [false, true, false, true]);
+  assert.deepEqual(await sendPushes(paused, title, text), [false, true, true, false]);
   assert.deepEqual(await sendPushes({ push, phones }, title, text), [true, true, true, true]);
   assert.deepEqual(request.mock.calls.slice(-4).map(({ arguments: [url, init] }) => [new URL(url).host, init.method, init.redirect]),
-    ['sctapi.ftqq.com', 'api.day.app', 'ntfy.sh', 'qyapi.weixin.qq.com'].map((host) => [host, 'POST', 'error']));
+    ['sctapi.ftqq.com', 'qyapi.weixin.qq.com', 'api.day.app', 'ntfy.sh'].map((host) => [host, 'POST', 'error']));
 });
 
 test('单路失败不影响其余推送，HTTP 200 也检查群机器人错误，日志和诊断不带地址和密钥', async (t) => {
@@ -156,17 +156,17 @@ test('单路失败不影响其余推送，HTTP 200 也检查群机器人错误�
     if (url.startsWith(bot)) return Response.json({ errcode: 93000, errmsg: url });
     return response(url, 204);
   });
-  assert.deepEqual(await sendPushes({ push, phones }, title, text), [true, false, true, false]);
+  assert.deepEqual(await sendPushes({ push, phones }, title, text), [true, false, false, true]);
   request.mock.mockImplementation(async (url) => response(url, 503));
   assert.equal(await sendPush(push, title, text), false);
   t.mock.method(chrome.permissions, 'contains', async () => false);
   assert.equal(await sendPush({ kind: 'ntfy', ...phones.ntfy }, title, text), false);
   assert.equal(request.mock.callCount(), 5);
   assert.deepEqual(store.logs.map(({ source, msg }) => [source, msg]), [
-    [B('苹果手机', 'iPhone'), B('发送失败', 'Send failed')],
-    [B('企业微信', 'WeCom'), B('发送失败', 'Send failed')],
-    [B('微信', 'WeChat'), 'HTTP 503'],
-    [B('安卓手机', 'Android'), B('未授权', 'Access denied')],
+    [B('苹果手机通知', 'iPhone notifications'), B('发送失败', 'Send failed')],
+    [B('企业微信通知', 'WeCom notifications'), B('发送失败', 'Send failed')],
+    [B('微信通知', 'WeChat notifications'), 'HTTP 503'],
+    [B('安卓手机通知', 'Android notifications'), B('未授权', 'Access denied')],
   ]);
   const report = await buildReport({ items: {}, settings: { push, phones }, platforms: {}, adapters: [] });
   const data = JSON.stringify([store.logs, report]);

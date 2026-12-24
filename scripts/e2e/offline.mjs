@@ -1124,7 +1124,7 @@ try {
     const { settings } = await openBackup(backup.text, 'sample-123');
     assert.ok(!('push' in settings) && !('phones' in settings));
     assert.deepEqual(cleanSettings({ push, phones }), {});
-    console.log('✓ 微信、苹果手机、安卓手机、企业微信均未写入备份，恢复忽略四路设置');
+    console.log('✓ 微信、企业微信、苹果手机、安卓手机通知均未写入备份，恢复忽略四路设置');
     for (const kind of Object.keys(phones)) {
       await p.click('#' + kind + 'Status .unlink');
       await waitUntil(async () => !(await send('state')).settings.phones[kind].key, () => '解绑后仍有密钥');
