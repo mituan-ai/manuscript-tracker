@@ -165,6 +165,13 @@ function platformChoice(id, item, url) {
   return family === 'aip' ? id : 'aip:' + family;
 }
 
+function manuscriptLabel(it) {
+  // ReX 补上正式稿号后仍沿用原来的内部键。
+  const internal = /^rex:(code|id|stage|archive):/.test(it.key) && it.key.endsWith(':' + it.manuscriptId);
+  return [(!internal && it.manuscriptId) || it.title, it.venue || PLATFORM_NAME[it.platform], cleanStatus(it.status) || STAGES[it.stage].label]
+    .filter(Boolean).join(' · ');
+}
+
 function platformOptions(adapters, selected) {
   const available = new Set(adapters.map(({ id }) => id));
   const main = [], more = [];
@@ -197,7 +204,6 @@ export async function openReport({ state, pages = [], category = 'auto', platfor
   if (!state) return openIssue();
   if (document.querySelector('dialog.report')) return;
   const items = prepareItems(state.items).sort((a, b) => isActive(b) - isActive(a));
-  const redact = reportRedactor(state.items);
   const url = submissionUrl(context.url || pages[0]?.url);
   let diagnosticKey = category === 'support' ? undefined : context.focus;
   const loadDiagnostics = () => withTimeout(buildReport(state, pages, { ...context, focus: diagnosticKey }), 5000).catch(() => null);
@@ -220,22 +226,22 @@ export async function openReport({ state, pages = [], category = 'auto', platfor
     </div>
     <select name="focus" aria-label="${L('涉及稿件','Manuscript')}">
       <option value="">${L('不针对某篇','No specific manuscript')}</option>
-      ${items.map((it, i) => `<option value="${i}" ${it.key === context.focus ? 'selected' : ''}>${esc(redact(it.venue || PLATFORM_NAME[it.platform]))} · ${esc(redact(cleanStatus(it.status) || STAGES[it.stage].label))}</option>`).join('')}
+      ${items.map((it, i) => `<option value="${i}" ${it.key === context.focus ? 'selected' : ''}>${esc(manuscriptLabel(it))}</option>`).join('')}
     </select>
     <input type="url" name="siteUrl" maxlength="2048" autocomplete="off" hidden
       aria-label="${L('投稿网址','Submission URL')}" placeholder="${L('投稿网址','Submission URL')}" value="${esc(url)}">
     <textarea autofocus aria-label="${L('问题描述','Description')}" rows="3" maxlength="1000"></textarea>
-    <button type="button" class="screenshot-drop">
+    <button type="button" class="screenshot-drop" title="${L('拖入、粘贴或点击', 'Drop, paste or click')}">
       <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
         <rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/>
       </svg>
-      <span><strong>${L('附截图', 'Attach a screenshot')}</strong> · ${L('拖入、粘贴或点击', 'Drop, paste or click')}</span>
+      <strong>${L('添加截图', 'Add screenshot')}</strong>
     </button>
     <input type="file" hidden accept="image/jpeg,image/png,image/webp" aria-label="${L('截图','Screenshot')}">
     <div hidden>
       <canvas></canvas>
       <div class="row">
-        <span class="small grow">${L('拖动遮住姓名、标题和稿号。','Drag to cover names, titles and IDs.')}</span>
+        <span class="small grow">${L('拖动可遮挡','Drag to cover')}</span>
         <button class="sm ghost" data-undo disabled>${L('撤销','Undo')}</button>
         <button class="sm ghost" data-remove>${L('移除','Remove')}</button>
       </div>
@@ -248,19 +254,21 @@ export async function openReport({ state, pages = [], category = 'auto', platfor
           <button class="sm ghost" data-preview ${report ? '' : 'hidden'}>${L('预览','Preview')}</button>
         </div>
         <div class="row report-links">
-          <a href="mailto:mituan@eonmaze.com">${L('邮件反馈','Email')}</a> ·
-          <a target="_blank" rel="noopener" href="${BRAND.github}/issues/new/choose">${L('Issue 反馈','GitHub issue')}</a>
+          <a href="mailto:mituan@eonmaze.com">${L('邮件','Email')}</a> ·
+          <a target="_blank" rel="noopener" href="${BRAND.github}/issues/new/choose">GitHub</a>
         </div>
       </div>
       <pre hidden></pre>
     </div>
     <div role="alert"></div>
-    <div class="row"><button class="primary" data-send>${L('提交反馈', 'Submit')}</button><button class="ghost" data-close>${L('取消','Cancel')}</button></div>`);
+    <div class="row"><button class="ghost accent" data-send>${L('提交反馈', 'Submit')}</button><button class="ghost" data-close>${L('取消','Cancel')}</button></div>`);
   const q = (selector) => d.querySelector(selector);
   const error = q('[role=alert]');
   const image = screenshot(d, error);
   const kind = q('[name=category]');
   const site = q('[name=siteUrl]');
+  let siteEdited = false;
+  site.oninput = () => { siteEdited = true; };
   const focus = q('[name=focus]');
   const note = q('textarea');
   const preview = q('pre');
@@ -304,8 +312,8 @@ export async function openReport({ state, pages = [], category = 'auto', platfor
     const mail = q('[type=email]');
     const include = q('[type=checkbox]').checked;
     if (!mail.validity.valid) return mail.reportValidity();
-    const siteUrl = !site.hidden && site.value ? submissionUrl(site.value) : '';
-    if (!site.hidden && site.value && !siteUrl) {
+    const siteUrl = site.hidden ? '' : site.value;
+    if (siteUrl && !submissionUrl(siteUrl)) {
       error.textContent = L('请输入 http 或 https 投稿网址。','Enter an HTTP or HTTPS submission URL.');
       return site.focus();
     }
@@ -316,8 +324,9 @@ export async function openReport({ state, pages = [], category = 'auto', platfor
     // 服务端按适配器分诊，共用 aip 的期刊需要一并保留用户选的出版社。
     const [adapter] = platformField.value.split(':');
     const publisher = adapter === 'aip' && platformChosen ? platformField.selectedOptions[0].text : '';
-    const fields = { category: kind.value, platform: adapter, siteUrl: siteUrl ? redact(scrub(siteUrl)) : undefined,
-      note: [redact(note.value.trim()), publisher && `[${publisher}]`].filter(Boolean).join('\n'), email: mail.value.trim() || undefined };
+    const fields = { category: kind.value, platform: adapter,
+      siteUrl: !siteUrl ? undefined : siteEdited ? siteUrl : reportRedactor(state.items)(scrub(url)),
+      note: [note.value, publisher && `[${publisher}]`].filter(Boolean).join('\n'), email: mail.value.trim() || undefined };
     btn.disabled = true;
     q('[data-close]').disabled = true;
     d.oncancel = (e) => e.preventDefault();

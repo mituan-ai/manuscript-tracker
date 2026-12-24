@@ -34,6 +34,18 @@ export function showReadError(root) {
   root.querySelector('button').onclick = () => chrome.runtime.reload();
 }
 
+/** 弹窗和面板共用处理提示，账号页只取操作按钮。 */
+export function problemHtml(p, adapters, target) {
+  const url = p.openUrl || adapters.find((a) => a.id === p.id)?.openUrl;
+  const inline = target === 'inline';
+  const btn = p.windowId
+    ? `<button class="sm" data-window="${Number(p.windowId)}">${L('打开窗口', 'Open window')}</button>`
+    : p.fix === 'open' && url
+      ? `<a class="button sm" href="${esc(url)}" target="_blank">${L('去登录', 'Sign in')}</a>`
+      : `<button class="sm" ${inline ? 'data-resolve' : `data-${target}="#accounts/${esc(p.family)}"`}>${inline ? L('修复', 'Fix') : p.fix === 'password' ? L('更新密码', 'Update password') : L('去处理', 'Fix')}</button>`;
+  return inline ? btn : `<div class="banner"><span class="ico">!</span><div class="grow"><b>${esc(p.title)}</b>${p.detail ? `<div class="small">${esc(p.detail)}</div>` : ''}</div>${btn}</div>`;
+}
+
 // 弹窗和面板里没被接住的异常交给后台记进日志（各页面直接写日志会互相覆盖）
 if (globalThis.document && globalThis.chrome?.runtime?.sendMessage && globalThis.addEventListener) {
   const crash = (e) => send('ui:crash', { where: location.pathname.split('/').pop(), message: e?.message || String(e), stack: e?.stack }).catch(() => {});
@@ -133,10 +145,8 @@ export function msRow(it, { interactive = false, compact = false } = {}) {
     decided,
     changed,
   ]).filter(Boolean);
-  const status = meta.join(' · ');
-  const info = it.accountLabel
-    ? `<span>${status}</span> <span class="account-label" title="${esc(it.accountLabel)}">${status ? '· ' : ''}${esc(it.accountLabel)}</span>`
-    : status;
+  if (it.accountLabel) meta.push(`<span class="account-label">${esc(it.accountLabel)}</span>`);
+  const info = meta.join('&nbsp;· ');
   const idAsTitle = !it.title && !!it.manuscriptId;
   const title = it.title || it.manuscriptId || untitled();
   const tag = compact ? 'a' : 'div';

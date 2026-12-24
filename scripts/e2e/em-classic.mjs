@@ -106,7 +106,8 @@ export async function classicEm({ ctx, sw, p, open, send, waitUntil, idle }) {
   await open('accounts/other-publishers');
   await p.click(row + ' [data-edit]');
   const edit = p.locator('form[data-id="em:local"]');
-  await edit.locator('[name=username]').fill('sample@example.invalid');
+  assert.equal(await edit.locator('[name=username]').inputValue(), 'sample@example.invalid');
+  assert.ok(!await edit.locator('[name=username]').isEditable());
   await edit.locator('[name=password]').fill('private-pass');
   mode = 'success';
   await edit.locator('[type=submit]').click();

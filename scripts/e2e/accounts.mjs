@@ -224,6 +224,18 @@ export async function accountUI({ p, sw, send, open, idle, waitUntil }) {
   assert.equal(await ieee.locator('[data-who] b').innerText(), 'alpha@example.invalid');
   assert.equal(await ieee.locator('[data-acts] button').count(), 2);
   assert.ok(await ieee.locator('[data-edit]').isVisible() && await ieee.locator('form').isHidden());
+  assert.match(await ieee.locator('[data-edit]').innerText(), /^(更新密码|Update password)$/);
+  await ieee.locator('[data-edit]').click();
+  assert.ok(await ieee.locator('[data-add-account]').isHidden());
+  const user = ieee.locator('[name=username]');
+  assert.equal(await user.inputValue(), 'alpha@example.invalid');
+  assert.ok(!await user.isEditable());
+  assert.ok(await ieee.locator('[name=password]').evaluate((el) => document.activeElement === el));
+  await ieee.locator('[data-cancel]').click();
+  await ieee.locator('[data-add-account]').click();
+  assert.ok(await user.isEditable());
+  assert.equal(await user.inputValue(), '');
+  await ieee.locator('[data-cancel]').click();
   const single = await ieee.locator('[data-add-account]').count();
   await open('all');
   await p.waitForSelector('.ms');
@@ -273,11 +285,11 @@ export async function accountUI({ p, sw, send, open, idle, waitUntil }) {
     cards: journals.map((j) => j.querySelectorAll('.ms').length),
     headers: document.querySelectorAll('.journal header .account-label').length,
     labels: [...document.querySelectorAll('.ms .meta > .account-label:last-child')].map((el) => el.textContent).sort(),
-    shared: document.querySelector('[data-key="scholarone:demo:D-2"] .meta').textContent.trim(),
+    shared: document.querySelector('[data-key="scholarone:demo:D-2"] .meta').textContent.replaceAll('\u00a0', ' ').trim(),
   }));
   const panel = await checkPapers();
   const expected = { cards: [2, 2], headers: 0,
-    labels: ['· alpha@example.invalid', '· beta@example.invalid', '· delta@example.invalid / gamma@example.invalid', '· gamma@example.invalid'],
+    labels: ['alpha@example.invalid', 'beta@example.invalid', 'delta@example.invalid / gamma@example.invalid', 'gamma@example.invalid'],
     shared: 'Submitted · delta@example.invalid / gamma@example.invalid' };
   assert.deepEqual({
     single, rows: await Promise.all([ieee, s1, em].map((slot) => rows(slot).count())),
@@ -308,9 +320,10 @@ export async function accountUI({ p, sw, send, open, idle, waitUntil }) {
         code: code.textContent.trim(),
         beside: code.previousElementSibling?.matches('b') && left(code) - code.previousElementSibling.getBoundingClientRect().right <= 8,
         aligned: aligned('.pill') && aligned('.pill + span') && aligned('[data-delete]'),
-        fits: rows.length === 4 && rows.every((r) => r.clientWidth === r.scrollWidth && r.clientHeight === rows[0].clientHeight &&
-          r.lastElementChild.matches('[data-delete]') && [...r.querySelectorAll('.journal-code, .pill + span, [data-delete]')]
-            .every((el) => el.clientWidth > 0 && el.clientWidth === el.scrollWidth)),
+        fits: rows.length === 4 && rows.every((r) => r.clientWidth === r.scrollWidth &&
+          (innerWidth <= 560 ? r.clientHeight >= 34 : r.clientHeight === rows[0].clientHeight) &&
+          r.lastElementChild.matches('[data-delete]') && [...r.querySelectorAll('.account-name b, .journal-code, .pill + span, [data-delete]')]
+            .every((el) => el.clientWidth > 0 && el.clientWidth === el.scrollWidth && el.clientHeight === el.scrollHeight)),
       };
     }));
   }

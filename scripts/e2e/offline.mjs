@@ -886,6 +886,15 @@ try {
   assert.ok(!(await send('state')).platforms.iop.lastOkAt);
   await open('settings');
   await p.waitForSelector('#view-settings');
+  await p.waitForSelector('#freq option:checked', { state: 'attached' });
+  assert.equal(await p.inputValue('#freq'), '240');
+  assert.match(await p.innerText('#freq option:checked'), /^(每 4 小时|Every 4 hours)$/);
+  assert.ok(await p.locator('.setlist .set:visible').evaluateAll((rows) => rows.every((r) => r.offsetHeight === 60)));
+  assert.ok(await p.locator('.set :is(button.sm, select):visible').evaluateAll((controls) =>
+    controls.every((el) => el.offsetHeight === 32 && getComputedStyle(el).fontSize === '13px')));
+  await p.selectOption('#freq', '60');
+  await p.waitForFunction(() => /^(已保存|Saved)$/.test(document.querySelector('#toast')?.innerText));
+  await p.selectOption('#freq', '240');
   await p.click('#sendReport');
   const platform = p.locator('dialog [name=platform]');
   await platform.waitFor();
@@ -1147,20 +1156,30 @@ try {
   await p.evaluate(async () => {
     const state = await chrome.runtime.sendMessage({ type: 'ui:state' });
     state.platforms = { wiley: { status: 'error' }, mdpi: { status: 'ok' } };
+    state.items['emsubmit:internal'] = { platform: 'emsubmit', manuscriptId: 'internal', title: 'Article A', venue: 'Demo Journal', status: 'Submitted' };
+    state.items['rex:id:private'] = { platform: 'rex', manuscriptId: 'private', title: 'Article B', venue: 'Demo Journal', status: 'Submitted' };
     await (await import('./feedback.js')).openReport({ state });
   });
   assert.equal(await platform.inputValue(), ''); // 不能仅因唯一失败就选 Wiley
   const focus = p.locator('dialog [name=focus]');
+  const labels = await focus.locator('option').allTextContents();
+  assert.ok(labels.includes('Article A · Demo Journal · Submitted') && labels.includes('Article B · Demo Journal · Submitted'));
+  assert.doesNotMatch(labels.join(' '), /internal|private/);
+  assert.equal(new Set(labels).size, labels.length);
   await focus.selectOption('0');
   assert.equal(await platform.inputValue(), 'web');
   await p.selectOption('dialog [name=category]', 'support');
   assert.ok(await focus.isHidden());
-  await p.fill('dialog [name=siteUrl]', 'https://demo.example.org/app?secret=test#login');
+  const siteUrl = 'https://demo.example.org/JOURNAL-D-26-00001?user=author@example.org#login';
+  const note = 'JOURNAL-D-26-00001\nauthor@example.org';
+  await p.fill('dialog [name=siteUrl]', siteUrl);
+  await p.fill('dialog textarea', note);
   await p.uncheck('dialog [type=checkbox]');
   await p.click('dialog [data-send]');
   await p.waitForSelector('dialog [data-status]');
   const request = await p.evaluate(() => globalThis.sent);
-  assert.equal(request.siteUrl, 'https://demo.example.org/app');
+  assert.equal(request.siteUrl, siteUrl);
+  assert.equal(request.note, note);
   assert.equal(request.from, 'dashboard');
   assert.ok(!('focus' in request) && !('manuscripts' in request));
   await p.click('dialog [data-close]');
@@ -1202,9 +1221,8 @@ try {
   await p.waitForSelector('.ms[aria-expanded=true]');
   assert.equal(await p.inputValue('#search'), '');
   await p.click('[data-report-item]');
-  assert.match(await focus.locator('option:checked').innerText(), /Demo Journal · Accepted/);
+  assert.equal(await focus.locator('option:checked').innerText(), 'JOURNAL-D-26-00001 · Demo Journal · Accepted');
   assert.match(await focus.locator('option').nth(1).innerText(), /Under Review/);
-  assert.doesNotMatch(await focus.innerText(), /JOURNAL-D-26|Synthetic manuscript/);
   await p.click('dialog [data-preview]');
   const preview = JSON.parse(await p.locator('dialog pre').innerText());
   assert.equal(preview.from, 'item');
@@ -2282,7 +2300,7 @@ try {
       const email = row('wiley').locator('[data-user]');
       await email.hover();
       assert.equal(await email.getAttribute('title'), 'author@example.test');
-      if (width > 390) assert.ok(await email.evaluate((el) => el.scrollWidth === el.clientWidth), '邮箱被提前截断 ' + width);
+      assert.ok(await email.evaluate((el) => el.scrollWidth === el.clientWidth && el.scrollHeight === el.clientHeight), '邮箱被截断 ' + width);
       await checkEdges('#mine');
       await checkEdges('#more');
       const layout = await p.evaluate(async () => {
@@ -2316,7 +2334,7 @@ try {
           across: new Set(tiles.map((tile) => tile.getBoundingClientRect().left)).size,
           overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth };
       });
-      assert.deepEqual(layout.heights, width === 390 ? [76, 44] : [44], '平台行高 ' + width);
+      assert.deepEqual(layout.heights, width === 390 ? [78, 44] : [44], '平台行高 ' + width);
       assert.deepEqual(layout.tiles, [width === 390 ? 44 : 40], '添加平台格高 ' + width);
       assert.equal(layout.columns, 1);
       assert.equal(layout.arrows, 1);

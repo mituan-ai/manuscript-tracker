@@ -1,6 +1,6 @@
 import { openReport } from "./feedback.js";
 // 弹窗：一眼看到各期刊里进行中的稿件和未读结果。账号、全部稿件和设置在追踪面板里。
-import { watchUnread, send, showReadError, esc, ago, prepareItems, isActive, showInPopup, groupByJournal, problems, lastCheckedAt, msRow, journalHead, ICON, openPanel, openIssue, BRAND, footerHtml, L, localizeAttrs, setHtml, onlyLogs, hasConnection, isEditorialManager, familyById, ACCOUNT_LABEL } from './common.js';
+import { watchUnread, send, showReadError, problemHtml, esc, ago, prepareItems, isActive, showInPopup, groupByJournal, problems, lastCheckedAt, msRow, journalHead, ICON, openPanel, openIssue, BRAND, footerHtml, L, localizeAttrs, setHtml, onlyLogs, hasConnection, isEditorialManager, familyById, ACCOUNT_LABEL } from './common.js';
 import { editFlowLink, parseAmsEntries } from '../adapters/ams.js';
 import { amsPage } from '../lib/extract.js';
 import { trackRef } from '../adapters/elsevier.js';
@@ -13,18 +13,6 @@ import { MSTRACK, S1_HOST, s1SiteOf, s1Pattern, SESSION_SITES, UNSUPPORTED_SITES
 import { ojsSite } from '../lib/ojs.js';
 
 const $ = (s) => document.querySelector(s);
-
-/** 要你动手的提示：验证码窗口去窗口；需要登录的直接打开那个网站；密码被拒去账号页改密码。 */
-function alertHtml(p, s) {
-  const url = p.openUrl || s.adapters.find((a) => a.id === p.id)?.openUrl;
-  const btn = p.windowId
-    ? `<button class="sm" data-window="${Number(p.windowId)}">${L('打开窗口', 'Open window')}</button>`
-    : p.fix === 'open' && url
-      ? `<a class="button sm" href="${esc(url)}" target="_blank">${L('去登录', 'Sign in')}</a>`
-      : `<button class="sm" data-panel="#accounts/${esc(p.family)}">${p.fix === 'password' ? L('更新密码', 'Update password') : L('去处理', 'Fix')}</button>`;
-  // 弹窗只显示要你动手的问题（level 都是 action）
-  return `<div class="banner"><span class="ico">!</span><div class="grow"><b>${esc(p.title)}</b>${p.detail ? `<div class="small">${esc(p.detail)}</div>` : ''}</div>${btn}</div>`;
-}
 
 const observeList = watchUnread($('#list'));
 let displayed;
@@ -46,7 +34,7 @@ async function render() {
   $('#refresh').disabled = running;
 
   // 只提示要你动手的；暂时失败的会自动重试，在追踪面板里能看到
-  setHtml($('#alerts'), problems(s).filter((p) => p.level === 'action').map((p) => alertHtml(p, s)).join(''));
+  setHtml($('#alerts'), problems(s).filter((p) => p.level === 'action').map((p) => problemHtml(p, s.adapters, 'panel')).join(''));
 
   if (s.vaultError) setHtml($('#alerts'), `<button data-panel="#settings">${L('账号库无法读取，请到设置恢复备份', 'Cannot read accounts. Restore a backup in Settings.')}</button>`);
   if (s.storageErrors?.length) showReadError($('#alerts'));
@@ -74,9 +62,8 @@ async function render() {
       hasConnection(s)
       ? `<div class="card welcome"><b>${running ? L('正在查询你的稿件…', 'Checking your manuscripts…') : L('还没有查到稿件', 'No manuscripts found yet')}</b><p>${running ? L('首次查询通常需要几十秒。', 'The first check can take up to a minute.') : L('点右上角的刷新按钮立即查询。', 'Click the refresh button at the top right to check now.')}</p></div>`
       : `<div class="card welcome"><img src="logo.svg" alt=""><b>${L('连接投稿账号，开始自动追踪', 'Connect your accounts to start tracking')}</b>
-          <p>${L('选你投稿的出版社，连接一次就自动追踪；状态有变化时通知你。', 'Pick your publisher and connect once; it is tracked automatically and you are notified of changes.')}</p>
           <button class="primary" data-panel="#accounts">${L('连接投稿账号', 'Connect accounts')}</button>
-          <p class="small">${L('其他网站：在稿件列表页点此图标添加。', 'Other sites: click this icon on the manuscript list.')}</p></div>`,
+          <p class="small">${L('其他网站可在稿件列表页点扩展图标添加。', 'For other sites, open the manuscript list and click the extension icon.')}</p></div>`,
     );
     return;
   }
@@ -123,8 +110,8 @@ function bindReport(s, tab, platform) {
     if (!snapshot) return openIssue();
     const frames = await readFrames(tab).catch(() => []);
     const pages = pagesSummary(frames, (html) => new DOMParser().parseFromString(html, 'text/html'));
-    openReport({ state: snapshot?.state || s, pages, category: link.dataset.report || 'missing', platform,
-      context: { from: 'popup', shown: snapshot?.counts || {}, url: tab.url } });
+    openReport({ state: snapshot.state, pages, category: link.dataset.report || 'missing', platform,
+      context: { from: 'popup', shown: snapshot.counts, url: tab.url } });
   });
 }
 
@@ -182,7 +169,7 @@ async function detectHere(s) {
     const allowed = await chrome.permissions.contains({ origins: [pattern] });
     const known = s.discovered.scholaroneSites.includes(site) || s.settings.scholaroneSites.includes(site);
     if (known && allowed) return slim(L('该期刊已在追踪', 'This journal is being tracked'));
-    if (allowed) return slim(L('进入该期刊的作者中心后开始追踪', 'Tracking starts when you open the Author Center'), L('登录后打开 Author Center 即可。', 'Sign in and open the Author Center.'), 'i');
+    if (allowed) return slim(L('登录后打开作者中心即可追踪', 'Sign in and open the Author Center to start tracking'), '', 'i');
     here(`<div class="card here">
       <div class="here-head"><span class="ico">${ICON.search}</span><div class="grow"><b>${L('追踪这个 ScholarOne 期刊', 'Track this ScholarOne journal')}</b><div class="small">${L(`需要允许访问 ${esc(host)}`, `Allow access to ${esc(host)}`)}</div></div></div>
       <button class="primary" id="hereS1" type="button">${L('允许并追踪', 'Allow and track')}</button>
@@ -276,7 +263,7 @@ async function detectHere(s) {
   if (!rows.length) {
     // Editorial Manager：多半是还没进作者主菜单，或者还没有已提交的稿件
     if (isEditorialManager(tab.url) && !tracked)
-      return slim(L('本页没有认出稿件列表', 'No manuscript list found on this page'), L(`请在作者主菜单（Author Main Menu）上点扩展图标。已经在了？${reportLink()}`, `Click the extension icon on the Author Main Menu. Already there? ${reportLink()}`), 'i');
+      return slim(L('本页没有认出稿件列表', 'No manuscript list found on this page'), L(`请在作者主菜单（Author Main Menu）打开扩展。${reportLink()}`, `Open the extension on the Author Main Menu. ${reportLink()}`), 'i');
     // 已知暂不支持的投稿系统（又不是你已经在追踪的网站）：说清楚，免得以为是没识别对。
     const known = !s.web.some((w) => w.site === siteOf(tab.url)) && UNSUPPORTED_SITES.find((x) => x.host.test(host));
     if (known) {
@@ -307,7 +294,7 @@ async function offerWeb(s, tab, journalName, rows, truncated, folders = [], fram
   const em = isEditorialManager(tab.url);
   const emFamily = em ? publisherOfPage((frames.find((f) => f.url === tab.url) || frames[0]).html) || 'other-publishers' : null;
   here(`<div class="card here">
-    <div class="here-head"><span class="ico">${ICON.search}</span><div class="grow"><b>${L(`本页识别到 ${rows.length} 篇稿件`, `${rows.length} manuscript${rows.length === 1 ? '' : 's'} found on this page`)}</b><div class="small">${L('追踪后，状态有变化会出现在这里并通知你', 'Once tracked, status changes appear here and you are notified')}</div></div></div>
+    <div class="here-head"><span class="ico">${ICON.search}</span><div class="grow"><b>${L(`本页识别到 ${rows.length} 篇稿件`, `${rows.length} manuscript${rows.length === 1 ? '' : 's'} found on this page`)}</b></div></div>
     <label>${L('期刊名称', 'Journal name')}<input id="hereJournal" maxlength="120" value="${esc(journalName)}"></label>
     ${em ? `<label>${L('出版社', 'Publisher')}<select id="hereFamily">${EM_FAMILIES.map((id) => `<option value="${id}"${id === emFamily ? ' selected' : ''}>${esc(familyById(id).name)}</option>`).join('')}</select></label>` : ''}
     <button class="primary" id="hereAdd" type="button">${L('追踪这些稿件', 'Track these manuscripts')}</button>

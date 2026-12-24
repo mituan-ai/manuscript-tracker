@@ -53,7 +53,7 @@
     .ms[role="button"] { cursor: pointer; transition: background .12s; }
     .ms[role="button"]:hover, .ms[aria-expanded="true"] { background: var(--hover); }
     .ms .t.idt { font: 500 14px/1.5 var(--mono); letter-spacing: .01em; }
-    .detail { padding: 6px 18px 18px 108px; background: var(--hover); display: grid; gap: 14px; border-top: 1px dashed var(--line); }
+    .detail { padding: 6px 18px 18px calc(18px + var(--stage-width) + 12px); background: var(--hover); display: grid; gap: 14px; border-top: 1px dashed var(--line); }
     .facts { display: flex; flex-wrap: wrap; gap: 10px 32px; font-size: 13px; }
     .facts span { display: block; font-size: 11.5px; color: var(--faint); letter-spacing: .05em; }
     .timeline { list-style: none; margin: 0; padding: 0 0 0 16px; border-left: 2px solid var(--line); display: grid; gap: 8px; }
@@ -95,18 +95,20 @@
     #mine .fam { box-shadow: inset 0 -1px var(--line); transition: background-color .2s ease, box-shadow .2s ease; }
     #mine .summary { position: relative; display: flex; align-items: center; gap: 12px; padding-inline: var(--inset); }
     #mine .fam:has(.summary:hover) { background: var(--hover); }
-    #mine .platform-row { border: 0; border-radius: 0; min-width: 0; flex: 1; justify-content: start; gap: 12px; height: 44px; }
+    #mine .platform-row { border: 0; border-radius: 0; min-width: 0; flex: 1; justify-content: start; gap: 12px; min-height: 44px; }
     #mine .platform-row::after { content: ""; position: absolute; inset: 0; }
     #mine .platform-name { width: 138px; flex: none; font-size: 13px; text-align: left; }
     #mine .platform-name:has(svg) { justify-content: start; }
     [data-user], [data-count] { color: var(--muted); font-size: 13px; }
-    [data-user] { position: relative; z-index: 1; overflow: hidden; text-overflow: ellipsis; }
+    [data-user] { position: relative; z-index: 1; white-space: normal; overflow-wrap: anywhere; text-align: left; }
     [data-count] { white-space: nowrap; }
     .summary :is([data-user], [data-count], [data-reason], [data-fix]):empty { display: none; }
     .summary [data-reason] { font-size: 12.5px; color: var(--bad); }
     .summary [data-reason].warn { color: var(--warn); }
     .summary [data-fix] { position: relative; }
-    .summary [data-fix] .sm { height: 26px; padding: 3px 8px; }
+    .summary [data-fix] .sm { padding: 3px 8px; }
+    #view-accounts :is(.sm, button.link, a) { font-size: 13px; min-height: 28px; }
+    #view-accounts a { display: inline-flex; align-items: center; }
 
     /* 接入表单仍留在对应平台内，保持键盘顺序和输入焦点。视觉上排到整个网格下方。 */
     #more { display: grid; grid-template-columns: repeat(auto-fill, minmax(172px, 1fr)); column-gap: 8px; }
@@ -129,7 +131,7 @@
       #view-accounts * { transition: none !important; }
     }
     .fam .found { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; font-size: 13px; color: var(--muted); }
-    .fam .found a { display: inline-flex; align-items: center; gap: 4px; font-weight: 500; }
+    .fam .found a { gap: 4px; font-weight: 500; }
     .fam .found a svg { width: 12px; height: 12px; }
     [data-blk="papercept"] { scroll-margin-top: 128px; }
     #papercept-forms { display: grid; gap: 16px; min-width: 0; }
@@ -159,7 +161,7 @@
     .blk { display: grid; gap: 10px; }
     .blk-title { font-size: 12.5px; font-weight: 600; color: var(--muted); }
     .fam:not(.all) .blk.unused { display: none; }
-    .more-ways { justify-self: start; font-size: 13px; }
+    .more-ways { justify-self: start; }
     .tips { font-size: 12.5px; color: var(--muted); }
     .tips summary { cursor: pointer; color: var(--accent-text); width: fit-content; }
     .tips ul { margin: 8px 0 0; padding-left: 18px; display: grid; gap: 6px; }
@@ -168,17 +170,17 @@
     .blk + .blk, .blk > .slot + .slot { padding-top: 14px; border-top: 1px solid var(--line); }
     .slot [data-acts] { justify-content: flex-end; }
     .slot [data-acts]:empty { display: none; }
-    .slot-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+    .slot-head { display: flex; flex-wrap: wrap; align-items: center; min-height: 28px; gap: 10px; }
     .slot-head .label { font-weight: 600; font-size: 13.5px; min-width: 0; }
     .slot-head [data-acts] { max-width: 100%; }
     .slot .who { font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
     .slot .who:empty { display: none; }
     .slot .who b { color: var(--text); font-weight: 600; }
     .slot .who .bad { color: var(--bad); font-weight: 600; }
-    .slot [data-add-account] { justify-self: start; font-size: 13px; }
+    .slot [data-add-account] { justify-self: start; }
     .account-row { display: grid; --papers: 5.5em; grid-template-columns: minmax(0, 1fr) auto var(--papers) auto; align-items: center; gap: 8px; white-space: nowrap; min-height: 34px; }
     .account-name { display: flex; align-items: baseline; gap: 5px; min-width: 0; }
-    .account-name b { overflow: hidden; text-overflow: ellipsis; }
+    .account-name b { white-space: normal; overflow-wrap: anywhere; }
     .journal-code { flex: none; max-width: calc(100% - 2.5em); white-space: normal; color: var(--muted); font-size: 12px; }
     .account-row .pill { background: none; border: none; padding: 0; }
     .account-row button.sm { padding-inline: 6px; }
@@ -213,6 +215,7 @@
     }
     @media (max-width: 640px) {
       #view-accounts { --inset: 8px; }
+      .account-row { --papers: 5em; gap: 6px; }
       #mine .summary { display: grid; grid-template-columns: minmax(0, 1fr) auto 16px; gap: 0 8px; }
       #mine .platform-row { gap: 8px; }
       #mine .platform-name { width: min(132px, 40vw); }
@@ -227,17 +230,21 @@
       #more .platform-row { height: 44px; }
       #more .platform-name { font-size: 12px; }
       #conferences .platform-name { font-weight: 500; letter-spacing: -.02em; }
-      .fam .found { font-size: 12px; gap: 8px; }
+      .fam .found { gap: 8px; }
     }
 
     /* 设置 */
+    #view-settings { --button-width: 76px; --select-width: 160px; }
+    html[data-lang="en"] #view-settings { --button-width: 120px; --select-width: 184px; }
     .setlist { padding: 4px 22px; }
-    .set { display: flex; align-items: center; gap: 18px; padding: 16px 0; border-top: 1px solid var(--line); }
+    .set { display: flex; align-items: center; gap: 8px 16px; min-height: 60px; padding: 12px 0; border-top: 1px solid var(--line); }
     .set:first-child { border-top: 0; }
     .set .txt { flex: 1; min-width: 0; }
     .set .txt b { display: block; font-size: 14.5px; font-weight: 600; }
     .set .acts { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
-    .set select { width: auto; min-width: 150px; }
+    .set :is(button.sm, select) { height: 32px; font-size: 13px; border-radius: 7px; padding: 0 8px; }
+    .set button.sm { min-width: var(--button-width); }
+    .set select { width: var(--select-width); max-width: 100%; }
     .set .txt .sub { margin-top: 2px; font-size: 12.5px; color: var(--muted); text-wrap: balance; }
     .set .sub button.link { font-weight: 400; }
     .set .sub span:not(:first-child) { white-space: nowrap; }
@@ -250,6 +257,7 @@
     #sendKey::placeholder { color: var(--muted); }
     .set.backup-form { display: grid; gap: 8px; border-top: 0; padding-top: 0; }
     .backup-form .two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .backup-form[data-mode="import"] .two input { grid-column: 1 / -1; }
     .backup-form .hint { font-size: 12.5px; color: var(--muted); }
     details.logs { padding: 14px 22px; }
     details.logs summary { font-size: 13.5px; }
@@ -284,7 +292,6 @@
       html[data-lang="en"] .bar .tabs { margin-left: 0; order: 3; }
     }
     @media (max-width: 680px) {
-      .detail { padding-left: 18px; }
       #checked { display: none; }
       .filters { gap: 0 20px; }
       .filters .search { order: -1; flex-basis: 100%; margin: 0 0 4px; }
@@ -297,18 +304,18 @@
     @media (min-width: 850px), (max-width: 719px) {
       html[data-lang="en"] .bar .brand .product { display: none; }
     }
-    .ms[aria-expanded="true"] .t, .ms[aria-expanded="true"] .meta { white-space: normal; overflow-wrap: anywhere; }
     @media (max-width: 560px) {
-      .setlist { padding: 4px 16px; min-width: 0; }
-      .set:not(:has(.switch)) { align-items: stretch; flex-direction: column; gap: 8px; }
+      .setlist, details.logs { padding-inline: 16px; min-width: 0; }
+      .set:not(:has(.switch)) { flex-wrap: wrap; }
+      .set .txt { flex-basis: max-content; max-width: 100%; }
       .set .acts { justify-content: flex-start; }
-      .set select { min-width: 0; max-width: 100%; }
+      .backup-form .two { grid-template-columns: minmax(0, 1fr); }
+      .journal > header, .detail { padding-inline: 14px; }
       .ms { grid-template-columns: auto minmax(0, 1fr); gap: 6px 10px; padding: 12px 14px; }
       .ms > .stage { grid-row: 1; }
-      .ms .id { grid-column: 2; grid-row: 1; overflow-wrap: anywhere; white-space: normal; }
+      .ms .id { grid-column: 2; grid-row: 1; }
       .ms .t, .ms .meta { grid-column: 1 / -1; }
-      .ms .t { grid-row: 2; white-space: normal; overflow-wrap: anywhere; }
-      .ms[aria-expanded="false"] .t { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+      .ms .t { grid-row: 2; }
     }
     /* 英文筛选较长，窄屏排成两列，避免顶层 All 单独换到子筛选的 All 上方。 */
     @media (max-width: 480px) {
@@ -465,7 +472,7 @@
       </form>
       <div class="set" id="feedback">
         <div class="txt"><b data-l="zh">反馈问题</b><b data-l="en">Report a problem</b></div>
-        <div class="acts"><button class="sm ghost" id="receipts" hidden><span data-l="zh">查看进度</span><span data-l="en">Track feedback</span></button><button class="sm primary" id="sendReport"><span data-l="zh">提交反馈</span><span data-l="en">Submit</span></button></div>
+        <div class="acts"><button class="sm ghost" id="receipts" hidden><span data-l="zh">查看进度</span><span data-l="en">Track feedback</span></button><button class="sm ghost accent" id="sendReport"><span data-l="zh">提交反馈</span><span data-l="en">Submit</span></button></div>
       </div>
       <div class="set">
         <div class="txt"><b data-l="zh">清除全部数据</b><b data-l="en">Clear all data</b></div>
