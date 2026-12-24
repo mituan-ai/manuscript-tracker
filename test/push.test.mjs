@@ -95,7 +95,8 @@ test('iPhone 从完整地址、带示例内容的文本或裸 key 提取第一�
     assert.equal(barkKey(input), undefined);
   assert.deepEqual(pushPermission('bark'), { origins: ['https://api.day.app/*'] });
   assert.deepEqual(pushRequest({ kind: 'bark', key }, title, text), {
-    url, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title, body: text }),
+    url: 'https://api.day.app/push', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ device_key: key, title, body: text, group: 'mituan' }),
   });
 });
 
@@ -113,7 +114,8 @@ test('企业微信群只接受指定的 HTTPS 地址、路径和非空 key，发
 
 test('安卓手机每次生成新主题，中文标题用查询参数，全文放请求体', () => {
   const key = ntfyTopic();
-  assert.match(key, /^[0-9a-f]{32}$/);
+  // App 订阅列表直接显示订阅名，前缀要看得懂，随机部分要猜不到。
+  assert.match(key, /^mituan-[a-z2-9]{12}$/);
   assert.notEqual(key, ntfyTopic());
   assert.deepEqual(pushPermission('ntfy'), { origins: ['https://ntfy.sh/*'] });
   assert.deepEqual(pushRequest({ kind: 'ntfy', key }, title, text), {
@@ -151,8 +153,8 @@ test('单路失败不影响其余推送，HTTP 200 也检查群机器人错误�
   const store = {};
   chrome.storage = { local: { get: async () => store, set: async (o) => Object.assign(store, o) } };
   chrome.runtime = { getManifest: () => ({ version: '1' }) };
-  const request = t.mock.method(globalThis, 'fetch', async (url) => {
-    if (url.includes(key)) throw new Error(url);
+  const request = t.mock.method(globalThis, 'fetch', async (url, init) => {
+    if (String(init.body).includes(key)) throw new Error(url + init.body);
     if (url.startsWith(bot)) return Response.json({ errcode: 93000, errmsg: url });
     return response(url, 204);
   });
@@ -181,4 +183,18 @@ test('manifest 的可选权限覆盖各推送渠道要申请的地址', async ()
     .map((p) => new RegExp('^' + p.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*') + '$'));
   const origins = ['wechat', ...Object.keys(PHONE_NAMES)].flatMap((kind) => pushPermission(kind).origins).concat('https://sct.ftqq.com/*');
   for (const origin of origins) assert.ok(patterns.some((re) => re.test(origin)), origin);
+});
+
+test('超长正文按各渠道字节上限在整行处截断，中文不出现半个字', () => {
+  const long = Array.from({ length: 200 }, (_, i) => `期刊 ${i}：审稿中 → 已接收`).join('\n');
+  const size = (s) => new TextEncoder().encode(s).length;
+  const wecom = JSON.parse(pushRequest({ kind: 'wecom', key: 'k' }, title, long).body).text.content;
+  const bark = JSON.parse(pushRequest({ kind: 'bark', key }, title, long).body).body;
+  const ntfy = pushRequest({ kind: 'ntfy', key: 'mituan-test' }, title, long).body;
+  for (const [text, max] of [[wecom, 2048], [bark, 3000], [ntfy, 4000]]) {
+    assert.ok(size(text) <= max, String(size(text)));
+    assert.ok(text.endsWith('\n…') && !text.includes('\uFFFD'));
+    assert.match(text.split('\n').at(-2), /^期刊 \d+：审稿中 → 已接收$/);
+  }
+  assert.equal(JSON.parse(pushRequest({ kind: 'wecom', key: 'k' }, title, text).body).text.content, title + '\n' + text);
 });

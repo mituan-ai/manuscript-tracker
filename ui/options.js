@@ -1570,7 +1570,7 @@ const guides = {
   },
   bark: {
     service: 'Bark',
-    hint: L('扫码安装 Bark，把 App 首页的地址粘贴到这里', 'Scan to install Bark, then paste the address from its home screen here'),
+    hint: L('扫码安装 Bark，把 App 首页的推送地址用微信发到电脑，粘贴到这里', 'Scan to install Bark, send the push address on its home screen to this computer (e.g. by WeChat), and paste it here'),
     read: barkKey, error: L('没有找到 Bark 地址', 'No Bark address found'),
   },
   ntfy: {

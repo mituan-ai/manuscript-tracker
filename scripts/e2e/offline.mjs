@@ -1096,7 +1096,7 @@ try {
     await paste('https://api.day.app/' + key + '/标题/正文');
     await p.waitForSelector('#barkStatus .push-result:not(:empty)');
     assert.ok(await p.isHidden('.push-guide svg'));
-    assert.deepEqual(await p.evaluate(() => pushCalls), [['https://api.day.app/' + key, 'POST']]);
+    assert.deepEqual(await p.evaluate(() => pushCalls), [['https://api.day.app/push', 'POST']]);
     assert.deepEqual((await send('state')).settings.phones.bark, { on: true, key });
     await p.click('label:has(#barkOn)');
     await waitUntil(async () => !(await send('state')).settings.phones.bark.on, () => '未暂停');
@@ -1106,7 +1106,7 @@ try {
     await p.click('label:has(#ntfyOn)');
     const topic = await p.innerText('.push-guide code');
     // ntfy App 没有扫码入口，二维码只放订阅名，手机扫出文字后复制到 App。
-    assert.match(topic, /^[0-9a-f]{32}$/);
+    assert.match(topic, /^mituan-[a-z2-9]{12}$/);
     assert.equal(await p.locator('.push-guide:visible svg').count(), 1);
     await p.click('.push-guide .done');
     await p.waitForSelector('#ntfyStatus .push-result:not(:empty)');

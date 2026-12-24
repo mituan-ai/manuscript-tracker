@@ -447,16 +447,25 @@
 
     <div class="card setlist">
       <div class="set">
-        <div class="txt"><b data-l="zh">查询频率</b><b data-l="en">Check frequency</b></div>
-        <select id="freq" aria-label="查询频率" data-en-aria-label="Check frequency"></select>
-      </div>
-      <div class="set">
-        <div class="txt"><b data-l="zh">关闭浏览器后继续查询</b><b data-l="en">Keep checking after closing the browser</b></div>
-        <div class="acts"><button class="sm" id="openBgSetting"><span data-l="zh">浏览器设置</span><span data-l="en">Browser settings</span></button></div>
-      </div>
-      <div class="set">
         <div class="txt"><b data-l="zh">记住登录的账号</b><b data-l="en">Remember sign-ins</b></div>
         <label class="switch"><input type="checkbox" id="capture" aria-label="记住登录的账号" data-en-aria-label="Remember sign-ins"><i></i></label>
+      </div>
+      <div class="set">
+        <div class="txt">
+          <div class="push-title">
+            <b data-l="zh">后台查询</b><b data-l="en">Background checks</b>
+            <button class="link" aria-label="关于后台查询" data-en-aria-label="About background checks" aria-describedby="bgTip">ⓘ</button>
+            <div class="push-tip" id="bgTip" role="tooltip">
+              <span data-l="zh">关掉浏览器窗口后仍按频率查询，需在打开的设置页里开启“关闭后继续运行后台扩展和应用”</span>
+              <span data-l="en">Keeps checking after you close the browser; turn on “Continue running background apps” on the settings page that opens</span>
+            </div>
+          </div>
+        </div>
+        <div class="acts"><button class="sm" id="openBgSetting"><span data-l="zh">打开设置</span><span data-l="en">Open settings</span></button></div>
+      </div>
+      <div class="set">
+        <div class="txt"><b data-l="zh">查询频率</b><b data-l="en">Check frequency</b></div>
+        <select id="freq" aria-label="查询频率" data-en-aria-label="Check frequency"></select>
       </div>
     </div>
 
