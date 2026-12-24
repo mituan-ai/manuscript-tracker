@@ -11,7 +11,7 @@
 
 import { ejpFamily, ejpHome, ejpOff } from '../lib/ejp.js';
 import { sleep } from '../lib/http.js';
-import { openWorker, waitWorker, closeWorker, readViaTab, isWorkerTab } from '../lib/worker.js';
+import { openWorker, waitWorker, closeWorker, readViaTab, isWorkerTab, handedTab } from '../lib/worker.js';
 import { SESSION_SITES, pxpSite, isSiam, isGems, isMsubmit, ejpConnectHost, pxpNeedsGrant, pxpPattern, PXP_SITE } from '../lib/hosts.js';
 import { TrackerError, needCredential, needHuman, parseError } from '../lib/errors.js';
 import { parseDate } from '../lib/normalize.js';
@@ -310,10 +310,12 @@ export default {
       const name = s.journal || site;
       const login = { host: s.connectHost };
       let renewing = false;
+      const held = await handedTab(s.check?.windowId, 'aip', site);
       try {
-        // 已有窗口等你处理时，后续期刊只在后台读，不再打开验证或登录窗口。
-        let r = attention ? await readSite(ctx, site, ctx.request, login) : await readAny(ctx, site, name, login);
+        // 先尝试后台恢复。已有本人窗口时，即使返回登录页也不再开窗或填写账号。
+        let r = attention || held ? await readSite(ctx, site, ctx.request, login) : await readAny(ctx, site, name, login);
         if (!r) {
+          if (held) throw needHuman(s.check.message);
           if (login.host) connectHosts[site] = login.host;
           renewing = !!s.okAt && (isMsubmit(site) || !!login.host);
           if (!attention && await signInSite(ctx, site, name, login)) r = await readAny(ctx, site, name, login);
@@ -340,6 +342,10 @@ export default {
         }
       } catch (e) {
         if (e instanceof Cancelled) return { items: [] }; // 结果不会被采用
+        if (held) {
+          e.windowId = s.check.windowId;
+          if (e.code === 'blocked') e = needHuman(s.check.message, { windowId: e.windowId });
+        }
         if (renewing && ['need-human', 'auth-rejected'].includes(e.code)) expired.push(site);
         else if (e.code === 'blocked' || e.code === 'need-human') verify.push(site);
         const text = e.code === 'blocked' ? B('需要人机验证，打开一次期刊网站即可', 'Needs a CAPTCHA check; open the journal site once') : e.message;

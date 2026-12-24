@@ -493,3 +493,33 @@ test('SIAM：文件夹写着 (1) 却一篇也没认出来 → 报改版并把链
   const shape = logs.find(([level, m]) => level === 'error' && m.startsWith(S));
   assert.ok(shape && /ndt_folder/.test(shape[1]) && !/M7001/.test(shape[1]), shape?.[1]);
 });
+
+test('SIMAX 跨轮保留本人验证窗，另一本已登录的期刊仍可成功，读成功后清除验证', async (t) => {
+  const old = { storage: chrome.storage, tabs: chrome.tabs };
+  t.after(() => Object.assign(chrome, old));
+  chrome.storage = { session: { get: async () => ({ handed: { 20: { tabId: 10, site: S, platform: 'aip' } } }) } };
+  chrome.tabs = { get: async () => ({ id: 10, windowId: 20, url: pxpHome(S) }) };
+  const pages = { [S]: { home: CF, status: 403 }, [A]: { home: HOME, detail: DETAIL }, [PNAS]: { home: LOGIN } };
+  const { ctx, state } = setup(pages, {
+    [S]: { okAt: 1, journal: 'SIMAX', check: { windowId: 20, status: 'need-human', message: 'SIMAX：请完成验证' } },
+    [A]: {}, [PNAS]: { okAt: 1 },
+  });
+  ctx.signIn = async () => assert.fail('已有本人验证窗口时不应再次登录');
+  ctx.getCred = async () => assert.fail('不读取另一个账号');
+  for (const page of [{ home: CF, status: 403 }, { home: LOGIN }]) {
+    pages[S] = page;
+    const result = await aip.run(ctx);
+    assert.equal(result.attention.windowId, 20);
+    assert.ok(result.warnings.length);
+    assert.deepEqual(result.items.map((i) => i.key), ['aip:JAP26-AR-00001']);
+    assert.deepEqual(state().verify, [S]);
+    assert.deepEqual(state().expired, [PNAS]);
+  }
+  pages[S] = { home: HOME, detail: DETAIL.replace('JAP26-AR-00001', 'SIMAX-1') };
+  ctx.ejpSites = new Set([S]);
+  const result = await aip.run(ctx);
+  assert.equal(result.attention, undefined);
+  assert.deepEqual(state().verify, []);
+  assert.deepEqual(state().expired, [PNAS]);
+  assert.equal(state().sites[S].check.windowId, undefined);
+});
