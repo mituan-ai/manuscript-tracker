@@ -90,6 +90,24 @@ test('R2 自动发现且无账号令牌的期刊不报错，后来取得令牌�
   await assert.rejects(scholarone.run(siteContext({ manual: ['demo'] })), { code: 'need-credential' });
 });
 
+test('单刊账号不依赖 IEEE 发现，mc 访问受限时不请求，获准后读取作者中心', async (t) => {
+  const ctx = siteContext({ discovered: [] });
+  ctx.credIds = async () => ['scholarone:ttrb'];
+  assert.equal(await scholarone.enabled(ctx), true);
+  ctx.state.tokens.ttrb = { pairs: [['X', '1']], roleId: 'r' };
+  let allowed = false;
+  t.mock.method(chrome.permissions, 'contains', async ({ origins }) => {
+    assert.deepEqual(origins, ['https://mc.manuscriptcentral.com/*']);
+    return allowed;
+  });
+  const denied = await scholarone.run(ctx);
+  assert.equal(denied.checked, false);
+  assert.match(String(denied.warnings[0]), /mc\.manuscriptcentral\.com/);
+  assert.equal(ctx.forms.length, 0);
+  allowed = true;
+  assert.deepEqual((await scholarone.run(ctx)).items.map((i) => i.site), ['ttrb']);
+});
+
 test('Sage 后台被拦截时，最小化窗口在登录页填表，读到看板后关闭', async (t) => {
   const ctx = siteContext({ account: true });
   ctx.request = async () => { throw Object.assign(new Error('test'), { code: 'blocked' }); };

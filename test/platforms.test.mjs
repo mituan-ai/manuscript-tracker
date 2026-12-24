@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseHTML } from 'linkedom';
-import { s1SiteOf, parseS1Site, s1Url, s1Pattern, s1NeedsGrant, S1_SITE, PERMISSION, UNSUPPORTED_SITES, publisherOfPage, pxpSite, sessionSiteOf } from '../lib/hosts.js';
+import { s1SiteOf, parseS1Site, s1Url, s1Pattern, S1_SITE, PERMISSION, UNSUPPORTED_SITES, publisherOfPage, pxpSite, sessionSiteOf } from '../lib/hosts.js';
 import { credentialOriginOk } from '../lib/http.js';
 import { NATIVE_HOSTS } from '../lib/scan.js';
 import { stageOf, hideDuplicates } from '../lib/normalize.js';
@@ -25,8 +25,7 @@ test('ScholarOne 站点：mc 上只写路径，其他服务器带服务器名', 
   assert.equal(s1Url('tii'), 'https://mc.manuscriptcentral.com/tii');
   assert.equal(s1Url('mc03/ieee-jas'), 'https://mc03.manuscriptcentral.com/ieee-jas');
   assert.equal(s1Pattern('mc03/ieee-jas'), 'https://mc03.manuscriptcentral.com/*');
-  assert.equal(s1NeedsGrant('tii'), false);
-  assert.equal(s1NeedsGrant('mc03/ieee-jas'), true);
+  assert.equal(s1Pattern('tii'), 'https://mc.manuscriptcentral.com/*');
   assert.ok(S1_SITE.test('mc03/ieee-jas') && S1_SITE.test('t-ase') && !S1_SITE.test('../x'));
 });
 

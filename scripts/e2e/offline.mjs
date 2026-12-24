@@ -11,7 +11,7 @@ import { naturePage } from '../../test/nature-page.mjs';
 import { authorPage, revision, site as cbptSite, submitted } from '../../test/cbpt-page.mjs';
 import { dove } from './dove.mjs';
 import { editorialSystem } from './editorialsystem.mjs';
-import { accountUI, manualOwners, scholarDots } from './accounts.mjs';
+import { accountUI, manualOwners, scholarDiscovery, scholarDots } from './accounts.mjs';
 import { cookiesRoundTrip } from './rotation.mjs';
 import { classicEm } from './em-classic.mjs';
 import { harden } from './harden.mjs';
@@ -87,6 +87,7 @@ try {
     globalThis.fetch = async (url) => new Response(JSON.stringify(url.includes('tracker/')
       ? { PubdNumber: 'DEMO-123', JournalName: 'Demo', Status: 3 } : { stage: 0 }), { headers: { 'Content-Type': 'application/json' } });
   });
+  await scholarDiscovery({ ctx, sw, send, idle, waitUntil });
   await verification({ ctx, sw, send, waitUntil, idle });
   await scholarDots({ p, sw, send, open, idle, waitUntil });
   await accountUI({ p, sw, send, open, idle, waitUntil });

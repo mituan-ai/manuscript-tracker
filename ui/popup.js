@@ -9,7 +9,7 @@ import { isNatureSpd } from '../lib/nature.js';
 import { pagesSummary, pagePlatform } from '../lib/report.js';
 import { classicCode, emOrigins } from '../lib/em-login.js';
 import { isCbpt, scanPage, siteOf, originPattern, NATIVE_HOSTS } from '../lib/scan.js';
-import { MSTRACK, S1_HOST, s1SiteOf, s1NeedsGrant, s1Pattern, SESSION_SITES, UNSUPPORTED_SITES, publisherOfPage, platformOrigins, connectionOrigins, sessionSiteOf, esJournal, pxpSite, pxpNeedsGrant, pxpPattern, isSiam, ORCID_PERMISSION } from '../lib/hosts.js';
+import { MSTRACK, S1_HOST, s1SiteOf, s1Pattern, SESSION_SITES, UNSUPPORTED_SITES, publisherOfPage, platformOrigins, connectionOrigins, sessionSiteOf, esJournal, pxpSite, pxpNeedsGrant, pxpPattern, isSiam, ORCID_PERMISSION } from '../lib/hosts.js';
 import { ojsSite } from '../lib/ojs.js';
 
 const $ = (s) => document.querySelector(s);
@@ -179,11 +179,10 @@ async function detectHere(s) {
     const site = s1SiteOf(tab.url);
     if (!site) return;
     const pattern = s1Pattern(site);
-    const allowed = !s1NeedsGrant(site) || (await chrome.permissions.contains({ origins: [pattern] }));
+    const allowed = await chrome.permissions.contains({ origins: [pattern] });
     const known = s.discovered.scholaroneSites.includes(site) || s.settings.scholaroneSites.includes(site);
     if (known && allowed) return slim(L('该期刊已在追踪', 'This journal is being tracked'));
     if (allowed) return slim(L('进入该期刊的作者中心后开始追踪', 'Tracking starts when you open the Author Center'), L('登录后打开 Author Center 即可。', 'Sign in and open the Author Center.'), 'i');
-    // mc03、mc04 等服务器：要你允许一次访问（例如 IEEE/CAA JAS 在 mc03 上）
     here(`<div class="card here">
       <div class="here-head"><span class="ico">${ICON.search}</span><div class="grow"><b>${L('追踪这个 ScholarOne 期刊', 'Track this ScholarOne journal')}</b><div class="small">${L(`需要允许访问 ${esc(host)}`, `Allow access to ${esc(host)}`)}</div></div></div>
       <button class="primary" id="hereS1" type="button">${L('允许并追踪', 'Allow and track')}</button>
