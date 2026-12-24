@@ -261,7 +261,7 @@ export async function openReport({ state, pages = [], category = 'auto', platfor
       <pre hidden></pre>
     </div>
     <div role="alert"></div>
-    <div class="row"><button class="ghost accent" data-send>${L('提交反馈', 'Submit')}</button><button class="ghost" data-close>${L('取消','Cancel')}</button></div>`);
+    <div class="row"><button class="sm accent" data-send>${L('提交反馈', 'Submit')}</button><button class="sm" data-close>${L('取消','Cancel')}</button></div>`);
   const q = (selector) => d.querySelector(selector);
   const error = q('[role=alert]');
   const image = screenshot(d, error);

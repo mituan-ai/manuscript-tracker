@@ -890,15 +890,25 @@ try {
   await p.waitForSelector('#freq option:checked', { state: 'attached' });
   assert.equal(await p.inputValue('#freq'), '240');
   assert.match(await p.innerText('#freq option:checked'), /^(每 4 小时|Every 4 hours)$/);
-  assert.ok(await p.locator('.setlist .set:visible').evaluateAll((rows) => rows.every((r) => r.offsetHeight === 60)));
+  assert.ok(await p.locator('.setlist .set:visible').evaluateAll((rows) => rows.every((r) => r.offsetHeight === 44)));
   assert.ok(await p.locator('.set :is(button.sm, select):visible').evaluateAll((controls) =>
-    controls.every((el) => el.offsetHeight === 32 && getComputedStyle(el).fontSize === '13px')));
+    controls.every((el) => el.offsetHeight === 28 && getComputedStyle(el).fontSize === '13px')));
   await p.selectOption('#freq', '60');
   await p.waitForFunction(() => /^(已保存|Saved)$/.test(document.querySelector('#toast')?.innerText));
   await p.selectOption('#freq', '240');
-  await p.click('#sendReport');
+  await p.press('#sendReport', 'Enter');
   const platform = p.locator('dialog [name=platform]');
   await platform.waitFor();
+  assert.ok(await p.evaluate(() => {
+    const style = (selector) => getComputedStyle(document.querySelector(selector));
+    const copy = style('#copyMd');
+    const accent = style('dialog .report-links a').color;
+    return ['#sendReport', '#receipts', 'dialog [data-send]', 'dialog [data-close]', '#clearAll'].every((selector) => {
+      const s = style(selector);
+      return s.border === copy.border && s.backgroundColor === copy.backgroundColor &&
+        s.minHeight === copy.minHeight && s.minWidth === copy.minWidth;
+    }) && style('#sendReport').color === accent && style('dialog [data-send]').color === accent;
+  }), '反馈和清除按钮与复制按钮共用描边、底色及尺寸，提交反馈保留蓝字');
   const options = await platform.evaluate((el) => Array.from(el.options, (o) => o.value));
   assert.equal(options[0], '');
   assert.equal(new Set(options).size, options.length);
@@ -2394,11 +2404,11 @@ try {
           across: new Set(tiles.map((tile) => tile.getBoundingClientRect().left)).size,
           overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth };
       });
-      assert.deepEqual(layout.heights, width === 390 ? [78, 44] : [44], '平台行高 ' + width);
-      assert.deepEqual(layout.tiles, [width === 390 ? 44 : 40], '添加平台格高 ' + width);
+      assert.deepEqual(layout.heights, width === 390 ? [74, 40] : [40], '平台行高 ' + width);
+      assert.deepEqual(layout.tiles, [40], '添加平台格高 ' + width);
       assert.equal(layout.columns, 1);
       assert.equal(layout.arrows, 1);
-      assert.ok((width === 390 ? [2] : width === 768 ? [3, 4] : [5]).includes(layout.across), '添加平台列数 ' + width);
+      assert.ok((width === 390 ? [2] : width === 768 ? [3, 4] : [4]).includes(layout.across), '添加平台列数 ' + width);
       assert.deepEqual(layout.reasons, [true], '处理按钮遮住原因 ' + width);
       assert.ok(layout.aligned, '账号、状态、稿件数、操作和箭头应各自对齐且互不遮挡 ' + width);
       assert.ok(layout.overflow <= 0, '账号页横向溢出 ' + width);

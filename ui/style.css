@@ -134,10 +134,9 @@ button.primary, .button.primary { background: var(--pri-bg); border-color: var(-
        box-shadow: var(--btn-hi), 0 1px 2px rgba(var(--accent-rgb), .14); }
 button.primary:hover, .button.primary:hover { background: var(--pri-bg-hover); border-color: var(--pri-line-hover); }
 button.primary:active, .button.primary:active { background: var(--pri-bg-active); }
-button.ghost, .button.ghost { background: none; border-color: transparent; box-shadow: none; color: var(--muted); }
-button.ghost:hover, .button.ghost:hover { color: var(--text); background: var(--hover); border-color: transparent; }
-button.ghost.accent { color: var(--accent-text); background: none; }
-button.ghost.accent:hover { text-decoration: underline !important; text-underline-offset: 3px; }
+button.ghost { background: none; border-color: transparent; box-shadow: none; color: var(--muted); }
+button.ghost:hover { color: var(--text); background: var(--hover); border-color: transparent; }
+button.accent { color: var(--accent-text); }
 button.danger { color: var(--bad); }
 button.danger:hover { border-color: color-mix(in srgb, var(--bad) 50%, transparent); }
 button.sm, .button.sm { padding: 4px 11px; font-size: 12.5px; border-radius: 7px; }
@@ -218,12 +217,12 @@ details summary { cursor: pointer; color: var(--muted); font-size: 12.5px; }
    期刊名按引文惯例用斜体衬线，缩写用古金色小型大写字母；论文题目用衬线体。 */
 .journal { --stage-width: 80px; position: relative; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); overflow: hidden; }
 html[data-lang="en"] .journal { --stage-width: 112px; }
-.journal > header { display: flex; align-items: baseline; gap: 10px; padding: 15px 18px 11px; }
+.journal > header { display: flex; align-items: baseline; gap: 10px; padding: 11px 16px 8px; }
 .journal > header h3 { font-family: var(--serif); font-style: italic; font-weight: 500; font-size: 16px; letter-spacing: .003em;
                        overflow-wrap: anywhere; min-width: 0; }
 .journal .abbr { font: 600 13px/1 var(--serif); font-variant-caps: all-small-caps; letter-spacing: .1em; color: var(--gilt); flex: none; }
 .journal .count { margin-left: auto; font-size: 12.5px; color: var(--faint); white-space: nowrap; flex: none; }
-.ms { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; column-gap: 12px; row-gap: 3px; padding: 12px 18px;
+.ms { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; column-gap: 12px; row-gap: 3px; padding: 9px 16px;
       border-top: 1px solid var(--line); position: relative; }
 .ms > .stage { grid-row: span 2; margin-top: 1px; width: var(--stage-width); white-space: normal; line-height: 1.2; }
 .ms .t { font-family: var(--serif); font-weight: 560; font-size: 14.5px; line-height: 1.4; overflow-wrap: anywhere; }
@@ -272,8 +271,16 @@ html[data-lang="en"] [data-l="zh"], html[data-lang="zh"] [data-l="en"] { display
   *, *::before, *::after { transition-duration: .01ms !important; }
 }
 
+/* 设置页和反馈弹窗共用控件尺寸 */
+.set, dialog.report { --button-width: 72px; --select-width: 152px; }
+html[data-lang="en"] :is(.set, dialog.report) { --button-width: 116px; --select-width: 168px; }
+.set :is(button.sm, select), dialog.report button.sm:not(.ghost), dialog.report :is(select, input[type=email], input[type=url]) {
+  min-height: 28px; font-size: 13px; padding: 0 8px;
+}
+.set button.sm, dialog.report button.sm:not(.ghost) { min-width: var(--button-width); }
+
 /* 诊断报告：发送前的预览（弹窗和追踪面板共用） */
-dialog.report[open] { display: grid; gap: 12px; width: min(620px, calc(100vw - 24px)); max-height: calc(100vh - 24px); background: var(--card-solid); color: var(--text); }
+dialog.report[open] { display: grid; gap: 8px; padding: 16px; width: min(620px, calc(100vw - 24px)); max-height: calc(100vh - 24px); background: var(--card-solid); color: var(--text); }
 dialog.report::backdrop { background: rgba(0, 0, 0, .35); }
 body:has(dialog.report[open]) { min-height: 540px; } /* 弹窗按内容定高，预览要撑开它 */
 dialog.report .small { color: var(--muted); font-size: 12px; }
@@ -281,11 +288,15 @@ dialog.report pre { margin: 0; max-height: 45vh; overflow: auto; padding: 10px; 
 dialog.report { overflow: auto; font-size: 14px; }
 dialog.report > * { min-width: 0; }
 dialog.report select { min-width: 0; flex: 1; }
+/* 稿件号、刊名和状态较长时让选中项撑高下拉框。 */
+@supports (field-sizing: content) {
+  dialog.report select[name=focus] { field-sizing: content; width: 100%; white-space: normal; overflow-wrap: anywhere; }
+}
 @media (max-width: 480px) {
   dialog.report .row > select { flex-basis: 100%; }
 }
 dialog.report #reportTitle { font-size: 16px; }
-dialog.report textarea { resize: vertical; }
+dialog.report textarea { padding: 6px 8px; font-size: 13px; resize: vertical; }
 dialog.report textarea::placeholder { color: var(--muted); }
 dialog.report .screenshot-drop {
   min-height: 80px; gap: 8px; padding: 6px 8px; font-size: 13px; white-space: normal; text-wrap: balance;
