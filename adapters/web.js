@@ -9,7 +9,7 @@ import { needHuman } from '../lib/errors.js';
 import { sleep } from '../lib/http.js';
 import { isSubmitUrl } from '../lib/em-match.js';
 import { parseDate } from '../lib/normalize.js';
-import { originPattern } from '../lib/scan.js';
+import { isCbpt, originPattern } from '../lib/scan.js';
 import { publisherOfPage } from '../lib/hosts.js';
 import { isEditorialManager } from '../lib/view.js';
 import { B, prefixB } from '../lib/i18n.js';
@@ -168,7 +168,8 @@ export default {
         // 经典 EM 的外壳由脚本设置框架地址，more 也只记得添加时的文件夹。
         // 每轮直接读当前作者菜单，保留原路径的刊代码大小写，账号和稿件仍用原来的键。
         const journal = classicPageCode(page);
-        const urls = journal ? [authorMenu(page)] : [page.url, ...(page.more || [])].slice(0, 6);
+        // 腾云每个文件夹都带本轮菜单，不再重读添加时记下的旧文件夹。
+        const urls = journal ? [authorMenu(page)] : isCbpt(page.site) ? [page.url] : [page.url, ...(page.more || [])].slice(0, 6);
         const findPublisher = !page.family && isEditorialManager(page.url);
         let publisher = null;
         for (const url of urls) {

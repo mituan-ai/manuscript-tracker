@@ -42,7 +42,9 @@
 
 还支持 The BMJ、Wolters Kluwer、AMS、SIAM、AGU、ASM、GSA、A&A、Inderscience、Editorial System、Dove Medical Press、TCCT（中国控制会议）、EasyChair、SciELO 和 Duke UP。
 
-**暂不支持**　知网、玛格泰克
+**测试中**　知网
+
+**暂不支持**　玛格泰克
 
 ### 连接方式
 
