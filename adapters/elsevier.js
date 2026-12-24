@@ -6,7 +6,13 @@ import { getElsevierIds } from '../lib/vault.js';
 import { B } from '../lib/i18n.js';
 
 const API = 'https://tnlkuelk67.execute-api.us-east-1.amazonaws.com/tracker/';
+// track.authorhub.elsevier.com/app.108faa67.js 只列出 3、4、23，其余码显示 Review Complete。
 const STATUS = { 3: 'Under Review', 4: 'Required Reviews Complete', 23: 'Under Review' };
+
+export function trackStatus(code) {
+  if (code == null) return 'Unknown status (?)';
+  return Object.hasOwn(STATUS, code) ? STATUS[code] : 'Review Complete';
+}
 
 /** 投稿确认邮件里「Track your submission」链接的样子，后面接 uuid。 */
 export const TRACK_LINK = 'https://track.authorhub.elsevier.com/?uuid=';
@@ -62,7 +68,7 @@ export default {
         venue: d.JournalName || d.JournalAcronym,
         manuscriptId: d.PubdNumber,
         title: d.ManuscriptTitle,
-        status: STATUS[d.Status] || `Unknown status (${d.Status ?? '?'})`,
+        status: trackStatus(d.Status),
         submittedAt: d.SubmissionDate ? d.SubmissionDate * 1000 : null,
         updatedAt: d.LastUpdated ? d.LastUpdated * 1000 : null,
         extra: { statusCode: d.Status, revision: d.LatestRevisionNumber, reviewSummary: d.ReviewSummary || null },

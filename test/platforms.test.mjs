@@ -8,6 +8,7 @@ import { credentialOriginOk } from '../lib/http.js';
 import { NATIVE_HOSTS } from '../lib/scan.js';
 import { stageOf, hideDuplicates } from '../lib/normalize.js';
 import { apsStatus, pxpPage } from '../lib/extract.js';
+import { trackStatus } from '../adapters/elsevier.js';
 import { IOP_STAGES, iopStatus, parseIopIds } from '../adapters/iop.js';
 import { parseApsEntries } from '../adapters/aps.js';
 
@@ -72,6 +73,15 @@ test('专门支持的平台都在清单的必需权限里，页面脚本覆盖�
   }
   for (const h of ['mc.manuscriptcentral.com', 'mc03.manuscriptcentral.com', 'css.paperplaza.net', 'ras.papercept.net']) assert.ok(NATIVE_HOSTS.test(h), h);
   assert.ok(!NATIVE_HOSTS.test('www.editorialmanager.com'));
+});
+
+test('Elsevier Track：3、4、23 用网站列出的文字，其他状态码统一显示 Review Complete', () => {
+  assert.deepEqual([3, 23].map(trackStatus), ['Under Review', 'Under Review']);
+  assert.equal(trackStatus(4), 'Required Reviews Complete');
+  for (const code of [29, 7, 12, 0]) assert.equal(trackStatus(code), 'Review Complete', String(code));
+  for (const code of [4, 29, 7, 12]) assert.equal(stageOf(trackStatus(code), undefined, 'elsevier'), 'deciding');
+  assert.equal(trackStatus(), 'Unknown status (?)');
+  assert.equal(trackStatus(null), 'Unknown status (?)');
 });
 
 test('IOP：稿件号识别、阶段表都能归到统一阶段', () => {
