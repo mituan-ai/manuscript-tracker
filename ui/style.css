@@ -274,7 +274,8 @@ html[data-lang="en"] [data-l="zh"], html[data-lang="zh"] [data-l="en"] { display
 /* 设置页和反馈弹窗共用控件尺寸 */
 .set, dialog.report { --button-width: 72px; --select-width: 152px; }
 html[data-lang="en"] :is(.set, dialog.report) { --button-width: 116px; --select-width: 168px; }
-.set :is(button.sm, select), dialog.report button.sm:not(.ghost), dialog.report :is(select, input[type=email], input[type=url]) {
+.set :is(button.sm, select), .push-row input[type=password],
+dialog.report button.sm:not(.ghost), dialog.report :is(select, input[type=email], input[type=url]) {
   min-height: 28px; font-size: 13px; padding: 0 8px;
 }
 .set button.sm, dialog.report button.sm:not(.ghost) { min-width: var(--button-width); }
