@@ -1324,7 +1324,7 @@ function renderSettings() {
   $('#copyMd').disabled = $('#downloadMd').disabled = !state || state.storageErrors?.includes('items');
   $('#backupExport').disabled = !!state?.vaultError;
   $('#notify').checked = s.notify;
-  if (document.activeElement !== pushKey) renderPush(s.push);
+  renderPush(s.push);
   $('#capture').checked = s.captureLogins;
   setHtml($('#freq'), INTERVALS.map((m) => `<option value="${m}">${freqLabel(m)}</option>`).join(''));
   $('#freq').value = String(s.interval);
@@ -1341,6 +1341,7 @@ async function saveSetting(patch, msg = L('已保存', 'Saved')) {
     return toast(L('保存失败', 'Save failed'));
   }
   if (state) state.settings = r.settings;
+  if (patch.push) renderPush(r.settings.push);
   if (msg) toast(msg);
 }
 
@@ -1485,44 +1486,81 @@ $('#refreshAll').addEventListener('click', async () => {
 $('#notify').addEventListener('change', (e) => saveSetting({ notify: e.target.checked }, e.target.checked ? L('已开启通知', 'Notifications on') : L('已关闭通知', 'Notifications off')));
 const pushKind = $('#pushKind'), pushKey = $('#pushKey');
 const channels = {
-  '': [L('关闭', 'Off'), ''],
-  serverchan: [L('Server酱', 'ServerChan'), 'SendKey'],
-  wecom: [L('企业微信群机器人', 'WeCom group bot'), L('机器人 Webhook 地址', 'Bot webhook URL')],
-  bark: ['Bark', L('设备 Key 或地址', 'Device key or URL')],
+  bark: ['Bark', L('设备码或地址', 'Device code or URL')],
   ntfy: ['ntfy', L('主题或地址', 'Topic or URL')],
+  wecom: [L('企业微信群', 'WeCom group'), L('机器人 Webhook 地址', 'Bot Webhook URL')],
   webhook: ['Webhook', L('地址', 'URL')],
 };
 for (const [kind, [label]] of Object.entries(channels)) pushKind.add(new Option(label, kind));
-function renderPush({ kind, key }) {
-  pushKind.value = kind;
-  $('#pushFields').hidden = !kind;
-  pushKey.placeholder = pushKey.ariaLabel = channels[kind][1];
-  pushKey.value = key;
+function renderPush({ on, kind, key }) {
+  const linked = kind && key;
+  $('#pushOn').checked = !!on;
+  $('#pushSetup').hidden = !on || !!linked;
+  $('#pushLinked').hidden = !on || !linked;
+  if (linked) {
+    const name = kind === 'serverchan' ? L('微信', 'WeChat') : channels[kind][0];
+    $('#pushName').textContent = L('已绑定' + name, 'Linked to ' + name);
+  }
+  if (!on || linked) {
+    $('#pushSetup details').open = false;
+    pushKey.value = $('#sendKey').value = '';
+  }
 }
-const readPush = () => ({ kind: pushKind.value, key: pushKey.value.trim() });
-pushKind.addEventListener('change', () => {
-  renderPush({ kind: pushKind.value, key: '' });
-  saveSetting({ push: readPush() });
-});
-async function requestPush(push) {
-  if (!push.key) return;
-  try {
-    const { url } = pushRequest(push, '', '');
-    await chrome.permissions.request(pushPermission(url));
-  } catch { /* 地址或权限有误时由 sendPush 记日志 */ }
+$('#pushOn').addEventListener('change', (e) => saveSetting({ push: { on: e.target.checked } }, null));
+$('#unlinkPush').addEventListener('click', () => saveSetting({ push: { kind: '', key: '' } }, L('已解除绑定', 'Unlinked')));
+
+function showWeChatResult(result) {
+  $('#pushManual').hidden = result !== 'manual';
+  if (result === 'sent' || result === 'failed') {
+    toast(result === 'sent' ? L('已绑定，测试消息已发到你的微信', 'Linked. Check WeChat for a test message.')
+      : L('已绑定，但测试消息没发出去', 'Linked, but the test message didn’t go through.'));
+    chrome.storage.session.remove('wechatResult');
+  }
 }
-pushKey.addEventListener('change', () => {
-  const push = readPush();
-  // 点测试会先触发 change，交给按钮申请权限并提示结果。
-  const testing = $('#pushTest').matches(':active');
-  if (!testing) requestPush(push);
-  saveSetting({ push }, testing ? null : undefined);
+chrome.storage.session.get('wechatResult').then(({ wechatResult }) => showWeChatResult(wechatResult));
+$('#linkWeChat').addEventListener('click', async () => {
+  const granted = await chrome.permissions.request({ origins: ['https://sct.ftqq.com/*', 'https://sctapi.ftqq.com/*'] }).catch(() => false);
+  if (!granted) return toast(L('没有允许访问，没能绑定微信', 'Allow access to link WeChat.'));
+  await send('ui:linkWeChat');
 });
-$('#pushTest').addEventListener('click', async () => {
-  const push = readPush();
-  await requestPush(push);
+$('#sendKey').addEventListener('paste', (e) => {
+  e.preventDefault();
+  const key = e.clipboardData.getData('text').trim();
+  if (!/^(SCT|sctp)/.test(key)) return toast(L('请复制完整的 SendKey', 'Copy the full SendKey.'));
+  send('ui:linkWeChat', { key });
+});
+
+function selectChannel() {
+  pushKey.value = '';
+  pushKey.placeholder = pushKey.ariaLabel = channels[pushKind.value][1];
+}
+pushKind.addEventListener('change', selectChannel);
+selectChannel();
+async function testPush(push) {
   const ok = await sendPush(push, L('测试推送', 'Test push'), BRAND.name);
   toast(ok ? L('已发送', 'Sent') : L('推送失败', 'Push failed'));
+}
+async function allowPush(push) {
+  try {
+    const { url } = pushRequest(push, '', '');
+    if (await chrome.permissions.request(pushPermission(url))) return true;
+    toast(L('没有允许访问，无法推送', 'Allow access to send messages.'));
+  } catch { toast(L('请检查填写的地址', 'Check the address.')); }
+}
+async function linkOther(test) {
+  const push = { on: true, kind: pushKind.value, key: pushKey.value.trim() };
+  if (!push.key) return pushKey.focus();
+  if (!await allowPush(push) || !$('#pushOn').checked) return;
+  await saveSetting({ push }, test ? null : undefined);
+  if (test) await testPush(push);
+}
+pushKey.addEventListener('change', () => {
+  if (!$('#pushTest').matches(':active')) linkOther(false);
+});
+$('#pushTest').addEventListener('click', () => linkOther(true));
+$('#testLinked').addEventListener('click', async () => {
+  const { push } = state.settings;
+  if (await allowPush(push)) await testPush(push);
 });
 $('#capture').addEventListener('change', (e) => saveSetting({ captureLogins: e.target.checked }));
 $('#freq').addEventListener('change', async (e) => {
@@ -1658,6 +1696,7 @@ const syncLangSetting = () => send('ui:saveSettings', { patch: { lang: currentLa
 
 let timer, logTimer;
 chrome.storage.onChanged.addListener((changes) => {
+  if (changes.wechatResult) return showWeChatResult(changes.wechatResult.newValue);
   // 查询的每一步都会写一条运行日志：这种变化只刷新展开着的日志，不重绘整个面板（否则查询期间每秒重建一两次期刊卡片，会闪）
   if (onlyLogs(changes)) {
     if (!$('#view-settings').hidden && $('#logsBox').open) {

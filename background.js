@@ -49,7 +49,7 @@ import { getWorker, isWorkerTab, onWorkerPage, onWorkerAttempt, closeAllWorkers,
 import { stageOf, STAGES, resolveItems, withWebFamilies, workId, sameSubmission, duplicatePairs, canNotify } from './lib/normalize.js';
 import { familyOf, familyOfS1, s1ProblemFamily, makeS1Clues, FAMILY_CHOICES, ACCOUNT_LABEL, PLATFORM_NAME, needsYou, problems } from './lib/view.js';
 import { L, B, loc, pair, mapB, setLang, resolveLang } from './lib/i18n.js';
-import { sendPush } from './lib/push.js';
+import { pushTitle, readSendKey, sendPush } from './lib/push.js';
 
 // 顺序有意义：ReX 先跑，ScholarOne 才知道要查哪些站点
 const ADAPTERS = [rex, scholarone, paperplaza, css, ras, tcct, elsevier, emsubmit, iop, aps, ams, mdpi, wiley, aip, snapp, tandf, acs, openreview, nestor, frontiers, easychair, inderscience, editorialsystem, dove, science, web];
@@ -318,6 +318,44 @@ function runAll(reason) {
 
 // ───────────────────────── 通知与角标 ─────────────────────────
 
+let linkAttempt = 0;
+
+async function linkWeChat(key) {
+  const attempt = ++linkAttempt;
+  await chrome.storage.session.remove('wechatResult');
+  let tabId;
+  if (!key) {
+    const tab = await chrome.tabs.create({ url: 'https://sct.ftqq.com/login/' });
+    tabId = tab.id;
+    const end = Date.now() + 5 * 60_000;
+    for (;;) {
+      await sleep(2000);
+      if (clearing || attempt !== linkAttempt) return;
+      if (Date.now() >= end) break;
+      try {
+        const [frame] = await withTimeout(chrome.scripting.executeScript({ target: { tabId }, func: readSendKey }), 2000);
+        key = frame?.result;
+        if (key) break;
+      } catch {
+        // 登录跳转中也可能暂时无法读取。
+        if (!await chrome.tabs.get(tabId).catch(() => null)) break;
+      }
+    }
+  }
+  if (clearing || attempt !== linkAttempt) return;
+  if (!key) return chrome.storage.session.set({ wechatResult: 'manual' });
+  const push = { on: true, kind: 'serverchan', key };
+  await saveSettings({ push });
+  if (tabId) {
+    await openPanel('#settings');
+    await chrome.tabs.remove(tabId).catch(() => {});
+  }
+  const sent = await sendPush(push, L('mituan 投稿追踪已连上微信', 'mituan is linked to WeChat'),
+    L('稿件状态有变化时，你会在这里收到消息。', 'You’ll get a message here when a manuscript status changes.'));
+  // 扫码时设置页可能已关闭，重新打开后也能拿到结果。
+  if (attempt === linkAttempt) await chrome.storage.session.set({ wechatResult: sent ? 'sent' : 'failed' });
+}
+
 async function notifyChanges(changes) {
   const started = epoch;
   if (!changes.length) return;
@@ -325,7 +363,7 @@ async function notifyChanges(changes) {
   const { notify, push } = await getSettings();
   if (!notify) {
     log(B('通知', 'Notify'), B(`${changes.length} 处变化，通知已关闭`, `${changes.length} changes; notifications off`));
-    if (!push.kind) return;
+    if (!push.on) return;
   }
   // 和列表一样：同一篇稿件在两处都有时（IEEE Author Portal 和 ScholarOne、通用识别和专门支持的平台）只按一处通知；
   // 已经重投、交了修改稿的旧记录不再通知（它的变化你不用处理，新的那条才是当前进度）
@@ -349,10 +387,11 @@ async function notifyChanges(changes) {
   const n = changes.length;
   const { labels } = accountView(all);
   const names = [...new Set(changes.map((c) => labels.get(c.item.key)).filter(Boolean))];
-  const subject = n === 1 ? L('投稿状态有变化', 'Manuscript status changed') : L(`${n} 篇投稿状态有变化`, `${n} manuscripts changed status`);
+  const mobile = pushTitle(lines, push.kind);
+  const subject = n === 1 ? L('投稿状态有变化', 'Manuscript status changed') : mobile;
   const title = names.length ? subject + ' · ' + names.join(' / ') : subject;
   if (clearing || started !== epoch) return;
-  if (push.kind) sendPush(push, title, lines.join('\n'));
+  if (push.on) sendPush(push, mobile, lines.join('\n'));
   if (!notify) return;
   const target = n === 1 ? encodeURIComponent(changes[0].item.key) : '';
   chrome.notifications.create(`changes:${Date.now()}:${target}`, {
@@ -367,12 +406,12 @@ async function notifyChanges(changes) {
 async function notifyAttention(adapter, e) {
   const started = epoch;
   const { notify, push } = await getSettings();
-  if (!notify && !push.kind) return;
+  if (!notify && !push.on) return;
   await syncLang();
   const title = e.action?.title || (e.code === 'auth-rejected' ? L(`${ACCOUNT_LABEL[adapter.id]}的密码被拒绝`, `${ACCOUNT_LABEL[adapter.id]}: password rejected`) : L(`${PLATFORM_NAME[adapter.id]}需要你处理`, `${PLATFORM_NAME[adapter.id]} needs you`));
   const detail = e.action?.detail || loc(e.message || '');
   if (clearing || started !== epoch) return;
-  if (push.kind) sendPush(push, title, detail + L('\n请到电脑上处理。', '\nPlease handle this on your computer.'));
+  if (push.on) sendPush(push, title, detail + L('\n请到电脑上处理。', '\nPlease handle this on your computer.'));
   if (!notify) return;
   const family = !e.windowId && adapter.id === 'scholarone' ? s1ProblemFamily(await uiState(), e.code).id : e.action?.family || familyOf(adapter.id).id;
   const id = e.windowId ? `window:${e.windowId}` : `account:${family}:${Date.now()}`;
@@ -1831,8 +1870,15 @@ async function onUiMessage(msg) {
       enqueue(pid, { reason: '删除账号后更新状态', family: ejpCredFamily(id) });
       return { ok: true };
     }
+    case 'ui:linkWeChat':
+      return linkWeChat(msg.key);
     case 'ui:saveSettings': {
-      const next = await saveSettings(msg.patch || {});
+      const patch = msg.patch || {};
+      if (patch.push) {
+        linkAttempt++; // 关掉开关或选了其他方式，取消正在等待的扫码
+        await chrome.storage.session.remove('wechatResult');
+      }
+      const next = await saveSettings((s) => patch.push ? { ...patch, push: { ...s.push, ...patch.push } } : patch);
       return { ok: true, settings: next };
     }
     case 'ui:trackItem':
