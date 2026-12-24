@@ -21,7 +21,7 @@ function setup(pages, sites, { alive = () => true } = {}) {
   globalThis.fetch = async (url) => {
     const u = new URL(url);
     const p = pages[u.hostname];
-    const body = u.searchParams.get('form_type') === 'view_ms' ? p.detail : p.home;
+    const body = ['view_ms', 'status_details'].includes(u.searchParams.get('form_type')) ? p.detail : p.home;
     return response(url, p.status || 200, body);
   };
   let state = { connected: true, sites, expired: [] };
@@ -41,6 +41,75 @@ const A = 'jap.peerx-press.org';
 const B_ = 'apl.peerx-press.org';
 const S = 'simax.siam.org';
 const PNAS = 'www.pnascentral.org';
+
+// 合成 PNAS 详情：25 行字段和另一张 4 行历史表，日期故意乱序。
+const historyTable = `<table><tbody><tr><th>Status</th><th>Date</th></tr>
+  <tr><td>Submitted</td><td>2026-02-01</td></tr><tr><td>In Review</td><td>2026-02-05</td></tr>
+  <tr><td>Received</td><td>2026-02-02</td></tr><tr><td>With Editor</td><td>2026-02-04</td></tr></tbody></table>`;
+function pnasDetail(fields, history = historyTable) {
+  const rows = [
+    ['Manuscript&nbsp; # ：', '<a>EX-1234</a>'], ['Title:', 'Synthetic Study'],
+    ['Corresponding Author', '<a>Jane Doe</a><a>jane@example.org</a>'],
+    ['Journal', '<a>Demo</a><form><input></form>'], ['Submission &nbsp;Date:', '2026-02-01'], ...fields,
+  ];
+  while (rows.length < 25) rows.push(['Article Type', 'Research']);
+  return page(`${LOGOUT}<section><b><span><i>Details</i></span></b><table><tbody>
+    ${rows.map(([key, value = '']) => `<tr><th>${key}</th><td>${value}</td></tr>`).join('')}
+    </tbody></table>${history}</section>`);
+}
+const pnasPage = (html, form = 'status_details') =>
+  EXTRACTORS.pxpPage(parseHTML(html).document, pxpHome(PNAS).replace('=home', '=' + form));
+
+test('PNAS 详情：字段容忍冒号、全角冒号和空白，Current Stage 优先于其他状态和历史', () => {
+  const html = pnasDetail([['Current Status', 'Accepted'], ['<a> Current&nbsp; Stage:</a>', 'In Production <b>Days in Folder: 1</b>']]);
+  assert.deepEqual(pnasPage(html).detail, { id: 'EX-1234', title: 'Synthetic Study', journal: 'Demo',
+    submitted: '2026-02-01', revision: null, status: 'In Production', draft: false });
+});
+
+test('PNAS 详情：按 Current Status、Manuscript Status、Status 的顺序读取键值行', () => {
+  const fields = [['Status', 'Received'], ['Manuscript Status', 'With Editor'], ['Current Status', 'Accepted']];
+  while (fields.length) {
+    assert.equal(pnasPage(pnasDetail(fields)).detail?.status, fields.at(-1)[1]);
+    fields.pop();
+  }
+});
+
+test('PNAS 详情：只有历史时按日期取最新，支持反向列序，无可用日期时取末行', () => {
+  assert.equal(pnasPage(pnasDetail([])).detail?.status, 'In Review');
+  const reversed = '<table><tr><th>Start Date</th><th>Stage</th></tr><tr><td>05-Feb-2026 16:35:00</td><td>Accepted</td></tr>' +
+    '<tr><td>05-Feb-2026 09:00:00</td><td>In Review</td></tr></table>';
+  assert.equal(pnasPage(pnasDetail([], reversed), 'view_ms').detail?.status, 'Accepted');
+  assert.equal(pnasPage(pnasDetail([], historyTable.replaceAll(/2026-02-0\d/g, '?'))).detail?.status, 'With Editor');
+});
+
+test('PNAS 详情：不把作者、含 Status 的无关字段、多列表或其他角色的历史当稿件状态', () => {
+  for (const table of ['', historyTable.replace('Status', 'Corresponding Author'), historyTable.replace('Date', 'Editor'),
+    historyTable.replace('Date</th>', 'Date</th><th>Action</th>')]) {
+    assert.equal(pnasPage(pnasDetail([['Payment Status', 'Paid']], table)).detail, null);
+  }
+  for (const form of ['home', 'ndt_folder']) assert.equal(pnasPage(pnasDetail([]), form).detail, null);
+  const mixed = page(`<div id="author-contents"></div><div id="reviewer-contents">${historyTable}</div>`);
+  assert.equal(pnasPage(mixed).detail, null);
+});
+
+test('PNAS 详情：缺少状态仍报错，失败记录和同一行日志只带脱敏表头，最多 40 项', async () => {
+  const home = HOME.replace('view_ms', 'status_details');
+  const detail = pnasDetail([['Current&nbsp; Step ：', 'Secret'], ['Jane Doe'], ['Synthetic Study'], ['jane@example.org'],
+    ['EX-1234'], ['Title: Secret'], ['Current Stage of the Manuscript Review'], ['Title'.repeat(9)],
+    ...Array(30).fill(['Article Type', 'Research'])], '');
+  const { ctx, state } = setup({ [PNAS]: { home, detail } }, { [PNAS]: {} });
+  const logs = [];
+  ctx.log = (msg) => logs.push(msg);
+  await assert.rejects(readSite(ctx, PNAS), { code: 'parse-error' });
+  const failure = state().sites[PNAS].failure;
+  assert.equal(failure.reason, 'missing-detail-status');
+  assert.match(failure.outline, /section/);
+  assert.equal(failure.labels.length, 40);
+  assert.deepEqual(failure.labels.slice(0, 13), ['Manuscript #', 'Title', 'Corresponding Author', 'Journal',
+    'Submission Date', 'Current Step', ...Array(7).fill('[text]')]);
+  assert.ok(logs.some((line) => /reason=missing-detail-status .*labels=.*Current Step/.test(line)));
+  assert.doesNotMatch(JSON.stringify([failure, logs]), /Jane|example|1234|Secret|Synthetic|Demo|Research|2026-02/i);
+});
 
 const GSA = 'geology.msubmit.net';
 const liveLink = '/cgi-bin/main.plex?form_type=view_ms&j_id=7&ms_id=42&ms_rev_no=0&ms_id_key=demo';
