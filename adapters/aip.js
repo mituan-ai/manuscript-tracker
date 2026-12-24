@@ -95,7 +95,9 @@ export async function readSite(ctx, site, get = ctx.request, login = {}) {
     const { form, actual, html } = page;
     const failure = { at: Date.now(), form: formName(form), actual: formName(actual), reason };
     const roles = page.roles?.length ? ` roles=${page.roles.join(',')}` : '';
-    ctx.log(`${site} form_type=${failure.form} actual=${failure.actual} reason=${reason}${roles}`, 'error');
+    if (reason === 'missing-detail-status') failure.labels = page.labels || [];
+    const labels = failure.labels ? ` labels=${failure.labels.join('|')}` : '';
+    ctx.log(`${site} form_type=${failure.form} actual=${failure.actual} reason=${reason}${roles}${labels}`, 'error');
     try {
       failure.outline = await ctx.extract('failureOutline', html);
       await ctx.updateState((st) => st.sites?.[site]
@@ -120,6 +122,7 @@ export async function readSite(ctx, site, get = ctx.request, login = {}) {
     current = { form, actual, html: r.text || '<html></html>' };
     const p = await ctx.extract('pxpPage', current.html, final.searchParams.has('form_type') ? r.url : url);
     current.roles = p.roles;
+    current.labels = p.labels;
     if (p.login) {
       login.connect = p.connect;
       return p;
