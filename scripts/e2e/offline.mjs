@@ -1072,6 +1072,7 @@ try {
     assert.ok(await p.isVisible('#pushKey'));
     await p.selectOption('#pushKind', 'ntfy');
     await p.waitForFunction(() => document.querySelector('#pushKey').placeholder.match(/主题名|Topic name/));
+    assert.equal(await p.getAttribute('#pushKey', 'aria-label'), await p.innerText('#pushKind option:checked'));
     assert.deepEqual((await send('state')).settings.otherPush, { kind: 'ntfy', key: '' });
     await p.evaluate(() => {
       globalThis.fetch = async () => new Response('');
@@ -1117,6 +1118,15 @@ try {
     await p.evaluate(() => document.fonts.ready.then(() => true));
     assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'settings ' + width);
     await checkEdges('.setlist');
+    if (width === 390) {
+      await p.hover('[aria-describedby=otherTip]');
+      assert.ok(await p.evaluate(() => {
+        const rect = (s) => document.querySelector(s).getBoundingClientRect();
+        const mid = (s) => rect(s).y + rect(s).height / 2;
+        return Math.abs(mid('#pushOn') - mid('.push-title')) < 1 && rect('#otherTip').right <= rect('#notify').right
+          && [...document.querySelectorAll('.set select')].every((el) => el.getBoundingClientRect().right === rect('#notify').right);
+      }), '窄屏微信开关对齐标题，推送说明不越界，所有下拉靠右对齐');
+    }
   }
   await p.waitForTimeout(3200);
   assert.equal(Object.values((await send('state')).items).filter((i) => i.unseen).length, 8);
@@ -1216,6 +1226,7 @@ try {
   assert.doesNotMatch(labels.join(' '), /internal|private/);
   assert.equal(new Set(labels).size, labels.length);
   await focus.selectOption('0');
+  assert.equal(await focus.getAttribute('title'), labels[1]);
   assert.equal(await platform.inputValue(), 'web');
   await p.selectOption('dialog [name=category]', 'support');
   assert.ok(await focus.isHidden());

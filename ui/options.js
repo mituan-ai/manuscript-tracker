@@ -1532,7 +1532,7 @@ function renderPush() {
   pushKey.hidden = !otherPush.kind || (!!otherPush.key && !editOther);
   if (!pushKey.hidden) {
     pushKey.placeholder = placeholders[otherPush.kind];
-    pushKey.ariaLabel = otherPush.kind === 'webhook' ? loc(PUSH_OPTIONS.webhook) : pushKey.placeholder;
+    pushKey.ariaLabel = loc(PUSH_OPTIONS[otherPush.kind]);
   }
   $('#testOther').hidden = !otherPush.key || !!otherResult.textContent;
 }

@@ -133,9 +133,9 @@ test('单路失败不影响另一路，失败只记功能名，日志和诊断�
   assert.equal(await sendPush(otherPush, title, text), false);
   assert.equal(request.mock.callCount(), 3);
   assert.deepEqual(store.logs.map(({ source, msg }) => [source, msg]), [
-    [B('iPhone 通知', 'iPhone notifications'), B('发送失败', 'Send failed')],
+    [B('iPhone 通知', 'iPhone alerts'), B('发送失败', 'Send failed')],
     [B('微信提醒', 'WeChat alerts'), 'HTTP 503'],
-    [B('iPhone 通知', 'iPhone notifications'), B('未授权', 'Access denied')],
+    [B('iPhone 通知', 'iPhone alerts'), B('未授权', 'Access denied')],
   ]);
   const report = await buildReport({ items: {}, settings: { push, otherPush }, platforms: {}, adapters: [] });
   assert.doesNotMatch(JSON.stringify([store.logs, report]), /private-token|push\.example|ftqq\.com|bark|serverchan/i);

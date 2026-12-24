@@ -273,7 +273,8 @@ export async function openReport({ state, pages = [], category = 'auto', platfor
   const note = q('textarea');
   const preview = q('pre');
   const selected = () => focus.hidden ? undefined : items[focus.value];
-  const syncDiagnostics = () => {
+  const syncManuscript = () => {
+    focus.title = focus.selectedOptions[0].text;
     const key = selected()?.key;
     if (diagnosticKey === key) return;
     diagnosticKey = key;
@@ -283,7 +284,7 @@ export async function openReport({ state, pages = [], category = 'auto', platfor
   kind.onchange = () => {
     focus.hidden = kind.value === 'support';
     site.hidden = !focus.hidden;
-    syncDiagnostics();
+    syncManuscript();
     note.placeholder = kind.value === 'support' ? L('期刊名称或补充说明','Journal or additional details') :
       kind.value === 'other' ? L('请描述问题或建议','Describe the issue or suggestion') :
       L('问题描述（选填）','Description (optional)');
@@ -298,7 +299,7 @@ export async function openReport({ state, pages = [], category = 'auto', platfor
   platformField.onchange = () => { platformChosen = true; };
   focus.onchange = () => {
     if (!platformChosen && !url) platformField.value = selected() ? platformChoice(selected().platform, selected()) : platform || '';
-    syncDiagnostics();
+    syncManuscript();
   };
   q('[data-preview]').onclick = async () => {
     const current = diagnostics;
