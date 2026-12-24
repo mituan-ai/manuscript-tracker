@@ -128,6 +128,45 @@ test('Dove 缺标题、稿号或分组拒绝整页，诊断只留出错块的标
 const table = (rows) => '<table><tbody>' + rows.map(([label, value, cell = 'td']) =>
   `<tr><${cell}>${label}</${cell}><td><p>${value}</p></td></tr>`).join('') + '</tbody></table><div></div>';
 
+test('Dove #151 只诊断失败的稿件块，不把上传页或右列链接当稿件来源', async () => {
+  const rows = table([
+    ['<h2><a href="/info">Reference</a></h2>', 'Hidden title'],
+    ['<h2>Journal:</h2>', 'Hidden venue'],
+    ['<h2>Contact:</h2>', '<a href="/view?submission_id=DEMO-741&t=Private">Hidden author</a>'],
+    ['<h2>Details:</h2>', 'Private'], ['<h2>Status:</h2>', '2a'],
+    ['<h2>Notes:</h2>', 'Private'], ['<h2>Files:</h2>', 'Private'],
+  ]);
+  const good = block('revision', '<h3>Good example</h3><p>Submission ID: DEMO-1</p>');
+  const page = board(2, good + block('peer_review', rows));
+  const upload = context(page, origin + '/upload_files_new.php?submission_id=DEMO-741&t=Private');
+  await assert.rejects(dove.run(upload), /未认出/);
+  const ctx = context(page);
+  await assert.rejects(dove.run(ctx), { code: 'parse-error', message: /title, manuscriptId/ });
+  assert.deepEqual(ctx.calls, [[list, 'GET', undefined]]);
+  const expected = { tables: 1, columns: [2], headingLink: 'field', valueLinkId: true };
+  assert.deepEqual(ctx.state.failure.structure, expected);
+  chrome.runtime = { getManifest: () => ({ version: '1' }) };
+  chrome.storage = { local: { get: async () => ({ 'state:dove': ctx.state }) } };
+  const report = async () => (await buildReport({
+    adapters: [dove], items: {}, settings: {}, platforms: { dove: { status: 'parse-error' } },
+  })).platforms.dove.failure;
+  assert.deepEqual((await report()).structure, expected);
+  assert.doesNotMatch(JSON.stringify([ctx.state.failure, await report()]), /DEMO|Hidden|Private|submission_id/);
+  ctx.state.failure.structure = { tables: 'Private', columns: ['Hidden'], headingLink: 'Private', valueLinkId: 'DEMO-741' };
+  assert.doesNotMatch(JSON.stringify(await report()), /DEMO|Hidden|Private/);
+});
+
+test('Dove 缺字段时区分空链接与无链接，记录每表列数，不把空行当稿件', async () => {
+  const extra = '<table><tr></tr><tr><td></td><td></td><td></td></tr></table>';
+  for (const [heading, headingLink] of [['<a href="/info"></a>', 'empty'], ['', 'absent']]) {
+    const ctx = context(board(1, block('revision', table([['<h2>' + heading + '</h2>', 'Private']]) + extra)));
+    await assert.rejects(dove.run(ctx), /title, manuscriptId/);
+    assert.deepEqual(ctx.state.failure.structure, { tables: 2, columns: [2, 3], headingLink, valueLinkId: false });
+  }
+  const ctx = context(board(1, block('revision', table([['Title', 'Example'], ['Manuscript ID', 'DEMO-1']]) + extra)));
+  assert.equal((await dove.run(ctx)).items.length, 1);
+});
+
 test('Dove 表格从相邻单元格读五个字段，已有编号优先于表格和链接', async () => {
   const rows = table([
     ['<h2><a href="?id=700">Manuscript No.:</a></h2>', 'DEMO-701'],
