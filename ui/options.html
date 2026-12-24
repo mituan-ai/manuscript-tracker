@@ -240,19 +240,24 @@
     .set select { width: var(--select-width); max-width: 100%; border-radius: 7px; }
     .push-row { display: grid; grid-template-columns: 1fr auto; container-type: inline-size; }
     .push-row .txt { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; justify-content: space-between; }
+    .push-row .txt > .small { margin-inline-start: auto; text-align: right; }
+    #notifyResult:empty { display: none; }
     .push-title { display: flex; align-items: center; gap: 4px; position: relative; }
     .push-title button.link { width: 20px; height: 20px; font-weight: 400; color: var(--muted); }
     .push-tip { position: absolute; top: 100%; left: 0; z-index: 1; width: max-content; max-width: min(340px, 100cqi); padding: 8px 12px; font-size: 12.5px;
                 background: var(--card-solid); border: 1px solid var(--line-strong); border-radius: 8px; }
     .push-title button:not(:hover, :focus) + .push-tip { display: none; }
-    #wechatCancel, #wechatActions { white-space: nowrap; }
+    #wechatCancel, #wechatActions, .push-actions { white-space: nowrap; }
     .push-input { grid-column: 1 / -1; max-width: 320px; }
     .push-input::placeholder { color: var(--muted); }
+    .push-guide { grid-column: 1 / -1; display: grid; align-items: center; gap: 6px 16px; }
+    .push-guide:has(svg) { grid-template-columns: auto minmax(0, 1fr); }
+    .push-guide input { display: block; max-width: 360px; margin-top: 8px; }
+    .push-guide code { grid-column: 1 / -1; justify-self: start; overflow-wrap: anywhere; user-select: all; }
     @media (max-width: 560px) {
       .push-row { gap: 8px; align-content: center; }
       .push-title b { line-height: 23px; } /* 与开关同高，状态换行时仍对齐首行 */
       .push-row .switch { align-self: start; }
-      .push-row:has(#pushKind) { display: flex; }
       .set select { margin-inline-start: auto; }
     }
     .set.backup-form { display: grid; gap: 8px; border-top: 0; padding-top: 0; }
@@ -414,16 +419,17 @@
   <!-- 设置 -->
   <section class="view" id="view-settings" hidden>
     <div id="vaultWarning" class="banner" hidden><span data-l="zh">账号读取失败，请重新加载或从备份恢复。</span><span data-l="en">Couldn’t read saved accounts. Reload or restore a backup.</span></div>
-    <div class="card setlist">
+    <div class="card setlist" id="pushList">
       <div class="set">
-        <div class="txt"><b data-l="zh">状态变化时通知</b><b data-l="en">Notify on status changes</b></div>
-        <label class="switch"><input type="checkbox" id="notify" aria-label="状态变化时通知" data-en-aria-label="Notify on status changes"><i></i></label>
+        <div class="txt"><b data-l="zh">桌面通知</b><b data-l="en">Desktop notifications</b></div>
+        <span class="small muted" id="notifyResult" aria-live="polite"></span>
+        <label class="switch"><input type="checkbox" id="notify" aria-label="桌面通知" data-en-aria-label="Desktop notifications"><i></i></label>
       </div>
       <div class="set push-row">
         <div class="txt">
           <div class="push-title">
-            <b data-l="zh">微信提醒</b><b data-l="en">WeChat alerts</b>
-            <button class="link" aria-label="关于微信提醒" data-en-aria-label="About WeChat alerts" aria-describedby="wechatTip">ⓘ</button>
+            <b data-l="zh">微信</b><b data-l="en">WeChat</b>
+            <button class="link" aria-label="关于微信" data-en-aria-label="About WeChat" aria-describedby="wechatTip">ⓘ</button>
             <div class="push-tip" id="wechatTip" role="tooltip">
               <span data-l="zh">由第三方服务 Server酱 免费推送，不读取微信信息</span>
               <span data-l="en">Sent free by third-party ServerChan; your WeChat data isn’t read</span>
@@ -434,26 +440,12 @@
             <span id="wechatActions" hidden><button class="link" id="testLinked"></button> · <button class="link" id="unlinkPush"></button></span>
           </div>
         </div>
-        <label class="switch"><input type="checkbox" id="pushOn" aria-label="微信提醒" data-en-aria-label="WeChat alerts" aria-describedby="wechatStatus"><i></i></label>
+        <label class="switch"><input type="checkbox" id="pushOn" aria-label="微信" data-en-aria-label="WeChat" aria-describedby="wechatStatus"><i></i></label>
         <input class="push-input" id="sendKey" type="password" autocomplete="off" placeholder="粘贴页面上的 SendKey" data-en-placeholder="Paste the SendKey from the page" aria-label="粘贴页面上的 SendKey" data-en-aria-label="Paste the SendKey from the page" hidden>
       </div>
-      <div class="set push-row">
-        <div class="txt">
-          <div class="push-title">
-            <b data-l="zh">其他推送方式</b><b data-l="en">Other push options</b>
-            <button class="link" aria-label="关于其他推送方式" data-en-aria-label="About other push options" aria-describedby="otherTip">ⓘ</button>
-            <div class="push-tip" id="otherTip" role="tooltip">
-              <span data-l="zh">iPhone 通知用 Bark，手机 App 通知用 ntfy，企业微信群用群机器人；自定义地址会收到 JSON（title、text）。内容为刊名和状态。</span>
-              <span data-l="en">iPhone uses Bark, phone app uses ntfy, WeCom uses a group bot; a custom URL receives JSON (title, text). Alerts contain the journal and status.</span>
-            </div>
-          </div>
-          <div class="small muted" id="otherStatus" aria-live="polite">
-            <span id="otherResult"></span><button class="link" id="testOther" hidden></button>
-          </div>
-        </div>
-        <select id="pushKind" aria-label="其他推送方式" data-en-aria-label="Other push options" aria-describedby="otherStatus"></select>
-        <input class="push-input" id="pushKey" type="password" autocomplete="off" hidden>
-      </div>
+    </div>
+
+    <div class="card setlist">
       <div class="set">
         <div class="txt"><b data-l="zh">查询频率</b><b data-l="en">Check frequency</b></div>
         <select id="freq" aria-label="查询频率" data-en-aria-label="Check frequency"></select>
