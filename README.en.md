@@ -42,7 +42,9 @@
 
 Also supported are The BMJ, Wolters Kluwer, AMS, SIAM, AGU, ASM, GSA, A&A, Inderscience, Editorial System, Dove Medical Press, TCCT (Chinese Control Conference), EasyChair, SciELO and Duke UP.
 
-**Not yet supported** CNKI, Magtech
+**In testing** CNKI
+
+**Not yet supported** Magtech
 
 ### How to connect
 

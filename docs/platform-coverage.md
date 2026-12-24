@@ -4,7 +4,7 @@
 
 最后更新：2026-12-23（1.6.0）
 
-**对外只说两种：支持、暂不支持。**「验证情况」只给自己看，用来决定宣传时点不点名、出问题先查哪里，不出现在网站和扩展里。
+**对外只说三种：支持、测试中、暂不支持。**「验证情况」只给自己看，用来决定宣传时点不点名、出问题先查哪里，不出现在网站和扩展里。
 
 ## 一、支持
 
@@ -52,6 +52,8 @@
 
 还支持 The BMJ、Wolters Kluwer、AMS、SIAM、AGU、ASM、GSA、A&A、Inderscience、Editorial System、Dove Medical Press、TCCT（中国控制会议）、EasyChair、SciELO 和 Duke UP。
 
+**测试中**　知网
+
 **暂不支持**　玛格泰克
 
 Sage、Oxford、Cambridge、The BMJ、SciELO 和 Duke UP 限使用 ScholarOne 的期刊。PLOS、Cell Press 和 Wolters Kluwer 限使用 Editorial Manager 的期刊。
@@ -76,7 +78,7 @@ Sage、Oxford、Cambridge、The BMJ、SciELO 和 Duke UP 限使用 ScholarOne �
 
 改了这份清单，同步改这几处：
 
-- 官网 `site/index.html` 的 `#support`：20 张出版社卡（按上面分组顺序）、下方 13 个标识和暂不支持一行。
+- 官网 `site/index.html` 的 `#support`：20 张出版社卡（按上面分组顺序）、下方 13 个标识和测试中、暂不支持一行。
 - 扩展首次引导、账号页「添加平台」和反馈下拉框共用 `lib/view.js` 的 12 家主要出版社：IEEE、Elsevier、Springer Nature、Science、Frontiers、Wiley、MDPI、Taylor & Francis、ACS、PNAS、AIP、APS；其余按「会议」和「更多平台」分组。
 - `README.md`、`README.en.md`（官网分组、连接方法、期刊限制）。
 - 商店介绍 `dist/chrome-store/listing.md`、`dist/edge-store/listing.md`（含权限说明，暂不支持清单与网站一致）。
