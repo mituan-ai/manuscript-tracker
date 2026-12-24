@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { prepareItems, isActive, showInPopup, needsYou, canNotify, FILTERS } from '../lib/view.js';
-import { newItems } from '../lib/backup.js';
+import { newItems, restoreItems } from '../lib/backup.js';
 import { toMarkdown } from '../ui/common.js';
 import { getLang, setLang } from '../lib/i18n.js';
 
@@ -24,6 +24,43 @@ const { applyResults, migrateInterval, INTERVALS, setManualEnd } = await import(
 
 const DAY = 86400000;
 const item = (id, status, extra = {}) => ({ key: `scholarone:tii:${id}`, platform: 'scholarone', manuscriptId: id, status, ...extra });
+
+test('站点大小写不同的旧稿只显示一条，升级保留已读、手动结束和归属，不重报新稿', async () => {
+  const status = 'Under Review', submittedAt = Date.now();
+  const row = (site) => item('S-42', status, { key: 'scholarone:' + site + ':S-42', site, submittedAt,
+    venue: (site === 'sample-j' ? '' : 'IEEE ') + 'Example Journal' });
+  const a = row('sample-j'), b = row('SAMPLE-J');
+  const manualEnd = { stage: 'accepted', status, at: 4 };
+  mem.items = {
+    [a.key]: { ...a, firstSeenAt: 1, lastSeenAt: 3, owners: [{ accountId: 'a' }], manualEnd },
+    [b.key]: { ...b, firstSeenAt: 2, lastSeenAt: 5, owners: [{ accountId: 'b' }], unseen: true, unlinked: ['S-41'] },
+    'rex:42': { ...b, platform: 'rex', key: 'rex:42' },
+  };
+  assert.deepEqual(prepareItems(mem.items).map((i) => i.key), [a.key]);
+  const { migrateS1 } = await import('../adapters/scholarone.js');
+  const paused = { [b.key]: b, 'rex:42': { platform: 'rex', status, removedWith: b.key } };
+  const restored = restoreItems({}, { removedItems: paused, items: { [a.key]: a } }, new Set(['rex', 'scholarone']), {});
+  assert.deepEqual(restored.add, {});
+  assert.equal(restored.removedItems['rex:42'].removedWith, a.key);
+  migrateS1({}, paused, {}, {}, {});
+  assert.ok(paused[a.key]);
+  assert.equal(paused['rex:42'].removedWith, a.key);
+  migrateS1(mem.items, {}, {}, {}, {});
+  assert.deepEqual(await applyResults([a], { firstRun: false }), []);
+  assert.deepEqual(Object.keys(mem.items).sort(), ['rex:42', a.key]);
+  const merged = mem.items[a.key];
+  assert.equal(merged.firstSeenAt, 1);
+  assert.ok(!merged.unseen);
+  assert.deepEqual(merged.manualEnd, manualEnd);
+  assert.deepEqual(merged.unlinked, ['S-41']);
+  assert.deepEqual(merged.owners.map((o) => o.accountId).sort(), ['a', 'b']);
+  mem.items = { [b.key]: b };
+  migrateS1(mem.items, {}, {}, {}, {});
+  assert.deepEqual(await applyResults([a], { firstRun: false }), []);
+  assert.deepEqual(Object.keys(mem.items), [a.key]);
+  assert.equal(prepareItems({ [a.key]: a, other: row('different'), server: { ...row('mc03/sample-j'), venue: 'Other Journal' } }).length, 3);
+  mem.items = {};
+});
 
 test('首次查询只入库，不提醒', async () => {
   const ch = await applyResults([item('A', 'Under Review'), item('B', 'Reject', { decidedAt: Date.now() - 100 * DAY })], { firstRun: true });

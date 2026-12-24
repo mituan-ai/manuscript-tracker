@@ -8,6 +8,7 @@ import { B } from '../lib/i18n.js';
 import { throwIfDown } from '../lib/http.js';
 import { fetchViaTab } from '../lib/worker.js';
 import { parseDate, stageOf, STAGES } from '../lib/normalize.js';
+import { s1SiteKey } from '../lib/hosts.js';
 
 const ORIGIN = 'https://ieee.submission.researchexchange.com';
 const USER_URL = `${ORIGIN}/api/rex/v2/user`;
@@ -230,7 +231,8 @@ async function readDashboard(ctx, data) {
     const r = await ctx.request(`${ORIGIN}/api/rex/v2/journals/tenant/2/journal/${jid}`, { headers: { Accept: 'application/json' } }).catch(() => null);
     try {
       const j = JSON.parse(r?.text || '');
-      if (j.siteName) siteOf[jid] = { site: j.siteName, name: it.venue };
+      const site = s1SiteKey(j.siteName);
+      if (site) siteOf[jid] = { site, name: it.venue };
     } catch {}
   }
   const sites = [...new Set(s1.map((it) => siteOf[it.extra.journalId]?.site).filter(Boolean))];

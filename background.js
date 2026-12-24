@@ -2,7 +2,7 @@
 // 定时调度各平台适配器，合并结果，状态变化时发通知。
 
 import rex, { currentOwner } from './adapters/rex.js';
-import scholarone, { sameSessionLogin, scholaroneReadStatus } from './adapters/scholarone.js';
+import scholarone, { migrateS1, sameSessionLogin, scholaroneReadStatus } from './adapters/scholarone.js';
 import paperplaza, { css, ras } from './adapters/paperplaza.js';
 import tcct from './adapters/tcct.js';
 import emsubmit, { emSignedIn } from './adapters/emsubmit.js';
@@ -33,13 +33,13 @@ import { siteOf, listUrl, NATIVE_HOSTS } from './lib/scan.js';
 import { EM_CLASSIC, classicCode, classicPageCode, classicIdentityCode, emAccount, emOrigins, readEmIdentity } from './lib/em-login.js';
 import { isSubmitUrl, manuscriptIdOf } from './lib/em-match.js';
 import { emSite, migrateEm } from './lib/em.js';
-import { s1SiteOf, parseS1Site, S1_SITE, s1Ungranted, PERMISSION, SITE_PERMISSION, SESSION_SITES, LOGIN_PERMISSION, platformOrigins, queryOrigins, connectionOrigins, pxpSite, PXP_SITE, pxpNeedsGrant, pxpPattern, ORCID_PERMISSION, SIAM_PERMISSION, MSUBMIT_PERMISSION, orcidKeyOf, orcidReturnOf, nestorJournal, emJournal, emJournalCode } from './lib/hosts.js';
+import { s1Sites, s1SiteOf, parseS1Site, S1_SITE, s1Ungranted, PERMISSION, SITE_PERMISSION, SESSION_SITES, LOGIN_PERMISSION, platformOrigins, queryOrigins, connectionOrigins, pxpSite, PXP_SITE, pxpNeedsGrant, pxpPattern, ORCID_PERMISSION, SIAM_PERMISSION, MSUBMIT_PERMISSION, orcidKeyOf, orcidReturnOf, nestorJournal, emJournal, emJournalCode } from './lib/hosts.js';
 import { noteOrcidUse, orcidInfo } from './lib/orcid.js';
 import { extract } from './lib/dom.js';
 import { credentialOriginOk, sleep, request, trackedRequest, formWith } from './lib/http.js';
 import { supportsOwners, loginOwner, emLogin, setEmLogin, accountView, mergeOwners } from './lib/accounts.js';
 import { confirmedLogin } from './lib/rotation.js';
-import { removeAccount, CRED_ID, getCredential, getCredentials, credentialRows, sameLogin, setCredential, removeCredential, credentialSummary, getTrackIds, readVault, updateVault, clearVault } from './lib/vault.js';
+import { removeAccount, CRED_ID, getCredential, getCredentials, s1Credentials, credentialRows, sameLogin, setCredential, removeCredential, credentialSummary, getTrackIds, readVault, updateVault, clearVault } from './lib/vault.js';
 import { saveTracking, trackingLines, trackingUrl, stripTrackingUrls } from './lib/tracking.js';
 import { sealBackup, openBackup, mergeVault, cleanVault, cleanSettings, strArr, isObj, restoreAccounts, restoreItems } from './lib/backup.js';
 import { withTimeout } from './lib/timeout.js';
@@ -506,13 +506,17 @@ async function migrate() {
   });
   // 一次写回，避免旧网站和新期刊同时刷新同一篇。
   await serial(async () => {
-    const { items = {}, 'state:web': web = {}, 'state:aip': aip = {} } = await chrome.storage.local.get(['items', 'state:web', 'state:aip']);
+    const { items = {}, removedItems = {}, removedAccounts = {}, 'state:scholarone': s1 = {}, 'state:rex': rexState = {},
+      'state:web': web = {}, 'state:aip': aip = {} } = await chrome.storage.local.get(
+      ['items', 'removedItems', 'removedAccounts', 'state:scholarone', 'state:rex', 'state:web', 'state:aip']);
+    migrateS1(items, removedItems, removedAccounts, s1, rexState);
     for (const it of Object.values(items)) if (it.platform === 'rex') mergeOwners(it, []);
     rekeyLegacy(items);
     await stripTrackingUrls(items);
     const em = migrateEm(items, web);
     const moved = migrateEjp(items, web, aip);
-    await chrome.storage.local.set({ items, ...((em || moved) && { 'state:web': web }), ...(moved && { 'state:aip': aip }) });
+    await chrome.storage.local.set({ items, removedItems, removedAccounts, 'state:scholarone': s1, 'state:rex': rexState,
+      ...((em || moved) && { 'state:web': web }), ...(moved && { 'state:aip': aip }) });
   });
   // 0.8.1 及以前断开的平台（connected 是 false，从没连接过的没有这一项）：打开它的页面时不再自动连上
   for (const id of Object.keys(SESSION_SITES)) await updatePlatformState(id, (st) => (st.connected === false && st.off === undefined ? { ...st, off: true } : st));
@@ -1253,12 +1257,13 @@ async function saveCaptured(c) {
     // 默认的 ScholarOne 账号是 IEEE 期刊用的（在 IEEE 卡里）：别的出版社的期刊（Wiley、Taylor & Francis……）上的登录
     // 存成这本期刊自己的账号，免得没投过 IEEE 的人在 IEEE 卡里看到自己的账号
     await rememberS1Name(c.site, c.journal);
-    const own = creds[`scholarone:${c.site}`];
+    const own = s1Credentials(creds, c.site);
+    const saved = own.find((x) => sameLogin(x, c));
     const shared = !c.site.includes('/') && await isIeeeS1Site(c.site);
     // 仍按原范围保存。新增的单刊登录不覆盖默认账号，也不把它的密码发给其他刊。
     const knownDefault = credentialRows(creds.scholarone).some((x) => sameLogin(x, c) && x.password === c.password);
-    if (!shared || credentialRows(own).some((x) => sameLogin(x, c)) || (!knownDefault && (creds.scholarone || own)))
-      id = `scholarone:${c.site}`;
+    if (!shared || saved || (!knownDefault && (creds.scholarone || own.length)))
+      id = saved?.id || `scholarone:${c.site}`;
   } else if (c.platform === 'aip') id = `aip:${c.site}`; // 各期刊账号分开：记在这本期刊上，不当通用账号
   const cur = creds[id];
   const changed = cur?.rejected || !(cur && cur.username === c.username && cur.password === c.password);
@@ -1672,6 +1677,10 @@ async function webPages({ pages = {} }) {
 /** 密码被拒的期刊（ScholarOne、AIP 各期刊分开记）：只算现在仍在用被拒那个账号的（改了密码、删了账号的不算）。记号是「账号 id@保存时间」，和适配器里的一致。 */
 function rejectedSites(platform, rejected, creds) {
   return Object.entries(rejected || {}).filter(([site, stamp]) => {
+    if (platform === 'scholarone') {
+      const rows = s1Credentials(creds, site);
+      if (rows.length) return rows.some((c) => stamp === `${c.id}@${c.savedAt}`);
+    }
     if (platform === 'aip' && pxpNeedsGrant(site) && !creds['aip:' + site]) return false;
     const id = creds[`${platform}:${site}`] ? `${platform}:${site}` : platform;
     return creds[id] && stamp === `${id}@${creds[id].savedAt}`;
@@ -1709,8 +1718,8 @@ async function uiState() {
   const all = Object.fromEntries(entries);
   const { settings, 'state:aip': journals, 'state:scholarone': s1, 'state:rex': rexState, 'state:tcct': tcctState } = all;
   const creds = await credentialSummary(vault);
-  const ownSites = Object.keys(creds.creds).filter((k) => k.startsWith('scholarone:')).map((k) => k.slice(11));
-  const discovered = [...new Set([...(rexState.sites || []), ...Object.keys(s1.tokens || {}), ...ownSites])];
+  const ownSites = Object.keys(creds.creds).filter((k) => k.startsWith('scholarone:')).map((k) => k.slice(11).toLowerCase());
+  const discovered = s1Sites([...(rexState.sites || []), ...Object.keys(s1.tokens || {}), ...ownSites]);
   const clues = makeS1Clues({ rex: rexState, chosen: s1.families, manual: settings.scholaroneSites, items: all.items, names: s1.names });
   const defaultSites = [...new Set([...discovered, ...(settings.scholaroneSites || [])])]
     .filter((site) => !site.includes('/') && familyOfS1(site, clues).id === 'ieee');
@@ -1727,7 +1736,7 @@ async function uiState() {
       if (st === s1) {
         // 与 getCredentials 一致，单刊已有同名登录时不再用默认账号查该刊。
         const sites = id === 'scholarone' ? defaultSites.filter((site) =>
-          !credentialRows(creds.creds['scholarone:' + site]).some((x) => sameLogin(x, c))) : [id.slice(11)];
+          !s1Credentials(creds.creds, site).some((x) => sameLogin(x, c))) : [id.slice(11).toLowerCase()];
         const status = scholaroneReadStatus(s1, sites, { id, ...c });
         c.confirmed ||= status === 'ok';
         c.rejected = status === 'rejected';
