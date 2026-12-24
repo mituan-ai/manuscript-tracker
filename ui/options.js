@@ -11,6 +11,7 @@ import { ejpSession } from '../lib/view.js';
 import { deleteVaultDatabase } from '../lib/vault.js';
 import { withTimeout } from '../lib/timeout.js';
 import { DEFAULT_SETTINGS, INTERVALS } from '../lib/store.js';
+import { sendWeChatTest } from '../lib/push.js';
 import { MIN_PASSWORD } from '../lib/backup.js';
 import { parseIds, trackingKeys } from '../lib/tracking.js';
 import { classicPageCode, emAccount, emOrigins } from '../lib/em-login.js';
@@ -1323,6 +1324,7 @@ function renderSettings() {
   $('#copyMd').disabled = $('#downloadMd').disabled = !state || state.storageErrors?.includes('items');
   $('#backupExport').disabled = !!state?.vaultError;
   $('#notify').checked = s.notify;
+  renderPush();
   $('#capture').checked = s.captureLogins;
   setHtml($('#freq'), INTERVALS.map((m) => `<option value="${m}">${freqLabel(m)}</option>`).join(''));
   $('#freq').value = String(s.interval);
@@ -1335,11 +1337,13 @@ function renderSettings() {
 async function saveSetting(patch, msg = L('已保存', 'Saved')) {
   const r = await send('ui:saveSettings', { patch });
   if (!r?.ok) {
-    renderSettings();
-    return toast(L('保存失败', 'Save failed'));
+    if (patch.push) flashPush(L('保存失败', 'Save failed'));
+    else toast(L('保存失败', 'Save failed'));
+    return renderSettings();
   }
   if (state) state.settings = r.settings;
-  toast(msg);
+  if (patch.push) renderPush();
+  if (msg) toast(msg);
 }
 
 async function renderLogs() {
@@ -1481,6 +1485,74 @@ $('#refreshAll').addEventListener('click', async () => {
 });
 
 $('#notify').addEventListener('change', (e) => saveSetting({ notify: e.target.checked }, e.target.checked ? L('已开启通知', 'Notifications on') : L('已关闭通知', 'Notifications off')));
+const pushOn = $('#pushOn');
+let wechatLink, pushMessage, pushTimer;
+
+function flashPush(message) {
+  clearTimeout(pushTimer);
+  pushMessage = message;
+  pushTimer = setTimeout(() => {
+    pushMessage = '';
+    renderPush();
+  }, 4000);
+}
+
+function renderPush() {
+  const { on, key } = state?.settings.push || DEFAULT_SETTINGS.push;
+  const manual = on && !key && wechatLink === 'manual';
+  const waiting = on && !key && wechatLink === 'waiting';
+  pushOn.disabled = !state;
+  pushOn.checked = !!(on && (key || manual || waiting));
+  if (on && key && !$('#view-settings').hidden && (wechatLink === 'sent' || wechatLink === 'failed')) {
+    flashPush(wechatLink === 'sent' ? L('已绑定，测试消息已发送', 'Linked. Test message sent')
+      : L('已绑定，测试消息未能发送', 'Linked, but the test message didn’t send'));
+    wechatLink = undefined;
+    chrome.storage.session.remove('wechatLink');
+  }
+  const text = pushMessage || (waiting ? L('请用微信扫码 ', 'Scan with WeChat ') : manual ? L('未能自动绑定 ', 'Couldn’t link automatically ') : '');
+  const actions = on && key && !pushMessage;
+  $('#wechatText').textContent = text;
+  $('#wechatCancel').hidden = !waiting && !manual;
+  $('#wechatActions').hidden = !actions;
+  $('#wechatSub').hidden = !text && !actions;
+  $('#sendKey').hidden = !manual;
+}
+
+chrome.storage.session.get('wechatLink').then((data) => {
+  wechatLink = data.wechatLink;
+  renderPush();
+});
+pushOn.addEventListener('change', async () => {
+  pushMessage = '';
+  if (!pushOn.checked || state.settings.push.key) return saveSetting({ push: { on: pushOn.checked } }, null);
+  const granted = await chrome.permissions.request({ origins: ['https://sct.ftqq.com/*', 'https://sctapi.ftqq.com/*'] }).catch(() => false);
+  if (!granted) {
+    flashPush(L('需要允许访问才能绑定', 'Allow access to link WeChat'));
+    return renderPush();
+  }
+  await send('ui:linkWeChat');
+});
+const unlinkPush = () => saveSetting({ push: { on: false, key: '' } }, null);
+$('#wechatCancel button').textContent = L('取消', 'Cancel');
+$('#wechatCancel button').addEventListener('click', unlinkPush);
+$('#sendKey').addEventListener('paste', (e) => {
+  e.preventDefault();
+  const key = e.clipboardData.getData('text').trim();
+  if (/^SCT\S+$/.test(key)) send('ui:linkWeChat', { key });
+});
+$('#unlinkPush').textContent = L('解除绑定', 'Unlink');
+$('#unlinkPush').addEventListener('click', unlinkPush);
+$('#testLinked').textContent = L('发送测试', 'Send test');
+$('#testLinked').addEventListener('click', async (e) => {
+  const { push } = state.settings;
+  e.target.disabled = true;
+  const sent = await sendWeChatTest(push);
+  e.target.disabled = false;
+  if (pushOn.checked && state?.settings.push.key === push.key) {
+    flashPush(sent ? L('测试消息已发送', 'Test message sent') : L('测试消息未能发送', 'Test message didn’t send'));
+    renderPush();
+  }
+});
 $('#capture').addEventListener('change', (e) => saveSetting({ captureLogins: e.target.checked }));
 $('#freq').addEventListener('change', async (e) => {
   const m = Number(e.target.value);
@@ -1615,6 +1687,14 @@ const syncLangSetting = () => send('ui:saveSettings', { patch: { lang: currentLa
 
 let timer, logTimer;
 chrome.storage.onChanged.addListener((changes) => {
+  if (changes.wechatLink) {
+    wechatLink = changes.wechatLink.newValue;
+    return renderPush();
+  }
+  if (state && changes.settings?.newValue?.push) {
+    state.settings = changes.settings.newValue;
+    renderPush();
+  }
   // 查询的每一步都会写一条运行日志：这种变化只刷新展开着的日志，不重绘整个面板（否则查询期间每秒重建一两次期刊卡片，会闪）
   if (onlyLogs(changes)) {
     if (!$('#view-settings').hidden && $('#logsBox').open) {
