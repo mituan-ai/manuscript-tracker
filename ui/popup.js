@@ -8,7 +8,7 @@ import { ejpFamily } from '../lib/ejp.js';
 import { isNatureSpd } from '../lib/nature.js';
 import { pagesSummary, pagePlatform } from '../lib/report.js';
 import { classicCode, emOrigins } from '../lib/em-login.js';
-import { scanPage, siteOf, originPattern, NATIVE_HOSTS } from '../lib/scan.js';
+import { isCbpt, scanPage, siteOf, originPattern, NATIVE_HOSTS } from '../lib/scan.js';
 import { MSTRACK, S1_HOST, s1SiteOf, s1NeedsGrant, s1Pattern, SESSION_SITES, UNSUPPORTED_SITES, publisherOfPage, platformOrigins, connectionOrigins, sessionSiteOf, esJournal, pxpSite, pxpNeedsGrant, pxpPattern, isSiam, ORCID_PERMISSION } from '../lib/hosts.js';
 import { ojsSite } from '../lib/ojs.js';
 
@@ -266,12 +266,12 @@ async function detectHere(s) {
   let rows = uniqueRows(scans.flatMap((x) => x.rows));
   const folderList = scans.flatMap((x) => x.folders);
   let truncated = scans.some((x) => x.truncated);
-  if (!rows.length && folderList.length) {
-    // 文件夹菜单页：在页面里打开各个稿件文件夹（同源请求，用的是你当前的登录）
+  if (folderList.length && (!rows.length || isCbpt(host))) {
+    // 腾云的菜单和当前稿件表在同一页。用当前登录打开其余同源文件夹，合并去重。
     const pages = await readTab(tab.id, (urls) => Promise.all(urls.map((u) => fetch(u, { credentials: 'include' }).then(async (r) => ({ url: r.url, html: await r.text() })).catch(() => null))), [folderList.map((f) => f.url)]).catch(() => []);
     const lists = (pages || []).filter(Boolean).map((page) => parse(page.html, page.url));
     truncated ||= lists.some((x) => x.truncated);
-    rows = uniqueRows(lists.flatMap((x) => x.rows));
+    rows = uniqueRows([...rows, ...lists.flatMap((x) => x.rows)]);
   }
   const tracked = s.web.find((w) => w.site === siteOf(tab.url));
   if (!rows.length) {

@@ -17,7 +17,11 @@
   function check() {
     if (sent >= 5) return;
     const cmt = location.hostname === 'cmt3.research.microsoft.com' && document.querySelector('#authorSubmissionsList');
-    const grids = [...(cmt || document).querySelectorAll('table, [role=table], [role=grid]')];
+    // 腾云同名稿件弹窗也有“稿号、当前阶段”，只传作者列表和识别角色、文件夹所需的标题。
+    const cbpt = location.hostname.endsWith('.cbpt.cnki.net');
+    const scope = cbpt ? document.querySelector('.workTable_main') : cmt || document;
+    if (!scope) return;
+    const grids = [...scope.querySelectorAll('table, [role=table], [role=grid]')];
     if (!grids.length || (!cmt && !grids.some((g) => HINT.test(g.textContent)))) return;
     // 内容没变就不重复发送（单页应用会反复改动页面）
     const sig = grids.map((g) => g.textContent).join('\n');
@@ -27,13 +31,18 @@
     // 仅取识别所需的标题和表格。嵌入框架还带上外层工作台标题，避免误收审稿任务。
     const headings = (d) => [d.title, ...[...d.querySelectorAll('h1, h2, .title')].map((el) => el.textContent)].join(' ');
     const title = document.createElement('h1');
-    title.textContent = headings(document) + (window === top ? '' : ' ' + headings(top.document));
+    title.textContent = cbpt ? document.querySelector('h1')?.textContent : headings(document) + (window === top ? '' : ' ' + headings(top.document));
     let tables = grids.filter((g) => !g.parentElement.closest('table, [role=grid], [role=table]')).map((g) => g.outerHTML).join('');
     if (cmt) {
       const conference = document.createElement('span');
       conference.id = 'conferenceDropdownMenuButton';
       conference.textContent = document.getElementById(conference.id)?.textContent || '';
       tables = conference.outerHTML + '<div id="authorSubmissionsList">' + tables + '</div>';
+    }
+    if (cbpt) {
+      const folder = document.createElement('h2');
+      folder.textContent = document.querySelector('h2')?.textContent || '';
+      tables = folder.outerHTML + tables;
     }
     const html = title.outerHTML + tables;
     chrome.runtime.sendMessage({ type: 'tracker:webpage', html }).then((r) => {

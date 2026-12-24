@@ -8,6 +8,7 @@ import { chromium } from 'playwright-core';
 import { readNotes } from '../../adapters/openreview.js';
 import { readDashboard } from '../../adapters/tandf.js';
 import { naturePage } from '../../test/nature-page.mjs';
+import { authorPage, revision, site as cbptSite, submitted } from '../../test/cbpt-page.mjs';
 import { dove } from './dove.mjs';
 import { editorialSystem } from './editorialsystem.mjs';
 import { accountUI, manualOwners, scholarDots } from './accounts.mjs';
@@ -43,6 +44,7 @@ try {
   manifest.host_permissions.push(...frontiersOrigins, 'https://easychair.org/*', ...inderscienceOrigins);
   manifest.host_permissions.push('https://cts.sciencemag.org/*', 'https://www.editorialsystem.com/*');
   manifest.host_permissions.push('https://journals.example/*', 'https://www.dovepress.com/*');
+  manifest.host_permissions.push('https://' + cbptSite + '/*');
   writeFileSync(join(extension, 'manifest.json'), JSON.stringify(manifest));
   const launch = () => chromium.launchPersistentContext('', {
     headless: true, executablePath: browserPath(),
@@ -115,6 +117,40 @@ try {
   await sw.evaluate(() => chrome.storage.local.remove('items'));
   console.log('✓ 单账号详情仅增加不再追踪，设置按需显示，备份后逐篇恢复');
   await ojs({ ctx, sw, send, waitUntil, idle });
+  {
+    const tab = await ctx.newPage();
+    const pages = { [submitted]: authorPage([['DEMO-1', '外审专家审回']]), [revision]: authorPage([['DEMO-2', '退改']], 1, '待修改稿件') };
+    await tab.route('https://' + cbptSite + '/**', (route) => route.fulfill({ contentType: 'text/html; charset=utf-8', body: pages[route.request().url()] }));
+    await tab.goto(submitted);
+    const id = await sw.evaluate(async (url) => (await chrome.tabs.query({ url })).at(0).id, submitted);
+    await p.goto(base + 'popup.html');
+    await p.evaluate(async (tab) => {
+      chrome.tabs.query = async () => [tab];
+      await import('./popup.js?cbpt');
+    }, { id, url: submitted });
+    await p.waitForSelector('#hereAdd');
+    assert.equal(await p.inputValue('#hereJournal'), '示例学报');
+    await p.click('#hereAdd');
+    await p.waitForSelector('#here .slim');
+    const statuses = async () => Object.values((await send('state')).items).filter((it) => it.site === cbptSite).map((it) => it.status).sort();
+    assert.deepEqual(await statuses(), ['外审专家审回', '退改']);
+    await sw.evaluate((pages) => {
+      globalThis.beforeCbpt = globalThis.fetch;
+      globalThis.fetch = async (url) => Object.defineProperty(new Response(pages[url]), 'url', { value: url });
+    }, { ...pages, [submitted]: authorPage([['DEMO-1', '等待责编处理']]) });
+    await send('refresh', { id: 'web' });
+    await idle();
+    assert.deepEqual(await statuses(), ['等待责编处理', '退改']);
+    pages[submitted] = authorPage([['DEMO-1', '终审']]);
+    await tab.reload();
+    await waitUntil(async () => (await statuses()).includes('终审'), () => '腾云重开列表未更新');
+    assert.deepEqual(await statuses(), ['终审', '退改']);
+    await sw.evaluate(() => { globalThis.fetch = globalThis.beforeCbpt; delete globalThis.beforeCbpt; });
+    await tab.close();
+    await send('webRemove', { site: cbptSite });
+    await open('settings');
+    console.log('✓ 知网腾云弹窗合并已投稿件和待修改稿件，后台重读更新状态');
+  }
   await classicEm({ ctx, sw, p, open, send, waitUntil, idle });
   // 新版 EM 同域的旧作者菜单仍走通用识别。这里让浏览器实际分发标签页事件、注入登录脚本。
   const emSite = 'https://submit.editorialmanager.com';
