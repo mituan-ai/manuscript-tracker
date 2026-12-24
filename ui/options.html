@@ -243,7 +243,7 @@
     .set .sub span:not(:first-child) { white-space: nowrap; }
     .wechat-title { display: flex; align-items: center; gap: 4px; position: relative; }
     .wechat-title button.link { width: 20px; height: 20px; font-weight: 400; color: var(--muted); }
-    #wechatTip { position: absolute; top: 100%; left: 0; z-index: 1; width: min(280px, 100%); padding: 8px 12px; font-size: 12.5px;
+    #wechatTip { position: absolute; top: 100%; left: 0; z-index: 1; width: max-content; max-width: min(340px, 100vw - 48px); padding: 8px 12px; font-size: 12.5px;
                  background: var(--card-solid); border: 1px solid var(--line-strong); border-radius: 8px; }
     .wechat-title button:not(:hover, :focus) + #wechatTip { display: none; }
     #sendKey { display: block; max-width: 320px; margin-top: 8px; }
@@ -412,13 +412,13 @@
             <b data-l="zh">微信提醒</b><b data-l="en">WeChat alerts</b>
             <button class="link" aria-label="关于微信提醒" data-en-aria-label="About WeChat alerts" aria-describedby="wechatTip">ⓘ</button>
             <div id="wechatTip" role="tooltip">
-              <span data-l="zh">稿件提醒经免费的第三方推送服务 Server酱 发到你的微信。扫码只为获取推送地址，插件不读取你的微信信息。可随时解除绑定。</span>
-              <span data-l="en">Alerts reach WeChat through ServerChan, a free third-party push service. Scanning only gets a push address; the extension doesn’t read your WeChat data. Unlink anytime.</span>
+              <span data-l="zh">由第三方服务 Server酱 免费推送，不读取微信信息</span>
+              <span data-l="en">Sent free by third-party ServerChan; your WeChat data isn’t read</span>
             </div>
           </div>
           <div class="sub" id="wechatSub" aria-live="polite">
             <span id="wechatText"></span><span id="wechatCancel" hidden>· <button class="link"></button></span>
-            <span id="wechatActions" hidden>· <button class="link" id="testLinked"></button> · <button class="link" id="unlinkPush"></button></span>
+            <span id="wechatActions" hidden><button class="link" id="testLinked"></button> · <button class="link" id="unlinkPush"></button></span>
           </div>
           <input id="sendKey" type="password" autocomplete="off" placeholder="粘贴 SendKey" data-en-placeholder="Paste SendKey" aria-label="粘贴 SendKey" data-en-aria-label="Paste SendKey" hidden>
         </div>

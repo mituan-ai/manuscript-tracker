@@ -337,8 +337,7 @@ async function linkWeChat(key) {
       if (clearing || attempt !== linkAttempt) return;
       if (Date.now() >= end) break;
       try {
-        const notice = L('mituan 投稿追踪：用微信扫码后即可接收稿件提醒，提醒由「方糖」服务号发送，完成后此页自动关闭',
-          'mituan Manuscript Tracker: scan with WeChat to get manuscript alerts from the “方糖” account. This page closes when done.');
+        const notice = L('mituan 投稿追踪：扫码后自动完成绑定', 'mituan Manuscript Tracker: scan to finish linking');
         const [frame] = await withTimeout(chrome.scripting.executeScript({ target: { tabId }, func: readSendKey, args: [notice] }), 2000);
         key = frame?.result;
         if (key) break;

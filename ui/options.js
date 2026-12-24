@@ -1509,12 +1509,12 @@ function renderPush() {
     wechatLink = undefined;
     chrome.storage.session.remove('wechatLink');
   }
-  let text = L('稿件状态变化时发到你的微信', 'Send status changes to your WeChat');
-  if (waiting) text = L('请在新打开的页面用微信扫码（推送服务：Server酱）', 'Scan the code on the new page with WeChat (push service: ServerChan) ');
-  if (manual) text = L('未能自动完成绑定，请从刚打开的页面复制 SendKey ', 'Couldn’t finish automatically. Copy the SendKey from the page that opened ');
-  $('#wechatText').textContent = pushMessage || text;
+  const text = pushMessage || (waiting ? L('请用微信扫码 ', 'Scan with WeChat ') : manual ? L('未能自动绑定 ', 'Couldn’t link automatically ') : '');
+  const actions = on && key && !pushMessage;
+  $('#wechatText').textContent = text;
   $('#wechatCancel').hidden = !waiting && !manual;
-  $('#wechatActions').hidden = !on || !key || !!pushMessage;
+  $('#wechatActions').hidden = !actions;
+  $('#wechatSub').hidden = !text && !actions;
   $('#sendKey').hidden = !manual;
 }
 
