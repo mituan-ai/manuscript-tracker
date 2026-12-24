@@ -49,7 +49,7 @@ import { getWorker, isWorkerTab, onWorkerPage, onWorkerAttempt, closeAllWorkers,
 import { stageOf, STAGES, resolveItems, withWebFamilies, workId, sameSubmission, duplicatePairs, canNotify } from './lib/normalize.js';
 import { familyOf, familyOfS1, s1ProblemFamily, makeS1Clues, FAMILY_CHOICES, ACCOUNT_LABEL, PLATFORM_NAME, needsYou, problems } from './lib/view.js';
 import { L, B, loc, pair, mapB, setLang, resolveLang } from './lib/i18n.js';
-import { pushTitle, readSendKey, sendPush } from './lib/push.js';
+import { pushTitle, readSendKey, sendPush, sendWeChatTest } from './lib/push.js';
 
 // 顺序有意义：ReX 先跑，ScholarOne 才知道要查哪些站点
 const ADAPTERS = [rex, scholarone, paperplaza, css, ras, tcct, elsevier, emsubmit, iop, aps, ams, mdpi, wiley, aip, snapp, tandf, acs, openreview, nestor, frontiers, easychair, inderscience, editorialsystem, dove, science, web];
@@ -321,11 +321,15 @@ function runAll(reason) {
 let linkAttempt = 0;
 
 async function linkWeChat(key) {
+  if (key !== undefined && !/^SCT\S+$/.test(key)) return;
   const attempt = ++linkAttempt;
-  await chrome.storage.session.remove('wechatResult');
   let tabId;
   if (!key) {
-    const tab = await chrome.tabs.create({ url: 'https://sct.ftqq.com/login/' });
+    await saveSettings({ push: { on: true, key: '' } });
+    if (clearing || attempt !== linkAttempt) return;
+    await chrome.storage.session.set({ wechatLink: 'waiting' });
+    const tab = await chrome.tabs.create({ url: 'https://sct.ftqq.com/login/' }).catch(() => null);
+    if (!tab) return chrome.storage.session.set({ wechatLink: 'manual' });
     tabId = tab.id;
     const end = Date.now() + 5 * 60_000;
     for (;;) {
@@ -333,7 +337,9 @@ async function linkWeChat(key) {
       if (clearing || attempt !== linkAttempt) return;
       if (Date.now() >= end) break;
       try {
-        const [frame] = await withTimeout(chrome.scripting.executeScript({ target: { tabId }, func: readSendKey }), 2000);
+        const notice = L('mituan 投稿追踪：用微信扫码后即可接收稿件提醒，提醒由「方糖」服务号发送，完成后此页自动关闭',
+          'mituan Manuscript Tracker: scan with WeChat to get manuscript alerts from the “方糖” account. This page closes when done.');
+        const [frame] = await withTimeout(chrome.scripting.executeScript({ target: { tabId }, func: readSendKey, args: [notice] }), 2000);
         key = frame?.result;
         if (key) break;
       } catch {
@@ -343,17 +349,18 @@ async function linkWeChat(key) {
     }
   }
   if (clearing || attempt !== linkAttempt) return;
-  if (!key) return chrome.storage.session.set({ wechatResult: 'manual' });
-  const push = { on: true, kind: 'serverchan', key };
+  if (!key) return chrome.storage.session.set({ wechatLink: 'manual' });
+  const push = { on: true, key };
   await saveSettings({ push });
+  if (clearing || attempt !== linkAttempt) return;
   if (tabId) {
-    await openPanel('#settings');
+    await openPanel('#settings').catch(() => {});
     await chrome.tabs.remove(tabId).catch(() => {});
   }
-  const sent = await sendPush(push, L('mituan 投稿追踪已连上微信', 'mituan is linked to WeChat'),
-    L('稿件状态有变化时，你会在这里收到消息。', 'You’ll get a message here when a manuscript status changes.'));
+  if (clearing || attempt !== linkAttempt) return;
+  const sent = await sendWeChatTest(push);
   // 扫码时设置页可能已关闭，重新打开后也能拿到结果。
-  if (attempt === linkAttempt) await chrome.storage.session.set({ wechatResult: sent ? 'sent' : 'failed' });
+  if (attempt === linkAttempt) await chrome.storage.session.set({ wechatLink: sent ? 'sent' : 'failed' });
 }
 
 async function notifyChanges(changes) {
@@ -387,7 +394,7 @@ async function notifyChanges(changes) {
   const n = changes.length;
   const { labels } = accountView(all);
   const names = [...new Set(changes.map((c) => labels.get(c.item.key)).filter(Boolean))];
-  const mobile = pushTitle(lines, push.kind);
+  const mobile = pushTitle(lines);
   const subject = n === 1 ? L('投稿状态有变化', 'Manuscript status changed') : mobile;
   const title = names.length ? subject + ' · ' + names.join(' / ') : subject;
   if (clearing || started !== epoch) return;
@@ -1875,8 +1882,8 @@ async function onUiMessage(msg) {
     case 'ui:saveSettings': {
       const patch = msg.patch || {};
       if (patch.push) {
-        linkAttempt++; // 关掉开关或选了其他方式，取消正在等待的扫码
-        await chrome.storage.session.remove('wechatResult');
+        linkAttempt++; // 暂停、取消或解绑后，旧的扫码和测试结果作废。
+        await chrome.storage.session.remove('wechatLink');
       }
       const next = await saveSettings((s) => patch.push ? { ...patch, push: { ...s.push, ...patch.push } } : patch);
       return { ok: true, settings: next };

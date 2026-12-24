@@ -238,13 +238,16 @@
     .set .txt b { display: block; font-size: 14.5px; font-weight: 600; }
     .set .acts { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
     .set select { width: auto; min-width: 150px; }
-    .set.push { flex-wrap: wrap; row-gap: 8px; }
-    #pushSetup, #pushLinked { width: 100%; }
-    #pushSetup { display: grid; gap: 8px; }
-    #linkWeChat { justify-self: start; padding: 10px 28px; }
-    #pushSetup input { flex: 1 1 160px; min-width: 0; }
-    #pushSetup summary { width: fit-content; }
-    #pushSetup details .row { margin-top: 8px; }
+    .set .txt .sub { margin-top: 2px; font-size: 12.5px; color: var(--muted); text-wrap: balance; }
+    .set .sub button.link { font-weight: 400; }
+    .set .sub span:not(:first-child) { white-space: nowrap; }
+    .wechat-title { display: flex; align-items: center; gap: 4px; position: relative; }
+    .wechat-title button.link { width: 20px; height: 20px; font-weight: 400; color: var(--muted); }
+    #wechatTip { position: absolute; top: 100%; left: 0; z-index: 1; width: min(280px, 100%); padding: 8px 12px; font-size: 12.5px;
+                 background: var(--card-solid); border: 1px solid var(--line-strong); border-radius: 8px; }
+    .wechat-title button:not(:hover, :focus) + #wechatTip { display: none; }
+    #sendKey { display: block; max-width: 320px; margin-top: 8px; }
+    #sendKey::placeholder { color: var(--muted); }
     .set.backup-form { display: grid; gap: 8px; border-top: 0; padding-top: 0; }
     .backup-form .two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
     .backup-form .hint { font-size: 12.5px; color: var(--muted); }
@@ -403,34 +406,23 @@
         <div class="txt"><b data-l="zh">状态变化时通知</b><b data-l="en">Notify on status changes</b></div>
         <label class="switch"><input type="checkbox" id="notify" aria-label="状态变化时通知" data-en-aria-label="Notify on status changes"><i></i></label>
       </div>
-      <div class="set push">
+      <div class="set">
         <div class="txt">
-          <b data-l="zh">推送到微信</b><b data-l="en">Push to WeChat</b>
-          <span class="small muted" data-l="zh">稿件状态一变，微信马上收到</span><span class="small muted" data-l="en">Get a WeChat message when a status changes</span>
-        </div>
-        <label class="switch"><input type="checkbox" id="pushOn" aria-label="推送到微信" data-en-aria-label="Push to WeChat"><i></i></label>
-        <div id="pushSetup" class="small muted" hidden>
-          <button class="primary" id="linkWeChat"><span data-l="zh">用微信绑定</span><span data-l="en">Link WeChat</span></button>
-          <span data-l="zh">在打开的页面用微信扫码，关注「方糖 Connect」后就好了</span>
-          <span data-l="en">Scan the code on the next page with WeChat and follow “方糖 Connect”.</span>
-          <label class="row" id="pushManual" hidden>
-            <span data-l="zh">在刚打开的页面里复制 SendKey 粘贴到这里</span><span data-l="en">Copy the SendKey from the page that just opened and paste it here.</span>
-            <input id="sendKey" type="password" autocomplete="off" placeholder="SendKey">
-          </label>
-          <details>
-            <summary><span data-l="zh">其他方式</span><span data-l="en">Other ways</span></summary>
-            <div class="row">
-              <select id="pushKind" aria-label="其他方式" data-en-aria-label="Other ways"></select>
-              <input id="pushKey" type="password" autocomplete="off">
-              <button class="sm" id="pushTest"><span data-l="zh">测试</span><span data-l="en">Test</span></button>
+          <div class="wechat-title">
+            <b data-l="zh">微信提醒</b><b data-l="en">WeChat alerts</b>
+            <button class="link" aria-label="关于微信提醒" data-en-aria-label="About WeChat alerts" aria-describedby="wechatTip">ⓘ</button>
+            <div id="wechatTip" role="tooltip">
+              <span data-l="zh">提醒内容（刊名和状态）经免费的第三方推送服务 Server酱 发到你的微信。扫码只为获取推送地址，插件不读取你的微信信息。可随时解除绑定。</span>
+              <span data-l="en">Alerts (journal and status) go to WeChat through ServerChan, a free third-party push service. Scanning only gets a push address; the extension doesn’t read your WeChat data. Unlink anytime.</span>
             </div>
-          </details>
+          </div>
+          <div class="sub" id="wechatSub" aria-live="polite">
+            <span id="wechatText"></span><span id="wechatCancel" hidden>· <button class="link"></button></span>
+            <span id="wechatActions" hidden>· <button class="link" id="testLinked"></button> · <button class="link" id="unlinkPush"></button></span>
+          </div>
+          <input id="sendKey" type="password" autocomplete="off" placeholder="粘贴 SendKey" data-en-placeholder="Paste SendKey" aria-label="粘贴 SendKey" data-en-aria-label="Paste SendKey" hidden>
         </div>
-        <div id="pushLinked" class="small muted" hidden>
-          <span id="pushName"></span> ·
-          <button class="link" id="testLinked"><span data-l="zh">发一条测试</span><span data-l="en">Send a test</span></button> ·
-          <button class="link" id="unlinkPush"><span data-l="zh">解除绑定</span><span data-l="en">Unlink</span></button>
-        </div>
+        <label class="switch"><input type="checkbox" id="pushOn" aria-label="微信提醒" data-en-aria-label="WeChat alerts" aria-describedby="wechatSub"><i></i></label>
       </div>
       <div class="set">
         <div class="txt"><b data-l="zh">查询频率</b><b data-l="en">Check frequency</b></div>
