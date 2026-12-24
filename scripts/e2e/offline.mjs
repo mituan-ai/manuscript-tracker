@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
+import { cleanSettings, openBackup } from '../../lib/backup.js';
 import { readNotes } from '../../adapters/openreview.js';
 import { readDashboard } from '../../adapters/tandf.js';
 import { naturePage } from '../../test/nature-page.mjs';
@@ -1038,6 +1039,54 @@ try {
   }
   console.log('✓ 手动接收、拒稿分别筛出 2、1 篇，弹窗进行中均为 0，撤销后面板进行中恢复为 1');
   await open('settings');
+  {
+    await send('saveSettings', { patch: { push: { on: true, key: 'SCTdemo' } } });
+    await p.waitForSelector('#testLinked');
+    assert.ok(await p.evaluate(() => {
+      const rect = (s) => document.querySelector(s).getBoundingClientRect();
+      const row = (s) => document.querySelector(s).closest('.set').getBoundingClientRect();
+      return Math.abs(row('#pushOn').height - row('#notify').height) <= 1 && rect('#pushOn').right === rect('#notify').right
+        && rect('#unlinkPush').right < rect('#pushOn').left && rect('#testLinked').top < rect('#pushOn').bottom
+        && rect('#pushKind').height === rect('#freq').height && rect('#pushKind').right === rect('#freq').right;
+    }), '微信操作与开关同行，推送选择框和查询频率对齐');
+    await p.evaluate(() => {
+      globalThis.pushOrigins = [];
+      chrome.permissions.request = async ({ origins }) => { pushOrigins.push(origins); return true; };
+      chrome.permissions.contains = async () => true;
+      globalThis.fetch = async () => new Response('', { status: 503 });
+    });
+    await p.selectOption('#pushKind', 'webhook');
+    await p.fill('#pushKey', 'https://push.example/demo');
+    await p.press('#pushKey', 'Enter');
+    await p.waitForSelector('#otherResult:not(:empty)');
+    assert.equal(await p.inputValue('#pushKey'), 'https://push.example/demo');
+    assert.ok(await p.isVisible('#pushKey'));
+    await p.selectOption('#pushKind', 'ntfy');
+    await p.waitForFunction(() => document.querySelector('#pushKey').placeholder.match(/主题名|Topic name/));
+    assert.deepEqual((await send('state')).settings.otherPush, { kind: 'ntfy', key: '' });
+    await p.evaluate(() => {
+      globalThis.fetch = async () => new Response('');
+      const clipboardData = new DataTransfer();
+      clipboardData.setData('text/plain', 'demo');
+      document.querySelector('#pushKey').dispatchEvent(new ClipboardEvent('paste', { clipboardData }));
+    });
+    await p.waitForSelector('#otherResult:not(:empty)');
+    assert.ok(await p.isHidden('#pushKey'));
+    assert.deepEqual(await p.evaluate(() => pushOrigins), [['https://push.example/*'], ['https://ntfy.sh/*']]);
+    assert.deepEqual((await send('state')).settings.otherPush, { kind: 'ntfy', key: 'demo' });
+    const backup = await send('exportBackup', { password: 'sample-123' });
+    const { settings } = await openBackup(backup.text, 'sample-123');
+    assert.ok(!('push' in settings) && !('otherPush' in settings));
+    const { push, otherPush } = (await send('state')).settings;
+    assert.deepEqual(cleanSettings({ push, otherPush }), {});
+    console.log('✓ 微信和其他推送均未写入备份，恢复忽略两路设置');
+    await p.selectOption('#pushKind', '');
+    await waitUntil(async () => !(await send('state')).settings.otherPush.key, () => '停用后未清除推送地址');
+    assert.ok(await p.isVisible('#testLinked'));
+    await p.click('#unlinkPush');
+    await p.waitForSelector('#testLinked', { state: 'hidden' });
+    console.log('✓ 微信操作与开关同行，其他推送按源授权，测试失败可改地址，切换和停用清除地址');
+  }
   await sw.evaluate(async () => {
     const items = {};
     for (let i = 1; i <= 8; i++) {

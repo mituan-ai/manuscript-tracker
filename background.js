@@ -49,7 +49,7 @@ import { getWorker, isWorkerTab, onWorkerPage, onWorkerAttempt, closeAllWorkers,
 import { stageOf, STAGES, resolveItems, withWebFamilies, workId, sameSubmission, duplicatePairs, canNotify } from './lib/normalize.js';
 import { familyOf, familyOfS1, s1ProblemFamily, makeS1Clues, FAMILY_CHOICES, ACCOUNT_LABEL, PLATFORM_NAME, needsYou, problems } from './lib/view.js';
 import { L, B, loc, pair, mapB, setLang, resolveLang } from './lib/i18n.js';
-import { pushTitle, readSendKey, sendPush, sendWeChatTest } from './lib/push.js';
+import { pushTitle, readSendKey, removeWeChatNotice, sendPushes, sendWeChatTest } from './lib/push.js';
 
 // 顺序有意义：ReX 先跑，ScholarOne 才知道要查哪些站点
 const ADAPTERS = [rex, scholarone, paperplaza, css, ras, tcct, elsevier, emsubmit, iop, aps, ams, mdpi, wiley, aip, snapp, tandf, acs, openreview, nestor, frontiers, easychair, inderscience, editorialsystem, dove, science, web];
@@ -334,8 +334,7 @@ async function linkWeChat(key) {
     const end = Date.now() + 5 * 60_000;
     for (;;) {
       await sleep(2000);
-      if (clearing || attempt !== linkAttempt) return;
-      if (Date.now() >= end) break;
+      if (clearing || attempt !== linkAttempt || Date.now() >= end) break;
       try {
         const notice = L('mituan 投稿追踪：扫码后自动完成绑定', 'mituan Manuscript Tracker: scan to finish linking');
         const [frame] = await withTimeout(chrome.scripting.executeScript({ target: { tabId }, func: readSendKey, args: [notice] }), 2000);
@@ -346,6 +345,8 @@ async function linkWeChat(key) {
         if (!await chrome.tabs.get(tabId).catch(() => null)) break;
       }
     }
+    // 取消或转手动输入时保留标签页，只清理本次扫码的提示条。
+    await withTimeout(chrome.scripting.executeScript({ target: { tabId }, func: removeWeChatNotice }), 2000).catch(() => {});
   }
   if (clearing || attempt !== linkAttempt) return;
   if (!key) return chrome.storage.session.set({ wechatLink: 'manual' });
@@ -366,10 +367,11 @@ async function notifyChanges(changes) {
   const started = epoch;
   if (!changes.length) return;
   // 每次变化发没发通知都记一笔：用户说「没收到通知」时，诊断报告里能看到原因
-  const { notify, push } = await getSettings();
+  const settings = await getSettings();
+  const { notify, push, otherPush } = settings;
   if (!notify) {
     log(B('通知', 'Notify'), B(`${changes.length} 处变化，通知已关闭`, `${changes.length} changes; notifications off`));
-    if (!push.on) return;
+    if (!push.on && !otherPush.key) return;
   }
   // 和列表一样：同一篇稿件在两处都有时（IEEE Author Portal 和 ScholarOne、通用识别和专门支持的平台）只按一处通知；
   // 已经重投、交了修改稿的旧记录不再通知（它的变化你不用处理，新的那条才是当前进度）
@@ -397,7 +399,7 @@ async function notifyChanges(changes) {
   const subject = n === 1 ? L('投稿状态有变化', 'Manuscript status changed') : mobile;
   const title = names.length ? subject + ' · ' + names.join(' / ') : subject;
   if (clearing || started !== epoch) return;
-  if (push.on) sendPush(push, mobile, lines.join('\n'));
+  sendPushes(settings, mobile, lines.join('\n'));
   if (!notify) return;
   const target = n === 1 ? encodeURIComponent(changes[0].item.key) : '';
   chrome.notifications.create(`changes:${Date.now()}:${target}`, {
@@ -411,13 +413,14 @@ async function notifyChanges(changes) {
 
 async function notifyAttention(adapter, e) {
   const started = epoch;
-  const { notify, push } = await getSettings();
-  if (!notify && !push.on) return;
+  const settings = await getSettings();
+  const { notify, push, otherPush } = settings;
+  if (!notify && !push.on && !otherPush.key) return;
   await syncLang();
   const title = e.action?.title || (e.code === 'auth-rejected' ? L(`${ACCOUNT_LABEL[adapter.id]}的密码被拒绝`, `${ACCOUNT_LABEL[adapter.id]}: password rejected`) : L(`${PLATFORM_NAME[adapter.id]}需要你处理`, `${PLATFORM_NAME[adapter.id]} needs you`));
   const detail = e.action?.detail || loc(e.message || '');
   if (clearing || started !== epoch) return;
-  if (push.on) sendPush(push, title, detail + L('\n请到电脑上处理。', '\nPlease handle this on your computer.'));
+  sendPushes(settings, title, detail + L('\n请到电脑上处理。', '\nPlease handle this on your computer.'));
   if (!notify) return;
   const family = !e.windowId && adapter.id === 'scholarone' ? s1ProblemFamily(await uiState(), e.code).id : e.action?.family || familyOf(adapter.id).id;
   const id = e.windowId ? `window:${e.windowId}` : `account:${family}:${Date.now()}`;
@@ -1525,7 +1528,9 @@ async function collectBackup() {
     ({ site, url: listUrl(url), journal, more: (more || []).map(listUrl), family }));
   for (const it of [...Object.values(items), ...Object.values(removedItems)]) if (it.platform === 'web' && it.url) it.url = listUrl(it.url);
   const s1Families = (await getPlatformState('scholarone')).families || {};
-  return { app: 'mituan', version: chrome.runtime.getManifest().version, exportedAt: Date.now(), vault: await readVault(), settings: await getSettings(), sessions, pages, s1Families, items, removedItems, removedAccounts, accountLinks };
+  // 推送地址和密钥仅供本机使用，换设备需重新授权。
+  const { push, otherPush, ...settings } = await getSettings();
+  return { app: 'mituan', version: chrome.runtime.getManifest().version, exportedAt: Date.now(), vault: await readVault(), settings, sessions, pages, s1Families, items, removedItems, removedAccounts, accountLinks };
 }
 
 function restoreEjp(st, src, creds, items) {
