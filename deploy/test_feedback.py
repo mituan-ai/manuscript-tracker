@@ -173,6 +173,20 @@ class Feedback(unittest.TestCase):
         for leak in ('查不到', 'someone', 'me@x.org', 'HTTP 500', 'boom', 'snapp.js', 'Edg'):
             self.assertNotIn(leak, pub['title'] + pub['body'])
 
+    def test_issue_group(self):
+        r = report.clean(dict(schema=2, here='demo.msubmit.net', platforms={
+            'mdpi': dict(status='ok', count=0), 'aip': dict(status='parse-error')}))
+        old, pub = issue('x', r), public(r)
+        self.assertNotIn('分组：', old['body'])
+        r['platforms']['mdpi']['code'] = 'empty'
+        self.assertEqual(issue('x', r), old)
+        r['platforms']['aip']['code'] = 'unrecognized'
+        self.assertEqual(classify(r)['code'], 'unrecognized')
+        new = issue('x', r)
+        self.assertIn('分组：aip/unrecognized', new['body'].splitlines())
+        self.assertEqual(dict(new, body=new['body'].replace('\n\n分组：aip/unrecognized', '')), old)
+        self.assertEqual(public(r), pub)
+
     def test_public_platform_names(self):
         for platform, host, name in [('aip', 'advances-submit.agu.org', 'eJournalPress（AIP、SIAM、AGU 等）'),
                                      ('emsubmit', 'submit.editorialmanager.com', 'Elsevier 新版投稿')]:

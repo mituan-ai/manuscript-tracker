@@ -119,8 +119,9 @@ def classify(r):
         adapter = 'paperplaza' if site in ('css', 'ras') else site
         source = 'lib/scan.js' if adapter == 'web' else f'adapters/{adapter}.js'
     version = str(r.get('version'))
+    code = ps.get(site, {}).get('code')
     return dict(kind=kind, priority=priority, title=title, site=site,
-                source=source,
+                source=source, code=code if code in ('empty', 'unrecognized') else None,
                 version=version if re.fullmatch(r'[0-9]{1,4}(?:\.[0-9]{1,4}){1,3}', version) else '',
                 note=bool(r.get('note')), image=bool(r.get('image')), pages=bool(r.get('pages')),
                 email=bool(r.get('email')), errors=len(bad))
@@ -263,6 +264,8 @@ def issue(rid, r):
         env.append(f"[公开 Issue](https://github.com/{PUBLIC_REPO}/issues/{int(r['_public'])})")
     env.extend(name for key, name in [('image', '有截图'), ('email', '有联系邮箱')] if t[key])
     out += ['', ' · '.join(filter(None, env)) or '环境未知']
+    if t['code']:
+        out += ['', f"分组：{t['site']}/{t['code']}"]
     if r.get('siteUrl'):
         out += ['', '投稿网址 ' + safe(str(r['siteUrl']).split('?')[0].split('#')[0], 300)]
     if ms:
