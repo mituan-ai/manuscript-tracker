@@ -687,7 +687,7 @@ try {
     confirmed = true;
     await manual.goto(board);
     await waitUntil(async () => (await send('state')).creds.creds.inderscience?.source === 'captured', () => '未通过页面确认手动登录');
-    assert.equal((await send('state')).creds.creds.inderscience.username, 'dem***or');
+    assert.equal((await send('state')).creds.creds.inderscience.username, 'demo_author');
     await manual.close();
     await waitUntil(() => sw.evaluate(() => chrome.alarms.get('soon:inderscience')), () => '未安排登录后重查');
     await sw.evaluate(() => chrome.alarms.clear('soon:inderscience'));
@@ -2078,8 +2078,8 @@ try {
     await open('accounts/pnas');
     const row = p.locator('[data-family=pnas]');
     await row.locator('[data-session-off=aip]').waitFor();
-    assert.match(await row.innerText(), /pna\*\*\*/);
-    assert.doesNotMatch(await row.innerText(), /sha\*\*\*/);
+    assert.match(await row.innerText(), /pnas@example\.test/);
+    assert.doesNotMatch(await row.innerText(), /shared@example\.test/);
     p.once('dialog', (d) => d.accept());
     await row.locator('[data-session-off=aip]').click();
     await waitUntil(async () => (await send('state')).ejpOff.includes('pnas'), () => '断开 PNAS 未生效');
@@ -2258,7 +2258,7 @@ try {
       const { setCredential } = await import('../lib/vault.js');
       await setCredential('wiley', 'author@example.test', 'test-only');
     });
-    await p.waitForFunction(() => document.querySelector('[data-family=wiley] [data-user]').innerText === 'aut***@…');
+    await p.waitForFunction(() => document.querySelector('[data-family=wiley] [data-user]').innerText === 'author@example.test');
     await checkDraft();
     await toggle('ieee').click();
     assert.equal(await p.locator('.tips[open]').count(), 0);
@@ -2272,6 +2272,10 @@ try {
     for (const width of [1440, 1100, 1024, 768, 390]) {
       await p.setViewportSize({ width, height: 850 });
       await settle();
+      const email = row('wiley').locator('[data-user]');
+      await email.hover();
+      assert.equal(await email.getAttribute('title'), 'author@example.test');
+      if (width > 390) assert.ok(await email.evaluate((el) => el.scrollWidth === el.clientWidth), '邮箱被提前截断 ' + width);
       const layout = await p.evaluate(async () => {
         await document.fonts.ready;
         const mine = document.querySelector('#mine');

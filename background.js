@@ -1655,19 +1655,20 @@ async function uiState() {
   const clues = makeS1Clues({ rex: rexState, chosen: s1.families, manual: settings.scholaroneSites, items: all.items, names: s1.names });
   const defaultSites = [...new Set([...discovered, ...(settings.scholaroneSites || [])])]
     .filter((site) => !site.includes('/') && familyOfS1(site, clues).id === 'ieee');
-  const { labels, counts } = accountView(all);
+  const accounts = Object.values(creds.creds).filter((c) => c.accountId).flatMap(credentialRows);
+  const usernames = new Map(accounts.map((c) => [c.accountId, c.username]));
+  const { labels, counts } = accountView(all, usernames);
   for (const [key, label] of labels) all.items[key].accountLabel = label;
   for (const [id, entry] of Object.entries(creds.creds)) {
     if (!entry.accountId) continue;
     const st = id === 'ieee' ? rexState : id.startsWith('scholarone') ? s1 : all['state:web'];
-    const saved = credentialRows(vault.creds[id]);
-    for (const [index, c] of [entry, ...(entry.others || [])].entries()) {
+    for (const c of [entry, ...(entry.others || [])]) {
       Object.assign(c, counts.get(c.accountId) || { count: 0, exclusive: 0 });
       c.confirmed = c.source === 'captured' || st?.confirmedLogins?.[c.accountId] >= c.savedAt;
       if (st === s1) {
         // 与 getCredentials 一致，单刊已有同名登录时不再用默认账号查该刊。
         const sites = id === 'scholarone' ? defaultSites.filter((site) =>
-          !credentialRows(vault.creds['scholarone:' + site]).some((x) => sameLogin(x, saved[index]))) : [id.slice(11)];
+          !credentialRows(creds.creds['scholarone:' + site]).some((x) => sameLogin(x, c))) : [id.slice(11)];
         const status = scholaroneReadStatus(s1, sites, { id, ...c });
         c.confirmed ||= status === 'ok';
         c.rejected = status === 'rejected';

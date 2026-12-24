@@ -682,8 +682,7 @@ function accountName(fam, ejp) {
     else if (kind === 'papercept') ids.push('css', 'ras');
     else if (kind === 's1') ids.push(...s1SitesOf(fam).map((site) => 'scholarone:' + site));
   }
-  const masked = ids.map((id) => credentials[id]?.username).find(Boolean);
-  return masked?.replace(/@.*/, '@…') || '';
+  return ids.map((id) => credentials[id]?.username).find(Boolean) || '';
 }
 
 function place(box, rows) {
@@ -762,7 +761,6 @@ function renderAccounts() {
     else extra.push(card);
 
     if (fam.conferences) $('.platform-name', card).textContent = connected ? fam.name : conferenceNames(fam.conferences);
-    $('[data-user]', card).textContent = accountName(fam, ejp);
     $('[data-count]', card).textContent = count ? L(`${count} 篇`, `${count} paper${count === 1 ? '' : 's'}`) : '';
     const reason = $('[data-reason]', card);
     reason.classList.toggle('warn', !!issue && issue.level !== 'action');
@@ -800,7 +798,8 @@ function renderAccounts() {
     }
     $('[data-more-ways]', card).hidden = !$('.blk.unused:not([hidden])', card) || card.classList.contains('all');
     renderCredSlots(card, fam);
-    if ($('.account-row + .account-row', card)) $('[data-user]', card).textContent = '';
+    const user = $('[data-user]', card);
+    user.title = user.textContent = $('.account-row + .account-row', card) ? '' : accountName(fam, ejp);
   }
 
   mine.sort((a, b) => a.priority - b.priority);

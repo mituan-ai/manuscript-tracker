@@ -45,11 +45,11 @@ test('完整报告：平台错误、日志（含调用栈）、稿件状态记�
     settings: { interval: 60, notify: true, scholaroneSites: ['mc.manuscriptcentral.com/tii'] },
     adapters: [{ id: 'mdpi' }, { id: 'iop' }],
     platforms: { mdpi: { status: 'error', message: 'HTTP 500 for jcm-4360823', lastRunAt: 3 }, iop: { status: 'disabled' } },
-    creds: { creds: { mdpi: { username: 'jan***@uni.edu', savedAt: 1, source: 'manual' } }, trackCounts: {} },
-    items: { [item.key]: item }, web: [],
+    creds: { creds: { mdpi: { username: 'jane@uni.edu', savedAt: 1, source: 'manual' } }, trackCounts: {} },
+    items: { [item.key]: { ...item, accountLabel: 'jane@uni.edu' } }, web: [],
   });
   const json = JSON.stringify(r);
-  assert.doesNotMatch(json, /4360823|jane|Jane|jan\*\*\*|Secret title|token=1|username/);
+  assert.doesNotMatch(json, /4360823|jane|Jane|Secret title|token=1|username|accountLabel/);
   assert.deepEqual(Object.keys(r.platforms), ['mdpi']);
   assert.equal(r.platforms.mdpi.message, 'HTTP 500 for aaa-9999999');
   assert.equal(r.manuscripts[0].idShape, 'aaa-9999999');

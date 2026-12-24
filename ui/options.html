@@ -99,8 +99,8 @@
     #mine .platform-name { width: 138px; flex: none; font-size: 13px; text-align: left; }
     #mine .platform-name:has(svg) { justify-content: start; }
     [data-user], [data-count] { color: var(--muted); font-size: 13px; }
-    [data-user] { overflow: hidden; text-overflow: ellipsis; }
-    [data-count] { min-width: 80px; text-align: right; white-space: nowrap; }
+    [data-user] { position: relative; z-index: 1; overflow: hidden; text-overflow: ellipsis; }
+    [data-count] { white-space: nowrap; }
     .summary :is([data-user], [data-count], [data-reason], [data-fix]):empty { display: none; }
     .summary [data-reason] { font-size: 12.5px; color: var(--bad); }
     .summary [data-reason].warn { color: var(--warn); }
@@ -216,7 +216,7 @@
       #mine .platform-row { gap: 8px; }
       #mine .platform-name { width: min(132px, 40vw); }
       #mine .chevron { grid-area: 1 / 3; }
-      #mine [data-count] { grid-area: 1 / 2; min-width: 0; }
+      #mine [data-count] { grid-area: 1 / 2; }
       #mine [data-reason] { grid-area: 2 / 1; padding-bottom: 6px; }
       #mine [data-fix] { grid-area: 2 / 2 / 3 / 4; justify-self: end; padding-bottom: 6px; }
     }

@@ -221,7 +221,7 @@ export async function accountUI({ p, sw, send, open, idle, waitUntil }) {
   await open('accounts/ieee');
   const ieee = p.locator('[data-cred=ieee]');
   await ieee.locator('[data-delete]').waitFor();
-  assert.equal(await ieee.locator('[data-who] b').innerText(), 'alp***@example.invalid');
+  assert.equal(await ieee.locator('[data-who] b').innerText(), 'alpha@example.invalid');
   assert.equal(await ieee.locator('[data-acts] button').count(), 2);
   assert.ok(await ieee.locator('[data-edit]').isVisible() && await ieee.locator('form').isHidden());
   const single = await ieee.locator('[data-add-account]').count();
@@ -276,8 +276,9 @@ export async function accountUI({ p, sw, send, open, idle, waitUntil }) {
     shared: document.querySelector('[data-key="scholarone:demo:D-2"] .meta').textContent.trim(),
   }));
   const panel = await checkPapers();
-  const expected = { cards: [2, 2], headers: 0, labels: ['· alpha', '· beta', '· delta / gamma', '· gamma'],
-    shared: 'Submitted · delta / gamma' };
+  const expected = { cards: [2, 2], headers: 0,
+    labels: ['· alpha@example.invalid', '· beta@example.invalid', '· delta@example.invalid / gamma@example.invalid', '· gamma@example.invalid'],
+    shared: 'Submitted · delta@example.invalid / gamma@example.invalid' };
   assert.deepEqual({
     single, rows: await Promise.all([ieee, s1, em].map((slot) => rows(slot).count())),
     advanced: await p.locator('.adv [data-site-form], .adv [data-overrides]').count(),
@@ -292,7 +293,7 @@ export async function accountUI({ p, sw, send, open, idle, waitUntil }) {
   await rows(ieee).first().waitFor();
   assert.equal(await rows(em).locator('.pill.bad').count(), 1);
   assert.equal(await rows(ieee).locator('.pill.ok').count(), 2);
-  const journal = rows(s1).filter({ hasText: 'gam***' });
+  const journal = rows(s1).filter({ hasText: 'gamma@example.invalid' });
   assert.match(await journal.innerText(), /2 (篇|papers)/);
   assert.equal(await journal.locator('[data-delete]').getAttribute('data-delete'), 'scholarone:demo');
   const originalSize = p.viewportSize();
@@ -340,7 +341,7 @@ export async function accountUI({ p, sw, send, open, idle, waitUntil }) {
     await chrome.storage.local.clear();
     await chrome.storage.local.set(old);
   }, before);
-  console.log('✓ 单账号保留原控件，多账号按归属列行、键盘添加与移除单刊账号，列表和通知仅在多账号读到稿件时加短名');
+  console.log('✓ 单账号保留原控件，键盘添加与移除单刊账号，多账号稿件在面板和弹窗显示完整邮箱，通知保留短名');
 }
 
 // 同一默认账号在四个 IEEE 站点中只注册了一本，轮换读到空看板也算成功。
