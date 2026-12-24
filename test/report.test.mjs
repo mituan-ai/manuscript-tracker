@@ -61,6 +61,31 @@ test('完整报告：平台错误、日志（含调用栈）、稿件状态记�
   assert.equal(r.schedule[0].name, 'tick');
 });
 
+test('只有查询成功且零篇才标 empty，弹窗页面的表格行数不代表稿件数', async () => {
+  globalThis.chrome = { runtime: { getManifest: () => ({ version: '9.9' }) }, storage: { local: { get: async () => ({}) } } };
+  const platforms = { scholarone: { status: 'ok', count: 0 }, mdpi: { status: 'ok', count: 2 }, aps: { status: 'error', count: 0 } };
+  const state = { settings: {}, items: {}, adapters: Object.keys(platforms).map((id) => ({ id })), platforms };
+  const r = await buildReport(state, [{ url: 'https://mc.manuscriptcentral.com/demo', rows: 0 }], { from: 'popup' });
+  assert.equal(r.platforms.scholarone.code, 'empty');
+  assert.ok(!('code' in r.platforms.mdpi));
+  assert.ok(!('code' in r.platforms.aps));
+  assert.equal(r.pages[0].platform, 'scholarone');
+  assert.ok(!('code' in r.pages[0]));
+});
+
+test('平台恢复成功后，旧失败记录不影响当前查询的诊断代码', async () => {
+  const failure = { at: 1, outline: 'section' };
+  globalThis.chrome = { runtime: { getManifest: () => ({ version: '9.9' }) },
+    storage: { local: { get: async () => ({ 'state:science': { failure } }) } } };
+  const science = { status: 'ok', count: 2, lastOkAt: 2 };
+  const state = { settings: {}, items: {}, adapters: [{ id: 'science' }], platforms: { science } };
+  const r = await buildReport(state);
+  assert.deepEqual(r.platforms.science.failure, failure);
+  assert.ok(!('code' in r.platforms.science));
+  science.count = 0;
+  assert.equal((await buildReport(state)).platforms.science.code, 'empty');
+});
+
 test('反馈页与失败页无关时，完整报告仍带平台诊断，二次脱敏且不带其他私有状态', async () => {
   const outline = 'section\n  Secret title Jane Doe jane@example.org https://example.org/?token=private';
   const failure = { at: 5, form: 'home', actual: 'home', reason: 'no-author-or-sign-in', outline, html: 'private' };
@@ -79,6 +104,7 @@ test('反馈页与失败页无关时，完整报告仍带平台诊断，二次�
     items: { x: { platform: 'snapp', title: 'Secret title', people: [{ name: 'Jane Doe' }], status: 'Under Review' } },
   };
   const r = await buildReport(state);
+  for (const id of ['aip', 'snapp', 'easychair', 'science']) assert.equal(r.platforms[id].code, 'unrecognized');
   const [ejp] = r.platforms.aip.failures;
   assert.deepEqual([ejp.site, ejp.form, ejp.reason], ['demo.msubmit.net', 'home', 'no-author-or-sign-in']);
   assert.match(ejp.outline, /section[\s\S]*<email>/);
