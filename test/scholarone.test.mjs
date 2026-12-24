@@ -10,7 +10,7 @@ import { s1Page } from '../lib/extract.js';
 import './fake.mjs';
 import { ROTATION } from '../lib/rotation.js';
 import { onWorkerAttempt, onWorkerPage } from '../lib/worker.js';
-import scholarone from '../adapters/scholarone.js';
+import scholarone, * as adapter from '../adapters/scholarone.js';
 
 // 本文件只测当前会话的读取、续登和归属，多账号切换由 rotation.test.mjs 覆盖。
 test.beforeEach((t) => {
@@ -39,6 +39,20 @@ function siteContext({ manual = [], discovered = ['demo'], tokens = {}, account 
 
 const login = (action = '/demo', error = '') => `<form action="${action}"><input name="USERID"><input type="password" name="PASSWORD">
   <script>var loginAction = 'xik_test'; var homePage = 'HOME';</script><div class="alert-error">${error}</div></form>`;
+
+test('站点大小写混用只查询一次，升级保留最新令牌和门户缓存', async () => {
+  const token = (at) => ({ at, pairs: [['X', String(at)]], roleId: 'r' });
+  const ctx = siteContext({ manual: ['Demo'], discovered: ['DEMO'], tokens: { DEMO: token(2), demo: token(1) } });
+  ctx.credIds = async () => ['scholarone:DeMo'];
+  assert.deepEqual(await adapter.scholaroneSites(ctx), ['demo']);
+  const rex = { sites: ['DEMO'], siteNames: { DEMO: 'Example' }, siteOf: { J: { site: 'DEMO' } } };
+  adapter.migrateS1({}, {}, {}, ctx.state, rex);
+  assert.deepEqual(rex, { sites: ['demo'], siteNames: { demo: 'Example' }, siteOf: { J: { site: 'demo' } } });
+  const result = await scholarone.run(ctx);
+  assert.deepEqual(result.items.map((i) => i.key), ['scholarone:demo:EX-1']);
+  assert.equal(ctx.forms.length, 1);
+  assert.equal(ctx.forms[0].get('X'), '2');
+});
 
 test('R2 Sage 从首页取登录页名，普通站、缺失和其他页面只请求 LOGIN', async (t) => {
   t.mock.method(globalThis, 'setTimeout', (fn) => setImmediate(fn));

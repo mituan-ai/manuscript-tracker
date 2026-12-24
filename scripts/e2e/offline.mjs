@@ -87,7 +87,7 @@ try {
     globalThis.fetch = async (url) => new Response(JSON.stringify(url.includes('tracker/')
       ? { PubdNumber: 'DEMO-123', JournalName: 'Demo', Status: 3 } : { stage: 0 }), { headers: { 'Content-Type': 'application/json' } });
   });
-  await scholarDiscovery({ ctx, sw, send, idle, waitUntil });
+  await scholarDiscovery({ ctx, sw, p, send, idle, waitUntil });
   await verification({ ctx, sw, send, waitUntil, idle });
   await scholarDots({ p, sw, send, open, idle, waitUntil });
   await accountUI({ p, sw, send, open, idle, waitUntil });
