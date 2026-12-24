@@ -60,7 +60,7 @@ test('微信提醒只向固定源 POST 标题和全文，绑定与手动测试�
   assert.deepEqual(Object.fromEntries(init.body), { title, desp: text });
   for (const [lang, title, desp] of [
     ['zh', 'mituan 投稿追踪：微信提醒已开启', '稿件状态变化时会发到这里。可在插件设置里暂停或解除绑定。'],
-    ['en', 'mituan Manuscript Tracker: WeChat alerts on', 'Status changes will arrive here. Pause or unlink in the extension settings.'],
+    ['en', 'mituan: WeChat alerts on', 'Status changes will arrive here. Pause or unlink in the extension settings.'],
   ]) {
     setLang(lang);
     assert.equal(await sendWeChatTest(push), true);
