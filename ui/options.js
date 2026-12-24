@@ -11,7 +11,8 @@ import { ejpSession } from '../lib/view.js';
 import { deleteVaultDatabase } from '../lib/vault.js';
 import { withTimeout } from '../lib/timeout.js';
 import { DEFAULT_SETTINGS, INTERVALS } from '../lib/store.js';
-import { PUSH_OPTIONS, pushPermission, pushRequest, sendPush, sendWeChatTest } from '../lib/push.js';
+import { PHONE_NAMES, barkKey, ntfyTopic, wecomKey, pushPermission, sendPush, sendWeChatTest } from '../lib/push.js';
+import { qrSvg } from '../lib/qrcode.js';
 import { MIN_PASSWORD } from '../lib/backup.js';
 import { parseIds, trackingKeys } from '../lib/tracking.js';
 import { classicPageCode, emAccount, emOrigins } from '../lib/em-login.js';
@@ -1335,16 +1336,16 @@ function renderSettings() {
   $('#lang').value = currentLangPref();
 }
 
-async function saveSetting(patch, msg = L('已保存', 'Saved')) {
+async function saveSetting(patch, result) {
   const r = await send('ui:saveSettings', { patch });
   if (!r?.ok) {
-    if (patch.push || patch.otherPush) flashPush(patch.push ? wechatResult : otherResult, L('保存失败', 'Save failed'));
+    if (result) flashPush(result, L('保存失败', 'Save failed'));
     else toast(L('保存失败', 'Save failed'));
     return renderSettings();
   }
   if (state) state.settings = r.settings;
-  if (patch.push || patch.otherPush) renderPush();
-  if (msg) toast(msg);
+  if (result) renderPush();
+  else toast(L('已保存', 'Saved'));
   return true;
 }
 
@@ -1486,21 +1487,11 @@ $('#refreshAll').addEventListener('click', async () => {
   toast(L('已开始查询，结果将自动显示', 'Check started. Results will appear automatically.'));
 });
 
-$('#notify').addEventListener('change', (e) => saveSetting({ notify: e.target.checked }, e.target.checked ? L('已开启通知', 'Notifications on') : L('已关闭通知', 'Notifications off')));
-const pushOn = $('#pushOn'), pushKind = $('#pushKind'), pushKey = $('#pushKey');
-const wechatResult = $('#wechatResult'), otherResult = $('#otherResult');
+$('#notify').addEventListener('change', (e) => saveSetting({ notify: e.target.checked }, $('#notifyResult')));
+const pushOn = $('#pushOn'), wechatResult = $('#wechatResult');
 const accessNeeded = L('需要允许访问', 'Access needed');
 const testResult = (sent) => sent ? L('测试消息已发送', 'Test sent') : L('测试消息未能发送', 'Test didn’t send');
-const placeholders = {
-  bark: L('粘贴 App 里的推送地址', 'Paste the push URL from the app'),
-  ntfy: L('主题名或订阅地址', 'Topic name or URL'),
-  wecom: L('粘贴群机器人地址', 'Paste the group bot URL'),
-  webhook: 'https://…',
-};
-pushKind.add(new Option(L('不使用', 'Off'), ''));
-for (const [kind, label] of Object.entries(PUSH_OPTIONS)) pushKind.add(new Option(loc(label), kind));
-
-let wechatLink, editOther = false;
+let wechatLink;
 
 function flashPush(result, message) {
   clearTimeout(result.timer);
@@ -1512,10 +1503,10 @@ function flashPush(result, message) {
 }
 
 function renderPush() {
-  const { push: { on, key }, otherPush } = state?.settings || DEFAULT_SETTINGS;
+  const { push: { on, key }, phones } = state?.settings || DEFAULT_SETTINGS;
   const manual = on && !key && wechatLink === 'manual';
   const waiting = on && !key && wechatLink === 'waiting';
-  pushOn.disabled = pushKind.disabled = !state;
+  pushOn.disabled = !state;
   pushOn.checked = !!(on && (key || manual || waiting));
   if (on && key && !$('#view-settings').hidden && (wechatLink === 'sent' || wechatLink === 'failed')) {
     flashPush(wechatResult, wechatLink === 'sent' ? L('已绑定，测试消息已发送', 'Linked. Test message sent')
@@ -1528,13 +1519,7 @@ function renderPush() {
   $('#wechatActions').hidden = !on || !key || !!wechatResult.textContent;
   $('#sendKey').hidden = !manual;
 
-  pushKind.value = otherPush.kind;
-  pushKey.hidden = !otherPush.kind || (!!otherPush.key && !editOther);
-  if (!pushKey.hidden) {
-    pushKey.placeholder = placeholders[otherPush.kind];
-    pushKey.ariaLabel = loc(PUSH_OPTIONS[otherPush.kind]);
-  }
-  $('#testOther').hidden = !otherPush.key || !!otherResult.textContent;
+  for (const [kind, render] of Object.entries(phoneRows)) render(phones[kind]);
 }
 
 chrome.storage.session.get('wechatLink').then((data) => {
@@ -1543,7 +1528,7 @@ chrome.storage.session.get('wechatLink').then((data) => {
 });
 pushOn.addEventListener('change', async () => {
   flashPush(wechatResult, '');
-  if (!pushOn.checked || state.settings.push.key) return saveSetting({ push: { on: pushOn.checked } }, null);
+  if (!pushOn.checked || state.settings.push.key) return saveSetting({ push: { on: pushOn.checked } }, wechatResult);
   const granted = await chrome.permissions.request({ origins: ['https://sct.ftqq.com/*', 'https://sctapi.ftqq.com/*'] }).catch(() => false);
   if (!granted) {
     flashPush(wechatResult, accessNeeded);
@@ -1551,7 +1536,7 @@ pushOn.addEventListener('change', async () => {
   }
   await send('ui:linkWeChat');
 });
-const unlinkPush = () => saveSetting({ push: { on: false, key: '' } }, null);
+const unlinkPush = () => saveSetting({ push: { on: false, key: '' } }, wechatResult);
 $('#wechatCancel button').textContent = L('取消', 'Cancel');
 $('#wechatCancel button').addEventListener('click', unlinkPush);
 $('#sendKey').addEventListener('paste', (e) => {
@@ -1561,7 +1546,7 @@ $('#sendKey').addEventListener('paste', (e) => {
 });
 $('#unlinkPush').textContent = L('解除绑定', 'Unlink');
 $('#unlinkPush').addEventListener('click', unlinkPush);
-$('#testLinked').textContent = $('#testOther').textContent = L('发送测试', 'Send test');
+$('#testLinked').textContent = L('发送测试', 'Send test');
 $('#testLinked').addEventListener('click', async (e) => {
   const { push } = state.settings;
   e.target.disabled = true;
@@ -1573,55 +1558,115 @@ $('#testLinked').addEventListener('click', async (e) => {
   }
 });
 
-async function selectPush(kind) {
-  flashPush(otherResult, '');
-  editOther = false;
-  pushKey.value = '';
-  if (await saveSetting({ otherPush: { kind, key: '' } }, null) && kind) pushKey.focus();
-}
-pushKind.addEventListener('change', () => selectPush(pushKind.value));
+const phoneRows = {};
+const guides = {
+  bark: {
+    service: 'Bark',
+    hint: L('用 iPhone 扫码安装 Bark，打开后复制首页的地址，粘贴到这里', 'Scan to install Bark on your iPhone, open it, copy the address on its home screen and paste it here'),
+    read: barkKey, error: L('没有找到 Bark 地址', 'No Bark address found'),
+  },
+  ntfy: {
+    service: 'ntfy',
+    hint: L('安装 ntfy App 后用手机扫码订阅，完成后点', 'Install the ntfy app, scan to subscribe, then click'),
+  },
+  wecom: {
+    service: L('企业微信群机器人 / 消息推送', 'WeCom group bot / Message push'),
+    hint: L('右键群聊，选择“管理聊天信息 → 消息推送 → 自定义消息推送”（旧版“添加群机器人”），复制 Webhook 地址粘贴到这里',
+      'Right-click the group, choose Manage chat info → Message push → Custom message push (“Add group robot” in older versions), copy the webhook URL and paste it here'),
+    read: wecomKey, error: L('不是企业微信群的 Webhook 地址', 'Not a WeCom group webhook URL'),
+  },
+};
 
-async function testOther() {
-  const { otherPush } = state.settings;
-  const button = $('#testOther');
-  button.disabled = true;
-  const sent = await sendPush(otherPush, L('测试推送', 'Test push'), BRAND.name);
-  button.disabled = false;
-  const current = state?.settings.otherPush;
-  if (current?.kind !== otherPush.kind || current.key !== otherPush.key) return;
-  editOther = !sent;
-  pushKey.value = sent ? '' : otherPush.key;
-  flashPush(otherResult, testResult(sent));
-  renderPush();
-}
-$('#testOther').addEventListener('click', testOther);
+for (const [kind, { service, hint, read, error }] of Object.entries(guides)) {
+  const name = loc(PHONE_NAMES[kind]);
+  const row = document.createElement('div');
+  row.className = 'set push-row';
+  row.innerHTML = `
+    <div class="txt">
+      <div class="push-title">
+        <b>${name}</b>
+        <button class="link" aria-label="${L('关于', 'About ')}${name}" aria-describedby="${kind}Tip">ⓘ</button>
+        <div class="push-tip" id="${kind}Tip" role="tooltip">${service}</div>
+      </div>
+      <div class="small muted" id="${kind}Status" aria-live="polite">
+        <span class="push-result"></span>
+        <button class="link cancel" hidden>${L('取消', 'Cancel')}</button>
+        <span class="push-actions" hidden><button class="link test">${L('发送测试', 'Send test')}</button> · <button class="link unlink">${L('解除绑定', 'Unlink')}</button></span>
+      </div>
+    </div>
+    <label class="switch"><input type="checkbox" id="${kind}On" aria-label="${name}" aria-describedby="${kind}Status" disabled><i></i></label>
+    <div class="push-guide small" hidden></div>`;
+  $('#pushList').append(row);
+  const toggle = $('.switch input', row), result = $('.push-result', row), guide = $('.push-guide', row);
+  const cancel = $('.cancel', row), actions = $('.push-actions', row), test = $('.test', row);
+  const save = (channel) => saveSetting({ phones: { [kind]: channel } }, result);
 
-async function linkOther() {
-  const kind = pushKind.value, key = pushKey.value.trim();
-  if (!key) return;
-  let permission;
-  try {
-    permission = pushPermission(pushRequest({ kind, key }, '', '').url);
-  } catch {
-    return flashPush(otherResult, L('请检查地址', 'Check the URL'));
+  phoneRows[kind] = (channel) => {
+    if (channel?.key) guide.hidden = true;
+    toggle.disabled = !state;
+    toggle.checked = !guide.hidden || !!channel?.on;
+    cancel.hidden = guide.hidden;
+    actions.hidden = !channel?.on || !!result.textContent;
+  };
+
+  async function testChannel(setup) {
+    const channel = state.settings.phones[kind];
+    test.disabled = true;
+    const sent = await sendPush({ kind, ...channel }, L('测试推送', 'Test push'), BRAND.name);
+    test.disabled = false;
+    if (toggle.checked && state?.settings.phones[kind]?.key === channel.key) {
+      flashPush(result, setup && sent ? L('已设置，测试消息已发送', 'Set up. Test sent') : testResult(sent));
+      renderPush();
+    }
   }
-  const granted = await chrome.permissions.request(permission).catch(() => false);
-  if (kind !== pushKind.value) return;
-  if (!granted) {
-    await selectPush('');
-    return flashPush(otherResult, accessNeeded);
+
+  async function finish(key) {
+    if (await save({ on: true, key })) {
+      guide.replaceChildren();
+      await testChannel(true);
+    }
   }
-  editOther = false;
-  if (await saveSetting({ otherPush: { kind, key } }, null)) await testOther();
+
+  function start() {
+    const topic = kind === 'ntfy' ? ntfyTopic() : '';
+    const url = topic ? `ntfy://ntfy.sh/${topic}?display=mituan` : kind === 'bark' ? 'https://apps.apple.com/app/id1403753865' : '';
+    guide.innerHTML = (url ? qrSvg(url) : '') + (topic
+      ? `<div>${hint} <button class="link">${L('完成', 'Done')}</button></div><code class="muted">${topic}</code>`
+      : `<div><span aria-live="polite" id="${kind}Hint">${hint}</span><input type="password" autocomplete="off" aria-label="${name}" aria-describedby="${kind}Hint"></div>`);
+    guide.hidden = false;
+    renderPush();
+    if (topic) {
+      $('button', guide).onclick = () => finish(topic);
+    } else {
+      const input = $('input', guide);
+      input.focus();
+      input.onpaste = (e) => {
+        e.preventDefault();
+        const key = read(e.clipboardData.getData('text'));
+        if (key) finish(key);
+        else $('span', guide).textContent = error;
+      };
+    }
+  }
+
+  toggle.onchange = async () => {
+    flashPush(result, '');
+    const channel = state.settings.phones[kind];
+    if (channel?.key) return save({ ...channel, on: toggle.checked });
+    if (!toggle.checked) {
+      guide.hidden = true;
+      guide.replaceChildren();
+      return renderPush();
+    }
+    const granted = await chrome.permissions.request(pushPermission(kind)).catch(() => false);
+    if (granted) return start();
+    flashPush(result, accessNeeded);
+    renderPush();
+  };
+  cancel.onclick = () => toggle.click();
+  test.onclick = () => testChannel(false);
+  $('.unlink', row).onclick = () => save({ on: false, key: '' });
 }
-pushKey.addEventListener('keydown', (e) => {
-  if (e.key === 'Enter' && !e.isComposing) linkOther();
-});
-pushKey.addEventListener('paste', (e) => {
-  e.preventDefault();
-  pushKey.value = e.clipboardData.getData('text').trim();
-  linkOther();
-});
 $('#capture').addEventListener('change', (e) => saveSetting({ captureLogins: e.target.checked }));
 $('#freq').addEventListener('change', (e) => saveSetting({ interval: Number(e.target.value) }));
 $('#theme').addEventListener('change', (e) => setTheme(e.target.value));

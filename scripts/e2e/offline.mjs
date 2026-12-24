@@ -1053,49 +1053,73 @@ try {
     await p.waitForSelector('#testLinked');
     assert.ok(await p.evaluate(() => {
       const rect = (s) => document.querySelector(s).getBoundingClientRect();
-      const row = (s) => document.querySelector(s).closest('.set').getBoundingClientRect();
-      return Math.abs(row('#pushOn').height - row('#notify').height) <= 1 && rect('#pushOn').right === rect('#notify').right
-        && rect('#unlinkPush').right < rect('#pushOn').left && rect('#testLinked').top < rect('#pushOn').bottom
-        && rect('#pushKind').height === rect('#freq').height && rect('#pushKind').right === rect('#freq').right;
-    }), '微信操作与开关同行，推送选择框和查询频率对齐');
+      const rows = [...document.querySelectorAll('#pushList .set')];
+      return rows.length === 5 && rows.every((r) => r.offsetHeight === rows[0].offsetHeight &&
+        r.querySelector('.switch input').getBoundingClientRect().right === rect('#notify').right)
+        && rect('#unlinkPush').right < rect('#pushOn').left && rect('#testLinked').top < rect('#pushOn').bottom;
+    }), '推送五行等高，微信操作与开关同行，所有开关对齐');
     await p.evaluate(() => {
       globalThis.pushOrigins = [];
-      chrome.permissions.request = async ({ origins }) => { pushOrigins.push(origins); return true; };
+      globalThis.pushCalls = [];
+      chrome.permissions.request = async ({ origins }) => { pushOrigins.push(origins); return pushOrigins.length > 1; };
       chrome.permissions.contains = async () => true;
-      globalThis.fetch = async () => new Response('', { status: 503 });
+      globalThis.fetch = async (url, init) => {
+        pushCalls.push([url, init.method]);
+        return Response.json({ errcode: 0 });
+      };
     });
-    await p.selectOption('#pushKind', 'webhook');
-    await p.fill('#pushKey', 'https://push.example/demo');
-    await p.press('#pushKey', 'Enter');
-    await p.waitForSelector('#otherResult:not(:empty)');
-    assert.equal(await p.inputValue('#pushKey'), 'https://push.example/demo');
-    assert.ok(await p.isVisible('#pushKey'));
-    await p.selectOption('#pushKind', 'ntfy');
-    await p.waitForFunction(() => document.querySelector('#pushKey').placeholder.match(/主题名|Topic name/));
-    assert.equal(await p.getAttribute('#pushKey', 'aria-label'), await p.innerText('#pushKind option:checked'));
-    assert.deepEqual((await send('state')).settings.otherPush, { kind: 'ntfy', key: '' });
-    await p.evaluate(() => {
-      globalThis.fetch = async () => new Response('');
+    const paste = (text) => p.locator('.push-guide input:visible').evaluate((input, text) => {
       const clipboardData = new DataTransfer();
-      clipboardData.setData('text/plain', 'demo');
-      document.querySelector('#pushKey').dispatchEvent(new ClipboardEvent('paste', { clipboardData }));
-    });
-    await p.waitForSelector('#otherResult:not(:empty)');
-    assert.ok(await p.isHidden('#pushKey'));
-    assert.deepEqual(await p.evaluate(() => pushOrigins), [['https://push.example/*'], ['https://ntfy.sh/*']]);
-    assert.deepEqual((await send('state')).settings.otherPush, { kind: 'ntfy', key: 'demo' });
+      clipboardData.setData('text/plain', text);
+      input.dispatchEvent(new ClipboardEvent('paste', { clipboardData }));
+    }, text);
+    await p.click('label:has(#barkOn)');
+    await p.waitForSelector('#barkStatus .push-result:not(:empty)');
+    assert.ok(!await p.isChecked('#barkOn'));
+    await p.click('label:has(#barkOn)');
+    await p.waitForSelector('.push-guide svg');
+    await paste('https://example.org/demo');
+    assert.match(await p.innerText('#barkHint'), /没有找到|No Bark/);
+    const key = 'testDeviceKey123456789';
+    await paste('https://api.day.app/' + key + '/标题/正文');
+    await p.waitForSelector('#barkStatus .push-result:not(:empty)');
+    assert.ok(await p.isHidden('.push-guide svg'));
+    assert.deepEqual(await p.evaluate(() => pushCalls), [['https://api.day.app/' + key, 'POST']]);
+    assert.deepEqual((await send('state')).settings.phones.bark, { on: true, key });
+    await p.click('label:has(#barkOn)');
+    await waitUntil(async () => !(await send('state')).settings.phones.bark.on, () => '未暂停');
+    assert.equal((await send('state')).settings.phones.bark.key, key);
+    await p.click('label:has(#barkOn)');
+    await p.waitForSelector('#barkStatus .unlink');
+    await p.click('label:has(#ntfyOn)');
+    const topic = await p.innerText('.push-guide code');
+    await p.click('.push-guide button');
+    await p.waitForSelector('#ntfyStatus .push-result:not(:empty)');
+    await p.click('label:has(#wecomOn)');
+    await p.click('#wecomStatus .cancel');
+    assert.ok(!await p.isChecked('#wecomOn'));
+    await p.click('label:has(#wecomOn)');
+    await paste('https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=demo');
+    await p.waitForSelector('#wecomStatus .push-result:not(:empty)');
+    assert.deepEqual(await p.evaluate(() => pushOrigins.map((o) => o.join())), [
+      'https://api.day.app/*', 'https://api.day.app/*', 'https://ntfy.sh/*', 'https://qyapi.weixin.qq.com/*', 'https://qyapi.weixin.qq.com/*',
+    ]);
+    const { push, phones } = (await send('state')).settings;
+    assert.deepEqual(phones, { bark: { on: true, key }, ntfy: { on: true, key: topic }, wecom: { on: true, key: 'demo' } });
+    assert.equal(await p.evaluate(() => pushCalls.length), 3);
     const backup = await send('exportBackup', { password: 'sample-123' });
     const { settings } = await openBackup(backup.text, 'sample-123');
-    assert.ok(!('push' in settings) && !('otherPush' in settings));
-    const { push, otherPush } = (await send('state')).settings;
-    assert.deepEqual(cleanSettings({ push, otherPush }), {});
-    console.log('✓ 微信和其他推送均未写入备份，恢复忽略两路设置');
-    await p.selectOption('#pushKind', '');
-    await waitUntil(async () => !(await send('state')).settings.otherPush.key, () => '停用后未清除推送地址');
+    assert.ok(!('push' in settings) && !('phones' in settings));
+    assert.deepEqual(cleanSettings({ push, phones }), {});
+    console.log('✓ 微信、iPhone、安卓手机、企业微信群均未写入备份，恢复忽略四路设置');
+    for (const kind of Object.keys(phones)) {
+      await p.click('#' + kind + 'Status .unlink');
+      await waitUntil(async () => !(await send('state')).settings.phones[kind].key, () => '解绑后仍有密钥');
+    }
     assert.ok(await p.isVisible('#testLinked'));
     await p.click('#unlinkPush');
     await p.waitForSelector('#testLinked', { state: 'hidden' });
-    console.log('✓ 微信操作与开关同行，其他推送按源授权，测试失败可改地址，切换和停用清除地址');
+    console.log('✓ 推送五行对齐，按源授权，iPhone 粘贴自动保存并测试，暂停保留，恢复不重发，三路独立解绑');
   }
   await sw.evaluate(async () => {
     const items = {};
@@ -1119,11 +1143,11 @@ try {
     assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'settings ' + width);
     await checkEdges('.setlist');
     if (width === 390) {
-      await p.hover('[aria-describedby=otherTip]');
+      await p.hover('[aria-describedby=wecomTip]');
       assert.ok(await p.evaluate(() => {
         const rect = (s) => document.querySelector(s).getBoundingClientRect();
         const mid = (s) => rect(s).y + rect(s).height / 2;
-        return Math.abs(mid('#pushOn') - mid('.push-title')) < 1 && rect('#otherTip').right <= rect('#notify').right
+        return Math.abs(mid('#pushOn') - mid('.push-title')) < 1 && rect('#wecomTip').right <= rect('#notify').right
           && [...document.querySelectorAll('.set select')].every((el) => el.getBoundingClientRect().right === rect('#notify').right);
       }), '窄屏微信开关对齐标题，推送说明不越界，所有下拉靠右对齐');
     }

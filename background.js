@@ -49,7 +49,7 @@ import { getWorker, isWorkerTab, onWorkerPage, onWorkerAttempt, closeAllWorkers,
 import { stageOf, STAGES, resolveItems, withWebFamilies, workId, sameSubmission, duplicatePairs, canNotify } from './lib/normalize.js';
 import { familyOf, familyOfS1, s1ProblemFamily, makeS1Clues, FAMILY_CHOICES, ACCOUNT_LABEL, PLATFORM_NAME, needsYou, problems } from './lib/view.js';
 import { L, B, loc, pair, mapB, setLang, resolveLang } from './lib/i18n.js';
-import { pushTitle, readSendKey, removeWeChatNotice, sendPushes, sendWeChatTest } from './lib/push.js';
+import { hasPush, pushTitle, readSendKey, removeWeChatNotice, sendPushes, sendWeChatTest } from './lib/push.js';
 
 // 顺序有意义：ReX 先跑，ScholarOne 才知道要查哪些站点
 const ADAPTERS = [rex, scholarone, paperplaza, css, ras, tcct, elsevier, emsubmit, iop, aps, ams, mdpi, wiley, aip, snapp, tandf, acs, openreview, nestor, frontiers, easychair, inderscience, editorialsystem, dove, science, web];
@@ -368,10 +368,10 @@ async function notifyChanges(changes) {
   if (!changes.length) return;
   // 每次变化发没发通知都记一笔：用户说「没收到通知」时，诊断报告里能看到原因
   const settings = await getSettings();
-  const { notify, push, otherPush } = settings;
+  const { notify } = settings;
   if (!notify) {
     log(B('通知', 'Notify'), B(`${changes.length} 处变化，通知已关闭`, `${changes.length} changes; notifications off`));
-    if (!push.on && !otherPush.key) return;
+    if (!hasPush(settings)) return;
   }
   // 和列表一样：同一篇稿件在两处都有时（IEEE Author Portal 和 ScholarOne、通用识别和专门支持的平台）只按一处通知；
   // 已经重投、交了修改稿的旧记录不再通知（它的变化你不用处理，新的那条才是当前进度）
@@ -414,8 +414,8 @@ async function notifyChanges(changes) {
 async function notifyAttention(adapter, e) {
   const started = epoch;
   const settings = await getSettings();
-  const { notify, push, otherPush } = settings;
-  if (!notify && !push.on && !otherPush.key) return;
+  const { notify } = settings;
+  if (!notify && !hasPush(settings)) return;
   await syncLang();
   const title = e.action?.title || (e.code === 'auth-rejected' ? L(`${ACCOUNT_LABEL[adapter.id]}的密码被拒绝`, `${ACCOUNT_LABEL[adapter.id]}: password rejected`) : L(`${PLATFORM_NAME[adapter.id]}需要你处理`, `${PLATFORM_NAME[adapter.id]} needs you`));
   const detail = e.action?.detail || loc(e.message || '');
@@ -1529,7 +1529,7 @@ async function collectBackup() {
   for (const it of [...Object.values(items), ...Object.values(removedItems)]) if (it.platform === 'web' && it.url) it.url = listUrl(it.url);
   const s1Families = (await getPlatformState('scholarone')).families || {};
   // 推送地址和密钥仅供本机使用，换设备需重新授权。
-  const { push, otherPush, ...settings } = await getSettings();
+  const { push, phones, ...settings } = await getSettings();
   return { app: 'mituan', version: chrome.runtime.getManifest().version, exportedAt: Date.now(), vault: await readVault(), settings, sessions, pages, s1Families, items, removedItems, removedAccounts, accountLinks };
 }
 
@@ -1889,7 +1889,11 @@ async function onUiMessage(msg) {
         linkAttempt++; // 暂停、取消或解绑后，旧的扫码和测试结果作废。
         await chrome.storage.session.remove('wechatLink');
       }
-      const next = await saveSettings((s) => patch.push ? { ...patch, push: { ...s.push, ...patch.push } } : patch);
+      const next = await saveSettings((s) => ({
+        ...patch,
+        ...(patch.push && { push: { ...s.push, ...patch.push } }),
+        ...(patch.phones && { phones: { ...s.phones, ...patch.phones } }),
+      }));
       return { ok: true, settings: next };
     }
     case 'ui:trackItem':
