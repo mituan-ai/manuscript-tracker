@@ -49,6 +49,7 @@ import { getWorker, isWorkerTab, onWorkerPage, onWorkerAttempt, closeAllWorkers,
 import { stageOf, STAGES, resolveItems, withWebFamilies, workId, sameSubmission, duplicatePairs, canNotify } from './lib/normalize.js';
 import { familyOf, familyOfS1, s1ProblemFamily, makeS1Clues, FAMILY_CHOICES, ACCOUNT_LABEL, PLATFORM_NAME, needsYou, problems } from './lib/view.js';
 import { L, B, loc, pair, mapB, setLang, resolveLang } from './lib/i18n.js';
+import { sendPush } from './lib/push.js';
 
 // 顺序有意义：ReX 先跑，ScholarOne 才知道要查哪些站点
 const ADAPTERS = [rex, scholarone, paperplaza, css, ras, tcct, elsevier, emsubmit, iop, aps, ams, mdpi, wiley, aip, snapp, tandf, acs, openreview, nestor, frontiers, easychair, inderscience, editorialsystem, dove, science, web];
@@ -321,7 +322,11 @@ async function notifyChanges(changes) {
   const started = epoch;
   if (!changes.length) return;
   // 每次变化发没发通知都记一笔：用户说「没收到通知」时，诊断报告里能看到原因
-  if (!(await getSettings()).notify) return log(B('通知', 'Notify'), B(`${changes.length} 处变化，通知已关闭`, `${changes.length} changes; notifications off`));
+  const { notify, push } = await getSettings();
+  if (!notify) {
+    log(B('通知', 'Notify'), B(`${changes.length} 处变化，通知已关闭`, `${changes.length} changes; notifications off`));
+    if (!push.kind) return;
+  }
   // 和列表一样：同一篇稿件在两处都有时（IEEE Author Portal 和 ScholarOne、通用识别和专门支持的平台）只按一处通知；
   // 已经重投、交了修改稿的旧记录不再通知（它的变化你不用处理，新的那条才是当前进度）
   const all = await chrome.storage.local.get(['items', 'accountLinks', 'removedAccounts', 'state:web']);
@@ -330,7 +335,7 @@ async function notifyChanges(changes) {
   const total = changes.length;
   changes = changes.filter((c) => shown.has(c.item.key));
   const dup = total - changes.length;
-  log(B('通知', 'Notify'), B(`${total} 处变化，通知 ${changes.length} 处${dup ? `，${dup} 处重复或已结束` : ''}`, `${total} changes, ${changes.length} notified${dup ? `, ${dup} duplicate or ended` : ''}`));
+  if (notify) log(B('通知', 'Notify'), B(`${total} 处变化，通知 ${changes.length} 处${dup ? `，${dup} 处重复或已结束` : ''}`, `${total} changes, ${changes.length} notified${dup ? `, ${dup} duplicate or ended` : ''}`));
   if (!changes.length) return;
   await syncLang();
   const lines = changes.map((c) => {
@@ -344,13 +349,16 @@ async function notifyChanges(changes) {
   const n = changes.length;
   const { labels } = accountView(all);
   const names = [...new Set(changes.map((c) => labels.get(c.item.key)).filter(Boolean))];
-  const title = n === 1 ? L('投稿状态有变化', 'Manuscript status changed') : L(`${n} 篇投稿状态有变化`, `${n} manuscripts changed status`);
+  const subject = n === 1 ? L('投稿状态有变化', 'Manuscript status changed') : L(`${n} 篇投稿状态有变化`, `${n} manuscripts changed status`);
+  const title = names.length ? subject + ' · ' + names.join(' / ') : subject;
   if (clearing || started !== epoch) return;
+  if (push.kind) sendPush(push, title, lines.join('\n'));
+  if (!notify) return;
   const target = n === 1 ? encodeURIComponent(changes[0].item.key) : '';
   chrome.notifications.create(`changes:${Date.now()}:${target}`, {
     type: 'basic',
     iconUrl: 'icons/128.png',
-    title: names.length ? title + ' · ' + names.join(' / ') : title,
+    title,
     message: lines.slice(0, 4).join('\n') + (lines.length > 4 ? L(`\n……等 ${lines.length} 条`, `\n…and ${lines.length - 4} more`) : ''),
     priority: 2,
   });
@@ -358,16 +366,22 @@ async function notifyChanges(changes) {
 
 async function notifyAttention(adapter, e) {
   const started = epoch;
-  if (!(await getSettings()).notify) return;
+  const { notify, push } = await getSettings();
+  if (!notify && !push.kind) return;
   await syncLang();
+  const title = e.action?.title || (e.code === 'auth-rejected' ? L(`${ACCOUNT_LABEL[adapter.id]}的密码被拒绝`, `${ACCOUNT_LABEL[adapter.id]}: password rejected`) : L(`${PLATFORM_NAME[adapter.id]}需要你处理`, `${PLATFORM_NAME[adapter.id]} needs you`));
+  const detail = e.action?.detail || loc(e.message || '');
+  if (clearing || started !== epoch) return;
+  if (push.kind) sendPush(push, title, detail + L('\n请到电脑上处理。', '\nPlease handle this on your computer.'));
+  if (!notify) return;
   const family = !e.windowId && adapter.id === 'scholarone' ? s1ProblemFamily(await uiState(), e.code).id : e.action?.family || familyOf(adapter.id).id;
   const id = e.windowId ? `window:${e.windowId}` : `account:${family}:${Date.now()}`;
   if (clearing || started !== epoch) return;
   chrome.notifications.create(id, {
     type: 'basic',
     iconUrl: 'icons/128.png',
-    title: e.action?.title || (e.code === 'auth-rejected' ? L(`${ACCOUNT_LABEL[adapter.id]}的密码被拒绝`, `${ACCOUNT_LABEL[adapter.id]}: password rejected`) : L(`${PLATFORM_NAME[adapter.id]}需要你处理`, `${PLATFORM_NAME[adapter.id]} needs you`)),
-    message: (e.action?.detail || loc(e.message || '')) + (e.windowId ? L('\n点击打开该窗口。', '\nClick to open the window.') : L('\n点击打开追踪面板处理。', '\nClick to open the dashboard.')),
+    title,
+    message: detail + (e.windowId ? L('\n点击打开该窗口。', '\nClick to open the window.') : L('\n点击打开追踪面板处理。', '\nClick to open the dashboard.')),
     priority: 2,
     requireInteraction: !!e.windowId,
   });

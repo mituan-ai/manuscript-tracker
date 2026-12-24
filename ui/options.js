@@ -11,6 +11,7 @@ import { ejpSession } from '../lib/view.js';
 import { deleteVaultDatabase } from '../lib/vault.js';
 import { withTimeout } from '../lib/timeout.js';
 import { DEFAULT_SETTINGS, INTERVALS } from '../lib/store.js';
+import { pushPermission, pushRequest, sendPush } from '../lib/push.js';
 import { MIN_PASSWORD } from '../lib/backup.js';
 import { parseIds, trackingKeys } from '../lib/tracking.js';
 import { classicPageCode, emAccount, emOrigins } from '../lib/em-login.js';
@@ -1323,6 +1324,7 @@ function renderSettings() {
   $('#copyMd').disabled = $('#downloadMd').disabled = !state || state.storageErrors?.includes('items');
   $('#backupExport').disabled = !!state?.vaultError;
   $('#notify').checked = s.notify;
+  if (document.activeElement !== pushKey) renderPush(s.push);
   $('#capture').checked = s.captureLogins;
   setHtml($('#freq'), INTERVALS.map((m) => `<option value="${m}">${freqLabel(m)}</option>`).join(''));
   $('#freq').value = String(s.interval);
@@ -1339,7 +1341,7 @@ async function saveSetting(patch, msg = L('已保存', 'Saved')) {
     return toast(L('保存失败', 'Save failed'));
   }
   if (state) state.settings = r.settings;
-  toast(msg);
+  if (msg) toast(msg);
 }
 
 async function renderLogs() {
@@ -1481,6 +1483,47 @@ $('#refreshAll').addEventListener('click', async () => {
 });
 
 $('#notify').addEventListener('change', (e) => saveSetting({ notify: e.target.checked }, e.target.checked ? L('已开启通知', 'Notifications on') : L('已关闭通知', 'Notifications off')));
+const pushKind = $('#pushKind'), pushKey = $('#pushKey');
+const channels = {
+  '': [L('关闭', 'Off'), ''],
+  serverchan: [L('Server酱', 'ServerChan'), 'SendKey'],
+  wecom: [L('企业微信群机器人', 'WeCom group bot'), L('机器人 Webhook 地址', 'Bot webhook URL')],
+  bark: ['Bark', L('设备 Key 或地址', 'Device key or URL')],
+  ntfy: ['ntfy', L('主题或地址', 'Topic or URL')],
+  webhook: ['Webhook', L('地址', 'URL')],
+};
+for (const [kind, [label]] of Object.entries(channels)) pushKind.add(new Option(label, kind));
+function renderPush({ kind, key }) {
+  pushKind.value = kind;
+  $('#pushFields').hidden = !kind;
+  pushKey.placeholder = pushKey.ariaLabel = channels[kind][1];
+  pushKey.value = key;
+}
+const readPush = () => ({ kind: pushKind.value, key: pushKey.value.trim() });
+pushKind.addEventListener('change', () => {
+  renderPush({ kind: pushKind.value, key: '' });
+  saveSetting({ push: readPush() });
+});
+async function requestPush(push) {
+  if (!push.key) return;
+  try {
+    const { url } = pushRequest(push, '', '');
+    await chrome.permissions.request(pushPermission(url));
+  } catch { /* 地址或权限有误时由 sendPush 记日志 */ }
+}
+pushKey.addEventListener('change', () => {
+  const push = readPush();
+  // 点测试会先触发 change，交给按钮申请权限并提示结果。
+  const testing = $('#pushTest').matches(':active');
+  if (!testing) requestPush(push);
+  saveSetting({ push }, testing ? null : undefined);
+});
+$('#pushTest').addEventListener('click', async () => {
+  const push = readPush();
+  await requestPush(push);
+  const ok = await sendPush(push, L('测试推送', 'Test push'), BRAND.name);
+  toast(ok ? L('已发送', 'Sent') : L('推送失败', 'Push failed'));
+});
 $('#capture').addEventListener('change', (e) => saveSetting({ captureLogins: e.target.checked }));
 $('#freq').addEventListener('change', async (e) => {
   const m = Number(e.target.value);
