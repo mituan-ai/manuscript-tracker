@@ -42,6 +42,76 @@ const B_ = 'apl.peerx-press.org';
 const S = 'simax.siam.org';
 const PNAS = 'www.pnascentral.org';
 
+const GSA = 'geology.msubmit.net';
+const liveLink = '/cgi-bin/main.plex?form_type=view_ms&j_id=7&ms_id=42&ms_rev_no=0&ms_id_key=demo';
+const liveHome = page(`<div class="outer-container">
+  <nav id="nav-primary"><a href="/cgi-bin/main.plex?form_type=display_rev_instructions">Reviewer Instructions</a></nav>
+  <div class="contentContainer">
+    <table role="presentation"><tbody><tr class="dt_heading_row"><td><span class="TITLE">Live Manuscripts</span></td></tr></tbody></table>
+    <table class="folder_table sortable" role="presentation">
+      <thead><tr class="folder_row_header"><th role="button">Tracking #</th><th role="button">Title</th></tr></thead>
+      <tbody><tr class="folder_row_even ms-type-article"><td><a href="${liveLink}">X00042</a></td><td>Synthetic study</td></tr></tbody>
+      <tfoot></tfoot>
+    </table>
+  </div></div>`);
+
+test('eJP：主页无退出链接时只认 Live Manuscripts 表内的同站稿件', () => {
+  const home = liveHome
+    .replace('</nav>', '<a href="/cgi-bin/main.plex?form_type=view_ms&ms_id=99">Review</a></nav>')
+    .replace('<tfoot>', '<tfoot><tr><td><a href="/cgi-bin/main.plex?form_type=reviewer">Review Manuscripts</a></td></tr>');
+  const p = EXTRACTORS.pxpPage(parseHTML(home).document, pxpHome(GSA));
+  assert.equal(p.author, true);
+  assert.equal(p.signedIn, false);
+  assert.deepEqual(p.folders, []);
+  assert.deepEqual(p.manuscripts, [{ msId: '42', url: `https://${GSA}${liveLink}` }]);
+});
+
+test('eJP：Your Manuscripts 和 Open Submissions 标题下的稿件表也属于作者区', () => {
+  for (const heading of ['Your Manuscripts', 'Open Submissions']) {
+    const home = liveHome.replace('Live Manuscripts', heading);
+    const p = EXTRACTORS.pxpPage(parseHTML(home).document, pxpHome(GSA));
+    assert.equal(p.author, true, heading);
+    assert.deepEqual(p.manuscripts, [{ msId: '42', url: `https://${GSA}${liveLink}` }], heading);
+  }
+});
+
+test('eJP：从 Live Manuscripts 两列主页直接打开详情读取 Current Stage', async () => {
+  const { ctx } = setup({ [GSA]: { home: liveHome, detail: DETAIL.replace('JAP26-AR-00001', 'X00042') } }, { [GSA]: {} });
+  const calls = [];
+  const result = await readSite(ctx, GSA, (url) => {
+    calls.push(url);
+    return ctx.request(url);
+  });
+  assert.deepEqual(calls, [pxpHome(GSA), `https://${GSA}${liveLink}`]);
+  assert.deepEqual(result.items.map((i) => [i.manuscriptId, i.status]), [['X00042', 'Under Review']]);
+});
+
+test('eJP：Live Manuscripts 换成 Reviewer 标题时即使有退出链接也不采集稿件', () => {
+  const home = liveHome.replace('Live Manuscripts', 'Reviewer').replace('</nav>', LOGOUT + '</nav>');
+  const p = EXTRACTORS.pxpPage(parseHTML(home).document, pxpHome(GSA));
+  assert.equal(p.author, false);
+  assert.deepEqual(p.manuscripts, []);
+});
+
+test('eJP：Live Manuscripts 不能替代角色、登录和有效详情链接检查', async () => {
+  for (const home of [
+    liveHome.replace('Live Manuscripts', 'Reviewer Tasks'),
+    liveHome.replace('class="contentContainer"', 'id="editor-contents"'),
+    liveHome.replace('Live Manuscripts', 'Other Manuscripts'),
+    liveHome.replace('folder_table', 'other_table'),
+    liveHome.replace('view_ms', 'review_ms'),
+    liveHome.replace(liveLink, 'https://other.example' + liveLink),
+    liveHome.replace('ms_id=42', 'ms_id='),
+  ]) {
+    const { ctx, state } = setup({ [GSA]: { home } }, { [GSA]: {} });
+    await assert.rejects(readSite(ctx, GSA), { code: 'parse-error' });
+    assert.equal(state().sites[GSA].failure.reason, 'no-author-or-sign-in');
+  }
+  const home = liveHome.replace('<body>', '<body><input type="password">');
+  const { ctx } = setup({ [GSA]: { home } }, { [GSA]: {} });
+  assert.equal(await readSite(ctx, GSA), null);
+});
+
 const POF = 'pof.peerx-press.org';
 const taskRows = (role, count) => `<tr><td colspan="2"><font>${role} Tasks</font></td></tr>
   <tr><td></td><td><font><a href="cgi-bin/main.plex?form_type=dt_folder&folder=${role}">Live Manuscripts (${count})</a></font></td></tr>`;
