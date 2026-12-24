@@ -17,7 +17,7 @@ import { classicPageCode, emAccount, emOrigins } from '../lib/em-login.js';
 import { originPattern } from '../lib/scan.js';
 import { ojsPage } from '../lib/ojs.js';
 import { END_CHOICES, stageSource } from '../lib/normalize.js';
-import { parseS1Site, s1NeedsGrant, s1Pattern, PERMISSION, SESSION_SITES, LOGIN_PERMISSION, platformOrigins, connectionOrigins, pxpNeedsGrant, pxpPattern, ORCID_PERMISSION } from '../lib/hosts.js';
+import { parseS1Site, s1Pattern, PERMISSION, SESSION_SITES, LOGIN_PERMISSION, platformOrigins, connectionOrigins, pxpNeedsGrant, pxpPattern, ORCID_PERMISSION } from '../lib/hosts.js';
 
 // 界面文字用 L(中文, English)。切换语言会重新加载页面，所以模块顶层的 L() 也总是当前语言。
 const $ = (s, root = document) => root.querySelector(s);
@@ -1078,7 +1078,7 @@ async function onSubmit(e) {
     const site = parseS1Site(id.startsWith('scholarone:') ? id.slice(11) : fd.get('site'));
     if (!site) return toast(L('没认出投稿网址', 'Submission URL not recognised'));
     id = `scholarone:${site}`;
-    if (s1NeedsGrant(site)) origins = [s1Pattern(site)];
+    origins = [s1Pattern(site)];
   } else if (SESSION_CRED[id]) {
     const site = id === 'aip' && String(fd.get('site') || '');
     if (id === 'aip' && (site ? ejpFamily(site) : 'aip') !== form.closest('.fam').dataset.family) return;
@@ -1269,15 +1269,14 @@ async function onAccountClick(e) {
     const raw = $('[data-manual-sites]', card).value.split(/[,，\s]+/).map((s) => s.trim()).filter(Boolean);
     const list = [...new Set(raw.map(parseS1Site).filter(Boolean))];
     const bad = raw.filter((x) => !parseS1Site(x));
-    // mc03 等其他服务器上的期刊：在这次点击里一起申请访问
-    const allowed = await askAccess(list.filter(s1NeedsGrant).map(s1Pattern));
+    const allowed = await askAccess([...new Set(list.map(s1Pattern))]);
     const r = await send('ui:saveSettings', { patch: { scholaroneSites: list } });
     if (!r?.ok) return toast(L('保存失败', 'Save failed'));
     delete $('[data-manual-sites]', card).dataset.editing;
     toast(
       bad.length ? L(`已保存；没有认出：${bad.join('、')}`, `Saved; not recognised: ${bad.join(', ')}`)
       : allowed ? L('已保存，下次查询时生效', 'Saved. Takes effect at the next check.')
-      : L('已保存，但没有允许访问其他服务器，这些期刊暂时无法查询', 'Saved, but access to the other servers was not allowed, so those journals cannot be checked yet'),
+      : L('已保存，但没有允许访问部分服务器，这些期刊暂时无法查询', 'Saved, but access to some servers was not allowed, so those journals cannot be checked yet'),
     );
     render();
   }

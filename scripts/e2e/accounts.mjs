@@ -1,5 +1,64 @@
 import assert from 'node:assert/strict';
 
+export async function scholarDiscovery({ ctx, sw, send, idle, waitUntil }) {
+  const url = 'https://mc.manuscriptcentral.com/ttrb';
+  const dash = `<form><input name="XIK_CUR_USER_ID" value="demo">
+    <a href="javascript:go('AUTHOR_VIEW_MANUSCRIPTS','XIK_CUR_ROLE_ID','role')">Author</a>
+    <table id="authorDashboardQueue"><tr><td data-label="id">NEW-1</td></tr></table></form>`;
+  const old = await sw.evaluate(async ({ url, dash }) => {
+    const data = await chrome.storage.local.get(null);
+    globalThis.s1Test = { fetch, contains: chrome.permissions.contains };
+    globalThis.fetch = async (target) => {
+      if (target !== url) throw new Error('unexpected request');
+      return Object.defineProperty(new Response(dash), 'url', { value: url });
+    };
+    await chrome.storage.local.clear();
+    return data;
+  }, { url, dash });
+  await send('refresh', { id: 'scholarone' });
+  await idle();
+  assert.equal((await send('state')).platforms.scholarone.status, 'disabled');
+  const tab = await ctx.newPage();
+  await tab.route(url, (route) => route.fulfill({ contentType: 'text/html', body: dash }));
+  await tab.goto(url);
+  const alarm = () => sw.evaluate(async () => (await chrome.alarms.get('soon:scholarone'))?.scheduledTime);
+  await waitUntil(alarm, () => '首次打开作者中心未安排查询');
+  const first = await alarm();
+  assert.ok(first <= Date.now() + 61000);
+  // 等第二次上报处理完再看闹钟，避免只等到令牌已写入。
+  const repeat = await sw.evaluate(async (url) => {
+    const [tab] = await chrome.tabs.query({ url });
+    const [{ result }] = await chrome.scripting.executeScript({
+      target: { tabId: tab.id },
+      func: () => chrome.runtime.sendMessage({ type: 'tracker:s1tokens', roleId: 'role', pairs: [['XIK_CUR_USER_ID', 'demo']] }),
+    });
+    return result;
+  }, url);
+  assert.ok(repeat.ok);
+  assert.equal(await alarm(), first, '刷新作者中心推迟了新站点的首次查询');
+  await sw.evaluate(() => chrome.alarms.clear('soon:scholarone'));
+  assert.ok((await send('saveCred', { id: 'scholarone:ttrb', username: 'demo', password: 'offline' })).ok);
+  await idle();
+  const state = await send('state');
+  assert.deepEqual(state.settings.scholaroneSites, ['ttrb']);
+  assert.deepEqual(state.discovered.scholaroneSites, ['ttrb']);
+  assert.equal(state.platforms.scholarone.status, 'ok', state.platforms.scholarone.message);
+  assert.ok(state.items['scholarone:ttrb:NEW-1']);
+  await sw.evaluate(() => {
+    chrome.permissions.contains = (p) => p.origins?.includes('https://mc.manuscriptcentral.com/*') ? Promise.resolve(false) : s1Test.contains(p);
+  });
+  assert.deepEqual((await send('state')).discovered.s1Ungranted, ['ttrb']);
+  await tab.close();
+  await sw.evaluate(async (old) => {
+    globalThis.fetch = s1Test.fetch;
+    chrome.permissions.contains = s1Test.contains;
+    delete globalThis.s1Test;
+    await chrome.storage.local.clear();
+    await chrome.storage.local.set(old);
+  }, old);
+  console.log('✓ ScholarOne 新刊刷新不推迟首次查询，保存账号即查，mc 受限时提示授权');
+}
+
 // ReX 返回稳定编号。ScholarOne 刷新同一会话的作者页要保留已确认的登录名。
 export async function manualOwners({ ctx, sw, p, send, waitUntil, idle }) {
   const s1 = 'https://mc.manuscriptcentral.com/demo';

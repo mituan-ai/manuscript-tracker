@@ -18,7 +18,7 @@ import { B, prefixB } from '../lib/i18n.js';
 import { formWith, assertCredentialOrigin, sleep, throwIfDown } from '../lib/http.js';
 import { openWorker, navigateWorker, waitWorker, closeWorker, fetchViaTab, isWorkerTab } from '../lib/worker.js';
 import { parseDate } from '../lib/normalize.js';
-import { S1_SITE, s1Url, s1Pattern, s1NeedsGrant } from '../lib/hosts.js';
+import { S1_SITE, s1Url, s1Ungranted } from '../lib/hosts.js';
 
 const ORIGIN = 'https://mc.manuscriptcentral.com';
 const LOGIN_PAGES = new Set(['LOGIN', 'SAGE_LOGIN']);
@@ -40,9 +40,6 @@ export async function scholaroneSites(ctx) {
   }
   return sites;
 }
-
-/** mc 以外的服务器要你允许扩展访问后才能查询（例如在该期刊的网页上点扩展图标）。 */
-const granted = async (site) => !s1NeedsGrant(site) || chrome.permissions.contains({ origins: [s1Pattern(site)] });
 
 class Session {
   constructor(ctx) {
@@ -278,10 +275,11 @@ export default {
 
   async run(ctx) {
     const all = await scholaroneSites(ctx);
+    const denied = new Set(await s1Ungranted(all));
     const sites = [];
     const warnings = [];
     for (const site of all) {
-      if (await granted(site)) sites.push(site);
+      if (!denied.has(site)) sites.push(site);
       else {
         const host = new URL(s1Url(site)).host;
         warnings.push(prefixB(site, B(`请允许访问 ${host}：在账号页的期刊站点旁点「允许」`, `Allow access to ${host}: click Allow next to the site on the Accounts tab`)));

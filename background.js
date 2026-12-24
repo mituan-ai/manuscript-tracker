@@ -33,7 +33,7 @@ import { siteOf, listUrl, NATIVE_HOSTS } from './lib/scan.js';
 import { EM_CLASSIC, classicCode, classicPageCode, classicIdentityCode, emAccount, emOrigins, readEmIdentity } from './lib/em-login.js';
 import { isSubmitUrl, manuscriptIdOf } from './lib/em-match.js';
 import { emSite, migrateEm } from './lib/em.js';
-import { s1SiteOf, parseS1Site, S1_SITE, s1Pattern, s1NeedsGrant, PERMISSION, SITE_PERMISSION, SESSION_SITES, LOGIN_PERMISSION, platformOrigins, queryOrigins, connectionOrigins, pxpSite, PXP_SITE, pxpNeedsGrant, pxpPattern, ORCID_PERMISSION, SIAM_PERMISSION, MSUBMIT_PERMISSION, orcidKeyOf, orcidReturnOf, nestorJournal, emJournal, emJournalCode } from './lib/hosts.js';
+import { s1SiteOf, parseS1Site, S1_SITE, s1Ungranted, PERMISSION, SITE_PERMISSION, SESSION_SITES, LOGIN_PERMISSION, platformOrigins, queryOrigins, connectionOrigins, pxpSite, PXP_SITE, pxpNeedsGrant, pxpPattern, ORCID_PERMISSION, SIAM_PERMISSION, MSUBMIT_PERMISSION, orcidKeyOf, orcidReturnOf, nestorJournal, emJournal, emJournalCode } from './lib/hosts.js';
 import { noteOrcidUse, orcidInfo } from './lib/orcid.js';
 import { extract } from './lib/dom.js';
 import { credentialOriginOk, sleep, request, trackedRequest, formWith } from './lib/http.js';
@@ -739,7 +739,7 @@ async function onContentMessage(msg, sender) {
       });
       await rememberS1Name(site, msg.journal);
       // 新期刊马上查（用这个页面的令牌，不会登出你）
-      if (added) retrySoon('scholarone', 1);
+      if (added) await retrySoon('scholarone', 1);
       else await retrySoonIfStuck('scholarone', 15);
       return { ok: true };
     }
@@ -1121,12 +1121,19 @@ async function sessionStuck(id) {
 async function retrySoonIfStuck(id, minutes, tab) {
   if (!await sessionStuck(id)) return;
   if (tab && (await handedTab(tab.windowId, id))?.id === tab.id) await forgetHanded(tab.windowId);
-  retrySoon(id, minutes);
+  await retrySoon(id, minutes);
 }
 
 /** 正在查询时也设：你可能刚好在这次查询途中登录，它的结果不算数（到时还在查就排在后面）。 */
 function retrySoon(id, minutes) {
-  chrome.alarms.create(`soon:${id}`, { delayInMinutes: minutes });
+  const name = `soon:${id}`;
+  if (id !== 'scholarone') return chrome.alarms.create(name, { delayInMinutes: minutes });
+  // 登录、首次进入作者中心和随后翻页共用一个闹钟。串行比较，避免 15 分钟重试推迟已安排的首次查询。
+  return serial(async () => {
+    const pending = await chrome.alarms.get(name);
+    if (!pending || pending.scheduledTime > Date.now() + minutes * 60000)
+      await chrome.alarms.create(name, { delayInMinutes: minutes });
+  });
 }
 
 /** 把 ScholarOne 站点加进要查询的列表。 */
@@ -1228,7 +1235,7 @@ async function saveCaptured(c) {
   const { platforms = {} } = await chrome.storage.local.get('platforms');
   const p = platforms[adapterId] || {};
   if (p.rejectedStamp) await setPlatformStatus(adapterId, { rejectedStamp: null });
-  if (changed || p.status !== 'ok') retrySoon(adapterId === 'aip' ? id : adapterId, 1);
+  if (changed || p.status !== 'ok') await retrySoon(adapterId === 'aip' ? id : adapterId, 1);
   return login;
 }
 
@@ -1590,14 +1597,6 @@ async function webPages({ pages = {} }) {
       .sort((a, b) => a.addedAt - b.addedAt)
       .map(async (p) => ({ ...p, host: new URL(p.url).hostname, granted: await chrome.permissions.contains({ origins: [originPattern(p.url)] }) })),
   );
-}
-
-/** mc 以外的 ScholarOne 服务器上、还没有允许访问的站点。 */
-async function s1Ungranted(...lists) {
-  const out = [];
-  for (const site of new Set(lists.flat().filter(Boolean)))
-    if (s1NeedsGrant(site) && !(await chrome.permissions.contains({ origins: [s1Pattern(site)] }))) out.push(site);
-  return out;
 }
 
 /** 密码被拒的期刊（ScholarOne、AIP 各期刊分开记）：只算现在仍在用被拒那个账号的（改了密码、删了账号的不算）。记号是「账号 id@保存时间」，和适配器里的一致。 */
