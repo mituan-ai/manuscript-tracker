@@ -66,6 +66,15 @@ test('eJP：主页无退出链接时只认 Live Manuscripts 表内的同站稿�
   assert.deepEqual(p.manuscripts, [{ msId: '42', url: `https://${GSA}${liveLink}` }]);
 });
 
+test('eJP：Your Manuscripts 和 Open Submissions 标题下的稿件表也属于作者区', () => {
+  for (const heading of ['Your Manuscripts', 'Open Submissions']) {
+    const home = liveHome.replace('Live Manuscripts', heading);
+    const p = EXTRACTORS.pxpPage(parseHTML(home).document, pxpHome(GSA));
+    assert.equal(p.author, true, heading);
+    assert.deepEqual(p.manuscripts, [{ msId: '42', url: `https://${GSA}${liveLink}` }], heading);
+  }
+});
+
 test('eJP：从 Live Manuscripts 两列主页直接打开详情读取 Current Stage', async () => {
   const { ctx } = setup({ [GSA]: { home: liveHome, detail: DETAIL.replace('JAP26-AR-00001', 'X00042') } }, { [GSA]: {} });
   const calls = [];
