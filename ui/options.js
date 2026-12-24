@@ -1343,7 +1343,7 @@ async function saveSetting(patch, result) {
     else toast(L('保存失败', 'Save failed'));
     return renderSettings();
   }
-  if (state) state.settings = r.settings;
+  if (state) state.settings = { ...DEFAULT_SETTINGS, ...r.settings };
   if (result) renderPush();
   else toast(L('已保存', 'Saved'));
   return true;
@@ -1365,6 +1365,8 @@ async function render(fetch = true) {
   if (fetch) {
     const s = await send('ui:state');
     state = s?.items && s.ok !== false ? s : null;
+    // 只替换了文件、还没重新加载扩展时，后台仍是旧代码，返回的设置会缺少新加的字段。
+    if (state) state.settings = { ...DEFAULT_SETTINGS, ...state.settings };
     if (!state || state.storageErrors?.length) showReadError($('#readError'));
     else setHtml($('#readError'), '');
   }
@@ -1562,7 +1564,7 @@ const phoneRows = {};
 const guides = {
   bark: {
     service: 'Bark',
-    hint: L('用 iPhone 扫码安装 Bark，打开后复制首页的地址，粘贴到这里', 'Scan to install Bark on your iPhone, open it, copy the address on its home screen and paste it here'),
+    hint: L('扫码安装 Bark，把 App 首页的地址粘贴到这里', 'Scan to install Bark, then paste the address from its home screen here'),
     read: barkKey, error: L('没有找到 Bark 地址', 'No Bark address found'),
   },
   ntfy: {
@@ -1570,10 +1572,10 @@ const guides = {
     hint: L('用 ntfy App 扫码订阅后，点', 'Scan with the ntfy app to subscribe, then click'),
   },
   wecom: {
-    service: L('企业微信群机器人 / 消息推送', 'WeCom group bot / Message push'),
-    hint: L('右键群聊，选择“管理聊天信息 → 消息推送 → 自定义消息推送”（旧版“添加群机器人”），复制 Webhook 地址粘贴到这里',
-      'Right-click the group, choose Manage chat info → Message push → Custom message push (“Add group robot” in older versions), copy the webhook URL and paste it here'),
-    read: wecomKey, error: L('不是企业微信群的 Webhook 地址', 'Not a WeCom group webhook URL'),
+    service: L('企业微信群机器人（消息推送）', 'WeCom group bot (message push)'),
+    hint: L('右键群聊 → 管理聊天信息 → 消息推送，新建后把 Webhook 地址粘贴到这里（旧版为“添加群机器人”）',
+      'Right-click the group → Manage chat info → Message push, create one and paste its webhook URL here (older versions: Add group robot)'),
+    read: wecomKey, error: L('不是企业微信的 Webhook 地址', 'Not a WeCom webhook URL'),
   },
 };
 

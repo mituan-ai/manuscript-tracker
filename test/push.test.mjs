@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { response } from './fake.mjs';
 import { parseHTML } from 'linkedom';
-import { barkKey, hasPush, ntfyTopic, wecomKey, pushPermission, pushRequest, pushTitle, readSendKey, removeWeChatNotice, sendPush, sendPushes, sendWeChatTest } from '../lib/push.js';
+import { PHONE_NAMES, barkKey, hasPush, ntfyTopic, wecomKey, pushPermission, pushRequest, pushTitle, readSendKey, removeWeChatNotice, sendPush, sendPushes, sendWeChatTest } from '../lib/push.js';
 import { B, setLang } from '../lib/i18n.js';
 import { buildReport } from '../lib/report.js';
 import { DEFAULT_SETTINGS, getSettings } from '../lib/store.js';
@@ -163,8 +163,8 @@ test('单路失败不影响其余推送，HTTP 200 也检查群机器人错误�
   assert.equal(await sendPush({ kind: 'ntfy', ...phones.ntfy }, title, text), false);
   assert.equal(request.mock.callCount(), 5);
   assert.deepEqual(store.logs.map(({ source, msg }) => [source, msg]), [
-    ['iPhone', B('发送失败', 'Send failed')],
-    [B('企业微信群', 'WeCom group'), B('发送失败', 'Send failed')],
+    [B('苹果手机', 'iPhone'), B('发送失败', 'Send failed')],
+    [B('企业微信', 'WeCom'), B('发送失败', 'Send failed')],
     [B('微信', 'WeChat'), 'HTTP 503'],
     [B('安卓手机', 'Android'), B('未授权', 'Access denied')],
   ]);
@@ -172,4 +172,13 @@ test('单路失败不影响其余推送，HTTP 200 也检查群机器人错误�
   const data = JSON.stringify([store.logs, report]);
   assert.doesNotMatch(data, /private-token|day\.app|ntfy\.sh|ftqq\.com|weixin\.qq\.com|bark|serverchan/i);
   for (const channel of Object.values(phones)) assert.ok(!data.includes(channel.key));
+});
+
+test('manifest 的可选权限覆盖各推送渠道要申请的地址', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const manifest = JSON.parse(await readFile(new URL('../manifest.json', import.meta.url), 'utf8'));
+  const patterns = [...manifest.host_permissions, ...manifest.optional_host_permissions]
+    .map((p) => new RegExp('^' + p.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*') + '$'));
+  const origins = ['wechat', ...Object.keys(PHONE_NAMES)].flatMap((kind) => pushPermission(kind).origins).concat('https://sct.ftqq.com/*');
+  for (const origin of origins) assert.ok(patterns.some((re) => re.test(origin)), origin);
 });

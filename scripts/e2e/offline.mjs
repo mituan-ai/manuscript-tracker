@@ -1071,7 +1071,9 @@ try {
     await p.evaluate(() => {
       globalThis.pushOrigins = [];
       globalThis.pushCalls = [];
-      chrome.permissions.request = async ({ origins }) => { pushOrigins.push(origins); return pushOrigins.length > 1; };
+      globalThis.pushGestures = [];
+      // 真机上只有在点击的调用栈里同步申请才会弹窗，中途先 await 别的东西会被拒绝。
+      chrome.permissions.request = async ({ origins }) => { pushGestures.push(navigator.userActivation.isActive); pushOrigins.push(origins); return pushOrigins.length > 1; };
       chrome.permissions.contains = async () => true;
       globalThis.fetch = async (url, init) => {
         pushCalls.push([url, init.method]);
@@ -1114,6 +1116,7 @@ try {
     assert.deepEqual(await p.evaluate(() => pushOrigins.map((o) => o.join())), [
       'https://api.day.app/*', 'https://api.day.app/*', 'https://ntfy.sh/*', 'https://qyapi.weixin.qq.com/*', 'https://qyapi.weixin.qq.com/*',
     ]);
+    assert.deepEqual(await p.evaluate(() => pushGestures), [true, true, true, true, true]);
     const { push, phones } = (await send('state')).settings;
     assert.deepEqual(phones, { bark: { on: true, key }, ntfy: { on: true, key: topic }, wecom: { on: true, key: 'demo' } });
     assert.equal(await p.evaluate(() => pushCalls.length), 3);
@@ -1121,7 +1124,7 @@ try {
     const { settings } = await openBackup(backup.text, 'sample-123');
     assert.ok(!('push' in settings) && !('phones' in settings));
     assert.deepEqual(cleanSettings({ push, phones }), {});
-    console.log('✓ 微信、iPhone、安卓手机、企业微信群均未写入备份，恢复忽略四路设置');
+    console.log('✓ 微信、苹果手机、安卓手机、企业微信均未写入备份，恢复忽略四路设置');
     for (const kind of Object.keys(phones)) {
       await p.click('#' + kind + 'Status .unlink');
       await waitUntil(async () => !(await send('state')).settings.phones[kind].key, () => '解绑后仍有密钥');
@@ -1129,7 +1132,27 @@ try {
     assert.ok(await p.isVisible('#testLinked'));
     await p.click('#unlinkPush');
     await p.waitForSelector('#testLinked', { state: 'hidden' });
-    console.log('✓ 推送五行对齐，按源授权，iPhone 粘贴自动保存并测试，暂停保留，恢复不重发，三路独立解绑');
+    console.log('✓ 推送五行对齐，按源授权且在点击中同步申请，苹果手机粘贴自动保存并测试，暂停保留，恢复不重发，三路独立解绑');
+  }
+  {
+    // 只替换文件、没重新加载扩展时，后台仍是旧代码，返回的设置没有 phones；三个开关不能因此停在禁用状态。
+    const stale = await ctx.newPage();
+    await stale.addInitScript(() => {
+      const send = chrome.runtime.sendMessage.bind(chrome.runtime);
+      chrome.runtime.sendMessage = async (m, ...rest) => {
+        const r = await send(m, ...rest);
+        if (m?.type === 'ui:state' && r?.settings) delete r.settings.phones;
+        return r;
+      };
+    });
+    const errors = [];
+    stale.on('pageerror', (e) => errors.push(e.message));
+    await stale.goto(base + 'options.html#settings');
+    await stale.waitForSelector('#pushOn:enabled');
+    assert.deepEqual(await stale.evaluate(() => ['bark', 'ntfy', 'wecom'].map((k) => document.getElementById(k + 'On').disabled)), [false, false, false]);
+    assert.deepEqual(errors, []);
+    await stale.close();
+    console.log('✓ 后台返回的设置缺少新字段时，推送开关仍可用');
   }
   await sw.evaluate(async () => {
     const items = {};
