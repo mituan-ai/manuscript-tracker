@@ -91,3 +91,21 @@ test('后台注册报错不含文件名时仍重试一次，失败后继续启�
   assert.deepEqual(stored.logs.map((e) => e.level), ['warn']);
   assert.match(stored.logs[0].msg, /login-extra/);
 });
+
+for (const method of ['getRegisteredContentScripts', 'unregisterContentScripts']) {
+  test(`启动时 ${method} 连续失败仍同步其他脚本和闹钟`, async (t) => {
+    scripts.set('web-capture', { id: 'web-capture' });
+    const original = chrome.scripting[method];
+    let attempts = 0;
+    t.mock.method(chrome.scripting, method, async (filter) => {
+      if (filter.ids[0] !== 'web-capture') return original(filter);
+      attempts++;
+      throw new Error('unavailable');
+    });
+    await events.startup();
+    assert.equal(attempts, 2);
+    assert.deepEqual(stored.logs.map((e) => e.level), ['warn']);
+    assert.ok(scripts.has('login-extra'));
+    assert.ok(alarms.has('startup'));
+  });
+}

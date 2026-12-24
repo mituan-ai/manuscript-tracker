@@ -1,7 +1,7 @@
 import { openReport, showReceipts } from "./feedback.js";
 // 追踪面板：稿件（按期刊）、账号（按期刊类型）、设置。
 import {
-  watchUnread, send, showReadError, openIssue, readLocal, esc, ago, fmtDate, STAGES, stageOf, prepareItems, isActive, groupByJournal, FILTERS, ENDED_FILTERS, FAMILIES, problems, lastCheckedAt,
+  watchUnread, send, showReadError, problemHtml, openIssue, readLocal, esc, ago, fmtDate, STAGES, stageOf, prepareItems, isActive, groupByJournal, FILTERS, ENDED_FILTERS, FAMILIES, problems, lastCheckedAt,
   msRow, canNotify, rateUrl, journalHead, cleanStatus, peopleText, reviewText, reviewChange, toMarkdown, ICON, BRAND, footerHtml, toast,
   L, loc, currentLangPref, setLangPref, currentTheme, setTheme, THEME_TITLE, localizeAttrs, setHtml, onlyLogs, hasConnection,
   workId, familyOfItem, familyOfPage, familyOfS1, familyById, s1Clues, FAMILY_CHOICES,
@@ -100,24 +100,11 @@ function renderBar() {
 
 // ───────── 稿件 ─────────
 
-function problemButton(p, inline = false) {
-  return p.windowId
-    ? `<button class="sm" data-window="${Number(p.windowId)}">${L('打开窗口', 'Open window')}</button>`
-    : p.fix === 'open'
-      ? `<a class="button sm" href="${esc(p.openUrl || adapterUrl(p.id))}" target="_blank">${L('去登录', 'Sign in')}</a>`
-      : `<button class="sm" ${inline ? 'data-resolve' : `data-goto="#accounts/${esc(p.family)}"`}>${inline ? L('修复', 'Fix') : p.fix === 'password' ? L('更新密码', 'Update password') : L('去处理', 'Fix')}</button>`;
-}
-
-function alertHtml(p) {
-  const btn = problemButton(p);
-  return `<div class="banner"><span class="ico">!</span><div class="grow"><b>${esc(p.title)}</b>${p.detail ? `<div class="small">${esc(p.detail)}</div>` : ''}</div>${btn}</div>`;
-}
-
 function renderAlerts() {
   const list = problems(state);
   const action = list.filter((p) => p.level === 'action');
   const warn = list.filter((p) => p.level === 'warn' && !p.own);
-  let html = action.map(alertHtml).join('');
+  let html = action.map((p) => problemHtml(p, state.adapters, 'goto')).join('');
   // 其他投稿网站、AIP 期刊的登录过期：不会自己恢复，单独说明怎么办
   html += list
     .filter((p) => p.own && p.level === 'warn')
@@ -535,7 +522,7 @@ const shortcut = (name, id) => `<button class="platform-row shortcut" type="butt
 
 function buildFamilies() {
   $('#publishers').innerHTML = accountRows.map((f) => {
-    const tips = f.tips.length ? `<details class="tips"><summary>${L('没看到你的稿件？', 'Manuscripts missing?')}</summary><ul>${f.tips.map((t) => `<li>${esc(t)}</li>`).join('')}</ul></details>` : '';
+    const tips = f.tips.length ? `<details class="tips"><summary>${L('查不到稿件', 'Missing manuscripts')}</summary><ul>${f.tips.map((t) => `<li>${esc(t)}</li>`).join('')}</ul></details>` : '';
     return `<div class="fam" data-family="${f.id}">
       <div class="summary">
         <button class="platform-row" type="button" data-expand aria-expanded="false" aria-controls="details-${f.id}" aria-describedby="count-${f.id} reason-${f.id}">
@@ -651,12 +638,22 @@ function openPapercept(id = 'css') {
   scrollBy({ top: (forms.bottom - rowTop <= innerHeight - top ? rowTop : forms.top) - top, behavior: 'instant' });
 }
 
-function openForm(slot) {
-  $('input:not([hidden])', showForm(slot)).focus({ preventScroll: true });
+function passwordUser(form, account) {
+  const user = form.elements.username;
+  user.readOnly = !!account?.accountId;
+  user.value = user.readOnly ? account.username : '';
+}
+
+function openForm(slot, adding = false) {
+  const form = showForm(slot);
+  const account = state.creds.creds[form.dataset.id];
+  if (account?.accountId) passwordUser(form, adding || account.others ? null : account);
+  $('input:not([hidden], [readonly])', form).focus({ preventScroll: true });
 }
 
 function closeForm(form) {
   form.reset();
+  form.elements.username.readOnly = false;
   form.dataset.open = '';
   form.hidden = true;
 }
@@ -766,7 +763,7 @@ function renderAccounts() {
     const reason = $('[data-reason]', card);
     reason.classList.toggle('warn', !!issue && issue.level !== 'action');
     reason.textContent = issue ? issueText(issue) : '';
-    setHtml($('[data-fix]', card), issue ? problemButton(issue, true) : '');
+    setHtml($('[data-fix]', card), issue ? problemHtml(issue, state.adapters, 'inline') : '');
     $('[data-run]', card).hidden = !connected || !adapters.size;
     const open = $('a[data-open]', card);
     if (open) {
@@ -936,7 +933,7 @@ function renderSession(blk, id, family) {
   if (loginBlocked && granted) acts.push(`<button class="sm primary" type="button" data-login-grant="${id}">${L('允许', 'Allow')}</button>`);
   const target = missing || (family === 'pnas' ? 'www.pnascentral.org' : '');
   if (sessionOn && !granted) acts.push(`<button class="sm primary" type="button" data-session-on="${id}" data-site="${esc(target)}">${L('允许', 'Allow')}</button>`);
-  if (canSave && sessionOn && !multiple) acts.push(c && id !== 'aip' ? `<button class="sm ghost" type="button" data-edit>${L('更换账号', 'Change account')}</button><button class="sm ghost danger" type="button" data-delete="${id}">${id === 'emsubmit' ? L('移除账号', 'Remove account') : L('删除账号', 'Delete account')}</button>` : `<button class="sm ghost" type="button" data-edit>${L('填写账号', 'Add account')}</button>${c ? `<button class="sm ghost danger" type="button" data-delete="${id}">${L('删除通用账号', 'Delete shared account')}</button>` : ''}`);
+  if (canSave && sessionOn && !multiple) acts.push(c && id !== 'aip' ? `<button class="sm ghost" type="button" data-edit>${id === 'emsubmit' ? L('更新密码', 'Update password') : L('更换账号', 'Change account')}</button><button class="sm ghost danger" type="button" data-delete="${id}">${id === 'emsubmit' ? L('移除账号', 'Remove account') : L('删除账号', 'Delete account')}</button>` : `<button class="sm ghost" type="button" data-edit>${L('填写账号', 'Add account')}</button>${c ? `<button class="sm ghost danger" type="button" data-delete="${id}">${L('删除通用账号', 'Delete shared account')}</button>` : ''}`);
   if (sessionOn || !ejp || family === 'aip' || target) acts.push(sessionOn ? `<button class="sm ghost danger" type="button" data-session-off="${id}">${L('断开', 'Disconnect')}</button>` : `<button class="sm primary" type="button" data-session-on="${id}" data-site="${esc(target)}">${L('连接', 'Connect')}</button>`);
   // 只能从期刊网站发起连接的期刊，保留按需查看的操作入口。
   if (!acts.length && ejp) acts.push(`<details class="howto"><summary>${L('添加方法', 'How to add')}</summary>${esc(L(...SESSION_SITES.aip.connectHint))}</details>`);
@@ -951,7 +948,10 @@ function renderSession(blk, id, family) {
     pick.innerHTML = [...shared, ...sites.map(([x, j]) => [x, `${j}（${x}）`])]
       .map(([v, t]) => `<option value="${esc(v)}" ${v === first ? 'selected' : ''}>${esc(t)}</option>`).join('');
   }
-  if (form && !form.dataset.open && !form.matches(':focus-within')) form.hidden = multiple || !rejected;
+  if (form && !form.dataset.open && !form.matches(':focus-within')) {
+    form.hidden = multiple || !rejected;
+    if (!form.hidden && c.accountId) passwordUser(form, c);
+  }
 }
 
 function renderCredSlots(card, fam) {
@@ -970,17 +970,17 @@ function renderCredSlots(card, fam) {
     const add = $('[data-add-account]', slot);
     if (add) add.hidden = !c && !multiple;
     slot.dataset.saved = c || multiple ? '1' : '';
-    slot.dataset.rejected = rejected ? '1' : '';
     setHtml($('[data-who]', slot), multiple ? accountList([s.cred, ...journals]) : c
       ? `<b>${esc(c.username)}</b>${rejected ? ` · ${badText(L('密码被拒绝，请更新', 'Password rejected; please update it'))}` : ''}`
       : '');
     setHtml($('[data-acts]', slot), multiple ? '' : c
-      ? `<button class="sm ghost" type="button" data-edit>${L('更换', 'Change')}</button><button class="sm ghost danger" type="button" data-delete="${s.cred}">${c.exclusive != null ? L('移除', 'Remove') : L('删除', 'Delete')}</button>`
+      ? `<button class="sm ghost" type="button" data-edit>${c.accountId ? L('更新密码', 'Update password') : L('更换', 'Change')}</button><button class="sm ghost danger" type="button" data-delete="${s.cred}">${c.exclusive != null ? L('移除', 'Remove') : L('删除', 'Delete')}</button>`
       : `<button class="sm${s.optional ? ' ghost' : ''}" type="button" data-edit>${L('填写', 'Add')}</button>`);
-    // 密码被拒时直接展开表单，其余情况等你点「填写」「更换」
+    // 单账号密码被拒时直接展开表单。
     const form = $('form', slot);
     if (!form.dataset.open && !form.matches(':focus-within')) {
       form.hidden = multiple || !rejected;
+      if (!form.hidden && c?.accountId) passwordUser(form, c);
       if (form.elements.site) form.elements.site.hidden = !!c && !multiple;
     }
   }
@@ -1036,7 +1036,7 @@ function webHtml(w) {
   const row = `<div class="web" data-site="${esc(w.site)}" data-pattern="${esc(originPattern(w.url))}">
     <div class="grow"><b>${esc(w.journal)}</b><div class="small muted">${esc(w.host)}${account ? ' · <b>' + esc(account.username) + '</b>' : ''} · ${L(`${n} 篇`, `${n} manuscript${n === 1 ? '' : 's'}`)}${when ? ` · ${when}` : ''}</div></div>
     ${w.granted ? '' : `<button class="sm" type="button" data-grant>${L('允许后台更新', 'Allow background updates')}</button>`}
-    ${code && !multiple ? `<button class="sm ghost" type="button" data-edit>${account ? L('修改账号', 'Edit account') : L('填写账号', 'Add account')}</button>` : ''}
+    ${code && !multiple ? `<button class="sm ghost" type="button" data-edit>${account ? L('更新密码', 'Update password') : L('填写账号', 'Add account')}</button>` : ''}
     ${account ? `<button class="sm ghost danger" type="button" data-delete="${id}">${code ? L('移除账号', 'Remove account') : L('删除账号', 'Delete account')}</button>` : ''}
     ${familySelect('web', w.site, familyOfPage(w))}
     <a class="button sm ghost" href="${esc(w.url)}" target="_blank" rel="noopener">${L('打开', 'Open')}</a>
@@ -1189,18 +1189,19 @@ async function onAccountClick(e) {
     toast(L('已开始查询', 'Check started'));
   } else if (t.matches('[data-edit], [data-add-account]')) {
     const slot = t.closest('.slot');
+    const adding = t.matches('[data-add-account]');
     const journal = $('input[name=site]', slot);
-    if (journal) journal.hidden = !t.matches('[data-add-account]') && !!slot.dataset.saved;
+    if (journal) journal.hidden = !adding && !!slot.dataset.saved;
     const site = slot.dataset.emSite;
     if (site && state.web.find((w) => w.site === site)?.emIdentity == null) {
       if (!await askAccess(emOrigins())) return;
       if (!(await send('ui:emAccount', { site }))?.ok) return toast(L('无法识别登录页', 'Sign-in page not recognised'));
       await render();
       const current = $(`[data-em-site="${site}"]`);
-      if (current) openForm(current);
+      if (current) openForm(current, adding);
     } else {
-      openForm(slot);
-      if (t.matches('[data-add-account]')) $('form', slot).scrollIntoView({ block: 'nearest' });
+      openForm(slot, adding);
+      if (adding) $('form', slot).scrollIntoView({ block: 'nearest' });
     }
   } else if (t.matches('[data-cancel]')) {
     closeForm(t.closest('form'));
@@ -1284,7 +1285,7 @@ async function onAccountClick(e) {
 
 // ───────── 设置 ─────────
 
-const freqLabel = (m) => (m === 240 ? L('每 4 小时（推荐）', 'Every 4 hours (recommended)') : m === 60 ? L('每 1 小时', 'Every hour') : L(`每 ${m / 60} 小时`, `Every ${m / 60} hours`));
+const freqLabel = (m) => L(`每 ${m / 60} 小时`, m === 60 ? 'Every hour' : `Every ${m / 60} hours`);
 const IS_EDGE = /Edg\//.test(navigator.userAgent);
 
 function confirmRemoval(id, cred) {
@@ -1295,7 +1296,7 @@ function confirmRemoval(id, cred) {
   const n = cred.exclusive;
   dialog.innerHTML = `<form method="dialog">
     <b id="removeTitle">${L('移除账号', 'Remove account')} ${esc(cred.username)}?</b>
-    ${n ? `<label class="row"><input type="checkbox" id="removePapers" checked>${L(`同时移除它的 ${n} 篇稿件`, `Also remove its ${n} manuscript${n === 1 ? '' : 's'}`)}</label>` : ''}
+    ${n ? `<label class="row"><input type="checkbox" id="removePapers" checked>${L(`同时移除 ${n} 篇独有稿件`, `Also remove ${n} exclusive manuscript${n === 1 ? '' : 's'}`)}</label>` : ''}
     <div class="acts"><button class="sm" value="cancel" autofocus>${L('取消', 'Cancel')}</button>
       <button class="sm danger" value="remove">${L('移除', 'Remove')}</button></div>
   </form>`;
@@ -1622,10 +1623,7 @@ pushKey.addEventListener('paste', (e) => {
   linkOther();
 });
 $('#capture').addEventListener('change', (e) => saveSetting({ captureLogins: e.target.checked }));
-$('#freq').addEventListener('change', async (e) => {
-  const m = Number(e.target.value);
-  await saveSetting({ interval: m }, L(`查询频率：${freqLabel(m)}`, `Check frequency: ${freqLabel(m)}`));
-});
+$('#freq').addEventListener('change', (e) => saveSetting({ interval: Number(e.target.value) }));
 $('#theme').addEventListener('change', (e) => setTheme(e.target.value));
 $('#lang').addEventListener('change', (e) => setLangPref(e.target.value));
 $('#openBgSetting').addEventListener('click', () =>

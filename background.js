@@ -1334,9 +1334,9 @@ let scriptChain = Promise.resolve();
 function syncScript(def, { background = false } = {}) {
   const run = async () => {
     for (const retry of [false, true]) {
-      const [cur] = await chrome.scripting.getRegisteredContentScripts({ ids: [def.id] });
-      if (!def.matches.length) return cur && chrome.scripting.unregisterContentScripts({ ids: [def.id] });
       try {
+        const [cur] = await chrome.scripting.getRegisteredContentScripts({ ids: [def.id] });
+        if (!def.matches.length) return cur && await chrome.scripting.unregisterContentScripts({ ids: [def.id] });
         return await (cur ? chrome.scripting.updateContentScripts([def]) : chrome.scripting.registerContentScripts([def]));
       } catch (e) {
         // 在队列内重试一次，避免旧配置覆盖后来的权限变更。
