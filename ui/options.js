@@ -7,7 +7,8 @@ import {
   workId, familyOfItem, familyOfPage, familyOfS1, familyById, s1Clues, FAMILY_CHOICES,
 } from './common.js';
 import { ejpHome, ejpFamily } from '../lib/ejp.js';
-import { ejpSession } from '../lib/view.js';
+import { ejpSession, ADD_GROUPS, ADD_GUIDES } from '../lib/view.js';
+import { dressSelect } from './select.js';
 import { deleteVaultDatabase, s1CredentialIds } from '../lib/vault.js';
 import { withTimeout } from '../lib/timeout.js';
 import { DEFAULT_SETTINGS, INTERVALS } from '../lib/store.js';
@@ -73,15 +74,22 @@ function applyFocus() {
     box.scrollIntoView({ block: 'center', behavior: 'smooth' });
     box.classList.add('flash');
   } else if (f.group) {
-    const more = f.group === 'more';
-    if (more) showExtra(true);
-    const target = more ? $('#extraToggle') : $('#conferences .platform-row:not([hidden])');
+    // 首次引导的「会议」：会议组第一格；「更多平台」：出版社组里 12 家主要出版社之后的第一格
+    const tiles = $$(`#${f.group === 'more' ? 'publishers' : 'conferences'} .platform-row`);
+    const target = f.group === 'more' ? tiles.find((el) => !el.closest('.fam')?.dataset.main) : tiles[0];
     target?.scrollIntoView({ block: 'center' });
     target?.focus({ preventScroll: true });
   } else if (f.family) {
     if (['papercept', 'css', 'ras'].includes(f.id)) return openPapercept(f.id);
     const card = $(`.fam[data-family="${CSS.escape(f.family)}"]`);
     if (!card) return;
+    // 「其他出版社」「其他投稿网站」还没有期刊时不显示，旧链接指到页底的添加方法
+    if (card.closest('#parked')) {
+      const foot = $('#accountFoot');
+      foot.scrollIntoView({ block: 'center' });
+      foot.classList.add('flash');
+      return;
+    }
     expand(card, true);
     showWays(card);
     focusPlatform(card);
@@ -499,13 +507,32 @@ const HOWTO = {
   ),
 };
 
-/** 出版社的 Logo（和官网同一套，暗色主题下接近黑色的部分换成文字色）；文字留给读屏和页面查找。 */
-const LOGO_VIEWBOX = {
+/**
+ * 平台的 Logo。SVG 和官网同一套（site/img/publishers），暗色主题下接近黑色的部分换成文字色；
+ * 只有位图的用 <img>（暗色主题反相），只有白色版的（知网）用作蒙版、涂文字色。文字留给读屏和页面查找。
+ */
+const LOGOS = {
   ieee: '-0.3 -0.3 61.91 17', elsevier: '0 0 600 91.37', 'springer-nature': '0 0 175 17', wiley: '0 0 680 144',
   mdpi: '0 0 598.7 394.9', 'taylor-francis': '-2.2 339.1 202.2 36.61', acs: '0 0 127 32', science: '0 0 185 51',
   pnas: '0 0 280.3 103.61', frontiers: '0 0 2811 590', aip: '10 1 171 46', aps: '9 28 405 210',
+  iop: '0 0 346 54', siam: '0 0 350 46', agu: '-0.1 -0.1 758.5 150.2', ams: '0 0 300 68.01', asm: '0 0 1236.1 402.98',
+  gsa: '0 0 200 35', aa: '0 0 180 65', inderscience: '96 53 263.5 23.5', ifac: '35 2 235 106', sage: '0 0 117.83 40.58',
+  oxford: '0 0 254.7 71.8', cambridge: '0 0 180 31', plos: '0 0 300 54.05', 'cell-press': '0 0 165 32',
+  'wolters-kluwer': '0 0 214 34', optica: '0 0 1000 150', spie: '0 0 95.305 27.22',
+  easychair: 'png', 'the-bmj': 'png', dove: 'png', editorialsystem: 'png', scicloud: 'png', magtech: 'png', cnki: 'mask',
 };
-const logoHtml = (f) => `<svg class="pub-logo pub-logo--${f.logo}" viewBox="${LOGO_VIEWBOX[f.logo]}" aria-hidden="true"><use href="publishers/${f.logo}.svg#logo"/></svg><span class="vh">${esc(f.name)}</span>`;
+/** 不是出版社主卡的平台和添加步骤格用哪个 Logo。 */
+const LOGO_OF = { nestor: 'aa', paperplaza: 'ifac', journalx: 'magtech' };
+const logoOf = (id, f) => f?.logo || LOGO_OF[id] || (LOGOS[id] ? id : '');
+function logoHtml(logo, name) {
+  const kind = LOGOS[logo];
+  const cls = `pub-logo pub-logo--${logo}`;
+  const mark = kind === 'png' ? `<img class="${cls}" src="publishers/${logo}.png" alt="">`
+    : kind === 'mask' ? `<span class="${cls} pub-mask" style="--src:url(publishers/${logo}.png)"></span>`
+    : `<svg class="${cls}" viewBox="${kind}" aria-hidden="true"><use href="publishers/${logo}.svg#logo"/></svg>`;
+  // 玛格泰克只有图形标志，名字照常显示
+  return logo === 'magtech' ? `${mark}<span>${esc(name)}</span>` : `${mark}<span class="vh">${esc(name)}</span>`;
+}
 
 /** 接入块的小标题：一张卡里有几种接入方式时，说清楚这一块是什么。 */
 const BLOCK_TITLE = {
@@ -537,16 +564,24 @@ const orcid = { id: 'orcid', name: 'ORCID', adapters: [], blocks: [], tips: [] }
 const accountRows = [...FAMILIES, orcid];
 const chevron = '<svg class="chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 5.75 8 10.25 12.5 5.75"/></svg>';
 const conferenceNames = (names) => names.join(' · ');
-const shortcut = (name, id) => `<button class="platform-row shortcut" type="button" ${id === 'papercept' ? 'data-papercept aria-controls="papercept-forms"' : `data-goto="#accounts/${id}" aria-controls="details-${id}"`}>
-  <span class="platform-name">${esc(name)}</span></button>`;
+/** 格子上写会议名时，悬停显示投稿系统名；OpenReview 悬停列出常见会议。 */
+const TILE_TITLE = { openreview: 'ICLR · NeurIPS · ICML · TMLR' };
+
+/** 只说怎么添加的格子（ADD_GUIDES）：点开是一句添加方法。 */
+const guideHtml = (id, g) => `<div class="fam guide" data-family="${id}">
+  <div class="summary"><button class="platform-row" type="button" data-expand aria-expanded="false" aria-controls="details-${id}" title="${esc(g.name)}">
+    <span class="platform-name">${logoHtml(logoOf(id), g.name)}</span></button></div>
+  <div class="disclosure" id="details-${id}" inert><div class="body"><div class="body-content"><p class="guide-how">${esc(g.how)}</p></div></div></div>
+</div>`;
 
 function buildFamilies() {
-  $('#publishers').innerHTML = accountRows.map((f) => {
+  $('#parked').innerHTML = accountRows.map((f) => {
     const tips = f.tips.length ? `<details class="tips"><summary>${L('查不到稿件', 'Missing manuscripts')}</summary><ul>${f.tips.map((t) => `<li>${esc(t)}</li>`).join('')}</ul></details>` : '';
-    return `<div class="fam" data-family="${f.id}">
+    const logo = logoOf(f.id, f);
+    return `<div class="fam" data-family="${f.id}"${f.main ? ' data-main="1"' : ''}>
       <div class="summary">
         <button class="platform-row" type="button" data-expand aria-expanded="false" aria-controls="details-${f.id}" aria-describedby="count-${f.id} reason-${f.id}">
-          <span class="platform-name">${f.logo ? logoHtml(f) : esc(f.name)}</span>
+          <span class="platform-name">${logo ? logoHtml(logo, f.name) : esc(f.name)}</span>
           <span data-user></span>
         </button>
         <span data-reason id="reason-${f.id}"></span><span data-fix></span>
@@ -561,13 +596,12 @@ function buildFamilies() {
       </div></div></div>
     </div>`;
   }).join('');
-  $('#conferences').innerHTML = shortcut(conferenceNames(['ICRA', 'IROS', 'CDC', 'ACC']), 'papercept');
-  $('#extra').innerHTML = shortcut(L('OpenReview（TMLR）', 'OpenReview (TMLR)'), 'openreview');
-  $('#accountFoot').innerHTML = askLine();
+  $('#parked').insertAdjacentHTML('beforeend', `<button class="platform-row shortcut" type="button" data-papercept aria-controls="papercept-forms" title="IEEE PaperCept">
+    <span class="platform-name">${conferenceNames(['ICRA', 'IROS', 'CDC', 'ACC'])}</span></button>` +
+    Object.entries(ADD_GUIDES).map(([id, g]) => guideHtml(id, g)).join(''));
+  $('#accountFoot').innerHTML = L('没找到？登录投稿网站后，在稿件列表页点工具栏的 mituan 图标', 'Not listed? Sign in to the submission site and click the mituan icon on your manuscript list') + ' · ' + askLine();
   const root = $('#view-accounts');
   for (const form of $$('form[data-ids]', root)) idMode(form, 'add', false);
-  $('#extraToggle').insertAdjacentHTML('beforeend', chevron);
-  $('#extraToggle').addEventListener('click', () => showExtra($('#extra').hidden));
   root.addEventListener('submit', onSubmit);
   root.addEventListener('click', onAccountClick);
   // 上一项同时收起时，当前行可能移到固定顶栏上方。只校正本次操作仍聚焦的目标。
@@ -600,13 +634,6 @@ function showWays(card) {
   $('[data-more-ways]', card).hidden = true;
 }
 
-function showExtra(open) {
-  const row = $('#extra .fam.open');
-  if (row && !open) expand(row, false);
-  $('#extra').hidden = !open;
-  $('#extraToggle').setAttribute('aria-expanded', String(open));
-}
-
 function expand(card, open) {
   const previous = $('.fam.open');
   if (open && previous && previous !== card) expand(previous, false);
@@ -614,12 +641,11 @@ function expand(card, open) {
   $('[data-expand]', card).setAttribute('aria-expanded', String(open));
   $('.disclosure', card).inert = !open;
   if (!open) return;
-  if (card.closest('#extra')) showExtra(true);
   const required = $$('.slot[data-cred]:not([data-optional])', card);
   if (!card.classList.contains('connected') && required.length === 1 && !required[0].dataset.saved) showForm(required[0]);
 }
 
-// 仅响应主动展开或旧链接。窄屏展开「更多」后，表单可能在整屏按钮下方。
+// 仅响应主动展开或旧链接。窄屏上格子多，表单可能在整屏格子下方。
 function revealDetails(card) {
   const body = $('.body', card);
   const target = card.closest('#mine') ? $('.summary', card) : body;
@@ -742,11 +768,12 @@ function renderAccounts() {
     counts.set(fam, (counts.get(fam) || 0) + 1);
   }
   const probs = problems(state);
-  const mine = [], more = [], conferences = [], extra = [];
-  const papercept = $('#conferences .shortcut');
-  const tmlr = $('#extra .shortcut');
+  const mine = [], parked = [];
+  const tiles = new Map(Object.keys(ADD_GUIDES).map((id) => [id, $(`.guide[data-family="${id}"]`)]));
+  const papercept = $('#view-accounts .shortcut[data-papercept]');
   const { css, ras } = state.creds.creds;
-  papercept.hidden = !!(css || ras);
+  if (!css && !ras) tiles.set('papercept', papercept);
+  else parked.push(papercept);
   renderOrcid();
   for (const fam of accountRows) {
     const card = $(`.fam[data-family="${fam.id}"]`);
@@ -774,11 +801,12 @@ function renderAccounts() {
     const connected = hasCred || !!count || !!issue;
     card.classList.toggle('connected', connected);
     if (connected) mine.push({ card, priority: !issue ? 2 : issue.level === 'action' ? 0 : 1 });
-    else if (fam.main) more.push(card);
-    else if (fam.conferences) conferences.push(card);
-    else extra.push(card);
+    else tiles.set(fam.id, card);
 
-    if (fam.conferences) $('.platform-name', card).textContent = connected ? fam.name : conferenceNames(fam.conferences);
+    if (fam.conferences) {
+      $('.platform-name', card).textContent = connected ? fam.name : conferenceNames(fam.conferences);
+      $('[data-expand]', card).title = connected ? '' : fam.name;
+    } else if (TILE_TITLE[fam.id]) $('[data-expand]', card).title = connected ? '' : TILE_TITLE[fam.id];
     $('[data-count]', card).textContent = count ? L(`${count} 篇`, `${count} paper${count === 1 ? '' : 's'}`) : '';
     const reason = $('[data-reason]', card);
     reason.classList.toggle('warn', !!issue && issue.level !== 'action');
@@ -825,15 +853,18 @@ function renderAccounts() {
   mine.sort((a, b) => a.priority - b.priority);
   // insertBefore 会打断输入法和选区，旧浏览器等焦点离开再重新排序。
   if (!$('#mine').moveBefore && $('#view-accounts .fam:focus-within')) return;
-  tmlr.hidden = !conferences.length;
-  if (extra.some((card) => card.classList.contains('open'))) showExtra(true);
   place($('#mine'), mine.map((x) => x.card));
-  place($('#publishers'), more);
-  place($('#conferences'), [...conferences, papercept]);
-  place($('#extra'), [...extra, tmlr]);
+  const used = new Set();
+  for (const [group, ids] of Object.entries(ADD_GROUPS)) {
+    const rows = ids.filter((id) => tiles.has(id)).map((id) => (used.add(id), tiles.get(id)));
+    place($('#' + group), rows);
+    if (rows.length < $('#' + group).children.length) parked.push(...[...$('#' + group).children].slice(rows.length));
+  }
+  // 不在任何分组里的（其他出版社、其他投稿网站）和已连接后用不着的快捷格收起来，留着给旧链接和焦点用
+  for (const [id, el] of tiles) if (!used.has(id)) parked.push(el);
+  for (const el of parked) if (el.parentElement !== $('#parked')) $('#parked').append(el);
   $('#mineBox').hidden = !mine.length;
-  $('#extraToggle').hidden = !extra.length && tmlr.hidden;
-  $('#moreBox').hidden = !more.length && !conferences.length && papercept.hidden && $('#extraToggle').hidden;
+  $('#moreBox').hidden = !used.size;
 }
 
 /** ORCID 账号：你用 ORCID 登录过投稿网站、或保存了 ORCID 账号时显示（SIAM、MDPI、Springer Nature、Wiley 共用）。 */
@@ -1366,6 +1397,7 @@ function renderSettings() {
   $('#theme').value = currentTheme();
   setHtml($('#lang'), [['auto', L('跟随系统', 'System')], ['zh', '中文'], ['en', 'English']].map(([v, t]) => `<option value="${v}">${t}</option>`).join(''));
   $('#lang').value = currentLangPref();
+  for (const paint of selects) paint();
 }
 
 async function saveSetting(patch, result) {
@@ -1444,7 +1476,7 @@ $('#footer [data-panel="#feedback"]').addEventListener('click', (e) => {
   openIssue();
 });
 $('#picks').innerHTML = FAMILIES.filter((f) => f.main)
-  .map((f) => `<button type="button" data-goto="#accounts/${f.id}">${logoHtml(f)}</button>`)
+  .map((f) => `<button type="button" data-goto="#accounts/${f.id}">${logoHtml(f.logo, f.name)}</button>`)
   .join('');
 buildFamilies();
 
@@ -1705,6 +1737,7 @@ for (const [kind, { service, hint, read, error }] of Object.entries(guides)) {
   $('.unlink', row).onclick = () => save({ on: false, key: '' });
 }
 $('#capture').addEventListener('change', (e) => saveSetting({ captureLogins: e.target.checked }));
+const selects = ['#freq', '#theme', '#lang'].map((id) => dressSelect($(id)));
 $('#freq').addEventListener('change', (e) => saveSetting({ interval: Number(e.target.value) }));
 $('#theme').addEventListener('change', (e) => setTheme(e.target.value));
 $('#lang').addEventListener('change', (e) => setLangPref(e.target.value));

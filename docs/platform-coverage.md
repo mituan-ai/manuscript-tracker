@@ -93,7 +93,7 @@ Sage、Oxford、Cambridge、The BMJ、SciELO 和 Duke UP 限使用 ScholarOne �
 改了这份清单，同步改这几处：
 
 - 官网 `site/index.html` 的 `#support`：20 张出版社和平台卡、1 张知网采编平台卡（也列出其他测试中平台），下方 13 个标识及「还支持」「适配中」两行文字。
-- 扩展首次引导、账号页「添加平台」和反馈下拉框共用 `lib/view.js` 的 12 家主要出版社：IEEE、Elsevier、Springer Nature、Science、Frontiers、Wiley、MDPI、Taylor & Francis、ACS、PNAS、AIP、APS；其余按「会议」和「更多平台」分组。
+- 扩展首次引导、账号页「添加平台」和反馈下拉框共用 `lib/view.js` 的 12 家主要出版社：IEEE、Elsevier、Springer Nature、Science、Frontiers、Wiley、MDPI、Taylor & Francis、ACS、PNAS、AIP、APS。「添加平台」按 `ADD_GROUPS` 分「出版社」「会议」「中文期刊」三组全部显示，Sage、Oxford、Cambridge、PLOS、Cell Press、Wolters Kluwer、The BMJ、知网采编、玛格泰克是只给添加步骤的格子（`ADD_GUIDES`）；反馈下拉框其余按「会议」和「更多平台」分组。
 - `README.md`、`README.en.md`（官网分组、连接方法、期刊限制）。
 - 商店介绍 `dist/chrome-store/listing.md`、`dist/edge-store/listing.md`（含权限说明，适配中清单与网站一致）。
 - 隐私政策 `site/privacy.html` 里列的平台。

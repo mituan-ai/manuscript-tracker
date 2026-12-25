@@ -1107,13 +1107,35 @@ try {
   await p.waitForSelector('#view-settings');
   await p.waitForSelector('#freq option:checked', { state: 'attached' });
   assert.equal(await p.inputValue('#freq'), '240');
-  assert.match(await p.innerText('#freq option:checked'), /^(每 4 小时|Every 4 hours)$/);
+  // 查询频率、主题、语言是同一种自定义下拉：原生 select 隐藏着存值，按钮显示当前项
+  const freq = p.locator('#freq + .sel .sel-btn');
+  assert.match(await freq.innerText(), /^(每 4 小时|Every 4 hours)$/);
+  assert.equal(await p.locator('.set select:visible').count(), 0);
+  assert.equal(await p.locator('.set .sel-btn:visible').count(), 3);
   assert.ok(await p.locator('.setlist .set:visible').evaluateAll((rows) => rows.every((r) => r.offsetHeight === 44)));
-  assert.ok(await p.locator('.set :is(button.sm, select):visible').evaluateAll((controls) =>
+  assert.ok(await p.locator('.set :is(button.sm, .sel-btn):visible').evaluateAll((controls) =>
     controls.every((el) => el.offsetHeight === 28 && getComputedStyle(el).fontSize === '13px')));
-  await p.selectOption('#freq', '60');
+  await freq.focus();
+  await p.keyboard.press('Enter');
+  assert.equal(await freq.getAttribute('aria-expanded'), 'true');
+  assert.equal(await p.evaluate(() => document.activeElement.dataset.v), '240');
+  await p.keyboard.press('Escape');
+  assert.equal(await freq.getAttribute('aria-expanded'), 'false');
+  assert.ok(await freq.evaluate((b) => document.activeElement === b));
+  await freq.click();
+  await p.locator('#freq + .sel [data-v="60"]').click();
+  assert.equal(await p.inputValue('#freq'), '60');
   await p.waitForFunction(() => /^(已保存|Saved)$/.test(document.querySelector('#toast')?.innerText));
-  await p.selectOption('#freq', '240');
+  await freq.click();
+  await p.mouse.click(5, 5);
+  assert.equal(await freq.getAttribute('aria-expanded'), 'false');
+  await freq.press('ArrowDown');
+  await p.keyboard.press('ArrowUp');
+  await p.keyboard.press('Space');
+  assert.equal(await p.inputValue('#freq'), '720'); // 从第一项上移绕到最后一项
+  await freq.click();
+  await p.locator('#freq + .sel [data-v="240"]').click();
+  assert.equal(await p.inputValue('#freq'), '240');
   await p.press('#sendReport', 'Enter');
   const platform = p.locator('dialog [name=platform]');
   await platform.waitFor();
@@ -2567,15 +2589,14 @@ try {
     await conferenceLink.click();
     await p.waitForSelector('#conferences [data-expand]:focus');
     assert.equal(await p.locator('#moreBox h2:visible').count(), 1);
-    assert.equal(await p.locator('#more #conferences .shortcut').innerText(), 'ICRA · IROS · CDC · ACC');
+    assert.equal(await p.locator('#conferences .shortcut').innerText(), 'ICRA · IROS · CDC · ACC');
     await open('welcome');
+    // 「更多平台」：出版社组里 12 家主要出版社之后的第一格
     await p.click('#onboard [data-goto="#accounts/more"]');
-    await p.waitForSelector('#extraToggle[aria-expanded=true]:focus');
-    await p.waitForSelector('#more #extra [data-expand]');
-    await p.keyboard.press('Space');
+    await p.waitForSelector('#publishers [data-family=sage] [data-expand]:focus');
     await open('accounts');
     await p.waitForSelector('#mineBox', { state: 'hidden' });
-    await p.waitForSelector('#more [data-family=ieee] [data-expand]');
+    await p.waitForSelector('#publishers [data-family=ieee] [data-expand]');
     const row = (id) => p.locator('[data-family="' + id + '"]');
     const toggle = (id) => row(id).locator('[data-expand]');
     const settle = () => p.locator('#view-accounts').evaluate((root) => Promise.allSettled(
@@ -2591,28 +2612,42 @@ try {
         const panel = card.querySelector('.disclosure');
         const owner = card.closest('#mine') ? card : panel;
         const style = getComputedStyle(owner);
-        const accent = getComputedStyle(document.querySelector('#extraToggle')).color;
+        const probe = document.body.appendChild(Object.assign(document.createElement('span'), { style: 'color: var(--accent-text)' }));
+        const accent = getComputedStyle(probe).color;
+        probe.remove();
         return !panel.inert && style.backgroundColor !== 'rgba(0, 0, 0, 0)' &&
           style.boxShadow.includes(accent + ' 2px 0px 0px 0px inset');
       }), '展开区域有主题色竖条和底色');
     };
     assert.equal(await p.locator('#mineBox').isVisible(), false);
-    assert.equal(await p.locator('#extraToggle').getAttribute('aria-expanded'), 'false');
-    assert.equal(await p.locator('#extra [data-expand]:visible').count(), 0);
-    assert.deepEqual(await p.locator('#more #publishers .fam').evaluateAll((rows) => rows.map((r) => r.dataset.family)), publishers);
+    // 添加平台直接分三组显示，没有「更多」展开；「其他出版社」「其他投稿网站」不作为格子出现
+    assert.deepEqual(await p.locator('#publishers .fam').evaluateAll((rows) => rows.map((r) => r.dataset.family)), [...publishers,
+      'sage', 'oxford', 'cambridge', 'plos', 'cell-press', 'iop', 'optica', 'spie', 'wolters-kluwer', 'the-bmj', 'siam', 'agu', 'ams', 'asm',
+      'gsa', 'nestor', 'peerj', 'jci', 'dove', 'inderscience', 'ieice', 'editorialsystem']);
     assert.deepEqual(await p.locator('#conferences .platform-row:visible').allInnerTexts(),
-      ['ICLR · NeurIPS · ICML', 'IEEE EDS · IEEE IES', 'ICRA · IROS · CDC · ACC']);
+      ['OpenReview', 'ICRA · IROS · CDC · ACC', 'IEEE EDS · IEEE IES', 'EasyChair', 'IFAC PaperPlaza', 'CCC · CCDC']);
+    assert.deepEqual(await p.locator('#chinese .fam').evaluateAll((rows) => rows.map((r) => r.dataset.family)), ['scicloud', 'cnki', 'journalx']);
+    assert.equal(await p.locator('#moreBox [data-family^="other-"]').count(), 0);
+    assert.equal(await p.locator('#moreBox h3.sub:visible').count(), 3);
+    assert.match(await p.locator('#accountFoot').innerText(), /mituan/);
+    assert.equal(await p.locator('#accountFoot [data-support]').count(), 1);
     const checkGrid = async () => {
-      assert.ok(await p.locator('#more').evaluate((grid) => {
+      assert.ok(await p.locator('.fam.open').evaluate((card) => {
+        const grid = card.closest('.tiles');
         const rect = grid.getBoundingClientRect();
-        const detail = grid.querySelector('.fam.open .body').getBoundingClientRect();
+        const detail = card.querySelector('.body').getBoundingClientRect();
         const tiles = [...grid.querySelectorAll('.platform-row')].filter((el) => el.offsetHeight);
         return detail.width === rect.width && detail.left === rect.left &&
           tiles.every((el) => el.getBoundingClientRect().bottom < detail.top);
-      }), '添加平台的详情应在所有可见格子下方占满整行');
+      }), '添加平台的详情应在本组所有可见格子下方占满整行');
     };
+    // 只说怎么添加的格子：点开一句话，不重复标题
+    await row('cnki').locator('[data-expand]').click();
+    await expandedRow('cnki');
+    await checkGrid();
+    assert.match((await row('cnki').locator('.body').innerText()).trim(), /^[^\n]+$/);
+    await row('cnki').locator('[data-expand]').click();
     await p.setViewportSize({ width: 390, height: 700 });
-    await p.click('#extraToggle');
     await toggle('ieee').click();
     await expandedRow('ieee');
     await checkGrid();
@@ -2620,7 +2655,6 @@ try {
       const top = el.getBoundingClientRect().top;
       return top >= document.querySelector('.bar').getBoundingClientRect().bottom && top < innerHeight - 100;
     }), '窄屏上点首格后能看到网格下方的详情');
-    await p.click('#extraToggle');
     await toggle('ieee').click();
     await p.setViewportSize({ width: 1280, height: 760 });
     await toggle('ieee').focus();
@@ -2684,8 +2718,6 @@ try {
     assert.equal(await normal.locator('[data-count]').textContent(), '');
     assert.doesNotMatch(await normal.innerText(), /已连接|暂无稿件|Connected|No (manuscripts|papers)|0 (篇|papers)/);
     assert.match(await row('ieee').locator('[data-count]').innerText(), /^1 (篇|paper)$/);
-    await p.click('#extraToggle');
-    await p.waitForSelector('#extra [data-expand]');
     for (const width of [1440, 1100, 1024, 768, 390]) {
       await p.setViewportSize({ width, height: 850 });
       await settle();
@@ -2694,12 +2726,12 @@ try {
       assert.equal(await email.getAttribute('title'), 'author@example.test');
       assert.ok(await email.evaluate((el) => el.scrollWidth === el.clientWidth && el.scrollHeight === el.clientHeight), '邮箱被截断 ' + width);
       await checkEdges('#mine');
-      await checkEdges('#more');
+      await checkEdges('#publishers');
       const layout = await p.evaluate(async () => {
         await document.fonts.ready;
         const mine = document.querySelector('#mine');
         const rows = [...mine.querySelectorAll('.summary')];
-        const tiles = [...document.querySelectorAll('#more .platform-row')].filter((el) => el.offsetHeight);
+        const tiles = [...document.querySelectorAll('#moreBox .platform-row')].filter((el) => el.offsetHeight);
         const heights = (els) => [...new Set(els.map((el) => el.offsetHeight))];
         const reasons = [...mine.querySelectorAll('[data-fix] button')].map((b) => {
           const rect = b.getBoundingClientRect();
@@ -2769,15 +2801,19 @@ try {
     await expandedRow('wiley');
     assert.ok(await row('wiley').locator('input[name=username]').evaluate((i) => document.activeElement === i));
     await p.setViewportSize({ width: 1024, height: 850 });
-    await p.locator('#extra .shortcut').click();
+    await toggle('openreview').click();
     await expandedRow('openreview');
     await checkGrid();
     assert.equal(await p.locator('form[data-id=openreview]').count(), 1);
     for (const [old, id] of Object.entries({ springer: 'springer-nature', snapp: 'springer-nature', aip: 'aip', iop: 'iop',
-      aps: 'aps', ifac: 'paperplaza', societies: 'paperplaza', tcct: 'tcct', other: 'other-sites', 'other-publishers': 'other-publishers' })) {
+      aps: 'aps', ifac: 'paperplaza', societies: 'paperplaza', tcct: 'tcct', 'other-publishers': 'other-publishers' })) {
       await open('accounts/' + old);
       await expandedRow(id);
     }
+    // 还没有网站的「其他投稿网站」不显示：旧链接指到页底的添加方法
+    await open('accounts/other');
+    await p.waitForSelector('#accountFoot.flash');
+    assert.equal(await p.locator('.fam.open').count(), 0);
     await row('other-publishers').locator('select[data-set-family=s1]').selectOption('tandf');
     await p.waitForSelector('[data-family=tandf] [data-s1site=demo]', { state: 'attached' });
     assert.equal((await send('state')).discovered.s1Families.demo, 'tandf');
@@ -2834,7 +2870,7 @@ try {
       await p.waitForSelector('[data-cred=' + id + '][data-saved="1"]');
       assert.equal(await p.locator('#conferences .shortcut').isVisible(), false);
     }
-    console.log('✓ 账号页单列布局、SVG 箭头、展开动画和减弱动态效果、添加平台网格、键盘、跨组刷新保留焦点和选区、旧链接、ScholarOne 改归属、PaperCept 共用表单');
+    console.log('✓ 账号页单列布局、SVG 箭头、展开动画和减弱动态效果、添加平台三组网格和添加步骤格、键盘、跨组刷新保留焦点和选区、旧链接、ScholarOne 改归属、PaperCept 共用表单');
     await open('settings');
     await p.evaluate(async () => {
       globalThis.fetch = async (_url, o) => {

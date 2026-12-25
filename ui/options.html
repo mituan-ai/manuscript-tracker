@@ -61,7 +61,7 @@
     .timeline time { font: 12px var(--mono); color: var(--muted); margin-right: 12px; }
     .timeline .from { color: var(--faint); }
     .detail .row a.button { color: var(--text); }
-    .ms.flash, .set.flash { animation: flash 1.6s ease-out 2; }
+    .ms.flash, .set.flash, #accountFoot.flash { animation: flash 1.6s ease-out 2; }
     @keyframes flash { 30% { background: rgba(var(--gilt-rgb),.16); } }
     .onboard { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; justify-items: center; text-align: center; padding: 20px 0; }
     .onboard img { width: 56px; height: 56px; border-radius: 14px; box-shadow: 0 1px 2px rgba(var(--brand-rgb), .25), 0 12px 26px -12px rgba(var(--brand-rgb), .5); }
@@ -81,11 +81,11 @@
     #view-accounts :is(.group, .fam, .summary, .body, .blk, .slot, .slot form, input, textarea, select, .adv, .adv > div) { min-width: 0; max-width: 100%; }
     .group { display: grid; gap: 10px; }
     h2.sec { font: 600 18px/1.3 var(--serif); margin: 0; }
-    .summary, .shortcut, .fam .body, #extraToggle { scroll-margin-top: 124px; }
+    .summary, .shortcut, .fam .body { scroll-margin-top: 124px; }
     .platform-row { width: 100%; background: none; box-shadow: none; padding: 0; }
     .platform-row:active { transform: none; }
     .platform-name { display: flex; align-items: center; font-weight: 600; white-space: normal; line-height: 1.2; }
-    .platform-name:has(svg) { width: 138px; max-width: 100%; height: 22px; flex: none; justify-content: center; }
+    .platform-name:has(.pub-logo) { width: 138px; max-width: 100%; height: 22px; flex: none; justify-content: center; }
     .chevron { width: 16px; height: 16px; flex: none; color: var(--muted); pointer-events: none; transition: transform .2s ease; }
     [aria-expanded="true"] .chevron, [aria-expanded="true"] ~ .chevron { transform: rotate(180deg); }
 
@@ -96,7 +96,7 @@
     #mine .platform-row { border: 0; border-radius: 0; min-width: 0; flex: 1; justify-content: start; gap: 12px; min-height: 40px; }
     #mine .platform-row::after { content: ""; position: absolute; inset: 0; }
     #mine .platform-name { width: 138px; flex: none; font-size: 13px; text-align: left; }
-    #mine .platform-name:has(svg) { justify-content: start; }
+    #mine .platform-name:has(.pub-logo) { justify-content: start; }
     [data-user], [data-count] { color: var(--muted); font-size: 13px; }
     [data-user] { position: relative; z-index: 1; white-space: normal; overflow-wrap: anywhere; text-align: left; }
     [data-count] { white-space: nowrap; }
@@ -108,18 +108,22 @@
     #view-accounts :is(.sm, button.link, a) { font-size: 13px; min-height: 28px; }
     #view-accounts a { display: inline-flex; align-items: center; }
 
-    /* 接入表单仍留在对应平台内，保持键盘顺序和输入焦点。视觉上排到整个网格下方。 */
-    #more { display: grid; grid-template-columns: repeat(auto-fill, minmax(172px, 1fr)); column-gap: 8px; }
+    /* 添加平台：每组一张网格。接入表单仍留在对应平台内，保持键盘顺序和输入焦点，视觉上排到本组格子下方。 */
+    h3.sub { margin: 4px 0 -2px; font-size: 12.5px; font-weight: 600; color: var(--muted); }
+    .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(172px, 1fr)); column-gap: 8px; }
+    .tiles:empty { display: none; }
+    h3.sub:has(+ .tiles:empty), h3.sub:has(+ h3.sub + .tiles:empty) { display: none; }
     /* 把行距放在格子上，折叠到零高的详情不占行距。 */
-    #more .summary, #more .shortcut, #extraToggle { margin-bottom: 8px; }
-    #publishers, #conferences, #extra, #more .fam { display: contents; }
-    #more .platform-row { height: 40px; padding-inline: 5px; border-color: var(--line-strong); border-radius: 6px; }
-    #more .platform-row:hover, #more .platform-row[aria-expanded="true"] { background: var(--hover); border-color: var(--accent-text); }
-    #more .platform-name { justify-content: center; font-size: 13px; text-wrap: balance; }
-    #more .summary .chevron { display: none; }
-    #extraToggle { color: var(--accent-text); gap: 10px; }
-    #more .disclosure { order: 1; grid-column: 1 / -1; }
-    #mine .fam.open, #more .disclosure { background: var(--hover); box-shadow: inset 2px 0 var(--accent-text); }
+    .tiles .summary, .tiles .shortcut { margin-bottom: 8px; }
+    .tiles .fam { display: contents; }
+    .tiles .platform-row { height: 40px; padding-inline: 5px; border-color: var(--line-strong); border-radius: 6px; }
+    .tiles .platform-row:hover, .tiles .platform-row[aria-expanded="true"] { background: var(--hover); border-color: var(--accent-text); }
+    .tiles .platform-name { justify-content: center; font-size: 13px; text-wrap: balance; text-align: center; }
+    .tiles .summary .chevron { display: none; }
+    .tiles .disclosure { order: 1; grid-column: 1 / -1; }
+    #mine .fam.open, .tiles .disclosure { background: var(--hover); box-shadow: inset 2px 0 var(--accent-text); }
+    .guide-how { margin: 0; font-size: 13px; color: var(--muted); }
+    #accountFoot { margin: 0; }
     .disclosure { display: grid; grid-template-rows: 0fr; opacity: 0; visibility: hidden;
                   transition: grid-template-rows .2s ease, opacity .2s ease, visibility 0s .2s; }
     .fam.open .disclosure { grid-template-rows: 1fr; opacity: 1; visibility: visible; transition-delay: 0s; }
@@ -136,25 +140,29 @@
     .slot:has(form:not([hidden])) :is([data-edit], [data-add-account]) { display: none; }
     /* 出版社 Logo：和官网同一套 SVG，品牌原色；暗色主题下接近黑色的部分换成文字色。文字只留给读屏和页面查找 */
     .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-    svg.pub-logo { display: block; width: auto; height: 20px; max-width: 100%; }
-    svg.pub-logo--elsevier { height: 14px; }
-    svg.pub-logo--science { height: 15px; }
-    svg.pub-logo--wiley { height: 16px; }
-    svg.pub-logo--frontiers { height: 19px; }
-    svg.pub-logo--ieee { height: 21px; } svg.pub-logo--springer-nature { height: 13px; } svg.pub-logo--mdpi { height: 26px; }
-    svg.pub-logo--taylor-francis { height: 25px; }
-    svg.pub-logo--acs { height: 17px; }
-    svg.pub-logo--pnas { height: 22px; }
-    svg.pub-logo--aip { height: 22px; --logo-ink: var(--text); }
-    svg.pub-logo--aps { height: 23px; }
+    .pub-logo { display: block; flex: none; width: auto; height: 20px; max-width: 100%; }
+    .pub-mask { aspect-ratio: 190 / 45; background: var(--text); mask: var(--src) center / contain no-repeat; }
+    .platform-name:has(.pub-logo--magtech) { gap: 6px; }
+    .pub-logo--elsevier { height: 14px; } .pub-logo--science { height: 15px; } .pub-logo--wiley { height: 16px; }
+    .pub-logo--frontiers { height: 19px; } .pub-logo--ieee { height: 21px; } .pub-logo--springer-nature { height: 13px; }
+    .pub-logo--mdpi { height: 26px; } .pub-logo--taylor-francis { height: 25px; } .pub-logo--acs { height: 17px; }
+    .pub-logo--pnas { height: 22px; } .pub-logo--aip { height: 22px; --logo-ink: var(--text); } .pub-logo--aps { height: 23px; }
+    .pub-logo--iop { height: 15px; } .pub-logo--siam { height: 19px; } .pub-logo--agu { height: 22px; } .pub-logo--ams { height: 27px; }
+    .pub-logo--asm { height: 21px; } .pub-logo--gsa { height: 23px; } .pub-logo--aa { height: 26px; } .pub-logo--inderscience { height: 9.5px; }
+    .pub-logo--ifac { height: 32px; } .pub-logo--sage { height: 20px; } .pub-logo--oxford { height: 24px; } .pub-logo--cambridge { height: 19px; }
+    .pub-logo--plos { height: 21px; } .pub-logo--cell-press { height: 16px; --logo-ink: var(--text); } /* 原图为白色 */
+    .pub-logo--wolters-kluwer { height: 19px; } .pub-logo--optica { height: 13px; } .pub-logo--spie { height: 16px; }
+    .pub-logo--easychair { height: 30px; } .pub-logo--the-bmj { height: 28px; } .pub-logo--dove { height: 25px; }
+    .pub-logo--editorialsystem { height: 24px; } .pub-logo--scicloud { height: 16px; } .pub-logo--cnki { height: 24px; } .pub-logo--magtech { height: 16px; }
     .picks svg.pub-logo { height: 28px; }
     .picks svg.pub-logo--springer-nature { height: 18px; }
     .picks svg.pub-logo--elsevier { height: 22px; }
     .picks svg.pub-logo--wiley { height: 24px; }
     .picks svg.pub-logo--mdpi, .picks svg.pub-logo--aps { height: 42px; }
     .picks svg.pub-logo--pnas, .picks svg.pub-logo--aip { height: 33px; }
-    :root[data-theme="dark"] svg.pub-logo { --logo-ink: var(--text); }
-    @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) svg.pub-logo { --logo-ink: var(--text); } }
+    :root[data-theme="dark"] { --logo-ink: var(--text); --logo-filter: invert(1) hue-rotate(180deg) brightness(1.5); }
+    @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --logo-ink: var(--text); --logo-filter: invert(1) hue-rotate(180deg) brightness(1.5); } }
+    :is(.pub-logo--easychair, .pub-logo--dove, .pub-logo--editorialsystem, .pub-logo--scicloud) { filter: var(--logo-filter, none); }
     /* 接入块：一张卡里的几种接入方式。已连接的卡只显示在用的块，点「添加其他接入方式」再显示其余的 */
     .blk { display: grid; gap: 8px; }
     .blk-title { font-size: 12.5px; font-weight: 600; color: var(--muted); }
@@ -204,7 +212,6 @@
     .howto ol { margin: 0; padding-left: 20px; display: grid; gap: 3px; }
     .howto summary { color: var(--text); font-weight: 600; }
     .howto[open] summary { margin-bottom: 4px; }
-    #accountFoot { margin: 0; }
     @media (max-width: 759px) {
       .slot form .two, form.slot .two { grid-template-columns: minmax(0, 1fr); }
       .slot-head { gap: 6px; }
@@ -223,9 +230,9 @@
       #mine [data-fix] { grid-area: 2 / 2 / 3 / 4; justify-self: end; padding-bottom: 6px; }
     }
     @media (max-width: 540px) {
-      #more { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 6px; }
-      #more .summary, #more .shortcut, #extraToggle { margin-bottom: 6px; }
-      #more .platform-name { font-size: 12px; }
+      .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 6px; }
+      .tiles .summary, .tiles .shortcut { margin-bottom: 6px; }
+      .tiles .platform-name { font-size: 12px; }
       #conferences .platform-name { font-weight: 500; letter-spacing: -.02em; }
       .fam .found { gap: 8px; }
     }
@@ -237,7 +244,18 @@
     .set .txt { flex: 1; min-width: 0; }
     .set .txt b { display: block; font-size: 14px; font-weight: 600; }
     .set .acts { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
-    .set select { width: var(--select-width); max-width: 100%; border-radius: 7px; }
+    /* 下拉框：按钮像输入框，菜单与顶栏的主题、语言菜单同款（style.css 的 .menu），宽度和按钮对齐 */
+    .sel-btn { justify-content: space-between; gap: 6px; width: var(--select-width); max-width: 100%; min-height: 28px; padding: 0 8px 0 10px;
+               border: 1px solid var(--line-strong); border-radius: 7px; background: var(--card-solid); box-shadow: inset 0 1px 2px rgba(60, 45, 20, .05);
+               color: var(--text); font-size: 13px; font-weight: 400; }
+    .sel-btn:hover, .sel-btn[aria-expanded="true"] { background: var(--card-solid); border-color: rgba(var(--accent-rgb), .6); }
+    .sel-btn:active { transform: none; }
+    .sel-btn:focus-visible { outline: none; border-color: rgba(var(--accent-rgb), .6); box-shadow: 0 0 0 3px rgba(var(--accent-rgb), .13); }
+    .sel-val { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .sel-chevron { width: 14px; height: 14px; flex: none; color: var(--muted); transition: transform .2s ease; }
+    .sel-btn[aria-expanded="true"] .sel-chevron { transform: rotate(180deg); }
+    .sel .menu { top: calc(100% + 4px); min-width: 100%; }
+    .sel .menu button { padding: 6px 10px; font-size: 13px; }
     .push-row { display: grid; grid-template-columns: 1fr auto; container-type: inline-size; }
     .push-row .txt { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; justify-content: space-between; }
     .push-row .txt > .small { margin-inline-start: auto; text-align: right; }
@@ -258,7 +276,7 @@
       .push-row { gap: 8px; align-content: center; }
       .push-title b { line-height: 23px; } /* 与开关同高，状态换行时仍对齐首行 */
       .push-row .switch { align-self: start; }
-      .set select { margin-inline-start: auto; }
+      .set .sel { margin-inline-start: auto; }
     }
     .set.backup-form { display: grid; gap: 8px; border-top: 0; padding-top: 0; }
     .backup-form .two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
@@ -404,15 +422,14 @@
     </div>
     <div class="group" id="moreBox">
       <h2 class="sec" data-l="zh">添加平台</h2><h2 class="sec" data-l="en">Add a platform</h2>
-      <div id="more">
-        <div id="publishers"></div>
-        <div id="conferences"></div>
-        <button class="platform-row" type="button" id="extraToggle" aria-expanded="false" aria-controls="extra">
-          <span data-l="zh">更多</span><span data-l="en">More</span>
-        </button>
-        <div id="extra" hidden></div>
-      </div>
+      <h3 class="sub" data-l="zh">出版社</h3><h3 class="sub" data-l="en">Publishers</h3>
+      <div class="tiles" id="publishers"></div>
+      <h3 class="sub" data-l="zh">会议</h3><h3 class="sub" data-l="en">Conferences</h3>
+      <div class="tiles" id="conferences"></div>
+      <h3 class="sub" data-l="zh">中文期刊</h3><h3 class="sub" data-l="en">Chinese journals</h3>
+      <div class="tiles" id="chinese"></div>
     </div>
+    <div id="parked" hidden></div>
     <p class="small muted" id="accountFoot"></p>
   </section>
 

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { abbrOf, journalKey, groupByJournal, prepareItems, changedAt, problems, FILTERS, ENDED_FILTERS, FAMILIES, ACCOUNT_LABEL, showInPopup, familyOf, familyOfItem, familyById, familyOfPage, familyOfS1, PLATFORM_NAME, FAMILY_CHOICES, makeS1Clues, needsYou } from '../lib/view.js';
+import { abbrOf, journalKey, groupByJournal, prepareItems, changedAt, problems, FILTERS, ENDED_FILTERS, FAMILIES, ACCOUNT_LABEL, showInPopup, familyOf, familyOfItem, familyById, familyOfPage, familyOfS1, PLATFORM_NAME, FAMILY_CHOICES, makeS1Clues, needsYou, ADD_GROUPS, ADD_GUIDES } from '../lib/view.js';
 import { STAGES } from '../lib/normalize.js';
 import { setLang, L, B, loc, pair, mapB, prefixB } from '../lib/i18n.js';
 
@@ -167,6 +167,30 @@ test('缺账号、要登录：有在审稿件时要你处理（指到账号页�
   assert.ok(needsYou('rex', state.platforms.rex, items));
   assert.ok(!needsYou('mdpi', state.platforms.mdpi, items));
   assert.ok(needsYou('mdpi', { status: 'auth-rejected' }, {})); // 密码被拒总要你处理
+});
+
+test('添加平台：出版社、会议、中文期刊三组，每个平台和添加步骤格各出现一次，「其他」两张卡不出现', () => {
+  const all = Object.values(ADD_GROUPS).flat();
+  assert.equal(new Set(all).size, all.length);
+  const main = FAMILIES.filter((f) => f.main).map((f) => f.id);
+  assert.deepEqual(ADD_GROUPS.publishers.slice(0, main.length), main);
+  const families = FAMILIES.map((f) => f.id).filter((id) => !id.startsWith('other-'));
+  assert.deepEqual([...all].filter((id) => FAMILIES.some((f) => f.id === id)).sort(), families.sort());
+  assert.deepEqual(all.filter((id) => !families.includes(id)).sort(), ['papercept', ...Object.keys(ADD_GUIDES)].sort());
+  assert.ok(!all.some((id) => id.startsWith('other-')));
+  assert.deepEqual(ADD_GROUPS.chinese, ['scicloud', 'cnki', 'journalx']);
+  assert.ok(['openreview', 'papercept', 'easychair', 'paperplaza', 'tcct', 'confcomm'].every((id) => ADD_GROUPS.conferences.includes(id)));
+  for (const lang of ['zh', 'en']) {
+    setLang(lang);
+    for (const [id, g] of Object.entries(ADD_GUIDES)) {
+      assert.ok(g.name && g.how, id);
+      assert.ok(!g.how.includes(g.name), '说明不重复格子上的名字 ' + id);
+      assert.match(g.how, /mituan|Author Center|作者中心/, id);
+    }
+  }
+  setLang('zh');
+  assert.deepEqual(familyById('tcct').conferences, ['CCC', 'CCDC']);
+  assert.equal(familyById('openreview').conferences, undefined);
 });
 
 test('账号分组：按出版社，网站和 ScholarOne 期刊按归属分卡', () => {
