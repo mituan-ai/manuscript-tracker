@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# 开发用：在 WSL 同步开发版，随后在专用 Windows Chrome 里用 ext-page.mjs 重载。
 # 用法：npm run deploy            → 复制到 %USERPROFILE%\Extensions\mituan-dev
 #       npm run deploy -- <目录>  → 复制到指定目录
 set -euo pipefail
@@ -29,11 +28,4 @@ files="$(bash scripts/package.sh --files)"
 mapfile -t files <<< "$files"
 rsync -a --delete -- "${files[@]}" "$DEST/"
 echo "已复制到：$(wslpath -w "$DEST" 2>/dev/null || echo "$DEST")"
-if [ "$#" -eq 0 ]; then
-  echo '在专用 Chrome（127.0.0.1:9222）重载开发版，请运行 npm run e2e:reload，或用 ext-page.mjs 执行以下命令'
-  cat <<'CMD'
-node "$HOME/.orca/bots/bot/skills/agent-chrome/ext-page.mjs" 'new Promise(r => chrome.developerPrivate.reload("dohmncmimffpejlgnfellofohdnngppm", {failQuietly:false}, () => r(chrome.runtime.lastError?.message || "reloaded")))'
-CMD
-else
-  echo '专用 Chrome 只加载 Extensions\mituan-dev。若复制到该目录，请运行 npm run e2e:reload 重载开发版。'
-fi
+echo '同步到 mituan-dev 后，运行 npm run e2e:reload 在专用 Chrome 里重载。'
