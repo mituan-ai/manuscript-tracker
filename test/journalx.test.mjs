@@ -1,0 +1,112 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { parseHTML } from 'linkedom';
+import { response } from './fake.mjs';
+import { request } from '../lib/http.js';
+import { scanPage, siteOf } from '../lib/scan.js';
+import { parseDate, resolveItems, stageOf } from '../lib/normalize.js';
+import web from '../adapters/web.js';
+
+const host = 'alphaauthor.example.org';
+const base = 'https://' + host;
+const home = '/userInfo/common/userMain';
+const author = '/userInfo/author/';
+const menu = '<p class="head_p">示例学报</p><li onclick="menuSwitch(\'userInfo/author/handlingManus\')">正处理稿件</li>';
+const scan = (url, html = menu) => scanPage(parseHTML('<html><body>' + html + '</body></html>').document, url);
+
+test('JournalX3 云版和自建站识别工作桌面和七个作者文件夹，不凭域名、路径或经典版连接', () => {
+  for (const origin of [base, 'https://betaauthor.manuscriptcloud.com']) {
+    const folders = ['drafts', 'newManus', 'newManuDismisseds', 'newManuRejects', 'manuscriptRejectEdits', 'manuscriptPublishs', 'handlingManus'];
+    for (const path of [home, ...folders.map((name) => author + name)]) {
+      const result = scan(origin + path + '?version=1');
+      assert.equal(result.journalX, origin + home);
+      assert.equal(result.journal, '示例学报');
+      assert.deepEqual(result.rows, []);
+    }
+    assert.ok(!scan(origin + home, '<h1>工作桌面</h1>').journalX);
+    assert.ok(!scan(origin + '/Journalx_demo/').journalX);
+    assert.ok(!scan(origin + '/userInfo/reviewer/handlingManus').journalX);
+  }
+});
+
+const paper = (manuId, extra) => ({ manuId, manuNumber: 'T-' + manuId, titleCnDisplay: '样稿' + manuId,
+  titleEnDisplay: 'Paper ' + manuId, submissionTime: '2026-08-01', phaseName: '外审', ...extra });
+const json = (url, rows, total = rows.length) => response(url, 200, JSON.stringify({ rows, total, code: 200 }), 'application/json');
+async function run(t, reply, hosts = [host]) {
+  const pages = Object.fromEntries(hosts.map((site) => [site, { site, url: 'https://' + site + home, journal: '示例学报' }]));
+  let state = { pages };
+  const calls = [];
+  t.mock.method(globalThis, 'fetch', async (url, opts) => {
+    const path = new URL(url).pathname.slice(author.length).split('&')[0];
+    calls.push([opts.method, url, opts.body?.toString(), opts.credentials]);
+    return reply(url, path);
+  });
+  const result = await web.run({ request, extract: (_, html, url) => scan(url, html), getState: async () => state, updateState: async (fn) => { state = fn(state); }, log() {} });
+  return { ...result, pages: state.pages, calls };
+}
+
+test('JournalX3 八个列表按文件夹或正处理阶段归类，未编号稿只用内部编号，跨文件夹保留当前状态', async (t) => {
+  const lists = {
+    newManuList: [paper(1, { manuNumber: null, titleCnDisplay: null })],
+    newManuDismissedList: [paper(2)],
+    newManuRejectList: [paper(3)],
+    manuscriptModifyRejectEditList: [paper(4, { submissionTime: null, submitTime: '2026-09-15' })],
+    manuscriptModifiedRejectEditList: [paper(5), paper(6), paper(4)],
+    manuscriptModifyPublishList: [paper(7)],
+    manuscriptModifiedPublishList: [paper(8)],
+    handlingManuList: [paper(6), paper(9, { phaseName: '分派中' }), paper(10, { phaseName: '已录用' }), paper(4), paper(7)],
+  };
+  const { items, pages } = await run(t, (url, path) => json(url, lists[path]));
+  assert.equal(pages[host].count, 10);
+  const byTitle = resolveItems(Object.fromEntries(items.map((it) => [it.key, it])));
+  const stages = Object.fromEntries(byTitle.map((it) => [it.title, it.stage]));
+  assert.deepEqual(stages, { 'Paper 1': 'submitted', 样稿2: 'revision', 样稿3: 'rejected', 样稿4: 'revision',
+    样稿5: 'submitted', 样稿6: 'reviewing', 样稿7: 'accepted', 样稿8: 'accepted', 样稿9: 'unknown', 样稿10: 'accepted' });
+  assert.equal(items.find((it) => it.title === '样稿4').submittedAt, parseDate('2026-08-01'));
+  assert.equal(stageOf('已经修改', null, 'web'), 'unknown');
+  const first = items.find((it) => it.title === 'Paper 1');
+  assert.equal(first.manuscriptId, '');
+  assert.ok(first.key.endsWith(':1'));
+  const current = items.find((it) => it.manuscriptId === 'T-6');
+  assert.equal(current.status, '外审');
+  assert.equal(current.venue, '示例学报');
+  assert.equal(current.submittedAt, parseDate('2026-08-01'));
+  assert.equal(current.url, base + author + 'manuscriptDetailsView?statusflag=blank&returnbackType=blank&entrance=handlingManuList&manuId=6&handlingManu=true');
+});
+
+test('JournalX3 全空才报零篇，GET 用 &，POST 用表单，不查草稿或跨刊计数', async (t) => {
+  const { pages, checked, calls } = await run(t, (url) => json(url, []));
+  assert.equal(checked, true);
+  assert.equal(pages[host].count, 0);
+  const params = 'order=asc&offset=0&limit=10';
+  const gets = ['handlingManuList', 'manuscriptModifyRejectEditList', 'manuscriptModifiedRejectEditList',
+    'manuscriptModifyPublishList', 'manuscriptModifiedPublishList', 'newManuRejectList'];
+  const posts = ['newManuList?sort=submission_time', 'newManuDismissedList?sort=dismissed_time'];
+  assert.deepEqual(calls.sort(), [...gets.map((name) => ['GET', base + author + name + '&' + params, undefined, 'include']),
+    ...posts.map((name) => ['POST', base + author + name, params, 'include'])].sort());
+});
+
+test('JournalX3 中途返回登录 HTML 记过期，丢弃本刊半次结果，不影响另一个子域', async (t) => {
+  const other = 'betaauthor.manuscriptcloud.com';
+  let count = 0;
+  const { items, pages } = await run(t, (url, path) => {
+    if (siteOf(url) === host && ++count === 2) return response(base + '/login?callback=test', 200, '<title>作者登录</title>');
+    return json(url, siteOf(url) === host || path === 'handlingManuList' ? [paper(12)] : []);
+  }, [host, other]);
+  assert.equal(pages[host].status, 'expired');
+  assert.equal(pages[other].status, 'ok');
+  assert.deepEqual(items.map((it) => it.site), [other]);
+});
+
+test('JournalX3 翻页按实际行数前进，两刊同编号互不覆盖', async (t) => {
+  const { items, calls } = await run(t, (url, path) => path === 'handlingManuList'
+    ? json(url, [paper(url.includes('offset=0') ? 1 : 2)], 2) : json(url, []), [host, 'beta.example.org']);
+  assert.equal(calls.filter(([, u]) => u.endsWith('&offset=1&limit=10')).length, 2);
+  assert.equal(new Set(items.map((it) => it.key)).size, 4);
+});
+
+test('JournalX3 列表缺行或结构不符不得报零篇', async (t) => {
+  const { pages, checked } = await run(t, (url) => json(url, [], 1));
+  assert.equal(checked, false);
+  assert.equal(pages[host].status, 'error');
+});

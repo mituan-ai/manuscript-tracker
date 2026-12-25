@@ -122,6 +122,40 @@ try {
   console.log('✓ 单账号详情仅增加不再追踪，提示恢复位置，设置按需显示，备份后逐篇恢复');
   await ojs({ ctx, sw, send, waitUntil, idle });
   {
+    const site = 'journals.example';
+    const url = 'https://' + site + '/userInfo/author/newManus?version=123';
+    const tab = await ctx.newPage();
+    await tab.route(url, (route) => route.fulfill({ contentType: 'text/html; charset=utf-8',
+      body: '<p class="head_p">示例学报</p><li onclick="menuSwitch(\'userInfo/author/handlingManus\')">正处理稿件</li>' }));
+    await tab.goto(url);
+    const id = await sw.evaluate(async (url) => (await chrome.tabs.query({ url }))[0].id, url);
+    await sw.evaluate(() => {
+      globalThis.beforeJournalX = globalThis.fetch;
+      globalThis.fetch = async (url) => {
+        const rows = url.includes('/handlingManuList&') ? [{ manuId: 42, manuNumber: 'J-42', phaseName: '外审', titleCnDisplay: '样稿' }] : [];
+        return Object.defineProperty(Response.json({ code: 200, total: rows.length, rows }), 'url', { value: url });
+      };
+    });
+    await p.goto(base + 'popup.html');
+    await p.evaluate(async (tab) => {
+      chrome.tabs.query = async () => [tab];
+      await import('./popup.js?journalx');
+    }, { id, url });
+    await p.waitForSelector('#hereAdd');
+    assert.match(await p.innerText('#here'), /验证码|CAPTCHA/);
+    assert.equal(await p.inputValue('#hereJournal'), '示例学报');
+    await p.click('#hereAdd');
+    await p.waitForSelector('#here .slim');
+    await idle();
+    const state = await send('state');
+    assert.equal(state.web.find((w) => w.site === site).url, 'https://' + site + '/userInfo/common/userMain');
+    assert.equal(state.items['web:' + site + ':42'].status, '外审');
+    await sw.evaluate(() => { globalThis.fetch = globalThis.beforeJournalX; delete globalThis.beforeJournalX; });
+    await tab.close();
+    await send('webRemove', { site });
+    console.log('✓ JournalX3 从作者文件夹连接后按本刊接口自动读取');
+  }
+  {
     const tab = await ctx.newPage();
     const pages = { [submitted]: authorPage([['DEMO-1', '外审专家审回']]), [revision]: authorPage([['DEMO-2', '退改']], 1, '待修改稿件') };
     await tab.route('https://' + cbptSite + '/**', (route) => route.fulfill({ contentType: 'text/html; charset=utf-8', body: pages[route.request().url()] }));

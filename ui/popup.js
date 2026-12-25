@@ -248,7 +248,7 @@ async function detectHere(s) {
   const scans = frames.map((f) => ({ ...parse(f.html, f.url), url: f.url }));
   const scan = scans.find((x) => x.url === tab.url) || scans[0]; // 最外层页面：期刊名取它的
   if (scan.notAuthor) return slim(L('这里只追踪自己的投稿', 'Only your own submissions are tracked'), L('请打开作者稿件列表。', 'Open your author dashboard.'), 'i');
-  if (scan.ojs) return offerWeb(s, tab, scan.journal, scan.rows, scan.truncated, [], frames, scan.ojs);
+  if (scan.ojs || scan.journalX) return offerWeb(s, tab, scan.journal, scan.rows, scan.truncated, [], frames, scan);
   let rows = uniqueRows(scans.flatMap((x) => x.rows));
   const folderList = scans.flatMap((x) => x.folders);
   let truncated = scans.some((x) => x.truncated);
@@ -278,38 +278,40 @@ async function detectHere(s) {
   return offerWeb(s, tab, scan.journal, rows, truncated, folderList.map((f) => f.url), frames);
 }
 
-async function offerWeb(s, tab, journalName, rows, truncated, folders = [], frames = [], ojs) {
+async function offerWeb(s, tab, journalName, rows, truncated, folders = [], frames = [], { ojs, journalX } = {}) {
   const tracked = s.web.find((w) => w.site === (ojs || siteOf(tab.url)));
   const limit = truncated || rows.length > 300 ? L('列表较长，可能未查全。', 'Long list. Some entries may be missing.') : '';
   rows = rows.slice(0, 300);
+  const data = { url: journalX || tab.url, rows, folders, ojs, journalX };
+  const hint = journalX && L('每次登录都要验证码，请先在网页上登录，扩展再读取稿件。', 'A CAPTCHA is required each time. Sign in on the website so the extension can read your manuscripts.');
   if (tracked) {
     // 已在追踪：顺手用当前页面更新
-    const saved = await send('ui:webAdd', { url: tab.url, rows, folders, ojs });
+    const saved = await send('ui:webAdd', data);
     if (!saved?.ok) return saveFailed();
     grantPatterns = classicCode(tracked.url) ? emOrigins(tracked.emIdentity) : [originPattern(tracked.url)];
     const grant = tracked.granted ? '' : ` · <a href="#" id="hereGrant">${L('允许后台更新', 'Allow background updates')}</a>`;
-    return slim(L(`正在追踪「${esc(tracked.journal)}」`, `Tracking ${esc(tracked.journal)}`), L(`已根据本页更新 ${rows.length} 篇稿件`, `Updated ${rows.length} manuscript${rows.length === 1 ? '' : 's'} from this page`) + grant + limit);
+    return slim(L(`正在追踪「${esc(tracked.journal)}」`, `Tracking ${esc(tracked.journal)}`), (hint || L(`已根据本页更新 ${rows.length} 篇稿件`, `Updated ${rows.length} manuscript${rows.length === 1 ? '' : 's'} from this page`)) + grant + limit);
   }
   // Editorial Manager 上的期刊：选它属于哪家出版社（从页面上指向出版社网站的链接认出来的为默认，认不出就是「其他出版社」）
   const em = isEditorialManager(tab.url);
   const emFamily = em ? publisherOfPage((frames.find((f) => f.url === tab.url) || frames[0]).html) || 'other-publishers' : null;
   here(`<div class="card here">
-    <div class="here-head"><span class="ico">${ICON.search}</span><div class="grow"><b>${L(`本页识别到 ${rows.length} 篇稿件`, `${rows.length} manuscript${rows.length === 1 ? '' : 's'} found on this page`)}</b></div></div>
+    <div class="here-head"><span class="ico">${ICON.search}</span><div class="grow"><b>${journalX ? L('追踪 JournalX3 稿件', 'Track JournalX3 manuscripts') : L(`本页识别到 ${rows.length} 篇稿件`, `${rows.length} manuscript${rows.length === 1 ? '' : 's'} found on this page`)}</b></div></div>
     <label>${L('期刊名称', 'Journal name')}<input id="hereJournal" maxlength="120" value="${esc(journalName)}"></label>
     ${em ? `<label>${L('出版社', 'Publisher')}<select id="hereFamily">${EM_FAMILIES.map((id) => `<option value="${id}"${id === emFamily ? ' selected' : ''}>${esc(familyById(id).name)}</option>`).join('')}</select></label>` : ''}
     <button class="primary" id="hereAdd" type="button">${L('追踪这些稿件', 'Track these manuscripts')}</button>
-    <div class="small faint">${limit || L('状态以投稿网站为准。', 'The site itself is authoritative.')}</div>
+    <div class="small faint">${hint || limit || L('状态以投稿网站为准。', 'The site itself is authoritative.')}</div>
   </div>`);
   $('#hereAdd').addEventListener('click', () => {
     const journal = $('#hereJournal').value.trim();
-    const saved = send('ui:webAdd', { url: tab.url, journal, rows, folders, ojs, family: em ? $('#hereFamily').value : undefined });
+    const saved = send('ui:webAdd', { ...data, journal, family: em ? $('#hereFamily').value : undefined });
     // 后台更新要能访问这个网站：权限请求必须在点击的同一时刻发起
     const name = esc(journal || journalName);
     const started = L(`已开始追踪「${name}」`, `Now tracking ${name}`);
     const granted = chrome.permissions.request({ origins: classicCode(tab.url) ? emOrigins() : [originPattern(tab.url)] }).catch(() => false);
     Promise.all([saved, granted]).then(([r, ok]) => {
       if (!r?.ok) return saveFailed();
-      slim(started, ok ? L('之后自动更新。', 'It will be updated automatically.') : L('只在你打开此页、点扩展图标时更新。', 'Updates only when you open this page and click the extension icon.'));
+      slim(started, ok ? L('之后自动更新。', 'It will be updated automatically.') : journalX ? L('请允许后台更新以读取稿件。', 'Allow background updates to read manuscripts.') : L('只在你打开此页、点扩展图标时更新。', 'Updates only when you open this page and click the extension icon.'));
     }).catch(saveFailed);
   });
   $('#hereJournal').addEventListener('keydown', (e) => e.key === 'Enter' && $('#hereAdd').click());
