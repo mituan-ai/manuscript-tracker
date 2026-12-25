@@ -992,6 +992,8 @@ try {
   assert.ok(!(await send('state')).vaultError);
   assert.ok((await add('FF-12345')).ok);
   assert.equal((await send('state')).creds.trackCounts.iop, 1);
+  // 追加稿件号会触发 IOP 查询，即使结果为空也会写回 items。等它结束再直接写入弹窗样本。
+  await idle();
   console.log('✓ 并发追加、快照冲突、损坏库、密钥丢失、恢复和清空');
   await sw.evaluate(async () => {
     // 清空和后台重启会重新创建定时检查，避免它与后面的手动连接同时查询。
