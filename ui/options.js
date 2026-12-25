@@ -1056,7 +1056,7 @@ function webHtml(w) {
     : w.status === 'error' ? `<span class="bad">${esc(loc(w.message) || L('查询失败', 'Check failed'))}</span>`
     : w.lastOkAt ? L(`${ago(w.lastOkAt)}更新`, `updated ${ago(w.lastOkAt)}`) : '';
   const n = w.count ?? 0;
-  const count = journalX && w.count == null ? '' : ' · ' + L(`${n} 篇`, `${n} manuscript${n === 1 ? '' : 's'}`);
+  const count = w.status === 'expired' || (journalX && w.count == null) ? '' : ' · ' + L(`${n} 篇`, `${n} manuscript${n === 1 ? '' : 's'}`);
   const row = `<div class="web" data-site="${esc(w.site)}" data-pattern="${esc(originPattern(w.url))}">
     <div class="grow"><b>${esc(w.journal)}</b><div class="small muted">${esc(w.host)}${account ? ' · <b>' + esc(account.username) + '</b>' : ''}${count}${when ? ` · ${when}` : ''}</div></div>
     ${w.granted ? '' : `<button class="sm" type="button" data-grant>${L('允许后台更新', 'Allow background updates')}</button>`}

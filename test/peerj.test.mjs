@@ -11,20 +11,19 @@ import { familyById } from '../lib/view.js';
 import { NATIVE_HOSTS } from '../lib/scan.js';
 
 const origin = 'https://peerj.com';
-const api = origin + '/api/v2/articles';
-const me = origin + '/api/users/me/';
+const list = origin + '/manuscripts/';
+const empty = origin + '/new/';
 const login = origin + '/login/';
 const cred = { username: 'author+demo@example.org', password: 'offline&only' };
 const form = '<form><input name="_csrf_token" value="wrong"></form>' +
   '<form id="pw-login" action="/login_check" method="post"><input name="_csrf_token" value="a+b">' +
   '<input name="_username"><input type="password" name="_password"></form>';
-const article = (id, statusLabel) => ({
-  id, title: 'Example ' + id, created: '2026-01-01T00:00:00Z', updated: '2026-02-01T12:00:00+00:00',
-  currentRevision: { status: 'code', statusLabel },
-});
-const draft = { id: 5, title: null, currentRevision: { status: 'new', statusLabel: 'new' } };
-const collection = (rows, total = rows.length) => ({ 'hydra:member': rows, 'hydra:totalItems': total });
-const expired = [[api, 404], [me, 401]];
+const article = (id, status, title = 'Example ' + id) => `<div class="dashboard-item">
+  <span class="label">PeerJ</span><span class="label-dashboard item-meta"><span class="label badge-info">${status}</span></span>
+  <div class="dashboard-item-title"><a href="/manuscripts/${id}/">${title}</a></div>
+  <div class="dashboard-item-metadata">Created 5 mins ago</div></div>`;
+const draft = article(5, 'Not Submitted', '');
+const expired = [[list, 200, '<h1>Login</h1>', origin + '/login']];
 const renew = [[login, 200, form], [origin + '/login_check', 0]];
 
 async function run(t, steps, saved) {
@@ -39,7 +38,7 @@ async function run(t, steps, saved) {
       assert.equal(opts.redirect, 'manual');
       assert.deepEqual(Object.fromEntries(opts.body), { _csrf_token: 'a+b', _username: cred.username, _password: cred.password });
     } else assert.equal(opts.method, 'GET');
-    return response(final, status, typeof body === 'string' ? body : JSON.stringify(body));
+    return response(final, status, body);
   });
   try {
     return await peerj.run({
@@ -75,38 +74,46 @@ test('PeerJ 完整标签映射，含决定关键词的未知文本仍为其他',
   })) assert.equal(stageOf(status, null, 'peerj'), stage, status);
 });
 
-test('PeerJ 分页按总数核对，跳过无标题草稿，保存当前状态和详情地址', async (t) => {
-  const first = collection([draft, article(11, 'Under review')], 3);
-  first['hydra:view'] = { 'hydra:next': '/api/v2/articles?page=2' };
-  const { items } = await run(t, [[api, 200, first], [api + '?page=2', 200, collection([article(12, 'Accepted')], 3)]]);
+test('PeerJ 读取列表页的状态、标题和详情地址，跳过无标题草稿', async (t) => {
+  const html = draft + article(11, ' Under review ') + article(12, 'Accepted', 'A &amp; B');
+  const { items } = await run(t, [[list, 200, html]]);
   assert.deepEqual(items.map((i) => [i.key, i.status]), [['peerj:11', 'Under review'], ['peerj:12', 'Accepted']]);
   assert.equal(items[0].platform, 'peerj');
   assert.equal(items[0].title, 'Example 11');
+  assert.equal(items[1].title, 'A & B');
   assert.equal(items[0].manuscriptId, '11');
-  assert.equal(items[0].url, origin + '/manuscripts/11/');
-  assert.equal(items[0].updatedAt, Date.parse('2026-02-01T12:00Z'));
+  assert.equal(items[0].url, list + '11/');
+  assert.equal(items[0].updatedAt, undefined);
   assert.equal(items[0].submittedAt, undefined);
 });
 
-test('PeerJ 明确空集和只有草稿均为 0 篇', async (t) => {
-  for (const rows of [[], [draft]]) assert.deepEqual((await run(t, [[api, 200, collection(rows)]])).items, []);
+test('PeerJ 跳到 /new/ 和只有草稿均为 0 篇', async (t) => {
+  assert.deepEqual((await run(t, [[list, 200, '<h1>New submission</h1>', empty]], cred)).items, []);
+  assert.deepEqual((await run(t, [[list, 200, draft]])).items, []);
 });
 
-test('PeerJ 404 仍有会话、列表缺字段或不完整均报读取失败，不提交密码', async (t) => {
-  await assert.rejects(run(t, [[api, 404], [me, 200, { id: 1 }]], cred), { code: 'parse-error' });
-  for (const data of [{}, collection([], 1), collection([{}]), collection([draft, draft]),
-    collection([article(9, '')]), { ...collection([draft], 2), 'hydra:view': { 'hydra:next': 'https://example.org/' } }])
-    await assert.rejects(run(t, [[api, 200, data]], cred), { code: 'parse-error' });
+test('PeerJ 未知页面或列表缺字段时整轮失败，不提交密码', async (t) => {
+  const row = article(9, 'Submitted');
+  for (const reply of [[list, 404, '', empty], [list, 200, '', 'https://example.org/new/'], [list, 200, '<h1>Unknown</h1>'],
+    [list, 200, row + article(10, '')], [list, 200, row + row], [list, 200, article(9, 'Submitted', '')],
+    [list, 200, row.replace('/manuscripts/9/', '/manuscripts/9/edit/')]])
+    await assert.rejects(run(t, [reply], cred), { code: 'parse-error' });
 });
 
-test('PeerJ 404 再查本人 401，或跳回登录页，没有账号提示登录', async (t) => {
-  for (const steps of [expired, [[api, 200, form, login]], [[api, 200, form]]])
+test('PeerJ 跳回 /login 或返回登录表单，没有账号提示登录', async (t) => {
+  for (const steps of [expired, [[list, 200, form, login]], [[list, 200, form]]])
     await assert.rejects(run(t, steps), { code: 'need-human' });
+});
+
+test('PeerJ 请求登录页时已跳回列表或新投稿页，直接读取，不提交密码', async (t) => {
+  const result = await run(t, [...expired, [login, 200, article(7, 'Submitted'), list]], cred);
+  assert.equal(result.items[0].key, 'peerj:7');
+  assert.deepEqual((await run(t, [...expired, [login, 200, '<h1>New submission</h1>', empty]], cred)).items, []);
 });
 
 test('PeerJ 续登只提交密码表单的令牌，重读列表一次，仍过期则停止', async (t) => {
   const steps = [...expired, ...renew];
-  const result = await run(t, [...steps, [api, 200, collection([article(7, 'Submitted')])]], cred);
+  const result = await run(t, [...steps, [list, 200, article(7, 'Submitted')]], cred);
   assert.equal(result.items[0].key, 'peerj:7');
   await assert.rejects(run(t, [...steps, ...expired], cred), { code: 'need-human' });
   await assert.rejects(run(t, [...expired, renew[0], [origin + '/login_check', 401, 'Invalid credentials']], cred),
