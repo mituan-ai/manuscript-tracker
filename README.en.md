@@ -40,11 +40,11 @@
 
 **IEEE** (TPAMI, TII, ICRA, CDC), **Elsevier**, **Springer Nature**, **Science**, **Cell Press**, **PLOS**, **Frontiers**, **Wiley**, **MDPI**, **Taylor & Francis**, **ACS**, **PNAS**, **OpenReview** (ICLR, NeurIPS, ICML, TMLR), **IOP**, **AIP**, **APS**, **Sage**, **Oxford**, **Cambridge**, **IFAC** (Automatica, Control Engineering Practice, IFAC World Congress, IFAC SYSID).
 
-Also supported are The BMJ, Wolters Kluwer, AMS, SIAM, AGU, ASM, GSA, A&A, Inderscience, Editorial System, Dove Medical Press, TCCT (Chinese Control Conference), EasyChair, SciELO and Duke UP.
+Also supported are The BMJ, Wolters Kluwer, AMS, SIAM, AGU, ASM, GSA, A&A, Inderscience, Editorial System, Dove Medical Press, Ivyspring (including IJMS and Theranostics), PeerJ, Optica, JCI (including JCI Insight), TCCT (Chinese Control Conference), EasyChair, IEEE EDS/IES conferences, SciELO and Duke UP.
 
-**In testing** CNKI submission system (`*.cbpt.cnki.net`)
+**In testing** CNKI submission system (`*.cbpt.cnki.net`), Magtech, Science Press SciCloud and IEICE
 
-**In progress** Magtech
+**In progress** SPIE and cmsworkshops (including ICASSP)
 
 ### How to connect
 
@@ -55,8 +55,13 @@ For Sage, Oxford, Cambridge, The BMJ, SciELO and Duke UP, only journals using Sc
 | IEEE Author Portal, ScholarOne, new Elsevier submissions, Springer Nature, Wiley, MDPI, AIP | Sign in and open the author dashboard or manuscript list |
 | Editorial Manager | Click the extension icon on the Author Main Menu |
 | PaperCept, IFAC PaperPlaza, TCCT | Enter your credentials under Accounts |
+| IEEE EDS/IES conferences | Sign in and click the extension icon, or enter your credentials under Accounts |
 | IOP, APS | Enter your manuscript ID. APS also needs the surname of one of the first three authors |
+| IEICE | Enter the manuscript ID and password from your “Receipt of Manuscript” email |
 | Elsevier tracking links, AMS | Open the link in your submission email and click the extension icon |
+| Ivyspring | Sign in to each journal site and click the extension icon on the manuscript status page |
+| Magtech | Click the extension icon on the dashboard, in an author folder or on the author home page |
+| Science Press SciCloud | Click the extension icon on each journal’s author page |
 | OJS and other sites that list manuscripts in a table | Click the extension icon on the manuscript list page |
 | Other platforms | Click the extension icon on the author page |
 
@@ -82,7 +87,7 @@ Click the mituan icon on the toolbar and open "Dashboard". Find your submission 
 
 Checks run every 4 hours by default. You can change this to every hour or every 12 hours in Settings. Click the toolbar icon to see active manuscripts and unread decisions. Choosing “Stop tracking” on the dashboard keeps the manuscript and its history. Expand “Removed · Restore” at the bottom of Settings to restore individual manuscripts.
 
-When you sign in on a submission site, the extension saves the account (you can turn this off in Settings). ScholarOne can save several accounts and check them in turn; other platforms check only the account you are signed in with and keep the last results of your other accounts. For sites added through generic detection (except Editorial Manager and OJS), the extension saves no password. Sign in again when your session expires. If you haven’t granted background access, open your manuscript list and click the extension icon to refresh it.
+When you sign in on a submission site, the extension saves the account (you can turn this off in Settings). ScholarOne can save several accounts and check them in turn; other platforms check only the account you are signed in with and keep the last results of your other accounts. For sites added through generic detection (except Editorial Manager, OJS and classic Magtech), the extension saves no password. Sign in again when your session expires. If you haven’t granted background access, open your manuscript list and click the extension icon to refresh it.
 
 ## Accounts and privacy
 

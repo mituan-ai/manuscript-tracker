@@ -40,11 +40,11 @@
 
 **IEEE**（TPAMI、TII、ICRA、CDC）、**Elsevier**、**Springer Nature**、**Science**、**Cell Press**、**PLOS**、**Frontiers**、**Wiley**、**MDPI**、**Taylor & Francis**、**ACS**、**PNAS**、**OpenReview**（ICLR、NeurIPS、ICML、TMLR）、**IOP**、**AIP**、**APS**、**Sage**、**Oxford**、**Cambridge**、**IFAC**（Automatica、Control Engineering Practice、IFAC World Congress、IFAC SYSID）。
 
-还支持 The BMJ、Wolters Kluwer、AMS、SIAM、AGU、ASM、GSA、A&A、Inderscience、Editorial System、Dove Medical Press、TCCT（中国控制会议）、EasyChair、SciELO 和 Duke UP。
+还支持 The BMJ、Wolters Kluwer、AMS、SIAM、AGU、ASM、GSA、A&A、Inderscience、Editorial System、Dove Medical Press、Ivyspring（IJMS、Theranostics 等）、PeerJ、Optica、JCI（含 JCI Insight）、TCCT（中国控制会议）、EasyChair、IEEE EDS/IES 会议、SciELO 和 Duke UP。
 
-**测试中**　知网采编平台（`*.cbpt.cnki.net`）
+**测试中**　知网采编平台（`*.cbpt.cnki.net`）、玛格泰克、科学出版社 SciCloud、IEICE
 
-**适配中**　玛格泰克
+**适配中**　SPIE、cmsworkshops（ICASSP 等）
 
 ### 连接方式
 
@@ -55,8 +55,13 @@ Sage、Oxford、Cambridge、The BMJ、SciELO 和 Duke UP 仅支持使用 Scholar
 | IEEE Author Portal、ScholarOne、Elsevier 新版投稿、Springer Nature、Wiley、MDPI、AIP | 登录后打开作者中心或稿件列表 |
 | Editorial Manager | 在作者主菜单点扩展图标 |
 | PaperCept、IFAC PaperPlaza、TCCT | 在「账号」页填写账号 |
+| IEEE EDS/IES 会议 | 登录后点扩展图标，或在「账号」页填写账号 |
 | IOP、APS | 填稿件号，APS 还需前三位作者之一的姓 |
+| IEICE | 填写「Receipt of Manuscript」邮件里的稿件号和密码 |
 | Elsevier 追踪链接、AMS | 打开投稿邮件中的链接，点扩展图标 |
+| Ivyspring | 登录各刊网站，在稿件状态页点扩展图标 |
+| 玛格泰克 | 在工作桌面、作者文件夹或作者首页点扩展图标 |
+| 科学出版社 SciCloud | 在各刊作者页点扩展图标 |
 | OJS 等以表格列出稿件的网站 | 在稿件列表页点扩展图标 |
 | 其他平台 | 在投稿网站的作者页点扩展图标 |
 
@@ -82,7 +87,7 @@ Sage、Oxford、Cambridge、The BMJ、SciELO 和 Duke UP 仅支持使用 Scholar
 
 默认每 4 小时查一次，可在「设置」里改成每 1 小时或每 12 小时。点工具栏图标可查看进行中的稿件和未读结果。在追踪面板里点「不再追踪」不会删除稿件，可在「设置」最下方展开「已移除 · 恢复」，逐篇恢复。
 
-你在投稿网站登录时，扩展会记下账号（可在设置里关闭）。ScholarOne 可以保存多个账号并轮流查询；其他平台只查当前登录的账号，其他账号的稿件保留上次结果。通过通用识别添加的网站（Editorial Manager 和 OJS 除外）不保存密码，登录过期后需重新登录。未授权后台访问的网站，打开稿件列表、点扩展图标即可更新。
+你在投稿网站登录时，扩展会记下账号（可在设置里关闭）。ScholarOne 可以保存多个账号并轮流查询；其他平台只查当前登录的账号，其他账号的稿件保留上次结果。通过通用识别添加的网站（Editorial Manager、OJS 和玛格泰克经典版除外）不保存密码，登录过期后需重新登录。未授权后台访问的网站，打开稿件列表、点扩展图标即可更新。
 
 ## 账号与隐私
 
