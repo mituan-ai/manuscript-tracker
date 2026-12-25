@@ -134,9 +134,10 @@ const form = '<input id="username"><input type="password" id="2"><input id="user
   '<form id="login_form" method="post" action="j_acegi_security_check"><input name="j_username"><input name="j_password"></form>' +
   '<input id="role_id" value="author"><input type="button" onclick="login()">';
 const script = readFileSync(new URL('../content/login.js', import.meta.url), 'utf8');
-async function simulate(html, role, url = login) {
-  const document = doc(html), window = {}, messages = [], clicks = [];
+async function simulate(html, role, url = login, loading = false) {
+  const document = doc(html), window = new EventTarget(), messages = [], clicks = [];
   window.top = window;
+  document.readyState = loading ? 'interactive' : 'complete';
   for (const el of document.querySelectorAll('input')) el.getClientRects = () => [{}];
   const $ = (sel) => document.querySelector(sel);
   document.addEventListener('click', (e) => clicks.push([e.target.getAttribute('onclick'), $('#user_name').value, $('#password').value]));
@@ -145,10 +146,25 @@ async function simulate(html, role, url = login) {
     return msg.type === 'tracker:hello' ? { role, capture: true, ...cred } : { ok: true };
   } };
   runInNewContext(script, { window, document, URL, Event: document.defaultView.Event, location: new URL(url), chrome: { runtime },
-    setTimeout: (fn, ms) => { if (ms === 400) fn(); } });
+    setTimeout: (fn, ms) => {
+      if (ms !== 400) return;
+      if (loading && document.readyState === 'complete') $('#user_name').value = $('#password').value = '';
+      fn();
+    } });
   await new Promise(setImmediate);
+  if (loading) {
+    assert.deepEqual([$('#user_name').value, $('#password').value, clicks.length], ['', '', 0]);
+    document.readyState = 'complete';
+    window.dispatchEvent(new Event('load'));
+    await new Promise(setImmediate);
+  }
   return { $, messages, clicks };
 }
+
+test('经典版等 load 后才填表，点击前两框被清空时重填并只提交一次', async () => {
+  const { clicks } = await simulate(form, 'worker', login, true);
+  assert.deepEqual(clicks, [['login()', cred.username, cred.password]]);
+});
 
 test('经典版仅填真实输入框并点原按钮，手动登录能记账号，跨刊表单不填', async () => {
   const auto = await simulate(form, 'worker');

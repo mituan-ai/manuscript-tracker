@@ -572,6 +572,10 @@
         if (f.spa) await wait(1000);
       }
     }
+    // JournalX 经典版在 onload 里用 cookie 覆盖两个输入框，没有 cookie 也会清空。
+    if (platform === 'journalx' && document.readyState !== 'complete') {
+      await new Promise((resolve) => window.addEventListener('load', resolve, { once: true }));
+    }
     const formDeadline = f.formWaitMs && Date.now() + f.formWaitMs;
     let userAt = 0;
     let submitted = false;
@@ -618,6 +622,11 @@
         if (leftLogin()) return;
         if (f.verify?.()) return report('verification');
         if (f.valid && !f.valid()) return;
+        if (platform === 'journalx') {
+          if ($(f.user).value !== info.username) setValue($(f.user), info.username);
+          if ($(f.pass).value !== info.password) setValue($(f.pass), info.password);
+          if (!f.valid() || $(f.user).value !== info.username || $(f.pass).value !== info.password) return;
+        }
         f.beforeSubmit?.();
         submitted = f.once;
         submit.click();

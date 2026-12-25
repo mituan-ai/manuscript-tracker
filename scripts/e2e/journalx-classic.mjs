@@ -13,17 +13,29 @@ export async function journalXClassic({ ctx, sw, p, base, send, waitUntil, idle 
   const form = `<input id="username"><input id="2" type="password"><input id="user_name"><input type="password" id="password">
     <form method="post" id="login_form" action="j_acegi_security_check"><input name="j_username"><input name="j_password"></form>
     <input type="hidden" id="role_id" value="author"><input type="button" onclick="login()" value="登录">
-    <script>function login() {
+    <script>
+    const user = document.getElementById('user_name'), pass = document.getElementById('password');
+    window.onload = () => { user.value = pass.value = ''; };
+    function login() {
+      if (!user.value || !pass.value) return;
       const f = document.getElementById('login_form');
-      f.j_username.value = 'page-' + document.getElementById('user_name').value;
-      f.j_password.value = 'page-' + document.getElementById('password').value;
+      f.j_username.value = 'page-' + user.value;
+      f.j_password.value = 'page-' + pass.value;
       f.submit();
     }</script>`;
   const posts = [];
   await ctx.route(root + '**', async (route) => {
     const req = route.request();
     const html = (body) => route.fulfill({ contentType: 'text/html; charset=utf-8', body });
-    if (req.url() === login || req.url().startsWith(root + 'Login.action')) return html(form);
+    if (req.url() === login || req.url().startsWith(root + 'Login.action')) {
+      return html(form + (posts.length === 2 ? '<img src="slow.png">' : ''));
+    }
+    if (req.url() === root + 'slow.png') {
+      // 续登时用慢图推迟 load。旧脚本一填密码就放行，让 onload 在点击前清空两框。
+      await req.frame().waitForFunction(() => document.getElementById('password')?.value, null, { polling: 20, timeout: 1200 })
+        .catch((e) => { if (e.name !== 'TimeoutError') throw e; });
+      return route.abort();
+    }
     if (req.url() === home) return html(menu);
     if (req.url() === root + 'j_acegi_security_check') {
       posts.push([req.method(), req.postData()]);
