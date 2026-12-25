@@ -12,7 +12,7 @@ import ams from './adapters/ams.js';
 import aps, { parseApsEntries } from './adapters/aps.js';
 import mdpi from './adapters/mdpi.js';
 import wiley from './adapters/wiley.js';
-import { EJP_FAMILIES, ejpFamily, ejpItemSite, ejpCredFamily, ejpOff, peerConnected, connectEjp, disconnectEjp, ejpChecks } from './lib/ejp.js';
+import { EJP_FAMILIES, ejpFamily, ejpItemSite, ejpCredFamily, ejpJournal, ejpOff, peerConnected, connectEjp, disconnectEjp, ejpChecks } from './lib/ejp.js';
 import aip, { migrateEjp, pxpHome } from './adapters/aip.js';
 import { MSTRACK, ejpConnectHost, ejpConnectPermission, isMsubmit, esJournal, esJournalCode } from './lib/hosts.js';
 import { NATURE_SPD, isNatureSpd, readNatureSites } from './lib/nature.js';
@@ -938,9 +938,10 @@ async function connectSession(id, tabs, reason, { manual = false } = {}) {
 }
 
 /** 把网址所在的 AIP 期刊加进要查询的期刊。是新期刊时返回 true；没连接时不加（断开时可能正好有页面在加载）。 */
-async function addAipSite(url, journal, manual) {
+async function addAipSite(url, title, manual) {
   const site = pxpSite(url);
   if (!site || !await chrome.permissions.contains({ origins: [pxpPattern(site)] })) return false;
+  const journal = new URL(url).searchParams.get('form_type') === 'home' && ejpJournal(title);
   let added = false;
   await updatePlatformState('aip', (cur) => {
     if (!cur.connected || ejpOff(cur).includes(ejpFamily(site)) || cur.sites?.[site]) return cur;

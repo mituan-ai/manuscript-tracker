@@ -8,7 +8,7 @@ import { request } from '../lib/http.js';
 import { needHuman } from '../lib/errors.js';
 import { onWorkerPage, getWorker } from '../lib/worker.js';
 
-const { default: aip, pxpHome, readSite } = await import('../adapters/aip.js');
+const { default: aip, migrateEjp, pxpHome, readSite } = await import('../adapters/aip.js');
 
 const page = (body) => `<html><head><title>Journal</title><base href="/"></head><body>${body}</body></html>`;
 const LOGIN = page('<form><input name="login"><input type="password" name="password"></form>');
@@ -182,6 +182,92 @@ test('eJP：Live Manuscripts 不能替代角色、登录和有效详情链接检
 });
 
 const POF = 'pof.peerx-press.org';
+const desktopTask = (label, form) => `<tr class="ndt_task"><td></td><td>
+  <a class="ndt_task_link" href="/cgi-bin/main.plex?form_type=${form}">${label}</a></td></tr>`;
+const desktopHome = page(`<div id="ejp-desktop-container"><table class="desktop-table">
+  <tbody class="desktop-section" role="author">
+    <tr class="dt_heading_row"><td colspan="2"><span class="TITLE">Author Tasks</span></td></tr>
+    ${desktopTask('Submit Manuscript', 'submit_ms')}
+    ${desktopTask('Live Manuscripts (1)', 'ndt_folder&stage=live')}
+    ${desktopTask('Completed Manuscripts (0)', 'ndt_folder&stage=done')}
+  </tbody>
+  <tbody class="desktop-section" role="reviewer"><tr><td><span class="TITLE">Reviewer Tasks</span></td></tr>
+    ${desktopTask('Live Manuscripts (4)', 'ndt_folder&stage=review')}</tbody>
+  <tbody class="desktop-section" role="general">${desktopTask('Completed Manuscripts (2)', 'ndt_folder&stage=other')}</tbody>
+</table></div>`);
+const desktopList = page(`<table class="folder_table"><thead><tr><th>Tracking #</th><th>Title</th></tr></thead>
+  <tbody><tr><td><a href="/cgi-bin/main.plex?form_type=view_ms&ms_id=1">EX-001</a></td><td>Example</td></tr></tbody></table>`);
+
+test('eJP desktop：只跟作者区有计数的稿件任务，排除操作、跨站和普通链接', () => {
+  const home = desktopHome.replace('(0)', '(3)').replace('</tbody>', `
+    ${desktopTask('More Manuscripts', 'other_list')}
+    ${desktopTask('Withdraw Manuscripts (2)', 'withdraw_ms')}
+    ${desktopTask('Live Manuscripts (2)', 'ndt_folder').replace('/cgi-bin', 'https://other.example/cgi-bin')}
+    <tr><td><a href="/cgi-bin/main.plex?form_type=help">Live Manuscripts (2)</a></td></tr></tbody>`);
+  const p = EXTRACTORS.pxpPage(parseHTML(home).document, pxpHome(GSA));
+  assert.equal(p.author, true);
+  const folder = `https://${GSA}/cgi-bin/main.plex?form_type=ndt_folder&stage=`;
+  assert.deepEqual(p.folderCount, { [folder + 'live']: 1, [folder + 'done']: 3 });
+});
+
+test('eJP desktop：标题变动仍按作者角色进入列表和详情，跳过零篇文件夹', async () => {
+  const { ctx } = setup({}, { [GSA]: {} });
+  const calls = [];
+  const pages = { home: desktopHome.replace('Author Tasks', 'Author Tasks (1)'), ndt_folder: desktopList, view_ms: DETAIL };
+  const result = await readSite(ctx, GSA, async (url) => {
+    const params = new URL(url).searchParams;
+    const form = params.get('form_type');
+    calls.push(params.get('stage') || form);
+    return { url, ok: true, text: pages[form] };
+  });
+  assert.deepEqual(calls, ['home', 'live', 'view_ms']);
+  assert.deepEqual(result.items.map((i) => i.status), ['Under Review']);
+});
+
+test('eJP desktop：审稿区的作者标题不能覆盖角色，登录页不跟任务链接', () => {
+  const parse = (html) => EXTRACTORS.pxpPage(parseHTML(html).document, pxpHome(POF));
+  const p = parse(desktopHome.replace('role="author"', 'role="reviewer"'));
+  assert.equal(p.author, false);
+  assert.deepEqual(p.folders, []);
+  const login = parse(desktopHome.replace('<body>', '<body><input type="password">'));
+  assert.equal(login.login, true);
+  assert.deepEqual(login.folders, []);
+});
+
+test('eJP desktop：未识别的非空列表保留列表骨架和脱敏字段，不报零篇', async () => {
+  const { ctx, state } = setup({}, { [GSA]: {} });
+  for (const logout of ['', LOGOUT]) {
+    const list = page(`${logout}<table><tr><th>Current Step</th><th>Private Name</th></tr><tr><td>EX-001</td></tr></table>`);
+    await assert.rejects(readSite(ctx, GSA, async (url) => ({ url, ok: true, text: url === pxpHome(GSA) ? desktopHome : list })), { code: 'parse-error' });
+    const failure = state().sites[GSA].failure;
+    assert.equal(failure.form, 'ndt_folder');
+    assert.equal(failure.reason, logout ? 'listed-but-empty' : 'no-submission-markers');
+    assert.deepEqual(failure.labels, ['Current Step', '[text]']);
+    assert.match(failure.outline, /table[\s\S]*th/);
+    assert.doesNotMatch(JSON.stringify(failure), /Private|EX-001/);
+  }
+});
+
+test('eJP 站名：迁移已存的工作页标题和稿号，保留正常刊名及查询状态', () => {
+  const sites = { [A]: { journal: 'Draft --WORKON--', count: 2 }, [POF]: { journal: 'XYZ28-AR-QA2030-12345' },
+    [S]: { journal: 'M123456' }, [GSA]: { journal: 'Earth-Science Reviews' } };
+  assert.equal(migrateEjp({}, {}, { sites }), true);
+  assert.deepEqual(sites[A], { journal: A, count: 2 });
+  assert.deepEqual([sites[POF].journal, sites[S].journal, sites[GSA].journal], [POF, S, 'Earth-Science Reviews']);
+  assert.equal(migrateEjp({}, {}, { sites }), false);
+});
+
+test('eJP 站名：首页的工作页标题不能覆盖正确刊名，成功查询可修正旧站名和本轮日志', async () => {
+  const pages = { [A]: { home: page(LOGOUT).replace('Journal', 'EX-12345 --WORKON--') },
+    [POF]: { home: page(LOGOUT).replace('Journal', 'Example Physics') } };
+  const { ctx, state } = setup(pages, { [A]: { journal: 'Example Journal' }, [POF]: { journal: 'EX-12345' } });
+  const logs = [];
+  ctx.log = (msg) => logs.push(msg);
+  await aip.run(ctx);
+  assert.deepEqual([state().sites[A].journal, state().sites[POF].journal], ['Example Journal', 'Example Physics']);
+  assert.doesNotMatch(logs.join(' '), /WORKON|EX-12345/);
+});
+
 const taskRows = (role, count) => `<tr><td colspan="2"><font>${role} Tasks</font></td></tr>
   <tr><td></td><td><font><a href="cgi-bin/main.plex?form_type=dt_folder&folder=${role}">Live Manuscripts (${count})</a></font></td></tr>`;
 const mixedHome = page(`${LOGOUT}<table><tbody><tr><td><div><table>
