@@ -10,6 +10,7 @@ import { pagesSummary, pagePlatform } from '../lib/report.js';
 import { classicCode, emOrigins } from '../lib/em-login.js';
 import { isCbpt, scanPage, siteOf, originPattern, NATIVE_HOSTS } from '../lib/scan.js';
 import { MSTRACK, S1_HOST, s1SiteOf, s1Pattern, SESSION_SITES, UNSUPPORTED_SITES, publisherOfPage, platformOrigins, connectionOrigins, sessionSiteOf, esJournal, pxpSite, pxpNeedsGrant, pxpPattern, isSiam, ORCID_PERMISSION, ivyspringJournal, ivyspringHint } from '../lib/hosts.js';
+import { journalXSite } from '../lib/journalx.js';
 import { ojsSite } from '../lib/ojs.js';
 
 const $ = (s) => document.querySelector(s);
@@ -296,21 +297,23 @@ async function offerWeb(s, tab, journalName, rows, truncated, folders = [], fram
   const limit = truncated || rows.length > 300 ? L('列表较长，可能未查全。', 'Long list. Some entries may be missing.') : '';
   rows = rows.slice(0, 300);
   const data = { url: journalX || tab.url, rows, folders, ojs, journalX };
-  const hint = journalX && ivyspringHint();
+  const classic = journalXSite(journalX);
+  const hint = classic ? L('请允许后台更新以读取各文件夹。', 'Allow background updates to read the folders.') : journalX && ivyspringHint();
+  const title = classic ? L('追踪 JournalX 经典版稿件', 'Track JournalX Classic manuscripts') : L('追踪 JournalX3 稿件', 'Track JournalX3 manuscripts');
   if (tracked) {
     // 已在追踪：顺手用当前页面更新
     const saved = await send('ui:webAdd', data);
     if (!saved?.ok) return saveFailed();
     grantPatterns = classicCode(tracked.url) ? emOrigins(tracked.emIdentity) : [originPattern(tracked.url)];
     const grant = tracked.granted ? '' : ` · <a href="#" id="hereGrant">${L('允许后台更新', 'Allow background updates')}</a>`;
-    return slim(L(`正在追踪「${esc(tracked.journal)}」`, `Tracking ${esc(tracked.journal)}`), (hint || L(`已根据本页更新 ${rows.length} 篇稿件`, `Updated ${rows.length} manuscript${rows.length === 1 ? '' : 's'} from this page`)) + grant + limit);
+    return slim(L(`正在追踪「${esc(tracked.journal)}」`, `Tracking ${esc(tracked.journal)}`), (classic && tracked.granted ? L('已开始查询。', 'Checking now.') : hint || L(`已根据本页更新 ${rows.length} 篇稿件`, `Updated ${rows.length} manuscript${rows.length === 1 ? '' : 's'} from this page`)) + grant + limit);
   }
   // Editorial Manager 上的期刊：选它属于哪家出版社（从页面上指向出版社网站的链接认出来的为默认，认不出就是「其他出版社」）
   const em = isEditorialManager(tab.url);
   const ivy = ivyspringJournal(tab.url);
   const emFamily = em ? publisherOfPage((frames.find((f) => f.url === tab.url) || frames[0]).html) || 'other-publishers' : null;
   here(`<div class="card here">
-    <div class="here-head"><span class="ico">${ICON.search}</span><div class="grow"><b>${journalX ? L('追踪 JournalX3 稿件', 'Track JournalX3 manuscripts') : L(`本页识别到 ${rows.length} 篇稿件`, `${rows.length} manuscript${rows.length === 1 ? '' : 's'} found on this page`)}</b></div></div>
+    <div class="here-head"><span class="ico">${ICON.search}</span><div class="grow"><b>${journalX ? title : L(`本页识别到 ${rows.length} 篇稿件`, `${rows.length} manuscript${rows.length === 1 ? '' : 's'} found on this page`)}</b></div></div>
     <label>${L('期刊名称', 'Journal name')}<input id="hereJournal" maxlength="120" value="${esc(journalName)}"${ivy ? ' readonly' : ''}></label>
     ${em ? `<label>${L('出版社', 'Publisher')}<select id="hereFamily">${EM_FAMILIES.map((id) => `<option value="${id}"${id === emFamily ? ' selected' : ''}>${esc(familyById(id).name)}</option>`).join('')}</select></label>` : ''}
     <button class="primary" id="hereAdd" type="button">${L('追踪这些稿件', 'Track these manuscripts')}</button>
