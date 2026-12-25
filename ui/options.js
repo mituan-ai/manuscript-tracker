@@ -424,6 +424,7 @@ function slotHtml(s) {
 const SESSION_CRED = {
   emsubmit: L('邮箱', 'Email'),
   acs: 'ACS ID',
+  spie: L('SPIE 用户名', 'SPIE username'),
   inderscience: L('用户名', 'Username'),
   editorialsystem: L('邮箱', 'Email'),
   scicloud: L('邮箱', 'Email'),

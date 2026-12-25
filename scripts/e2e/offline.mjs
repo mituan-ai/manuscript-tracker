@@ -12,6 +12,7 @@ import { naturePage } from '../../test/nature-page.mjs';
 import { authorPage, revision, site as cbptSite, submitted } from '../../test/cbpt-page.mjs';
 import { peerj } from './peerj.mjs';
 import { dove } from './dove.mjs';
+import { spie } from './spie.mjs';
 import { editorialSystem } from './editorialsystem.mjs';
 import { sciCloud } from './scicloud.mjs';
 import { accountUI, manualOwners, scholarDiscovery, scholarDots } from './accounts.mjs';
@@ -48,6 +49,7 @@ try {
   manifest.host_permissions.push(...frontiersOrigins, 'https://easychair.org/*', ...inderscienceOrigins);
   manifest.host_permissions.push('https://cts.sciencemag.org/*', 'https://www.editorialsystem.com/*');
   manifest.host_permissions.push('https://journals.example/*', 'https://www.dovepress.com/*', 'https://peerj.com/*');
+  manifest.host_permissions.push('https://authorhub.spie.org/*', 'https://oauth.spie.org/*');
   manifest.host_permissions.push('https://' + cbptSite + '/*');
   writeFileSync(join(extension, 'manifest.json'), JSON.stringify(manifest));
   const launch = () => chromium.launchPersistentContext('', {
@@ -832,6 +834,7 @@ try {
   await sciCloud({ sw, base, p, open, send, waitUntil, idle });
   await peerj({ ctx, sw, open, send, waitUntil, idle });
   await dove({ ctx, sw, base, p, open, send, waitUntil, idle });
+  await spie({ ctx, sw, p, open, send, idle });
 
   // Conferences Community：在 IES 直接保存账号，EDS 从弹窗借用已有会话。
   {

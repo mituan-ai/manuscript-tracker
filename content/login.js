@@ -52,6 +52,7 @@
     : host === 'cms.amss.ac.cn' ? 'tcct'
     : host === 'wiley.scienceconnect.io' ? 'wiley'
     : isConnect ? 'connect'
+    : /^https:\/\/oauth\.spie\.org\/Account\/Login(?:Options)?\/?(?:[?#]|$)/.test(pageUrl.href) ? 'spie'
     : pageUrl.origin === 'https://openreview.net' && /^\/login\/?$/.test(pageUrl.pathname) ? 'openreview'
     : host === 'accounts.taylorfrancis.com' && location.pathname === '/identity/' ? 'tandf'
     : /^https:\/\/[a-z0-9.-]+\/Journalx_[\w-]+\/(?:authorLogOn|Login|author\/Author)\.action(?:[;?#]|$)/.test(pageUrl.href) ? 'journalx'
@@ -208,6 +209,10 @@
       submit: '#bdd-elsPrimaryBtn, button[type=submit], input[type=submit]', spa: true,
     },
     acs: { worker: workerAcs, user: '#username', pass: '#password', submit: 'button[type=submit][name=action]:not([aria-hidden=true])' },
+    spie: {
+      user: '#LoginForm #Username', pass: '#LoginForm #Password[type=password]', submit: '#LoginForm #continue-button',
+      formSelector: '#LoginForm', worker: workerSpie, valid: () => spieForm() === 'LoginOptions' && $('#passwordOption').checked,
+    },
     openreview: {
       reactInput: true, once: true, verify: verification, requirePassword: true, loginPath: /^\/login\/?$/,
       user: '#email-input', pass: '#password-input', submit: 'button.btn-login', spa: true,
@@ -348,6 +353,40 @@
       $('#role_id')?.value === 'author' && $(f.user) && $(f.pass) && $(f.submit));
   }
 
+  // 第一步由按钮的 formaction 指定地址，第二步由表单的 action 指定，并带 returnUrl。
+  function spieForm() {
+    const f = FORMS.spie;
+    const form = $(f.formSelector), button = $(f.submit);
+    if (!form || form.method !== 'post' || button?.form !== form || button.hasAttribute('formmethod') ||
+        $(f.user)?.form !== form || formChallenge()) return;
+    const action = button.hasAttribute('formaction') ? button.formAction : form.action;
+    if (!/^https:\/\/oauth\.spie\.org\/Account\/LoginOptions(?:\?|$)/.test(action)) return;
+    const stage = form.querySelector('#LoginStage')?.value;
+    if (stage === 'UsernameEntry' && shown($(f.user)) && !$(f.pass)) return stage;
+    if (stage === 'LoginOptions' && $(f.pass)?.form === form &&
+        $('#passwordOption[name=SelectedLoginMethod][value=password]')?.form === form) return stage;
+  }
+
+  async function workerSpie(info, f) {
+    const report = (kind) => send({ type: 'tracker:page', page: { kind } });
+    if (formChallenge()) return report('verification');
+    await report('login');
+    if (!info.username) return;
+    if (loginError) return send({ type: 'tracker:attempt', error: 'SPIE sign-in failed' });
+    const stage = spieForm();
+    const second = stage === 'LoginOptions';
+    if (!stage || (second && $(f.user).value.toLowerCase() !== info.username.toLowerCase())) return report('missing-form');
+    if (!(await send({ type: 'tracker:attempt' }))?.ok || spieForm() !== stage) return;
+    if (second) {
+      // 默认选中 Email a code。确认切换成功才填密码，也不让扩展触发发码。
+      $('#passwordOption').click();
+      await wait(400);
+      if (!f.valid() || !shown($(f.pass))) return report('missing-form');
+      setValue($(f.pass), info.password);
+    } else setValue($(f.user), info.username);
+    if (second ? f.valid() : spieForm() === stage) $(f.submit).click();
+  }
+
   function doveForm() {
     const f = FORMS.dove;
     const form = $(f.formSelector);
@@ -474,6 +513,7 @@
   const submitOf = (el, f) => el.form?.querySelector(f.submit) || $(f.submit);
   const loginErrorText = () =>
     platform === 'em' ? /(?:incorrect|invalid|wrong|unrecognized) (?:user ?name|password|credentials|login)|(?:user ?name|password|credentials|login information).{0,70}(?:incorrect|invalid|not (?:correct|match|recognized)|do not match)|(?:login|authentication|sign.in) failed|密码错误|用户名或密码不正确/i.test(document.body?.innerText || '') ? 'Sign-in failed' : '' :
+    platform === 'spie' && textOf($('#LoginForm .danger')) ? 'SPIE sign-in failed' :
     platform === 'science' ? /the email or password entered is incorrect/i.exec(document.body?.innerText || '')?.[0] || '' :
     platform === 'nestor' && /Email could not be found/i.test(textOf(document.body)) ? 'Email could not be found.' : textOf(
       [...document.querySelectorAll('[role=alert], .alert, .error, [class*=error], font[color=red], app-alert-message, #passwordError, #invalidMailError')].find(
@@ -773,7 +813,8 @@
   const nestorForm = login && login.querySelector('#inputEmail') && login.querySelector('input[name="_csrf_token"]')?.value &&
     login.querySelector(FORMS.nestor.submit) && new URL(login.getAttribute('action') || location.href, location.href).origin === pageUrl.origin;
   // ORCID 的登录表单晚于页面出现：看网址
-  const loginForm = esKind ? esKind === 'login' || (esKind === 'rejected' && esForm())
+  const loginForm = platform === 'spie' ? !!spieForm()
+    : esKind ? esKind === 'login' || (esKind === 'rejected' && esForm())
     : platform === 'journalx' ? journalXForm()
     : platform === 'peerj' ? !!$('form#pw-login')
     : doveKind ? doveKind === 'login' || (doveKind === 'rejected' && doveForm())

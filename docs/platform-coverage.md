@@ -32,6 +32,7 @@
 | PeerJ | PeerJ 期刊 | 在 peerj.com 点扩展图标连接，记账号并续登 | 🔶 真实账号核实登录、空列表和草稿行；正式稿件和续登仅离线（#142） |
 | Optica Prism | Optica 期刊 | 在 prism.optica.org 点扩展图标连接 | 🔶 真实账号核实登录、空列表和草稿行，正式稿件和续登仅离线（#162） |
 | Dove Medical Press | Dove 期刊 | 在稿件状态页点扩展图标连接 | 🔶 空列表、登录、过期跳转 Edge 实测；非空列表、续登仅离线 |
+| SPIE AuthorHub | SPIE 期刊与会议 | 在 authorhub.spie.org 点扩展图标连接，可填写 SPIE 用户名和密码续登 | 🔶 真实账号核实登录、空列表和草稿行，正式稿件和自动续登仅离线（#167） |
 | JCI / JCI Insight | The Journal of Clinical Investigation、JCI Insight | 在 www.the-jci.org 点扩展图标连接，可填写 JCI 用户名和密码续登 | 🔶 真实账号核实登录、空列表和草稿行；正式稿件和自动续登仅离线 |
 | Inderscience Submissions | Inderscience 期刊 | 在投稿网站点扩展图标连接 | 🔶 登录、空列表、草稿行、跳裸域后续登 Edge 实测；正式稿件仅离线 |
 | A&A NESTOR | Astronomy & Astrophysics | 在 nestor.aanda.org 点扩展图标连接 | ⚠️ 登录、续登、空看板和草稿行已核实；正式稿件按[作者指南](https://doc.nestor-edp.org/books/user-guide/page/what-is-the-status-of-my-article)模拟 |
@@ -81,7 +82,6 @@ Sage、Oxford、Cambridge、The BMJ、SciELO 和 Duke UP 限使用 ScholarOne �
 | 平台 | 覆盖范围 | 对用户怎么说 | 进展与要点（自用） |
 | --- | --- | --- | --- |
 | 勤云 | 中文期刊 | 适配中 | 待认出代表站 |
-| SPIE AuthorHub | SPIE 期刊与会议（authorhub.spie.org） | 适配中 | 自建 React 应用，oauth.spie.org 登录、前置 Imperva；有 JSON 接口（#167） |
 | cmsworkshops | cmsworkshops.com | 适配中 | #145 |
 | HotCRP | 各类会议 | 不对外提 | 通用识别够用 |
 | 微信小程序查询、Hindawi | — | 不对外提 | 扩展接不了；Hindawi 已并入 Wiley |

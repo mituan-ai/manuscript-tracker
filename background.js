@@ -27,6 +27,7 @@ import { eds, ies } from './adapters/confcomm.js';
 import easychair from './adapters/easychair.js';
 import peerj from './adapters/peerj.js';
 import dove from './adapters/dove.js';
+import spie, { spieSignedIn } from './adapters/spie.js';
 import optica from './adapters/optica.js';
 import jci from './adapters/jci.js';
 import inderscience from './adapters/inderscience.js';
@@ -59,7 +60,7 @@ import { L, B, loc, pair, mapB, setLang, resolveLang } from './lib/i18n.js';
 import { hasPush, pushTitle, readSendKey, removeWeChatNotice, sendPushes, sendWeChatTest } from './lib/push.js';
 
 // 顺序有意义：ReX 先跑，ScholarOne 才知道要查哪些站点
-const ADAPTERS = [rex, scholarone, paperplaza, css, ras, tcct, elsevier, emsubmit, iop, aps, ams, ieice, mdpi, wiley, aip, snapp, tandf, acs, openreview, nestor, frontiers, easychair, eds, ies, inderscience, editorialsystem, scicloud, peerj, dove, optica, jci, science, web];
+const ADAPTERS = [rex, scholarone, paperplaza, css, ras, tcct, elsevier, emsubmit, iop, aps, ams, ieice, mdpi, wiley, aip, snapp, tandf, acs, openreview, nestor, frontiers, easychair, eds, ies, inderscience, editorialsystem, scicloud, peerj, dove, optica, jci, science, spie, web];
 const byId = Object.fromEntries(ADAPTERS.map((a) => [a.id, a]));
 const TICK_MINUTES = 10;
 
@@ -1101,6 +1102,19 @@ chrome.tabs.onUpdated.addListener(async (tabId, info, tab) => {
   if ((info.status === 'complete' || (info.url && tab.status === 'complete')) && SESSION_SITES.emsubmit.pages.test(tab.url))
     return sessionPage('emsubmit', tab);
   if ((info.status === 'complete' || info.url) && SESSION_SITES.acs.pages.test(tab.url || '')) return noticeAcsDashboard(tabId, tab);
+  if ((info.status === 'complete' || info.url) && SESSION_SITES.spie.pages.test(tab.url)) {
+    if (!(await getPlatformState('spie')).connected) return;
+    const key = 'capture:' + tabId;
+    const pending = (await chrome.storage.session.get(key))[key];
+    const capturing = pending?.platform === 'spie';
+    if (!capturing && !await sessionStuck('spie')) return;
+    if (await spieSignedIn(tabId, capturing ? pending.username : undefined)) {
+      if (capturing && (await chrome.storage.session.get(key))[key]?.at === pending.at)
+        await settleCapture(tabId, tab.url, false, false, 'spie');
+      await retrySoonIfStuck('spie', 1, tab);
+    }
+    return;
+  }
   // OpenReview 也会在同一页切换路由。首页允许匿名打开，必须确认已拿到登录档案才记账号。
   if ((info.status === 'complete' || (info.url && tab.status === 'complete')) && /^https:\/\/openreview\.net\//.test(tab.url || '')) {
     if (!(await getPlatformState('openreview')).connected) return;

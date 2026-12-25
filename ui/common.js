@@ -87,6 +87,7 @@ const PLATFORM_LABEL = {
   tandf: 'Taylor & Francis',
   acs: 'ACS Publishing Center',
   openreview: 'OpenReview',
+  spie: 'SPIE AuthorHub',
   nestor: 'A&A NESTOR',
   frontiers: 'Frontiers',
   easychair: 'EasyChair',
