@@ -8,7 +8,7 @@ import {
 } from './common.js';
 import { ejpHome, ejpFamily } from '../lib/ejp.js';
 import { ejpSession } from '../lib/view.js';
-import { deleteVaultDatabase } from '../lib/vault.js';
+import { deleteVaultDatabase, s1CredentialIds } from '../lib/vault.js';
 import { withTimeout } from '../lib/timeout.js';
 import { DEFAULT_SETTINGS, INTERVALS } from '../lib/store.js';
 import { PHONE_NAMES, barkKey, ntfyTopic, pushPermission, sendPush, sendWeChatTest } from '../lib/push.js';
@@ -679,7 +679,7 @@ function accountName(fam, ejp) {
     if (block === 'session:aip') ids.push(...(ejp?.accounts || []));
     else if (kind === 'cred' || kind === 'session') ids.push(key);
     else if (kind === 'papercept') ids.push('css', 'ras');
-    else if (kind === 's1') ids.push(...s1SitesOf(fam).map((site) => 'scholarone:' + site));
+    else if (kind === 's1') ids.push(...s1SitesOf(fam).flatMap((site) => s1CredentialIds(credentials, site)));
   }
   return ids.map((id) => credentials[id]?.username).find(Boolean) || '';
 }
@@ -963,10 +963,10 @@ function renderCredSlots(card, fam) {
     const p = state.platforms[s.adapter] || {};
     // ScholarOne 默认账号：只看用它、归在这张卡的期刊有没有被拒（各期刊分开记）
     const rejected = !state.running.includes(s.adapter) && (s.cred === 'scholarone'
-      ? !!state.s1Rejected?.some((x) => !state.creds.creds[`scholarone:${x}`] && familyOfS1(x, s1Clues(state)) === fam)
+      ? !!state.s1Rejected?.some((x) => !s1CredentialIds(creds, x).length && familyOfS1(x, s1Clues(state)) === fam)
       : p.status === 'auth-rejected');
     // 已保存的单刊凭据仍使用原键，不再放进「高级」。
-    const journals = s.cred === 'scholarone' ? s1SitesOf(fam).map((x) => 'scholarone:' + x).filter((id) => creds[id]) : [];
+    const journals = s.cred === 'scholarone' ? s1SitesOf(fam).flatMap((x) => s1CredentialIds(creds, x)) : [];
     const multiple = !!c?.others || journals.length > 0;
     const add = $('[data-add-account]', slot);
     if (add) add.hidden = !c && !multiple;
@@ -1007,15 +1007,15 @@ function s1Html(site) {
   const clues = s1Clues(state);
   const name = clues.venues[site] || state.discovered.siteNames?.[site] || site;
   const ungranted = (state.discovered.s1Ungranted || []).includes(site);
-  const id = 'scholarone:' + site;
+  const ids = s1CredentialIds(state.creds.creds, site);
   const row = `<div class="web" data-s1site="${esc(site)}">
     <div class="grow"><b>${esc(name)}</b><div class="small muted">ScholarOne · <code>${esc(site)}</code></div></div>
     ${ungranted ? `<button class="sm" type="button" data-grant-s1="${esc(site)}">${L('允许', 'Allow')}</button>` : ''}
     ${familySelect('s1', site, familyOfS1(site, clues))}
   </div>`;
-  return !state.creds.creds[id] ? row : `<div class="slot">${row}
-    <div class="who">${accountList([id])}</div>${addAccount()}
-    ${credFormHtml(id, SLOT.scholarone.user)}</div>`;
+  return !ids.length ? row : `<div class="slot">${row}
+    <div class="who">${accountList(ids)}</div>${addAccount()}
+    ${credFormHtml('scholarone:' + site, SLOT.scholarone.user)}</div>`;
 }
 
 function webHtml(w) {

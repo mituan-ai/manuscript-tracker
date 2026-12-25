@@ -69,6 +69,7 @@ Sage、Oxford、Cambridge、The BMJ、SciELO 和 Duke UP 限使用 ScholarOne �
 | 平台 | 覆盖范围 | 对用户怎么说 | 原因与要做需要什么（自用） |
 | --- | --- | --- | --- |
 | 玛格泰克、勤云 | 大量中文期刊 | 暂不支持；表格形式的稿件页可以试试点扩展图标 | 每刊一个子域名，登录常带验证码；需要一本有稿件的期刊账号 |
+| Ivyspring | IJMS（medsci.org）、Theranostics、IJBS、Journal of Cancer 等 | 暂不支持 | 自建系统 `/ms/status`，每次登录都要填页面验证码，无法保存账号自动续登（#160） |
 | HotCRP | 各类会议 | 不对外提 | 通用识别够用 |
 | 微信小程序查询、Hindawi | — | 不对外提 | 扩展接不了；Hindawi 已并入 Wiley |
 

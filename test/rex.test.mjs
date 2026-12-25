@@ -135,7 +135,7 @@ async function run(pages, known = [], users = []) {
         if (!data) throw new Error('unavailable');
       } else {
         journals.push(pathname);
-        data = { siteName: 'demo' };
+        data = { siteName: 'DEMO' };
       }
       return { status: 200, contentType: 'application/json', text: JSON.stringify(data) };
     },
@@ -332,6 +332,8 @@ test('ReX 使用顶层 id 和归档编号，只取当前状态，排除有编号
   assert.equal(r.items[1].status, 'Rejected');
   assert.match(r.summary, /2 篇，在审 1 篇/);
   assert.deepEqual(r.state.sites, ['demo']);
+  assert.deepEqual(r.state.siteNames, { demo: 'Demo Journal' });
+  assert.equal(r.state.siteOf.j1.site, 'demo');
   assert.deepEqual(r.warnings, []);
 });
 

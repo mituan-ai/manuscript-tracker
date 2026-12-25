@@ -11,14 +11,14 @@
 // 安全：只允许两种登录页、首页和作者看板。
 // 各站点的账号相互独立：某个站点拒绝了密码，只停这个站点，直到你更新它的密码。
 
-import { loginOwner } from '../lib/accounts.js';
+import { loginOwner, mergeOwners, ownersOf } from '../lib/accounts.js';
 import { rotate, ROTATION, renewalCredential, confirmedLogin } from '../lib/rotation.js';
 import { needCredential, authRejected, needHuman, parseError } from '../lib/errors.js';
 import { B, prefixB } from '../lib/i18n.js';
 import { formWith, assertCredentialOrigin, sleep, throwIfDown } from '../lib/http.js';
 import { openWorker, navigateWorker, waitWorker, closeWorker, fetchViaTab, isWorkerTab } from '../lib/worker.js';
-import { parseDate } from '../lib/normalize.js';
-import { S1_SITE, s1Url, s1Ungranted } from '../lib/hosts.js';
+import { parseDate, fillDuplicateFields, manualEndOf } from '../lib/normalize.js';
+import { s1ItemKey, s1SiteKey, s1Sites, s1Url, s1Ungranted } from '../lib/hosts.js';
 
 const ORIGIN = 'https://mc.manuscriptcentral.com';
 const LOGIN_PAGES = new Set(['LOGIN', 'SAGE_LOGIN']);
@@ -31,14 +31,55 @@ export async function scholaroneSites(ctx) {
   const own = await ctx.getState('scholarone');
   const creds = await ctx.credIds?.();
   const credSites = (creds || []).filter((k) => k.startsWith('scholarone:')).map((k) => k.slice(11));
-  const configured = new Set([...(ctx.settings.scholaroneSites || []), ...Object.keys(own.tokens || {}), ...credSites]);
+  const manual = ctx.settings.scholaroneSites || [];
+  const configured = new Set(s1Sites([...manual, ...Object.keys(own.tokens || {}), ...credSites]));
   // 只在 Author Portal 见过的期刊没有可用登录方式时，无需重复提示。诊断里的发现列表仍保留。
   const sites = [];
-  for (const site of new Set([...(ctx.settings.scholaroneSites || []), ...(rex.sites || []), ...configured])) {
-    if (!S1_SITE.test(site || '')) continue;
+  for (const site of s1Sites([...manual, ...(rex.sites || []), ...configured])) {
     if (configured.has(site) || ((!creds || creds.includes('scholarone')) && await ctx.getCred(`scholarone:${site}`))) sites.push(site);
   }
   return sites;
+}
+
+// 仅升级时调用。旧门户保留站点原大小写，同一刊可能有两份会话和两条稿件记录。
+export function migrateS1(items, removedItems, removedAccounts, s1, rex) {
+  if (rex.sites) rex.sites = s1Sites(rex.sites);
+  for (const entry of Object.values(rex.siteOf || {})) if (entry?.site) entry.site = s1SiteKey(entry.site);
+  for (const map of [rex.siteNames, s1.names, s1.families, s1.tokens, s1.rejected, s1.rotationRead, s1.rotationRejected]) {
+    for (const [key, value] of Object.entries(map || {})) {
+      const id = key.toLowerCase();
+      if (id === key) continue;
+      if (s1SiteKey(id.split(':')[0]) && (!Object.hasOwn(map, id) || (map === s1.tokens && value?.at > (map[id]?.at || 0)))) map[id] = value;
+      delete map[key];
+    }
+  }
+  for (const rows of [items, removedItems]) for (const key of Object.keys(rows)) {
+    const it = rows[key], id = s1ItemKey(key);
+    if (it.removedWith) it.removedWith = s1ItemKey(it.removedWith);
+    if (key === id) continue;
+    const row = { ...it, key: id, site: id.split(':')[1] };
+    delete rows[key];
+    if (!rows[id]) { rows[id] = row; continue; }
+    const [latest, other] = (row.lastSeenAt || 0) > (rows[id].lastSeenAt || 0) ? [row, rows[id]] : [rows[id], row];
+    const merged = fillDuplicateFields({ ...latest, site: row.site, key: id }, [other]);
+    mergeOwners(merged, ownersOf(other));
+    if (other.firstSeenAt < (merged.firstSeenAt ?? Infinity)) merged.firstSeenAt = other.firstSeenAt;
+    if (latest.status === other.status) {
+      if (!other.unseen) delete merged.unseen;
+      if (manualEndOf(other) && (!manualEndOf(latest) || other.manualEnd.at > latest.manualEnd.at)) merged.manualEnd = other.manualEnd;
+    }
+    const history = [...(latest.history || []), ...(other.history || [])].sort((a, b) => a.at - b.at);
+    merged.history = history.filter((h, i) => !i || h.status !== history[i - 1].status).slice(-60);
+    rows[id] = merged;
+  }
+  for (const [key, it] of Object.entries(removedItems)) {
+    if (it.removedWith === key) delete it.removedWith;
+    if (it.platform === 'scholarone' && items[key]) {
+      mergeOwners(it, ownersOf(items[key]));
+      delete items[key];
+    }
+  }
+  for (const entry of Object.values(removedAccounts)) if (entry.keys) entry.keys = entry.keys.map(s1ItemKey);
 }
 
 class Session {

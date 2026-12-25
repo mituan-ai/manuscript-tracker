@@ -117,6 +117,17 @@ test('反馈页与失败页无关时，完整报告仍带平台诊断，二次�
   assert.deepEqual((await buildReport(state, [], { include: false })).platforms, {});
 });
 
+test('PNAS 详情：报告再次筛选失败表头，不透传本地记录里的隐私文本', async () => {
+  const failure = { form: 'status_details', actual: 'status_details', reason: 'missing-detail-status', outline: 'table',
+    labels: ['Current Step', 'Jane Doe', 'jane@example.org', 'EX-1234', 'Synthetic Study', ...Array(40).fill('Title')] };
+  const sites = { 'www.pnascentral.org': { failure } };
+  globalThis.chrome = { runtime: { getManifest: () => ({ version: '9.9' }) },
+    storage: { local: { get: async () => ({ 'state:aip': { sites } }) } } };
+  const state = { settings: {}, items: {}, adapters: [{ id: 'aip' }], platforms: { aip: { status: 'parse-error' } } };
+  const [entry] = (await buildReport(state)).platforms.aip.failures;
+  assert.deepEqual(entry.labels, ['Current Step', ...Array(4).fill('[text]'), ...Array(35).fill('Title')]);
+});
+
 test('报告的 HTTP 错误无需解析响应体', async () => {
   globalThis.fetch = async () => new Response('Too large', { status: 413 });
   await assert.rejects(sendReport({}), { status: 413 });

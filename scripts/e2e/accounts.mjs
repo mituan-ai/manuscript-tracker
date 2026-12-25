@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 
-export async function scholarDiscovery({ ctx, sw, send, idle, waitUntil }) {
+export async function scholarDiscovery({ ctx, sw, p, send, idle, waitUntil }) {
   const url = 'https://mc.manuscriptcentral.com/ttrb';
   const dash = `<form><input name="XIK_CUR_USER_ID" value="demo">
     <a href="javascript:go('AUTHOR_VIEW_MANUSCRIPTS','XIK_CUR_ROLE_ID','role')">Author</a>
@@ -49,6 +49,50 @@ export async function scholarDiscovery({ ctx, sw, send, idle, waitUntil }) {
   });
   assert.deepEqual((await send('state')).discovered.s1Ungranted, ['ttrb']);
   await tab.close();
+  await sw.evaluate(({ url, dash }) => {
+    chrome.permissions.contains = s1Test.contains;
+    globalThis.fetch = async (target, opts) => {
+      if (target.toLowerCase() !== url) throw new Error('unexpected request');
+      s1Test.calls++;
+      const body = new URLSearchParams(opts?.body);
+      const login = `<form action="/TTRB"><input name="USERID"><input type="password" name="PASSWORD"><script>var loginAction = 'xik_test';</script></form>`;
+      const ok = body.get('USERID') === 'demo' && body.get('PASSWORD') === 'offline';
+      return Object.defineProperty(new Response(ok ? dash : login), 'url', { value: url });
+    };
+  }, { url, dash });
+  for (const [site, manual] of [['TTRB', 'ttrb'], ['ttrb', 'TTRB']]) {
+    await sw.evaluate(() => { s1Test.calls = 0; });
+    const owner = await p.evaluate(async ({ site, manual }) => {
+      const { updateVault } = await import('../lib/vault.js');
+      const { loginOwner } = await import('../lib/accounts.js');
+      const id = 'scholarone:' + site;
+      await chrome.storage.local.clear();
+      await updateVault((v, patch) => {
+        v.creds = { [id]: { username: 'demo', password: 'offline', savedAt: 10 } };
+        patch.settings = { scholaroneSites: [manual] };
+        patch['state:rex'] = { sites: ['ttrb'], siteNames: { ttrb: 'IEEE Example' } };
+      });
+      return loginOwner(id, 'demo');
+    }, { site, manual });
+    await send('refresh', { id: 'scholarone' });
+    await idle();
+    const current = await send('state');
+    assert.equal(current.platforms.scholarone.status, 'ok', current.platforms.scholarone.message);
+    assert.deepEqual(current.settings.scholaroneSites, ['ttrb']);
+    assert.deepEqual(current.discovered.scholaroneSites, ['ttrb']);
+    assert.equal(current.creds.creds['scholarone:' + site].accountId, owner.accountId);
+    assert.deepEqual(current.items['scholarone:ttrb:NEW-1'].owners, [owner]);
+    assert.equal(current.items['scholarone:ttrb:NEW-1'].venue, 'IEEE Example');
+    assert.equal(await sw.evaluate(() => s1Test.calls), 2, '仅打开登录页和提交一次表单');
+    const ids = await p.evaluate(async () => {
+      const { getCredential, setCredential, readVault } = await import('../lib/vault.js');
+      await setCredential('scholarone:Ttrb', 'demo', 'updated');
+      const cred = await getCredential('scholarone:ttrb');
+      return [Object.keys((await readVault()).creds), cred.id, cred.password === 'updated'];
+    });
+    assert.deepEqual(ids, [['scholarone:' + site], 'scholarone:' + site, true]);
+  }
+  console.log('✓ ScholarOne 大小写不同的旧凭据和设置只登录一次，保留原账号归属');
   await sw.evaluate(async (old) => {
     globalThis.fetch = s1Test.fetch;
     chrome.permissions.contains = s1Test.contains;

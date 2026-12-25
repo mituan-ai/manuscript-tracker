@@ -128,7 +128,60 @@ test('Dove 缺标题、稿号或分组拒绝整页，诊断只留出错块的标
 const table = (rows) => '<table><tbody>' + rows.map(([label, value, cell = 'td']) =>
   `<tr><${cell}>${label}</${cell}><td><p>${value}</p></td></tr>`).join('') + '</tbody></table><div></div>';
 
-test('Dove #151 只诊断失败的稿件块，不把上传页或右列链接当稿件来源', async () => {
+test('Dove 七行列表从首行空锚点外读标题，从右列稿件详情链接读稿号', async () => {
+  const rows = table([
+    ['<h2><a name="demo"></a> Hidden sample title</h2>', 'Private value'],
+    ['<h2>Journal:</h2>', 'Demo journal'],
+    ['<h2>Details:</h2>', '<a href="submission_at_a_glance.php?submission_id=812">View</a>'],
+    ['<h2>Contact:</h2>', 'Private author'], ['<h2>Status:</h2>', '2a - Demo'],
+    ['<h2>Notes:</h2>', 'Private note'], ['<h2>Files:</h2>', 'Private file'],
+  ]);
+  const ctx = context(board(1, block('peer_review', rows)));
+  const { items: [item] } = await dove.run(ctx);
+  assert.deepEqual([item.title, item.manuscriptId, item.venue, item.status],
+    ['Hidden sample title', '812', 'Demo journal', '2a - Demo']);
+  assert.deepEqual(ctx.calls, [[list, 'GET', undefined]]);
+
+  const explicit = rows + '<p>Title: Explicit title</p><button data-submission_id="813"></button>';
+  const { items: [preferred] } = await dove.run(context(board(1, block('revision', explicit))));
+  assert.deepEqual([preferred.title, preferred.manuscriptId], ['Explicit title', '813']);
+
+  const missing = context(board(1, block('peer_review', rows.replace('submission_at_a_glance.php', 'author.php'))));
+  await assert.rejects(dove.run(missing), { code: 'parse-error', message: /字段 manuscriptId/ });
+  assert.deepEqual(missing.state.failure.labels, ['[link]', 'Journal:', '[text]', '[text]', 'Status:', '[text]', '[text]']);
+  assert.deepEqual(missing.state.failure.structure,
+    { tables: 1, columns: [2], headingLink: 'empty', headingText: 'text', valueLinkId: true });
+  assert.doesNotMatch(JSON.stringify(missing.state.failure), /Private|Hidden|sample|author.php/);
+});
+
+test('Dove 右列仅接受同源稿件详情的 submission_id，作者和期刊链接不能提供稿号', async () => {
+  const detail = '/submission_at_a_glance.php';
+  const sample = (href) => context(board(1, block('revision', table([
+    ['<h2>Title:</h2>', 'Demo title'],
+    ['<h2>Journal:</h2>', '<a href="/journal.php?id=15">Demo journal</a>'],
+    ['<h2>Contact:</h2>', `<a href="${href}">Demo</a>`],
+  ]))));
+  for (const href of [
+    '/author.php?submission_id=123', '/other' + detail + '?submission_id=123',
+    origin + '.invalid' + detail + '?submission_id=123', 'http://www.dovepress.com' + detail + '?submission_id=123',
+    detail + '?id=123&manuscript_id=456', detail + '?submission_id=abc', detail + '?submission_id=12%203',
+  ]) await assert.rejects(dove.run(sample(href)), { code: 'parse-error', message: /manuscriptId/ }, href);
+  const { items } = await dove.run(sample(origin + detail + '?id=15&submission_id=DEMO-814'));
+  assert.equal(items[0].manuscriptId, 'DEMO-814');
+});
+
+test('Dove 仅首行空锚点外的非字段、非状态码文本可作标题', async () => {
+  for (const heading of ['Authors:', '2a - Demo', '']) {
+    const ctx = context(board(1, block('revision', table([
+      [`<h2><a name="demo"></a>${heading}</h2>`, 'Private'],
+      ['<h2><a name="other"></a>Other label</h2>', 'Private'],
+      ['Manuscript ID', 'DEMO-815'],
+    ]))));
+    await assert.rejects(dove.run(ctx), { code: 'parse-error', message: /title/ });
+  }
+});
+
+test('Dove #151 只诊断失败的稿件块，不把上传页或其他右列链接当稿件来源', async () => {
   const rows = table([
     ['<h2><a href="/info">Reference</a></h2>', 'Hidden title'],
     ['<h2>Journal:</h2>', 'Hidden venue'],
@@ -143,7 +196,7 @@ test('Dove #151 只诊断失败的稿件块，不把上传页或右列链接当�
   const ctx = context(page);
   await assert.rejects(dove.run(ctx), { code: 'parse-error', message: /title, manuscriptId/ });
   assert.deepEqual(ctx.calls, [[list, 'GET', undefined]]);
-  const expected = { tables: 1, columns: [2], headingLink: 'field', valueLinkId: true };
+  const expected = { tables: 1, columns: [2], headingLink: 'field', headingText: 'field', valueLinkId: true };
   assert.deepEqual(ctx.state.failure.structure, expected);
   chrome.runtime = { getManifest: () => ({ version: '1' }) };
   chrome.storage = { local: { get: async () => ({ 'state:dove': ctx.state }) } };
@@ -152,6 +205,8 @@ test('Dove #151 只诊断失败的稿件块，不把上传页或右列链接当�
   })).platforms.dove.failure;
   assert.deepEqual((await report()).structure, expected);
   assert.doesNotMatch(JSON.stringify([ctx.state.failure, await report()]), /DEMO|Hidden|Private|submission_id/);
+  ctx.state.failure.structure.headingText = 'Private heading';
+  assert.equal((await report()).structure.headingText, undefined);
   ctx.state.failure.structure = { tables: 'Private', columns: ['Hidden'], headingLink: 'Private', valueLinkId: 'DEMO-741' };
   assert.doesNotMatch(JSON.stringify(await report()), /DEMO|Hidden|Private/);
 });
@@ -161,7 +216,9 @@ test('Dove 缺字段时区分空链接与无链接，记录每表列数，不把
   for (const [heading, headingLink] of [['<a href="/info"></a>', 'empty'], ['', 'absent']]) {
     const ctx = context(board(1, block('revision', table([['<h2>' + heading + '</h2>', 'Private']]) + extra)));
     await assert.rejects(dove.run(ctx), /title, manuscriptId/);
-    assert.deepEqual(ctx.state.failure.structure, { tables: 2, columns: [2, 3], headingLink, valueLinkId: false });
+    const expected = { tables: 2, columns: [2, 3], headingLink, valueLinkId: false };
+    if (heading) expected.headingText = 'empty';
+    assert.deepEqual(ctx.state.failure.structure, expected);
   }
   const ctx = context(board(1, block('revision', table([['Title', 'Example'], ['Manuscript ID', 'DEMO-1']]) + extra)));
   assert.equal((await dove.run(ctx)).items.length, 1);
