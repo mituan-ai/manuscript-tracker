@@ -8,6 +8,7 @@ import snapp from '../adapters/snapp.js';
 import { snappPage } from '../lib/extract.js';
 import { sessionSiteOf } from '../lib/hosts.js';
 import { resolveItems, stageOf, parseDate } from '../lib/normalize.js';
+import { snLinkPairs } from '../lib/snlink.js';
 import { applyResults, snapshot } from '../lib/store.js';
 
 const dashboard = 'https://link.springernature.com/home/submissions';
@@ -192,6 +193,33 @@ test('统一后台：按入口分别匹配 Snapp 和 AIP，同刊完整标题双
   for (const change of [{ title: '' }, { title: card.title + ' II' }, { venue: 'Red Journal' }, { platform: 'snapp' }])
     assert.equal(shown(card, { ...aip, ...change }).length, 2);
   assert.equal(shown(directCard, { ...aip, venue: directCard.venue, title: directCard.title }).length, 2);
+});
+
+test('统一后台：同主机同刊同题的经典 EM 只显示有稿号的文件夹记录', async () => {
+  const host = 'www2.cloud.editorialmanager.com';
+  const { items: [card] } = await run({ [list]: snappEmpty, [dashboard]: board([mts.replace('mts-demo.nature.com', host)]) });
+  assert.equal(card.site, host);
+  assert.equal(card.manuscriptId, '');
+  const em = { platform: 'web', site: host + '/bmse', key: 'web:bmse:1', venue: 'Journal of Violet Forests',
+    title: 'Flight   of Violet Leaves', manuscriptId: 'BMSE-D-25-01234', status: 'Editor Assigned' };
+  assert.equal(snLinkPairs([card, em]).get(card), em);
+  assert.deepEqual(shown(card, em).map((it) => [it.key, it.manuscriptId, it.status]), [[em.key, em.manuscriptId, em.status]]);
+  for (const site of ['editorialmanager.com', 'www.editorialmanager.com', host]) {
+    const web = { ...em, site: site.toUpperCase() + '/bmse' };
+    assert.equal(snLinkPairs([web, { ...card, site }]).size, 1);
+  }
+
+  const separate = (...rows) => {
+    assert.equal(snLinkPairs(rows).size, 0);
+    assert.equal(shown(...rows).length, rows.length);
+  };
+  for (const change of [{ site: 'www.editorialmanager.com/bmse' }, { title: em.title + ' II' }, { title: undefined },
+    { venue: 'Blue Journal' }, { platform: 'emsubmit' }]) separate(card, { ...em, ...change });
+  separate(card, em, { ...em, key: 'web:bmse:2', manuscriptId: 'BMSE-D-25-01235' });
+  separate(card, em, { ...card, key: 'snapp:link:second' });
+  for (const title of ['Flight of violet…', 'Flight of violet...']) separate({ ...card, title }, { ...em, title });
+  for (const site of ['noteditorialmanager.com', 'submit.editorialmanager.com'])
+    separate({ ...card, site }, { ...em, site: site + '/bmse' });
 });
 
 test('统一后台：后来连接的 AIP 读到同稿，不重复通知新稿件，未读标志转到 AIP', async () => {
