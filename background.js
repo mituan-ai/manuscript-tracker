@@ -33,7 +33,7 @@ import { siteOf, listUrl, NATIVE_HOSTS } from './lib/scan.js';
 import { EM_CLASSIC, classicCode, classicPageCode, classicIdentityCode, emAccount, emOrigins, readEmIdentity } from './lib/em-login.js';
 import { isSubmitUrl, manuscriptIdOf } from './lib/em-match.js';
 import { emSite, migrateEm } from './lib/em.js';
-import { s1Sites, s1SiteOf, parseS1Site, S1_SITE, s1Ungranted, PERMISSION, SITE_PERMISSION, SESSION_SITES, LOGIN_PERMISSION, platformOrigins, queryOrigins, connectionOrigins, pxpSite, PXP_SITE, pxpNeedsGrant, pxpPattern, ORCID_PERMISSION, SIAM_PERMISSION, MSUBMIT_PERMISSION, orcidKeyOf, orcidReturnOf, nestorJournal, emJournal, emJournalCode } from './lib/hosts.js';
+import { s1Sites, s1SiteOf, parseS1Site, S1_SITE, s1Ungranted, PERMISSION, SITE_PERMISSION, SESSION_SITES, LOGIN_PERMISSION, platformOrigins, queryOrigins, connectionOrigins, pxpSite, PXP_SITE, pxpNeedsGrant, pxpPattern, ORCID_PERMISSION, SIAM_PERMISSION, MSUBMIT_PERMISSION, orcidKeyOf, orcidReturnOf, nestorJournal, emJournal, emJournalCode, ivyspringJournal } from './lib/hosts.js';
 import { noteOrcidUse, orcidInfo } from './lib/orcid.js';
 import { extract } from './lib/dom.js';
 import { credentialOriginOk, sleep, request, trackedRequest, formWith } from './lib/http.js';
@@ -1367,7 +1367,7 @@ const granted = async (patterns) => (await Promise.all(patterns.map(async (o) =>
 async function syncWebScripts(options) {
   const { pages = {} } = await getPlatformState('web');
   // GEMS 同一页可能有多种身份，不能用只含表格的页面快照更新。
-  const matches = await granted([...new Set(Object.values(pages).filter((p) => !pxpSite(p.url) && !isSubmitUrl(p.url)).map((p) => originPattern(p.url)))]);
+  const matches = await granted([...new Set(Object.values(pages).filter((p) => !pxpSite(p.url) && !isSubmitUrl(p.url) && !ivyspringJournal(p.url)).map((p) => originPattern(p.url)))]);
   await syncScript({ id: WEB_SCRIPT, matches, js: ['content/capture.js'], runAt: 'document_idle', allFrames: true }, options);
   const classic = matches.filter((o) => o === EM_CLASSIC + '/*');
   await syncScript({ id: 'em-login', matches: classic, js: ['content/login.js'], runAt: 'document_idle', allFrames: true }, options);

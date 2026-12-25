@@ -10,7 +10,7 @@ import { sleep } from '../lib/http.js';
 import { isSubmitUrl } from '../lib/em-match.js';
 import { parseDate } from '../lib/normalize.js';
 import { isCbpt, originPattern } from '../lib/scan.js';
-import { publisherOfPage } from '../lib/hosts.js';
+import { ivyspringJournal, publisherOfPage } from '../lib/hosts.js';
 import { isEditorialManager } from '../lib/view.js';
 import { B, prefixB } from '../lib/i18n.js';
 import { ojsPage } from '../lib/ojs.js';
@@ -152,6 +152,18 @@ export default {
         return;
       }
       try {
+        const ivy = ivyspringJournal(page.url);
+        if (ivy) {
+          const url = new URL('/ms/status', page.url).href;
+          const r = await ctx.request(url);
+          const p = r.ok && ivyspringJournal(r.url) === ivy && await ctx.extract('ivyspringPage', r.text, r.url);
+          if (p.login) status[page.site] = { status: 'expired' };
+          else if (p.rows) {
+            status[page.site] = { status: 'ok', lastOkAt: Date.now(), count: p.rows.length };
+            items.push(...toItems({ ...page, journal: ivy, url }, p.rows));
+          } else throw new Error(B('没能读出稿件状态，请打开状态页反馈问题', 'Could not read the status. Open the status page to report this.'));
+          return;
+        }
         if (ojsPage(page)) {
           const { rows, failedLoginAt } = await readOjs(ctx, page);
           status[page.site] = rows ? { status: 'ok', lastOkAt: Date.now(), count: rows.length, failedLoginAt: null }

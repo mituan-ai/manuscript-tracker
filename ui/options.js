@@ -19,7 +19,7 @@ import { classicPageCode, emAccount, emOrigins } from '../lib/em-login.js';
 import { originPattern } from '../lib/scan.js';
 import { ojsPage } from '../lib/ojs.js';
 import { END_CHOICES, stageSource } from '../lib/normalize.js';
-import { parseS1Site, s1Pattern, PERMISSION, SESSION_SITES, LOGIN_PERMISSION, platformOrigins, connectionOrigins, pxpNeedsGrant, pxpPattern, ORCID_PERMISSION } from '../lib/hosts.js';
+import { parseS1Site, s1Pattern, PERMISSION, SESSION_SITES, LOGIN_PERMISSION, platformOrigins, connectionOrigins, pxpNeedsGrant, pxpPattern, ORCID_PERMISSION, ivyspringJournal, ivyspringHint } from '../lib/hosts.js';
 
 // 界面文字用 L(中文, English)。切换语言会重新加载页面，所以模块顶层的 L() 也总是当前语言。
 const $ = (s, root = document) => root.querySelector(s);
@@ -1030,6 +1030,7 @@ function webHtml(w) {
     account?.rejected ? badText(L('密码被拒绝，请更新', 'Password rejected. Please update it.')) :
     !w.granted ? ''
     : ojsPage(w) && w.status === 'expired' ? badText(L('需要登录', 'Sign in required'))
+    : w.status === 'expired' && ivyspringJournal(w.url) ? badText(ivyspringHint())
     : w.status === 'expired' ? `<span class="bad">${L('登录已过期，打开一次该页面即可恢复', 'Sign-in expired; open the page once to resume')}</span>`
     : w.status === 'error' ? `<span class="bad">${esc(loc(w.message) || L('查询失败', 'Check failed'))}</span>`
     : w.lastOkAt ? L(`${ago(w.lastOkAt)}更新`, `updated ${ago(w.lastOkAt)}`) : '';
