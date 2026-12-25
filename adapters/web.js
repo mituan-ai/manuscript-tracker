@@ -9,11 +9,12 @@ import { needHuman } from '../lib/errors.js';
 import { sleep } from '../lib/http.js';
 import { isSubmitUrl } from '../lib/em-match.js';
 import { parseDate } from '../lib/normalize.js';
-import { isCbpt, originPattern } from '../lib/scan.js';
+import { isCbpt, isJournalX, originPattern } from '../lib/scan.js';
 import { ivyspringJournal, publisherOfPage } from '../lib/hosts.js';
 import { isEditorialManager } from '../lib/view.js';
 import { B, prefixB } from '../lib/i18n.js';
 import { ojsPage } from '../lib/ojs.js';
+import { readJournalX } from './journalx.js';
 import { readOjs } from './ojs.js';
 
 export { originPattern };
@@ -42,7 +43,8 @@ const titleKey = (site, title, h = hash) => `web:${site}:t${h(title)}`;
 /** 页面上识别出的行 → 稿件。同一网站多个页面里的同一篇稿件，键相同。 */
 export function toItems(page, rows, owner) {
   return rows.map((r) => ({
-    key: r.id ? `web:${page.site}:${r.id}` : titleKey(page.site, r.title),
+    // JournalX3 新投时还没有稿号，分配稿号后仍是同一篇。
+    key: r.manuId || r.id ? `web:${page.site}:${r.manuId || r.id}` : titleKey(page.site, r.title),
     platform: 'web',
     ...(owner && { owner }),
     site: page.site,
@@ -50,9 +52,9 @@ export function toItems(page, rows, owner) {
     manuscriptId: r.id || '',
     title: r.title,
     status: r.status,
-    submittedAt: parseDate(r.submitted),
+    ...(!r.manuId || r.submitted ? { submittedAt: parseDate(r.submitted) } : {}),
     updatedAt: parseDate(r.updated),
-    url: page.url,
+    url: r.url || page.url,
   }));
 }
 
@@ -164,8 +166,9 @@ export default {
           } else throw new Error(B('没能读出稿件状态，请打开状态页反馈问题', 'Could not read the status. Open the status page to report this.'));
           return;
         }
-        if (ojsPage(page)) {
-          const { rows, failedLoginAt } = await readOjs(ctx, page);
+        const journalX = isJournalX(page.url);
+        if (journalX || ojsPage(page)) {
+          const { rows, failedLoginAt } = await (journalX ? readJournalX : readOjs)(ctx, page);
           status[page.site] = rows ? { status: 'ok', lastOkAt: Date.now(), count: rows.length, failedLoginAt: null }
             : { status: 'expired', failedLoginAt: failedLoginAt ?? page.failedLoginAt };
           if (rows) items.push(...toItems(page, rows));

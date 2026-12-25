@@ -30,7 +30,7 @@ import editorialsystem from './adapters/editorialsystem.js';
 import nestor from './adapters/nestor.js';
 import web, { toItems, originPattern, rekeyLegacy } from './adapters/web.js';
 import { ojsPage, ojsSite } from './lib/ojs.js';
-import { siteOf, listUrl, NATIVE_HOSTS } from './lib/scan.js';
+import { siteOf, listUrl, isJournalX, NATIVE_HOSTS } from './lib/scan.js';
 import { EM_CLASSIC, classicCode, classicPageCode, classicIdentityCode, emAccount, emOrigins, readEmIdentity } from './lib/em-login.js';
 import { isSubmitUrl, manuscriptIdOf } from './lib/em-match.js';
 import { emSite, migrateEm } from './lib/em.js';
@@ -1368,7 +1368,7 @@ const granted = async (patterns) => (await Promise.all(patterns.map(async (o) =>
 async function syncWebScripts(options) {
   const { pages = {} } = await getPlatformState('web');
   // GEMS 同一页可能有多种身份，不能用只含表格的页面快照更新。
-  const matches = await granted([...new Set(Object.values(pages).filter((p) => !pxpSite(p.url) && !isSubmitUrl(p.url) && !ivyspringJournal(p.url)).map((p) => originPattern(p.url)))]);
+  const matches = await granted([...new Set(Object.values(pages).filter((p) => !pxpSite(p.url) && !isSubmitUrl(p.url) && !ivyspringJournal(p.url) && !isJournalX(p.url)).map((p) => originPattern(p.url)))]);
   await syncScript({ id: WEB_SCRIPT, matches, js: ['content/capture.js'], runAt: 'document_idle', allFrames: true }, options);
   const classic = matches.filter((o) => o === EM_CLASSIC + '/*');
   await syncScript({ id: 'em-login', matches: classic, js: ['content/login.js'], runAt: 'document_idle', allFrames: true }, options);
@@ -2015,6 +2015,18 @@ async function onUiMessage(msg) {
       const site = ojs ? msg.ojs : siteOf(u.href);
       if (ojs) u.search = '';
       const first = !(await getPlatformState('web')).pages?.[site];
+      // JournalX3 只有接口结果能确认稿件数量。连接时不把桌面空表记为查询成功。
+      if (msg.journalX && isJournalX(u.href)) {
+        const journal = cut(msg.journal, 120) || site;
+        await updatePlatformState('web', (cur) => {
+          if (!alive()) return cur;
+          const page = { journal, addedAt: Date.now(), ...cur.pages?.[site], site, url: u.origin + u.pathname };
+          return { ...cur, pages: { ...cur.pages, [site]: page } };
+        });
+        if (alive() && await chrome.permissions.contains({ origins: [originPattern(u.href)] }))
+          enqueue('web', { reason: '打开 JournalX3 作者页' });
+        return { ok: alive(), first, journal };
+      }
       const page = await mergeWebRows(site, Array.isArray(msg.rows) ? msg.rows : [], { url: u.href.split('#')[0], journal: cut(msg.journal, 120), family: msg.family, first, alive });
       if (!page || !alive()) return { ok: false };
       if (Array.isArray(msg.folders) && sameOrigin(page.url, u.origin))

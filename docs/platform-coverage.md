@@ -44,6 +44,7 @@
 | Ivyspring | IJMS、Theranostics、IJBS、Journal of Cancer | 每刊手动登录后在 `/ms/status` 点扩展图标追踪，验证码由本人填写 | 🔶 登录和空账号已真实核实；有稿件的详情块依据 #160 用户截图，未获真实 HTML |
 | OJS 3.4 / 3.5 | Information & Culture 等自建站期刊 | 在作者看板点扩展图标 →「追踪这些稿件」，按刊记住登录 | 🔶 Edge 实测 3.5.0.6 空列表 200、仅读者身份返回 401 按零篇处理；正式稿件和续登仅离线 |
 | 知网腾云采编系统（测试中） | `*.cbpt.cnki.net`，如《清华大学学报（哲学社会科学版）》《中国矿业大学学报》《中国电化教育》 | 在作者工作中心打开稿件列表，点扩展图标 →「追踪这些稿件」 | ⚠️ 依据脱敏页面结构和离线测试，未经真实在审稿验证 |
+| 玛格泰克 JournalX3（2021 期刊群版） | 地理学报（自建域名）、机械工程学报、运筹与管理等（`*.manuscriptcloud.com`） | 每次登录都要验证码，请在网页上登录后，在工作桌面或作者文件夹点扩展图标连接 | 🔶 地理学报真实账号核实登录、7 个作者文件夹空列表和过期跳转，非空列表仅离线验证。经典版不在本次范围内（#41 #173 #178 #180） |
 | 其他用表格列出稿件的网站 | 部分中文期刊采编系统 | 在稿件列表页点扩展图标 →「追踪这些稿件」 | ⚠️ 通用识别，未逐一核对；识别不到时不显示 |
 
 图例：✅ 真实在审稿件跑通；🔶 接口或页面已核实，缺真实在审稿件；⚠️ 没用真实稿件跑过。宣传时 ✅ 和 🔶 可以点名期刊；⚠️ 点名要慎重，出问题优先查这些。
@@ -55,8 +56,6 @@
 还支持 The BMJ、Wolters Kluwer、AMS、SIAM、AGU、ASM、GSA、A&A、Inderscience、Editorial System、Dove Medical Press、TCCT（中国控制会议）、EasyChair、SciELO 和 Duke UP。
 
 **测试中**　知网采编平台
-
-**适配中**　玛格泰克
 
 Sage、Oxford、Cambridge、The BMJ、SciELO 和 Duke UP 限使用 ScholarOne 的期刊。PLOS、Cell Press 和 Wolters Kluwer 限使用 Editorial Manager 的期刊。
 
@@ -73,10 +72,8 @@ Sage、Oxford、Cambridge、The BMJ、SciELO 和 Duke UP 限使用 ScholarOne �
 
 | 平台 | 覆盖范围 | 对用户怎么说 | 进展与要点（自用） |
 | --- | --- | --- | --- |
-| 玛格泰克 JournalX | 大量中文期刊（`*.manuscriptcloud.com` 等），如机械工程学报 | 适配中 | 每刊一个子域名，登录带图片验证码；#173 #178 #180 |
 | 勤云 | 中文期刊 | 适配中 | 待认出代表站 |
 | 单刊中文投稿系统 | ebcc.tyut.edu.cn 等 | 适配中 | 先实地认厂商（#134） |
-| 地理学报 | 地理学报 | 适配中 | 先实地认厂商（#41） |
 | Optica Prism | Optica 期刊（prism.optica.org） | 适配中 | 新投稿系统（#162） |
 | SPIE AuthorHub | SPIE 期刊与会议（authorhub.spie.org） | 适配中 | 自建 React 应用，oauth.spie.org 登录、前置 Imperva；有 JSON 接口（#167） |
 | PeerJ | PeerJ 期刊 | 适配中 | #142 |
