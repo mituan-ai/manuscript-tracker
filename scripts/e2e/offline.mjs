@@ -2594,6 +2594,15 @@ try {
   await home.goto('https://site.test/index.html');
   await home.evaluate(() => document.fonts.ready);
   const band = home.locator('.logos');
+  assert.equal(await home.locator('.pubs .pub:not(.pub--cnki)').count(), 20);
+  const cnki = home.locator('.pubs .pub--cnki');
+  assert.equal(await cnki.count(), 1);
+  for (const [lang, label] of [['zh', '测试中'], ['en', 'In testing']]) {
+    await home.evaluate((lang) => { document.documentElement.dataset.lang = lang; }, lang);
+    assert.ok((await cnki.locator('h3').innerText()).includes(label));
+    assert.equal(await cnki.locator('li:visible').count(), 3);
+    assert.doesNotMatch(await home.locator('.ask-row').innerText(), /知网|CNKI/);
+  }
   const sources = await home.locator('#support img, #support use').evaluateAll((els) =>
     els.map((el) => el.getAttribute('src') || el.getAttribute('href').split('#')[0]).sort());
   assert.equal(sources.length, 32);
@@ -2613,7 +2622,7 @@ try {
       }, 0);
       return { lines, titles: ul.innerText };
     }));
-    assert.equal(lists.length, 20);
+    assert.equal(lists.length, 21);
     for (const { lines, titles } of lists) assert.ok(lines > 0 && lines <= 4, `${width}px 下共 ${lines} 行：\n${titles}`);
     assert.ok(await home.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth));
     assert.ok(await band.evaluate((el) => [...el.querySelectorAll('img')].every((img) => img.offsetHeight <= el.offsetHeight &&
@@ -2625,7 +2634,7 @@ try {
   await home.emulateMedia({ reducedMotion: 'reduce' });
   assert.equal(await band.evaluate((el) => el.getAnimations().length), 0);
   await home.close();
-  console.log('✓ 官网标识带单行滚动、悬停暂停和减少动效，支持范围各格刊名不超过四行');
+  console.log('✓ 官网标识带单行滚动、悬停暂停和减少动效，21 格刊名不超过四行，知网卡片双语各显示 3 刊并标注测试中');
 } finally {
   await ctx?.close();
   rmSync(extension, { recursive: true, force: true });

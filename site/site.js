@@ -34,7 +34,7 @@
     },
     zh: {
       title: 'mituan 投稿追踪 · 自动查询期刊投稿状态的浏览器扩展',
-      desc: 'Edge / Chrome 浏览器扩展：后台定时查询 IEEE、Elsevier 等投稿系统，按期刊汇总稿件状态，状态变化时发送桌面通知。无需注册，账号加密保存在本机，源码公开。',
+      desc: 'Edge / Chrome 浏览器扩展：后台定时查询 IEEE、Elsevier 等投稿系统，按期刊汇总稿件状态，状态变化时发桌面通知，也可推送到微信或手机。无需注册，账号加密保存在本机，源码公开。',
       ogTitle: 'mituan 投稿追踪 · 自动查询期刊投稿状态',
       ogDesc: '后台定时查询 IEEE、Elsevier 等投稿系统，按期刊汇总稿件状态，状态变化时通知。无需注册，账号只保存在本机。',
     },
@@ -42,12 +42,9 @@
 
   // ===== 安装：只从扩展商店装 =====
   // 商店地址由 build-site.sh 写进按钮的 href，还没上架的留空。
-  const storeUrl = (id) => $(`a[data-store="${id}"]`)?.getAttribute('href') || '';
-  const edgeLive = !!storeUrl('edge');
-  const chromeLive = !!storeUrl('chrome');
+  const edgeLive = $('a[data-store="edge"]')?.getAttribute('href');
   // Chrome 页签底部「改用 Edge 安装」的退路，要 Edge 加载项已上架才有意义
   if (!edgeLive) $$('.cn-note').forEach((el) => el.remove());
-  if (!chromeLive) $$('[data-needs="chrome"]').forEach((el) => el.remove());
   // 已上架的按钮加上“新页面打开”的箭头；还没上架的换成同样高度的虚线“审核中”占位，安装步骤和相关提示一并去掉
   const STORE_NAME = { edge: ['Edge 加载项', 'Edge Add-ons'], chrome: ['Chrome 应用商店', 'Chrome Web Store'] };
   $$('a.btn[data-store]').forEach((a) => {

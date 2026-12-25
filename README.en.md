@@ -27,13 +27,13 @@
   <br><sub>Left: dashboard · Right: toolbar popup. Manuscript IDs, titles and names in the screenshot are fictional.</sub>
 </p>
 
-**mituan Manuscript Tracker** is an Edge / Chrome extension. From your own browser, it signs in to your submission systems on a schedule, gathers the status of all your manuscripts in one place, and sends a desktop notification when a status changes. Checks run locally without sign-up. Your accounts are stored encrypted on your computer only. The interface is available in English and Simplified Chinese; it follows your system language by default, and you can switch in "Settings".
+**mituan Manuscript Tracker** is an Edge / Chrome extension. It brings manuscript updates from different submission systems together in one place. Checks run locally without sign-up. Your accounts are stored encrypted on your computer only. The interface is available in English and Simplified Chinese; it follows your system language by default, and you can switch in "Settings".
 
 ## Features
 
-- **Automatic sign-in, background checks**: Connect each type of journal once, either by entering your account or by signing in normally on the submission site. After that, sign-in and checks run in the background. You don't need to keep any submission site open.
-- **Organized by journal**: Each journal gets its own card showing the stage of every manuscript: submitted, with editor, under review, awaiting decision, revision, accepted or rejected. You don't need to remember which submission system it is in.
-- **Notified on change**: You get a desktop notification and a badge on the icon as soon as a status changes. Every manuscript has a status timeline, and you can export all records as Markdown.
+- **Automatic sign-in, background checks**: Once connected, the extension checks your manuscripts on a schedule and can use saved credentials to sign in again when a session expires.
+- **Organized by journal**: Each journal gets its own card showing the stage of every manuscript: submitted, with editor, under review, awaiting decision, revision, accepted or rejected. Each manuscript has a status timeline. You can export the records as Markdown.
+- **Notified on change**: When a status changes, you get a desktop alert and can also receive notifications via WeChat or on your phone. The toolbar icon shows the unread count.
 - **Add other sites in one click**: On another submission site's manuscript list, click the extension icon. If manuscripts are found, choose "Track these manuscripts".
 
 ## Supported platforms
@@ -42,7 +42,7 @@
 
 Also supported are The BMJ, Wolters Kluwer, AMS, SIAM, AGU, ASM, GSA, A&A, Inderscience, Editorial System, Dove Medical Press, TCCT (Chinese Control Conference), EasyChair, SciELO and Duke UP.
 
-**In testing** CNKI
+**In testing** CNKI submission system (`*.cbpt.cnki.net`)
 
 **Not yet supported** Magtech
 
@@ -55,7 +55,7 @@ For Sage, Oxford, Cambridge, The BMJ, SciELO and Duke UP, only journals using Sc
 | IEEE Author Portal, ScholarOne, new Elsevier submissions, Springer Nature, Wiley, MDPI, AIP | Sign in and open the author dashboard or manuscript list |
 | Editorial Manager | Click the extension icon on the Author Main Menu |
 | PaperCept, IFAC PaperPlaza, TCCT | Enter your credentials under Accounts |
-| IOP, APS | Enter your manuscript ID. APS also needs an author’s surname |
+| IOP, APS | Enter your manuscript ID. APS also needs the surname of one of the first three authors |
 | Elsevier tracking links, AMS | Open the link in your submission email and click the extension icon |
 | OJS and other sites that list manuscripts in a table | Click the extension icon on the manuscript list page |
 | Other platforms | Click the extension icon on the author page |
@@ -68,8 +68,7 @@ Install from your browser's extension store. Updates are automatic.
 
 - **Edge**: open [Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/hkljgniplahnifceaoaehfkefbcilmpd), click "Get", then "Add extension".
 - **Chrome**: open the [Chrome Web Store](https://chromewebstore.google.com/detail/cgegoafnapldoacegnnapjbhpfnmjijo), click "Add to Chrome", then "Add extension". If it doesn't open (as is usual in mainland China), install with Edge instead.
-- **Brave, Vivaldi**: can usually install straight from the Chrome Web Store.
-- **Opera**: first add the official "Install Chrome Extensions" extension, then install from the Chrome Web Store.
+- **Brave, Vivaldi, Opera**: can usually install straight from the Chrome Web Store.
 
 When the extension is installed, the browser opens a page that says it was installed successfully. Choose your journal types and connect your accounts there.
 
@@ -77,13 +76,13 @@ When the extension is installed, the browser opens a page that says it was insta
 
 Click the mituan icon on the toolbar and open "Dashboard". Find your submission system under [Supported platforms](#supported-platforms) and follow the connection instructions.
 
-- Choose the platform under **Accounts**. After entering your account, click "Save and verify". IOP needs only the manuscript ID. For APS, include the surname of one of the first three authors.
+- Choose the platform under **Accounts**. After entering your account, click "Save and verify".
 - Paste the **Elsevier tracking link** from the confirmation email under "Accounts", or open the link, click the extension icon and choose "Track this manuscript".
 - Open the Author Main Menu in Editorial Manager or the **manuscript list** on another site. Click the extension icon and choose "Track these manuscripts" if manuscripts are found. The browser may ask for access to the site.
 
-Everything after that is automatic. All platforms are checked every 4 hours by default; you can change this to every hour or every 12 hours in "Settings". Click the toolbar icon to see active manuscripts grouped by journal. The dashboard lists all manuscripts; open one to see its status timeline.
+Checks run every 4 hours by default. You can change this to every hour or every 12 hours in Settings. Click the toolbar icon to see active manuscripts and unread decisions. Choosing “Stop tracking” on the dashboard keeps the manuscript and its history. Expand “Removed · Restore” at the bottom of Settings to restore individual manuscripts.
 
-When you sign in on a submission site, the extension saves the account (you can turn this off in Settings). When a sign-in expires, it signs in again in a minimized window; if a CAPTCHA is needed, you are notified. ScholarOne can save several accounts and check them in turn; other platforms check only the account you are signed in with and keep the last results of your other accounts. Sites added through generic recognition (except Editorial Manager and OJS) store no password; when their sign-in expires, the panel tells you, and opening the page once more brings it back. Sites you haven't allowed access to update when you open the page and click the extension icon.
+When you sign in on a submission site, the extension saves the account (you can turn this off in Settings). ScholarOne can save several accounts and check them in turn; other platforms check only the account you are signed in with and keep the last results of your other accounts. For sites added through generic detection (except Editorial Manager and OJS), the extension saves no password. Sign in again when your session expires. If you haven’t granted background access, open your manuscript list and click the extension icon to refresh it.
 
 ## Accounts and privacy
 
@@ -92,7 +91,7 @@ When you sign in on a submission site, the extension saves the account (you can 
 - **Read-only**: The extension opens only the pages needed to read status. It never submits, edits or withdraws a manuscript.
 - **Local checks**: Your browser contacts the submission platforms directly. mituan receives your note and diagnostics only when you submit feedback; you can preview or leave out diagnostics. See the [privacy policy](https://tracker.eonmaze.com/privacy.html).
 - **No repeated password attempts**: If a platform rejects a password once, the extension stops retrying automatically until you update it, so your account doesn't get locked or hit a CAPTCHA.
-- **Encrypted backup**: "Export" in "Settings" saves a file encrypted with a password you choose, to restore your accounts and records on another computer. The password cannot be recovered.
+- **Encrypted backup**: “Export” under Settings → Backup and restore saves a file encrypted with a password you choose, to restore your accounts and records on another computer. The password cannot be recovered.
 - **Clear everything**: "Clear all" in "Settings" deletes all accounts, keys and records. Uninstalling the extension deletes them too.
 
 ## FAQ
@@ -100,7 +99,7 @@ When you sign in on a submission site, the extension saves the account (you can 
 <details>
 <summary><b>Do I need to keep the submission sites open?</b></summary>
 
-No. Sign-in and checks run in the background. Even after you close all browser windows, the extension keeps checking on schedule as long as the browser is still running in the background. In Edge, "Settings → System and performance → Continue running background extensions and apps when Microsoft Edge is closed" is on by default. In Chrome, the setting is "Settings → System → Continue running background apps when Google Chrome is closed". No checks run while the browser is fully quit or the computer is off; missed checks run as soon as you open the browser again.
+No. To keep checking after you close all windows, go to Settings → Background checks in the extension, click “Open settings” and turn on “Continue running background apps” in your browser. Missed checks run when you restart the browser.
 
 </details>
 
@@ -121,7 +120,7 @@ When a sign-in expires, or a sign-in only works in a real page (for example behi
 <details>
 <summary><b>Will I get too many notifications?</b></summary>
 
-The first check only records manuscripts and sends no notifications. After that, newly found manuscripts trigger a notification only if they were submitted within the last 30 days. A manuscript that appears in both ScholarOne and IEEE Author Portal notifies you only once. If you resubmit to the same journal under the same title after a decision such as Reject and Resubmit, the old manuscript is automatically counted as revised.
+The first check only records manuscripts and sends no notifications. After that, newly found manuscripts trigger a notification only if they were submitted within the last 30 days. A manuscript that appears in both ScholarOne and IEEE Author Portal notifies you only once. When the extension identifies a revision or resubmission, it marks the old manuscript “Revised” or “Resubmitted” and stops sending alerts for it.
 
 </details>
 
@@ -173,7 +172,7 @@ npm run build:site   # builds the website into dist/site/
 npm run deploy:site  # publishes the website to the server; see deploy/README.md for first-time setup
 ```
 
-Parser tests that use real pages read them from `test/fixtures.local/`. Those pages contain personal submission data and are listed in `.gitignore`; without them, the related tests are skipped. In the extension's service worker console, `tracker.runPlatform('scholarone', { force: true })` runs one platform manually. Run logs are at the bottom of the "Settings" tab.
+Parser tests that use real pages read them from `test/fixtures.local/`. Those pages contain personal submission data and are listed in `.gitignore`; without them, the related tests are skipped. In the extension's service worker console, `tracker.runPlatform('scholarone')` runs one platform manually. See Settings → Activity log for recent checks.
 
 ## License
 

@@ -165,6 +165,9 @@ html[data-lang="en"] .mock-top .brand .product { font-size: 14px; }
 .pub-logo--oxford svg { height: 40px; }
 .pub-logo--cambridge svg { height: 33px; }
 .pub-logo--ifac svg { height: 48px; }
+.pub--cnki { grid-column: 1 / -1; }
+.pub--cnki .pub-logo { gap: 12px; font-size: 22px; }
+.pub--cnki small { font: 600 13.5px/1.4 var(--sans); color: var(--muted); }
 :root[data-theme="dark"] #support { --logo-ink: var(--text); --logo-paper: var(--bg); --logo-filter: invert(1) hue-rotate(180deg) brightness(1.5); --duke-overlay: ""; --duke-crop: inset(0 0 50%); }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) #support { --logo-ink: var(--text); --logo-paper: var(--bg); --logo-filter: invert(1) hue-rotate(180deg) brightness(1.5); --duke-overlay: ""; --duke-crop: inset(0 0 50%); }
@@ -172,6 +175,15 @@ html[data-lang="en"] .mock-top .brand .product { font-size: 14px; }
 .jlist { list-style: none; margin: 0; padding: 0; font: 600 15.5px/1.55 var(--serif); overflow-wrap: anywhere; text-wrap: balance; }
 .jlist li { padding-left: .8em; text-indent: -.8em; }
 .jlist li + li { margin-top: 5px; }
+.pub--cnki .jlist { display: grid; row-gap: 5px; }
+.pub--cnki li + li { margin-top: 0; }
+/* 最后一张卡单独占一行，宽屏时标题和三本期刊对齐上方四列。 */
+@media (min-width: 1161px) {
+  .pub--cnki { display: grid; grid-template-columns: subgrid; align-items: center; }
+  .pub--cnki .pub-logo { margin: 0; }
+  .pub--cnki .jlist { grid-template-columns: subgrid; grid-column: span 3; align-items: center; }
+  .pub--cnki li { margin-inline: 16px; }
+}
 /* 每格占两列，末行少一格时留出左右各半格。 */
 .pub-marks { display: grid; grid-template-columns: repeat(14, minmax(0, 1fr)); list-style: none; margin: 0; padding: 0; border-bottom: 1px solid var(--line-strong); }
 .pub-marks li { grid-column: span 2; height: 72px; display: flex; align-items: center; justify-content: center; font: 600 22px/1 var(--display); }

@@ -6,7 +6,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>mituan Manuscript Tracker · Track journal submission status automatically</title>
-  <meta name="description" content="Browser extension for Edge and Chrome that checks IEEE, Elsevier and other submission systems in the background, groups manuscript status by journal, and sends a desktop notification when a status changes. No sign-up, credentials stay encrypted on your computer, source available.">
+  <meta name="description" content="Browser extension for Edge and Chrome that checks IEEE, Elsevier and other submission systems in the background, groups manuscript status by journal, and sends desktop alerts on status changes, with optional alerts via WeChat or on your phone. No sign-up, credentials stay encrypted on your computer, source available.">
   <meta property="og:title" content="mituan Manuscript Tracker · Track journal submission status automatically">
   <meta property="og:description" content="Checks IEEE, Elsevier and other submission systems in the background, groups manuscript status by journal and notifies you when a status changes. No sign-up; credentials stay on your computer.">
   <meta property="og:image" content="https://tracker.eonmaze.com/icon-128.png">
@@ -125,16 +125,16 @@
     <div class="feats">
       <div class="feat">
         <h3><span data-l="zh">后台定时查询</span><span data-l="en">Background checks</span></h3>
-        <p data-l="zh">每 4 小时查一次，也可以改成 1 或 12 小时。</p>
-        <p data-l="en">Every 4 hours, or every 1 or 12 hours.</p></div>
+        <p data-l="zh">默认每 4 小时查一次，可改为每 1 或 12 小时，也可点「立即查询」。</p>
+        <p data-l="en">Every 4 hours by default. Choose 1 or 12 hours, or click “Check now” anytime.</p></div>
       <div class="feat">
         <h3><span data-l="zh">状态变化通知</span><span data-l="en">Status change notifications</span></h3>
-        <p data-l="zh">送审、返修、出结果时发桌面通知。</p>
-        <p data-l="en">A desktop notification on review, revision and decision.</p></div>
+        <p data-l="zh">状态一变就发桌面通知，也可推送到微信或手机。</p>
+        <p data-l="en">Get desktop alerts and optional notifications via WeChat or on your phone.</p></div>
       <div class="feat">
         <h3><span data-l="zh">按期刊汇总</span><span data-l="en">Grouped by journal</span></h3>
-        <p data-l="zh">按期刊分组，不同阶段用颜色区分。</p>
-        <p data-l="en">Grouped by journal, with a color for each stage.</p></div>
+        <p data-l="zh">每本期刊一张卡片，用颜色区分稿件阶段。</p>
+        <p data-l="en">One card per journal, with a color for each stage.</p></div>
       <div class="feat">
         <h3><span data-l="zh">状态历史与导出</span><span data-l="en">Status history and export</span></h3>
         <p data-l="zh">记下每次变化的日期，可导出 Markdown。</p>
@@ -318,6 +318,17 @@
           <li>IFAC SYSID</li>
         </ul>
       </article>
+      <article class="pub pub--cnki">
+        <h3 class="pub-logo"><span data-l="zh">知网采编平台</span><span data-l="en">CNKI</span><small><span data-l="zh">测试中</span><span data-l="en">In testing</span></small></h3>
+        <ul class="jlist">
+          <li data-l="zh">中国水利</li>
+          <li data-l="en">China Water Resources</li>
+          <li data-l="zh">免疫学杂志</li>
+          <li data-l="en">Immunological Journal</li>
+          <li data-l="zh">自然辩证法研究</li>
+          <li data-l="en">Studies in Dialectics of Nature</li>
+        </ul>
+      </article>
     </div>
     <ul class="pub-marks">
       <li><img src="img/publishers/the-bmj.png" alt="The BMJ" height="44"></li>
@@ -335,7 +346,7 @@
       <li><span class="duke"><img src="img/publishers/duke.png" alt="Duke University Press"></span></li>
     </ul>
     <div class="ask-row">
-      <p><span data-l="zh">测试中：知网　暂不支持：玛格泰克</span><span data-l="en">In testing: CNKI · Not yet supported: Magtech</span></p>
+      <p><span data-l="zh">暂不支持：玛格泰克</span><span data-l="en">Not yet supported: Magtech</span></p>
       <a class="btn primary sm" href="#feedback"><span data-l="zh">申请支持新网站</span><span data-l="en">Request a site</span></a>
       <a href="mailto:mituan@eonmaze.com">mituan@eonmaze.com</a>
     </div>
@@ -350,9 +361,9 @@
       </div>
       <div class="flow" aria-hidden="true">
         <div class="node me"><img src="logo.svg" alt=""><span><strong><span data-l="zh">你的浏览器</span><span data-l="en">Your browser</span></strong><span><span data-l="zh">账号加密保存</span><span data-l="en">Credentials encrypted</span></span></span></div>
-        <div class="link ok"><span><span data-l="zh">仅发往对应投稿系统</span><span data-l="en">Only to the matching system</span></span></div>
+        <div class="link ok"><span><span data-l="zh">仅发往所属网站</span><span data-l="en">That site only</span></span></div>
         <div class="node"><span><strong><span data-l="zh">投稿网站</span><span data-l="en">Submission sites</span></strong><span><span data-l="zh">IEEE、Elsevier、Springer 等</span><span data-l="en">IEEE, Elsevier, Springer…</span></span></span></div>
-        <div class="link no"><span><span data-l="zh">不经过第三方</span><span data-l="en">No third party</span></span></div>
+        <div class="link no"><span><span data-l="zh">查询不经第三方</span><span data-l="en">No intermediary</span></span></div>
         <div class="node cloud"><span><strong><span data-l="zh">第三方服务器</span><span data-l="en">Third-party server</span></strong><span><span data-l="zh">无</span><span data-l="en">None</span></span></span></div>
       </div>
       <dl class="points">
@@ -396,7 +407,6 @@
             </ol>
           </div>
           <p class="tip pin" data-only="edge chrome"><span data-l="zh"><b>固定到工具栏</b>：点<span class="nb">右上角<span class="ki" data-ki="puzzle"></span>，</span>再点 mituan 投稿追踪<span class="nb">旁的<span class="ki" data-ki="toolbar"></span>。</span></span><span data-l="en"><b>Pin it to the toolbar:</b> <span class="nb">click <span class="ki" data-ki="puzzle"></span></span> at the top right, <span class="nb">then <span class="ki" data-ki="toolbar"></span></span> next to mituan Manuscript Tracker.</span></p>
-          <p class="tip" data-only="chromium" data-needs="chrome"><span data-l="zh">Opera 需先安装官方的「Install Chrome Extensions」扩展。</span><span data-l="en">In Opera, first install its official “Install Chrome Extensions” extension.</span></p>
           <!-- 打不开 Chrome 应用商店（中国大陆常见）时的退路：放在最后，灰色小字；点链接切到 Edge 页签 -->
           <p class="cn-note" data-only="chrome chromium"><span data-l="zh">打不开 Chrome 官方商店（例如在中国大陆）？可以<a href="#install" data-pick="edge">改用 Edge 浏览器安装</a>。</span><span data-l="en">Chrome Web Store won’t open (common in mainland China)? <a href="#install" data-pick="edge">Install with Edge</a> instead.</span></p>
         </div>
@@ -433,32 +443,32 @@
         <p data-l="zh">账号只保存在你的浏览器里，密码加密存储，只会发送到对应投稿网站的登录页。也可以不在这里填：在投稿网站登录一次，扩展会自动保存；不想保存，可在设置里关掉。</p>
         <p data-l="en">The account stays in your browser, the password is encrypted, and it is sent only to that submission site’s login page. You can also skip typing it here: sign in on the submission site once and the extension saves it. To stop that, turn it off in Settings.</p></details>
       <details><summary><span data-l="zh">我的期刊不在列表里，能用吗？</span><span data-l="en">My journal isn’t listed. Can I use it?</span></summary>
-        <p data-l="zh">可以先试试：登录投稿网站，打开列出稿件的页面，点工具栏上的 mituan 图标，选择「追踪这些稿件」。这种方式不保存密码，登录过期后重新打开该页面即可。识别不出来时，通过 <a href="https://github.com/mituan-ai/manuscript-tracker/issues/new?template=journal.yml" target="_blank" rel="noopener">GitHub</a> 或<a href="mailto:mituan@eonmaze.com?subject=%E5%B8%8C%E6%9C%9B%E6%94%AF%E6%8C%81%EF%BC%9A%EF%BC%88%E6%9C%9F%E5%88%8A%E5%90%8D%E7%A7%B0%EF%BC%89&amp;body=%E4%BD%A0%E5%A5%BD%EF%BC%8C%E6%88%91%E5%B8%8C%E6%9C%9B%20mituan%20%E6%8A%95%E7%A8%BF%E8%BF%BD%E8%B8%AA%E6%94%AF%E6%8C%81%E4%B8%8B%E9%9D%A2%E7%9A%84%E6%9C%9F%E5%88%8A%E3%80%82%0A%0A%E6%9C%9F%E5%88%8A%E5%90%8D%E7%A7%B0%EF%BC%9A%0A%E5%87%BA%E7%89%88%E7%A4%BE%EF%BC%9A%0A%E6%8A%95%E7%A8%BF%E7%BD%91%E7%AB%99%E7%BD%91%E5%9D%80%EF%BC%88%E7%99%BB%E5%BD%95%E9%A1%B5%E6%88%96%E9%A6%96%E9%A1%B5%E5%8D%B3%E5%8F%AF%EF%BC%8C%E4%B8%8D%E7%94%A8%E8%B4%B4%E7%A8%BF%E4%BB%B6%E9%A1%B5%EF%BC%89%EF%BC%9A%0A%0A%E6%88%91%E7%9A%84%E7%A8%BF%E4%BB%B6%E5%9C%A8%E8%BF%99%E4%B8%AA%E7%BD%91%E7%AB%99%E4%B8%8A%E7%9A%84%E6%83%85%E5%86%B5%EF%BC%88%E6%9C%89%E5%87%A0%E7%AF%87%E3%80%81%E5%9C%A8%E5%93%AA%E4%B8%AA%E6%A0%8F%E7%9B%AE%E3%80%81%E7%8E%B0%E5%9C%A8%E6%98%AF%E4%BB%80%E4%B9%88%E7%8A%B6%E6%80%81%EF%BC%89%EF%BC%9A%0A%0A%E5%9C%A8%E7%A8%BF%E4%BB%B6%E5%88%97%E8%A1%A8%E9%A1%B5%E7%82%B9%E5%B7%A5%E5%85%B7%E6%A0%8F%E4%B8%8A%E7%9A%84%20mituan%20%E5%9B%BE%E6%A0%87%E5%90%8E%EF%BC%8C%E5%BC%B9%E7%AA%97%E9%87%8C%E5%86%99%E4%BA%86%E4%BB%80%E4%B9%88%EF%BC%9A%0A%0A%E7%A8%BF%E4%BB%B6%E5%88%97%E8%A1%A8%E9%A1%B5%E7%9A%84%E6%88%AA%E5%9B%BE%EF%BC%88%E8%AF%B7%E9%81%AE%E4%BD%8F%E7%A8%BF%E4%BB%B6%E6%A0%87%E9%A2%98%E3%80%81%E5%A7%93%E5%90%8D%E5%92%8C%E7%A8%BF%E4%BB%B6%E7%BC%96%E5%8F%B7%EF%BC%89%EF%BC%9A%0A">邮件</a>告诉我们。</p>
-        <p data-l="en">Try this first: sign in to the submission site, open the page that lists your manuscripts, click the mituan icon on the toolbar and choose to track them. No password is stored; if the sign-in expires, open that page again. If nothing is found, tell us on <a href="https://github.com/mituan-ai/manuscript-tracker/issues/new?template=journal.yml" target="_blank" rel="noopener">GitHub</a> or by <a href="mailto:mituan@eonmaze.com?subject=Support%20request%3A%20%28journal%20name%29&amp;body=Hi%2C%20I%20would%20like%20mituan%20Manuscript%20Tracker%20to%20support%20this%20journal.%0A%0AJournal%3A%0APublisher%3A%0ASubmission%20site%20URL%20%28the%20sign-in%20or%20home%20page%3B%20not%20a%20manuscript%20page%29%3A%0A%0AMy%20manuscripts%20on%20this%20site%20%28how%20many%2C%20under%20which%20tab%2C%20current%20status%29%3A%0A%0AWhat%20the%20popup%20said%20when%20I%20clicked%20the%20mituan%20icon%20on%20the%20manuscript%20list%3A%0A%0AA%20screenshot%20of%20the%20manuscript%20list%20%28please%20cover%20titles%2C%20names%20and%20manuscript%20IDs%29%3A%0A">email</a>.</p></details>
+        <p data-l="zh">可以先试试：登录投稿网站，打开列出稿件的页面，点工具栏上的 mituan 图标，选择「追踪这些稿件」。未保存密码的网站，登录过期后需重新登录。识别不出来时，通过 <a href="https://github.com/mituan-ai/manuscript-tracker/issues/new?template=journal.yml" target="_blank" rel="noopener">GitHub</a> 或<a href="mailto:mituan@eonmaze.com?subject=%E5%B8%8C%E6%9C%9B%E6%94%AF%E6%8C%81%EF%BC%9A%EF%BC%88%E6%9C%9F%E5%88%8A%E5%90%8D%E7%A7%B0%EF%BC%89&amp;body=%E4%BD%A0%E5%A5%BD%EF%BC%8C%E6%88%91%E5%B8%8C%E6%9C%9B%20mituan%20%E6%8A%95%E7%A8%BF%E8%BF%BD%E8%B8%AA%E6%94%AF%E6%8C%81%E4%B8%8B%E9%9D%A2%E7%9A%84%E6%9C%9F%E5%88%8A%E3%80%82%0A%0A%E6%9C%9F%E5%88%8A%E5%90%8D%E7%A7%B0%EF%BC%9A%0A%E5%87%BA%E7%89%88%E7%A4%BE%EF%BC%9A%0A%E6%8A%95%E7%A8%BF%E7%BD%91%E7%AB%99%E7%BD%91%E5%9D%80%EF%BC%88%E7%99%BB%E5%BD%95%E9%A1%B5%E6%88%96%E9%A6%96%E9%A1%B5%E5%8D%B3%E5%8F%AF%EF%BC%8C%E4%B8%8D%E7%94%A8%E8%B4%B4%E7%A8%BF%E4%BB%B6%E9%A1%B5%EF%BC%89%EF%BC%9A%0A%0A%E6%88%91%E7%9A%84%E7%A8%BF%E4%BB%B6%E5%9C%A8%E8%BF%99%E4%B8%AA%E7%BD%91%E7%AB%99%E4%B8%8A%E7%9A%84%E6%83%85%E5%86%B5%EF%BC%88%E6%9C%89%E5%87%A0%E7%AF%87%E3%80%81%E5%9C%A8%E5%93%AA%E4%B8%AA%E6%A0%8F%E7%9B%AE%E3%80%81%E7%8E%B0%E5%9C%A8%E6%98%AF%E4%BB%80%E4%B9%88%E7%8A%B6%E6%80%81%EF%BC%89%EF%BC%9A%0A%0A%E5%9C%A8%E7%A8%BF%E4%BB%B6%E5%88%97%E8%A1%A8%E9%A1%B5%E7%82%B9%E5%B7%A5%E5%85%B7%E6%A0%8F%E4%B8%8A%E7%9A%84%20mituan%20%E5%9B%BE%E6%A0%87%E5%90%8E%EF%BC%8C%E5%BC%B9%E7%AA%97%E9%87%8C%E5%86%99%E4%BA%86%E4%BB%80%E4%B9%88%EF%BC%9A%0A%0A%E7%A8%BF%E4%BB%B6%E5%88%97%E8%A1%A8%E9%A1%B5%E7%9A%84%E6%88%AA%E5%9B%BE%EF%BC%88%E8%AF%B7%E9%81%AE%E4%BD%8F%E7%A8%BF%E4%BB%B6%E6%A0%87%E9%A2%98%E3%80%81%E5%A7%93%E5%90%8D%E5%92%8C%E7%A8%BF%E4%BB%B6%E7%BC%96%E5%8F%B7%EF%BC%89%EF%BC%9A%0A">邮件</a>告诉我们。</p>
+        <p data-l="en">Try this first: sign in to the submission site, open the page that lists your manuscripts, click the mituan icon on the toolbar and choose to track them. If no password is saved, sign in again when your session expires. If nothing is found, tell us on <a href="https://github.com/mituan-ai/manuscript-tracker/issues/new?template=journal.yml" target="_blank" rel="noopener">GitHub</a> or by <a href="mailto:mituan@eonmaze.com?subject=Support%20request%3A%20%28journal%20name%29&amp;body=Hi%2C%20I%20would%20like%20mituan%20Manuscript%20Tracker%20to%20support%20this%20journal.%0A%0AJournal%3A%0APublisher%3A%0ASubmission%20site%20URL%20%28the%20sign-in%20or%20home%20page%3B%20not%20a%20manuscript%20page%29%3A%0A%0AMy%20manuscripts%20on%20this%20site%20%28how%20many%2C%20under%20which%20tab%2C%20current%20status%29%3A%0A%0AWhat%20the%20popup%20said%20when%20I%20clicked%20the%20mituan%20icon%20on%20the%20manuscript%20list%3A%0A%0AA%20screenshot%20of%20the%20manuscript%20list%20%28please%20cover%20titles%2C%20names%20and%20manuscript%20IDs%29%3A%0A">email</a>.</p></details>
       <details><summary><span data-l="zh">Under Review、Decision in Process 这些状态是什么意思？</span><span data-l="en">What do statuses like Under Review or Decision in Process mean?</span></summary>
         <p data-l="zh">见<a href="status.html">投稿状态解读</a>：常见状态的含义、通常要多久、接下来会怎样。</p>
         <p data-l="en">See the <a href="status.html">status guide</a>: what common statuses mean, how long they usually take and what comes next.</p></details>
-      <details><summary><span data-l="zh">多久查询一次？</span><span data-l="en">How often does it check?</span></summary>
-        <p data-l="zh">默认每 4 小时一次，可在设置中改为每 1 小时或每 12 小时。也可以随时点「立即查询」。</p>
-        <p data-l="en">Every 4 hours by default. You can change it to every hour or every 12 hours in Settings, or click “Check now” at any time.</p></details>
       <details><summary><span data-l="zh">需要一直开着投稿网站或浏览器吗？</span><span data-l="en">Do I need to keep the submission site or browser open?</span></summary>
-        <p data-l="zh">投稿网站不用开。浏览器在后台运行时就会查询：Edge 默认如此；Chrome 需在「设置 → 系统」中开启「关闭 Google Chrome 后继续运行后台应用」。关机期间不查询，下次打开浏览器时立即补查。</p>
-        <p data-l="en">The submission site doesn’t need to be open. Checks run while the browser runs in the background: Edge does this by default; in Chrome, turn on “Continue running background apps when Google Chrome is closed” under Settings → System. Nothing runs while the computer is off; a check runs as soon as the browser starts.</p></details>
-      <details><summary><span data-l="zh">为什么没收到通知？</span><span data-l="en">Why didn’t I get a notification?</span></summary>
-        <p data-l="zh">第一次查询只记录当前状态，之后有变化才会通知。如果状态确实变了却没有通知，请检查追踪面板「设置」里的「状态变化时通知」是否开启，以及系统是否允许浏览器发送通知（Windows 的勿扰模式会拦截通知）。</p>
-        <p data-l="en">The first check only records the current status; you’re notified of changes after that. If a status changed and nothing showed up, check that “Notify on status changes” is on in Settings, and that your system allows notifications from the browser (Do Not Disturb blocks them).</p></details>
+        <p data-l="zh">投稿网站不用开。要在关掉所有窗口后继续查询，到扩展「设置 → 后台查询」点「打开设置」，再手动开启浏览器的「关闭后继续运行后台扩展和应用」。浏览器完全退出或关机期间不查询，下次启动时补查。</p>
+        <p data-l="en">You can close the submission site. To keep checking after you close all windows, go to Settings → Background checks in the extension, click “Open settings” and turn on “Continue running background apps” in your browser. Missed checks run when you restart the browser.</p></details>
+      <details><summary><span data-l="zh">为什么没收到桌面通知？</span><span data-l="en">Why didn’t I get a desktop notification?</span></summary>
+        <p data-l="zh">第一次查询只记录当前状态。之后有变化却没收到提醒，请检查扩展「设置」里的「桌面通知」是否开启，以及系统是否允许浏览器发送通知。</p>
+        <p data-l="en">The first check only records the current status. If a later change doesn’t trigger an alert, check that “Desktop notifications” is on in the extension’s Settings and that your system allows browser notifications.</p></details>
       <details><summary><span data-l="zh">为什么偶尔会弹出一个小窗口？</span><span data-l="en">Why does a small window sometimes appear?</span></summary>
         <p data-l="zh">登录过期时，扩展会打开一个最小化窗口自动登录，完成后关闭；遇到验证码时会保留窗口并通知你。</p>
         <p data-l="en">When a sign-in expires, the extension signs in again within a minimized window and closes it when done. If a CAPTCHA appears, the window stays open and you’re notified.</p></details>
       <details><summary><span data-l="zh">会影响我正在使用的投稿网站吗？</span><span data-l="en">Will it interfere with a submission site I’m using?</span></summary>
-        <p data-l="zh">不会。你正在使用或 10 分钟内用过 IEEE 投稿网站时，扩展会跳过本轮查询，不会把你登出。</p>
-        <p data-l="en">No. If you’re using an IEEE submission site or used it in the last 10 minutes, the extension skips that round, so you won’t be signed out.</p></details>
+        <p data-l="zh">你正在使用或最近 10 分钟内用过 ScholarOne 时，扩展会推迟重新登录，仍会查询已登录的期刊。</p>
+        <p data-l="en">If you’re using ScholarOne or used it in the last 10 minutes, the extension postpones signing in again. It still checks journals with active sessions.</p></details>
       <details><summary><span data-l="zh">怎么更新？</span><span data-l="en">How do I update?</span></summary>
-        <p data-l="zh">通常无需操作，商店会自动更新，账号和记录都会保留。新版本需要访问新的投稿网站时（例如 0.7、0.8 和 1.0），浏览器会先停用扩展，等你确认：打开扩展管理页（Edge 输入 edge://extensions，Chrome 输入 chrome://extensions），把 mituan 投稿追踪重新启用即可。</p>
-        <p data-l="en">Usually nothing. The store updates it automatically and keeps your accounts and records. When a new version needs access to more submission sites (as 0.7, 0.8 and 1.0 did), the browser turns the extension off until you confirm: open the extensions page (edge://extensions in Edge, chrome://extensions in Chrome) and turn mituan Manuscript Tracker back on.</p></details>
+        <p data-l="zh">通常无需操作，商店会自动更新，账号和记录都会保留。更新需要你确认新权限时，浏览器可能会停用扩展。打开扩展管理页（Edge 输入 edge://extensions，Chrome 输入 chrome://extensions），把 mituan 投稿追踪重新启用即可。</p>
+        <p data-l="en">Usually nothing. The store updates it automatically and keeps your accounts and records. If an update requires new permissions, the browser may disable the extension until you confirm. To re-enable it, open the extensions page (edge://extensions in Edge, chrome://extensions in Chrome) and turn mituan Manuscript Tracker back on.</p></details>
       <details><summary><span data-l="zh">换电脑或重装后，账号要重新填吗？</span><span data-l="en">Do I need to re-enter my accounts on a new computer?</span></summary>
-        <p data-l="zh">不用。在旧电脑追踪面板的「设置」里点「导出备份」，设置备份密码，得到一个加密文件；在新电脑上点「从备份恢复」，选择这个文件并输入密码即可。备份密码无法找回，请妥善保管。</p>
+        <p data-l="zh">不用。在旧电脑的「设置 → 备份与恢复」中点「导出」，设置备份密码，得到一个加密文件；在新电脑上点「恢复」，选择这个文件并输入密码即可。备份密码无法找回，请妥善保管。</p>
         <p data-l="en">No. On the old computer, click “Export” in the dashboard’s Settings and set a backup password to get an encrypted file. On the new computer, click “Restore”, choose the file and enter the password. The backup password cannot be recovered, so keep it safe.</p></details>
+      <details><summary><span data-l="zh">点了「不再追踪」还能恢复吗？</span><span data-l="en">Can I undo “Stop tracking”?</span></summary>
+        <p data-l="zh">可以。稿件不会删除，在「设置」最下方展开「已移除 · 恢复」，逐篇恢复即可。</p>
+        <p data-l="en">Yes. The manuscript is kept. Expand “Removed · Restore” at the bottom of Settings to restore individual manuscripts.</p></details>
       <details><summary><span data-l="zh">怎么删除我的数据？</span><span data-l="en">How do I delete my data?</span></summary>
         <p data-l="zh">在追踪面板「设置」中点「全部清除」。卸载扩展时，数据也会一并删除。</p>
         <p data-l="en">Click “Clear all” in the dashboard’s Settings. Uninstalling the extension also deletes everything.</p></details>
