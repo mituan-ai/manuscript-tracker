@@ -31,7 +31,7 @@
 
 ## Features
 
-- **Automatic sign-in, background checks**: Once connected, the extension checks your manuscripts on a schedule and can use saved credentials to sign in again when a session expires.
+- **Automatic sign-in, background checks**: Connect each type of journal once, either by entering your account or by signing in normally on the submission site. After that, sign-in and checks run in the background. You don't need to keep any submission site open.
 - **Organized by journal**: Each journal gets its own card showing the stage of every manuscript: submitted, with editor, under review, awaiting decision, revision, accepted or rejected. Each manuscript has a status timeline. You can export the records as Markdown.
 - **Notified on change**: When a status changes, you get a desktop alert and can also receive notifications via WeChat or on your phone. The toolbar icon shows the unread count.
 - **Add other sites in one click**: On another submission site's manuscript list, click the extension icon. If manuscripts are found, choose "Track these manuscripts".
