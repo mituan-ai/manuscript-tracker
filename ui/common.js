@@ -379,7 +379,7 @@ export function currentLangPref() {
   }
 }
 
-export function toast(msg) {
+export function toast(msg, ms = 1800) {
   let t = document.getElementById('toast');
   if (!t) {
     t = Object.assign(document.createElement('div'), { id: 'toast', className: 'toast' });
@@ -389,5 +389,5 @@ export function toast(msg) {
   t.textContent = msg;
   t.classList.add('show');
   clearTimeout(t._h);
-  t._h = setTimeout(() => t.classList.remove('show'), 1800);
+  t._h = setTimeout(() => t.classList.remove('show'), ms);
 }

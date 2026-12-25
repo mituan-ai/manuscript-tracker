@@ -1452,6 +1452,7 @@ document.body.addEventListener('click', async (e) => {
     const key = trackingButton.dataset.stop || trackingButton.dataset.restore;
     const result = await send('ui:trackItem', { key, restore: !!trackingButton.dataset.restore });
     if (!result?.ok) toast(L('操作失败，请重试', 'Could not update. Try again.'));
+    else if (trackingButton.dataset.stop) toast(L('已停止追踪，可在设置页最下方恢复', 'Stopped. Restore it at the bottom of Settings'), 4000);
     expanded.delete(key);
     return render();
   }

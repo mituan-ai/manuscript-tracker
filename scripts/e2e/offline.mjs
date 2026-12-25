@@ -106,6 +106,8 @@ try {
   assert.equal(await p.locator('.ms [data-delete], .ms [data-account]').count(), 0);
   await p.click('[data-stop]');
   await p.waitForSelector('.ms[data-key="web:demo:STOP"]', { state: 'detached' });
+  // 不再追踪只是移到设置页最下方，可以恢复，不弹确认框，提示去哪里恢复。
+  assert.match(await p.innerText('#toast'), /设置页最下方恢复|bottom of Settings/);
   const removedBackup = await send('exportBackup', { password: 'sample-123' });
   await sw.evaluate(() => chrome.storage.local.remove('removedItems'));
   assert.ok((await send('importBackup', { password: 'sample-123', text: removedBackup.text })).ok);
@@ -117,7 +119,7 @@ try {
   await p.waitForSelector('#removedItems', { state: 'hidden' });
   assert.equal((await send('state')).items['web:demo:STOP'].status, 'Submitted');
   await sw.evaluate(() => chrome.storage.local.remove('items'));
-  console.log('✓ 单账号详情仅增加不再追踪，设置按需显示，备份后逐篇恢复');
+  console.log('✓ 单账号详情仅增加不再追踪，提示恢复位置，设置按需显示，备份后逐篇恢复');
   await ojs({ ctx, sw, send, waitUntil, idle });
   {
     const tab = await ctx.newPage();
