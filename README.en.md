@@ -44,7 +44,7 @@ Also supported are The BMJ, Wolters Kluwer, AMS, SIAM, AGU, ASM, GSA, A&A, Inder
 
 **In testing** CNKI submission system (`*.cbpt.cnki.net`)
 
-**Not yet supported** Magtech
+**In progress** Magtech
 
 ### How to connect
 

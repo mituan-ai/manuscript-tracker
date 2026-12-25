@@ -2,9 +2,9 @@
 
 「支持哪些期刊」的唯一底稿，供网站、扩展、README 和宣传文案取用。按投稿系统接入，表里只列代表期刊。实现细节以代码为准，这里只记读代码不易知道的事。
 
-最后更新：2026-12-24
+最后更新：2026-12-25
 
-**对外只说三种：支持、测试中、暂不支持。**「验证情况」只给自己看，用来决定宣传时点不点名、出问题先查哪里，不出现在网站和扩展里。
+**对外只说三种：支持、测试中、适配中。**「验证情况」只给自己看，用来决定宣传时点不点名、出问题先查哪里，不出现在网站和扩展里。
 
 ## 一、支持和测试中
 
@@ -54,7 +54,7 @@
 
 **测试中**　知网采编平台
 
-**暂不支持**　玛格泰克
+**适配中**　玛格泰克
 
 Sage、Oxford、Cambridge、The BMJ、SciELO 和 Duke UP 限使用 ScholarOne 的期刊。PLOS、Cell Press 和 Wolters Kluwer 限使用 Editorial Manager 的期刊。
 
@@ -65,14 +65,24 @@ Sage、Oxford、Cambridge、The BMJ、SciELO 和 Duke UP 限使用 ScholarOne �
 - **IFAC**　[Automatica](https://ifac-sms.org/conferences/scripts/start.pl) 投稿页要求登录 IFAC 工作区，未确认 EM 入口。[Control Engineering Practice](https://www.editorialmanager.com/conengprac/) 的 EM [作者说明](https://www.editorialmanager.com/conengprac/mainpage.html)指向 Elsevier 主页。[IFAC World Congress](https://ifac2026.org/pages/GuideToAuthors.html) 和 [IFAC SYSID](https://conferences.ifac-control.org/sysid2027/participate/) 指向 PaperPlaza，[现用入口为 IFAC SMS](https://ifac-control.org/about-ifac/ifac-papercept-is-now-ifac-sms/)。
 - **知网采编平台（测试中）**　[清华大学学报（哲学社会科学版）](https://qhdz.cbpt.cnki.net/index.aspx?t=1)的[投稿须知](https://qhdz.cbpt.cnki.net/EditorH3N/PromptPageInfo.aspx?t=v&c=1)指定通过该平台上传 Word 稿件，不收纸质或邮箱投稿。[中国矿业大学学报](https://zgkd.cbpt.cnki.net/EditorD2N/index.aspx?t=1)（EI、CSCD）的[官网投稿须知](https://kdxb.cumt.edu.cn/tgxz.htm)要求登录本刊网站投稿，官网的「投稿登录」即指向该平台。[中国电化教育](https://zdjy.cbpt.cnki.net/index.aspx?t=1)的[投稿须知](https://zdjy.cbpt.cnki.net/EditorAN/PromptPageInfo.aspx?t=v&c=1)第 7 条确认该站为唯一官网，要求实名注册投稿。三刊均已打开带刊名的作者工作中心登录页。
 
-## 二、暂不支持
+## 二、适配中
 
-| 平台 | 覆盖范围 | 对用户怎么说 | 原因与要做需要什么（自用） |
+2026-12-25 起，用户申请的网站一律适配，不再判暂不支持。适配中的单保持打开，发版上架后回复关单。
+
+| 平台 | 覆盖范围 | 对用户怎么说 | 进展与要点（自用） |
 | --- | --- | --- | --- |
-| 玛格泰克、勤云 | 大量中文期刊 | 暂不支持；表格形式的稿件页可以试试点扩展图标 | 每刊一个子域名，登录常带验证码；需要一本有稿件的期刊账号 |
-| Ivyspring | IJMS（medsci.org）、Theranostics、IJBS、Journal of Cancer 等 | 暂不支持 | 自建系统 `/ms/status`，每次登录都要填页面验证码，无法保存账号自动续登（#160） |
-| Optica Prism | Optica 期刊（prism.optica.org） | 暂不支持 | 新投稿系统，缺有稿件的作者账号（#162） |
-| SPIE AuthorHub | SPIE 期刊与会议（authorhub.spie.org） | 暂不支持 | 自建 React 应用，oauth.spie.org 登录、前置 Imperva；有 JSON 接口但缺有稿件的作者账号（#167） |
+| 玛格泰克 JournalX | 大量中文期刊（`*.manuscriptcloud.com` 等），如机械工程学报 | 适配中 | 每刊一个子域名，登录带图片验证码；#173 #178 #180 |
+| 勤云 | 中文期刊 | 适配中 | 待认出代表站 |
+| 单刊中文投稿系统 | ebcc.tyut.edu.cn 等 | 适配中 | 先实地认厂商（#134） |
+| 地理学报 | 地理学报 | 适配中 | 先实地认厂商（#41） |
+| Ivyspring | IJMS（medsci.org）、Theranostics、IJBS、Journal of Cancer 等 | 适配中 | 自建系统 `/ms/status`，每次登录都要填页面验证码：用户手动登录后读取，不做后台续登（#160） |
+| Optica Prism | Optica 期刊（prism.optica.org） | 适配中 | 新投稿系统（#162） |
+| SPIE AuthorHub | SPIE 期刊与会议（authorhub.spie.org） | 适配中 | 自建 React 应用，oauth.spie.org 登录、前置 Imperva；有 JSON 接口（#167） |
+| PeerJ | PeerJ 期刊 | 适配中 | #142 |
+| JCI / JCI Insight | The Journal of Clinical Investigation 系列 | 适配中 | #140 |
+| IEICE | review.ieice.org | 适配中 | #147 |
+| IEEE EDS 会议、cmsworkshops | confcomm.ieee-eds.org、cmsworkshops.com | 适配中 | #88 #145 |
+| scicloudcenter | www.scicloudcenter.com | 适配中 | 已请用户在列表页「追踪这些稿件」后再反馈（#179） |
 | HotCRP | 各类会议 | 不对外提 | 通用识别够用 |
 | 微信小程序查询、Hindawi | — | 不对外提 | 扩展接不了；Hindawi 已并入 Wiley |
 
@@ -82,10 +92,10 @@ Sage、Oxford、Cambridge、The BMJ、SciELO 和 Duke UP 限使用 ScholarOne �
 
 改了这份清单，同步改这几处：
 
-- 官网 `site/index.html` 的 `#support`：20 张出版社和平台卡、1 张测试中的知网采编平台卡，下方 13 个标识和暂不支持一行。
+- 官网 `site/index.html` 的 `#support`：20 张出版社和平台卡、1 张测试中的知网采编平台卡，下方 13 个标识和适配中一行。
 - 扩展首次引导、账号页「添加平台」和反馈下拉框共用 `lib/view.js` 的 12 家主要出版社：IEEE、Elsevier、Springer Nature、Science、Frontiers、Wiley、MDPI、Taylor & Francis、ACS、PNAS、AIP、APS；其余按「会议」和「更多平台」分组。
 - `README.md`、`README.en.md`（官网分组、连接方法、期刊限制）。
-- 商店介绍 `dist/chrome-store/listing.md`、`dist/edge-store/listing.md`（含权限说明，暂不支持清单与网站一致）。
+- 商店介绍 `dist/chrome-store/listing.md`、`dist/edge-store/listing.md`（含权限说明，适配中清单与网站一致）。
 - 隐私政策 `site/privacy.html` 里列的平台。
 
 反馈入口：追踪面板「设置 → 反馈问题」（`ui/feedback.js`），服务端见 [部署说明](../deploy/README.md)。
