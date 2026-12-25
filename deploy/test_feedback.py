@@ -86,6 +86,46 @@ class Feedback(unittest.TestCase):
                                  ('manuscript-tracker', '/issues/5', None)])
         self.assertEqual(numbers[private], 5)
 
+    def test_status_reply(self):
+        issues = {7: dict(state='closed', comments=3), 8: dict(state='open', comments=2), 9: dict(state='closed', comments=1)}
+        comments = {7: [dict(author_association='OWNER', body='旧回复'), dict(author_association='OWNER', body=' 已修复，1.2 起生效。\n请更新。 '),
+                        dict(author_association='NONE', body='别人的评论')],
+                    9: [dict(author_association='CONTRIBUTOR', body='不是 mituan')]}
+        calls = []
+        def api(path, data=None, method=None, repo=report.GITHUB_REPO, timeout=None):
+            calls.append(path)
+            n = int(path.split('/')[2].split('?')[0])
+            return comments[n] if '/comments' in path else issues[n]
+        tokens = {}
+        for n in issues:
+            token = json.loads(self.call('', dict(platforms={})))
+            p = report.DATA / (token['id'] + '.json')
+            report.save(p, dict(report.read(p), _public=n))
+            tokens[n] = token
+        ask = lambda: json.loads(self.call('status', list(tokens.values())))
+        with patch.object(report, 'GITHUB_TOKEN', 'x'), patch.object(report, 'github', side_effect=api):
+            got = ask()
+            self.assertEqual(got[tokens[7]['id']], dict(state='closed', issue=7, reply='已修复，1.2 起生效。\n请更新。'))
+            self.assertEqual(got[tokens[8]['id']], dict(state='received', issue=8))
+            self.assertEqual(got[tokens[9]['id']], dict(state='closed', issue=9))
+            self.assertEqual(sorted(calls), ['/issues/7', '/issues/7/comments?per_page=100&page=1', '/issues/8',
+                                             '/issues/9', '/issues/9/comments?per_page=100&page=1'])
+            calls.clear()
+            self.assertEqual(ask(), got)  # 缓存命中不再查
+            self.assertEqual(calls, [])
+            # 正文截断；旧版缓存只有字符串，照样读得出
+            long = report.DATA / (tokens[7]['id'] + '.state')
+            long.unlink()
+            comments[7][1]['body'] = 'x' * 1500
+            self.assertEqual(len(ask()[tokens[7]['id']]['reply']), 1000)
+            report.DATA.joinpath(tokens[9]['id'] + '.state').write_text('"closed"')
+            report.DATA.joinpath(tokens[8]['id'] + '.state').write_text('"received"')
+            calls.clear()
+            got = ask()
+            self.assertEqual(got[tokens[9]['id']], dict(state='closed', issue=9))
+            self.assertEqual(got[tokens[8]['id']], dict(state='received', issue=8))
+            self.assertEqual(calls, [])
+
     def test_issue_timeout(self):
         with patch.multiple(report, GITHUB_TOKEN='x', ISSUE_WAIT=0.15), patch.object(report, 'github') as api:
             start = time.monotonic()

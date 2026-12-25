@@ -11,6 +11,7 @@ NOTIFY_URL = os.environ.get('NOTIFY_URL', '')
 GITHUB_TOKEN = os.environ.get('GITHUB_TOKEN', '')
 GITHUB_REPO = os.environ.get('GITHUB_REPO', 'mituan-ai/manuscript-tracker-feedback')
 MAX_BYTES = 1024 * 1024
+REPLY_CHARS = 1000
 RID = re.compile(r'[0-9]{8}-[a-f0-9]{6,24}')
 FIELDS = ('schema version browser os uiLang at settings platforms connections schedule manuscripts logs pages '
           'note category platform email image focus siteUrl here from shown').split()
@@ -47,13 +48,24 @@ def github(path, data=None, method=None, repo=GITHUB_REPO, timeout=15):
 
 
 def progress(p, r):
-    # 用户看到的进度跟公开 Issue 走：打开 = 已收到，关闭 = 已处理。缓存 10 分钟
+    # 用户看到的进度跟公开 Issue 走：打开 = 已收到，关闭 = 已处理，关闭时附上 mituan 最后一条评论。缓存 10 分钟
     cache = p.with_suffix('.state')
-    old = 'closed' if cache.exists() and read(cache) == 'closed' else 'received'
+    old = {'state': 'received'}
+    if cache.exists():
+        saved = read(cache)  # 旧缓存只存了状态字符串
+        old = saved if isinstance(saved, dict) else {'state': 'closed' if saved == 'closed' else 'received'}
     if not (r.get('_public') and GITHUB_TOKEN) or (cache.exists() and cache.stat().st_mtime > time.time() - 600):
         return old
     try:
-        state = 'closed' if github(f"/issues/{r['_public']}", repo=PUBLIC_REPO, timeout=4)['state'] == 'closed' else 'received'
+        n = int(r['_public'])
+        found = github(f'/issues/{n}', repo=PUBLIC_REPO, timeout=4)
+        state = {'state': 'closed' if found['state'] == 'closed' else 'received'}
+        if state['state'] == 'closed' and found.get('comments'):
+            comments = github(f'/issues/{n}/comments?per_page=100&page={(found["comments"] - 1) // 100 + 1}',
+                              repo=PUBLIC_REPO, timeout=4)
+            mine = [c.get('body') or '' for c in comments if c.get('author_association') == 'OWNER']
+            if mine and mine[-1].strip():
+                state['reply'] = mine[-1].strip()[:REPLY_CHARS]
     except Exception:
         logging.warning('Issue lookup failed %s', p.stem)
         return old
@@ -245,7 +257,7 @@ class Handler(BaseHTTPRequestHandler):
                 # 扩展只等 6 秒，各条同时查
                 with ThreadPoolExecutor(10) as pool:
                     states = list(pool.map(lambda pr: progress(*pr), mine))
-                return self.reply(200, {p.stem: dict(state=s, issue=r.get('_public')) for (p, r), s in zip(mine, states)})
+                return self.reply(200, {p.stem: dict(s, issue=r.get('_public')) for (p, r), s in zip(mine, states)})
             if self.path != '/':
                 return self.reply(404)
             r = clean(obj)
