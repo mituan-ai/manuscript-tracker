@@ -39,7 +39,7 @@ async function run(t, reply, hosts = [host]) {
   t.mock.method(globalThis, 'fetch', async (url, opts) => {
     const path = new URL(url).pathname.slice(author.length);
     calls.push([opts.method, url, opts.body?.toString(), opts.credentials]);
-    return reply(url, path);
+    return reply(url, path, opts.method);
   });
   const result = await web.run({ request, extract: (_, html, url) => scan(url, html), getState: async () => state, updateState: async (fn) => { state = fn(state); }, log() {} });
   return { ...result, pages: state.pages, calls };
@@ -74,16 +74,15 @@ test('JournalX3 八个列表按文件夹或正处理阶段归类，未编号稿�
   assert.equal(current.url, base + author + 'manuscriptDetailsView?statusflag=blank&returnbackType=blank&entrance=handlingManuList&manuId=6&handlingManu=true');
 });
 
-test('JournalX3 全空才报零篇，GET 用 ?，POST 用表单，不查草稿或跨刊计数', async (t) => {
+test('JournalX3 全空才报零篇，八个列表都用 GET 查询串，不查草稿或跨刊计数', async (t) => {
   const { pages, checked, calls } = await run(t, (url) => json(url, []));
   assert.equal(checked, true);
   assert.equal(pages[host].count, 0);
   const params = 'order=asc&offset=0&limit=10';
-  const gets = ['handlingManuList', 'manuscriptModifyRejectEditList', 'manuscriptModifiedRejectEditList',
-    'manuscriptModifyPublishList', 'manuscriptModifiedPublishList', 'newManuRejectList'];
-  const posts = ['newManuList?sort=submission_time', 'newManuDismissedList?sort=dismissed_time'];
-  assert.deepEqual(calls.sort(), [...gets.map((name) => ['GET', base + author + name + '?' + params, undefined, 'include']),
-    ...posts.map((name) => ['POST', base + author + name, params, 'include'])].sort());
+  const urls = ['handlingManuList', 'manuscriptModifyRejectEditList', 'manuscriptModifiedRejectEditList',
+    'manuscriptModifyPublishList', 'manuscriptModifiedPublishList', 'newManuRejectList'].map((name) => name + '?' + params);
+  urls.push('newManuList?sort=submission_time&' + params, 'newManuDismissedList?sort=dismissed_time&' + params);
+  assert.deepEqual(calls.sort(), urls.map((url) => ['GET', base + author + url, undefined, 'include']).sort());
 });
 
 test('JournalX3 中途返回登录 HTML 记过期，丢弃本刊半次结果，不影响另一个子域', async (t) => {
@@ -109,4 +108,13 @@ test('JournalX3 列表缺行或结构不符不得报零篇', async (t) => {
   const { pages, checked } = await run(t, (url) => json(url, [], 1));
   assert.equal(checked, false);
   assert.equal(pages[host].status, 'error');
+});
+
+test('JournalX3 服务器拒绝扩展 POST（403 Origin not allowed）时仍能读出新投和驳回稿件', async (t) => {
+  const lists = { newManuList: [paper(1)], newManuDismissedList: [paper(2)] };
+  const { items, pages } = await run(t, (url, path, method) => (method === 'POST'
+    ? response(url, 403, JSON.stringify({ status: 0, message: 'Origin not allowed' }), 'application/json')
+    : json(url, lists[path] ?? [])));
+  assert.equal(pages[host].status, 'ok');
+  assert.deepEqual(items.map((it) => it.title).sort(), ['样稿1', '样稿2']);
 });

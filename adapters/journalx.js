@@ -69,10 +69,7 @@ export async function readJournalX(ctx, page) {
   for (const [name, status, sort] of folders) {
     let offset = 0;
     for (;;) {
-      const form = new URLSearchParams({ order: 'asc', offset, limit: 10 });
-      // GET 用查询参数分页，两个 POST 用 ?sort= 指定排序字段，分页参数放在表单里。
-      const r = sort ? await ctx.request(base + name + '?sort=' + sort, { form })
-        : await ctx.request(base + name + '?' + form);
+      const r = await ctx.request(base + name + '?' + new URLSearchParams({ ...sort && { sort }, order: 'asc', offset, limit: 10 }));
       if (/text\/html/i.test(r.contentType) || new URL(r.url).pathname === '/login') return { rows: null };
       let data;
       try { data = JSON.parse(r.text); } catch { throw invalid(); }
