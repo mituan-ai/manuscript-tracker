@@ -92,6 +92,15 @@ test('通用规则只认完整状态，平台枚举和有歧义的词不跨平�
   assert.equal(stageOf('constructor', undefined, 'frontiers'), 'unknown');
 });
 
+test('仅 Wiley 的完整状态名 Closed 归为已结束，其他状态沿用通用规则', () => {
+  assert.equal(stageOf('Closed', undefined, 'web'), 'unknown');
+  assert.equal(stageOf('Closed temporarily', undefined, 'wiley'), 'unknown');
+  assert.equal(stageOf('Submitted', undefined, 'wiley'), 'submitted');
+  assert.equal(stageOf('Editor Assignment in Progress', undefined, 'wiley'), 'editor');
+  assert.equal(stageOf('Closed', undefined, 'wiley'), 'expired');
+  assert.equal(stageOf(' closed ', undefined, 'wiley'), 'expired');
+});
+
 test('IEEE TPEL 明确允许不作修改的决定归为接收', () => {
   const decision = 'Accept with minor revisions or without change';
   const status = decision + ' (12-Apr-2026)';
