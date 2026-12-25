@@ -9,8 +9,7 @@ export async function peerj({ ctx, sw, open, send, waitUntil, idle }) {
     globalThis.peerjTest = { fetch, posts: 0, valid: false };
     globalThis.fetch = async (url, opts) => {
       if (!url.startsWith(origin)) return fetch(url, opts);
-      const reply = (body, status = 200) => Object.defineProperty(new Response(body, { status }), 'url', { value: url });
-      if (url === origin + '/api/users/me/') return reply('{}', 401);
+      const reply = (body, status = 200, final = url) => Object.defineProperty(new Response(body, { status }), 'url', { value: final });
       if (url === origin + '/login/') return reply(form);
       if (url === origin + '/login_check') {
         peerjTest.posts++;
@@ -19,10 +18,11 @@ export async function peerj({ ctx, sw, open, send, waitUntil, idle }) {
           fields.get('_username') === 'demo@example.org' && fields.get('_password') === 'offline';
         return reply('');
       }
-      if (url === origin + '/api/v2/articles' && peerjTest.valid)
-        return reply(JSON.stringify({ 'hydra:totalItems': 1, 'hydra:member': [
-          { id: 21, title: 'Example', currentRevision: { status: 'code', statusLabel: 'Under review' } },
-        ] }));
+      if (url === origin + '/manuscripts/') {
+        if (!peerjTest.valid) return reply(form, 200, origin + '/login');
+        return reply('<div class="dashboard-item"><span class="label-dashboard"><span class="label">Under review</span></span>' +
+          '<div class="dashboard-item-title"><a href="/manuscripts/21/">Example</a></div></div>');
+      }
       return reply('', 404);
     };
   }, { origin, form });
