@@ -9,7 +9,7 @@
 // SIAM 的 Cloudflare 常拦后台请求、不拦网页：被拦时在最小化窗口里逐页打开期刊页面读稿件（页面里代发的请求也被拦，2026-12 实测）。
 // 只读：只打开同一网站上的主页、稿件文件夹和稿件详情页（lib/extract.js 的 pxpPage 负责筛链接）。
 
-import { ejpFamily, ejpHome, ejpOff } from '../lib/ejp.js';
+import { ejpFamily, ejpHome, ejpJournal, ejpOff } from '../lib/ejp.js';
 import { sleep } from '../lib/http.js';
 import { openWorker, waitWorker, closeWorker, readViaTab, isWorkerTab, handedTab } from '../lib/worker.js';
 import { SESSION_SITES, pxpSite, isSiam, isGems, isMsubmit, ejpConnectHost, pxpNeedsGrant, pxpPattern, PXP_SITE } from '../lib/hosts.js';
@@ -58,6 +58,12 @@ export function migrateEjp(items, web, aip) {
     delete web.pages[oldSite];
     changed = true;
   }
+  for (const [site, s] of Object.entries(aip.sites || {})) {
+    if (s.journal && !ejpJournal(s.journal)) {
+      s.journal = site;
+      changed = true;
+    }
+  }
   return changed;
 }
 
@@ -95,7 +101,7 @@ export async function readSite(ctx, site, get = ctx.request, login = {}) {
     const { form, actual, html } = page;
     const failure = { at: Date.now(), form: formName(form), actual: formName(actual), reason };
     const roles = page.roles?.length ? ` roles=${page.roles.join(',')}` : '';
-    if (reason === 'missing-detail-status') failure.labels = page.labels || [];
+    if (page.labels || reason === 'missing-detail-status') failure.labels = page.labels || [];
     const labels = failure.labels ? ` labels=${failure.labels.join('|')}` : '';
     ctx.log(`${site} form_type=${failure.form} actual=${failure.actual} reason=${reason}${roles}${labels}`, 'error');
     try {
@@ -296,7 +302,7 @@ export default {
       if (ctx.ejpSites && !ctx.ejpSites.has(site)) continue;
       if (await chrome.permissions.contains({ origins: [pxpPattern(site)] })) sites.push([site, s]);
       else {
-        const message = prefixB(s.journal || site, B(`请允许访问 ${site}：在期刊网站上点扩展图标`, `Allow access to ${site}: click the extension icon on the journal site`));
+        const message = prefixB(ejpJournal(s.journal) || site, B(`请允许访问 ${site}：在期刊网站上点扩展图标`, `Allow access to ${site}: click the extension icon on the journal site`));
         checks[site] = { status: 'need-credential', message };
         warnings.push(message);
       }
@@ -310,7 +316,7 @@ export default {
     let firstError = null;
     let attention = null; // 留给你验证的窗口
     for (const [site, s] of sites) {
-      const name = s.journal || site;
+      let name = ejpJournal(s.journal) || site;
       const login = { host: s.connectHost };
       let renewing = false;
       const held = await handedTab(s.check?.windowId, 'aip', site);
@@ -325,9 +331,10 @@ export default {
         }
         if (!ctx.alive()) return { items: [] }; // 最后一个请求途中作废：结果不会被采用
         if (r) {
+          name = r.journal || name;
           for (const it of r.items) if (it.venue === site) it.venue = name;
           items.push(...r.items);
-          ok[site] = { journal: r.journal || name, count: r.items.length };
+          ok[site] = { journal: name, count: r.items.length };
           checks[site] = r.capped.length ? { status: 'partial', message: r.capped[0] } : { status: 'ok' };
           warnings.push(...r.capped.map((c) => prefixB(name, c)));
           const n = r.items.length;

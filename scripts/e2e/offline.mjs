@@ -1447,6 +1447,18 @@ try {
   await send('session', { id: 'aip', family: 'springer-nature', connect: false });
   await sw.evaluate(() => chrome.storage.local.remove('state:aip'));
   console.log('✓ Nature 跨刊页自动发现分刊、去重查询、断开后不自动重连、弹窗按刊授权');
+  // 从稿件详情页连接时，即使首次查询失败，也不能把标签页标题当成刊名。
+  const peerSite = 'example.peerx-press.org';
+  await sw.evaluate(() => {
+    globalThis.fetch = async (url) => Object.defineProperty(new Response('<main>Unavailable</main>'), 'url', { value: url });
+  });
+  assert.ok((await send('session', { id: 'aip', connect: true, journal: 'EX-12345 --WORKON--',
+    url: 'https://' + peerSite + '/cgi-bin/main.plex?form_type=ms_details_expanded' })).ok);
+  await idle();
+  assert.deepEqual((await send('state')).sessions.aip.sites, [[peerSite, peerSite]]);
+  await send('session', { id: 'aip', family: 'aip', connect: false });
+  await sw.evaluate(() => chrome.storage.local.remove('state:aip'));
+  console.log('✓ eJP 从详情页连接且首次查询失败时用主机名');
   // 旧版 web 数据走恢复和升级共用的迁移。模拟期刊权限和响应，实际运行弹窗、存储、后台与 offscreen。
   await open('settings');
   const site = 'advances-submit.agu.org';
