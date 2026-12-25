@@ -415,6 +415,7 @@ const SESSION_CRED = {
   inderscience: L('用户名', 'Username'),
   editorialsystem: L('邮箱', 'Email'),
   dove: L('用户名或邮箱', 'Username or email'),
+  optica: L('邮箱', 'Email'),
   science: L('邮箱', 'Email'),
   frontiers: L('邮箱', 'Email'),
   easychair: L('邮箱或用户名', 'Email or username'),

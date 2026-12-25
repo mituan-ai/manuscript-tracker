@@ -63,6 +63,7 @@
     : /^https:\/\/www\.dovepress\.com\//.test(pageUrl.href) ? 'dove'
     : /^https:\/\/(?:www\.)?indersciencesubmissions\.com\//.test(pageUrl.href) ? 'inderscience'
     : pageUrl.origin === 'https://cts.sciencemag.org' && /^\/scc\/?$/.test(pageUrl.pathname) ? 'science'
+    : pageUrl.origin === 'https://prism.optica.org' ? 'optica'
     : pageUrl.origin === 'https://nestor.aanda.org' ? 'nestor'
     : host === 'auth.mdpi.com' ? 'mdpi'
     : isEjp ? 'aip'
@@ -231,6 +232,11 @@
       user: '#loginForm input[name=email]', pass: '#loginForm input[name=password][type=password]',
       submit: 'a[onclick*="loginForm"], #loginForm input[type=image], #loginForm [type=submit]', formSelector: '#loginForm',
       valid: esForm, worker: workerEditorialSystem,
+    },
+    optica: {
+      user: '#tabs-1 form input[name=UserName]', pass: '#tabs-1 form input[name=Password][type=password]',
+      submit: '#tabs-1 form input[name=Command][value=Login]', formSelector: '#tabs-1 form',
+      valid: () => /^\/Account\/Login\/?$/i.test(location.pathname) && !!$('#tabs-1 form input[name=__RequestVerificationToken]'),
     },
     dove: {
       user: 'form[name=login] input[name=email]', pass: 'form[name=login] input[name=password][type=password]',
@@ -762,6 +768,7 @@
   if (journal && !classicLogin && loginForm && !loginError && !challenge) return;
   const authorPage = platform === 'em' ? !challenge && !loginForm && !loginError && emAuthorPage()
     : esKind ? esKind === 'signed-in'
+    : platform === 'optica' ? !loginForm && !loginError && !!$('a[href="/Account/LogOff"], #tabs-1 table.queue tbody')
     : doveKind ? doveKind === 'signed-in'
     : indPage ? indPage === 'signed-in'
     : platform === 'nestor' ? !nestorChallenge && [...document.querySelectorAll('.card .card-header h4')].some((h) => textOf(h) === 'To-do list') && !!$('.card ul.list-group')
@@ -770,7 +777,7 @@
   send({ type: 'tracker:hello', platform, loginForm, loginError, authorPage, signedIn,
     ...(platform === 'em' && { challenge, emIdentity: emMode() }) }).then((info) => {
     if (!info) {
-      if (esKind || doveKind || indPage || platform === 'nestor' || platform === 'easychair' || platform === 'science') delete window.__submissionTracker; // 断开后在当前页重新连接时允许补注入
+      if (esKind || doveKind || indPage || platform === 'optica' || platform === 'nestor' || platform === 'easychair' || platform === 'science') delete window.__submissionTracker; // 断开后在当前页重新连接时允许补注入
       return;
     }
     role = info.role;
@@ -787,7 +794,7 @@
       return;
     }
     if (platform === 'easychair' && !easychairForm()) return;
-    if ((esKind || doveKind || indPage) && !loginForm) return;
+    if ((esKind || doveKind || indPage || platform === 'optica') && !loginForm) return;
     if (platform === 'nestor' && (!nestorForm || nestorChallenge)) return;
     capture = info.capture;
     setupCapture();
