@@ -12,6 +12,7 @@ import { cleanVault } from '../lib/backup.js';
 
 const origin = 'https://easychair.org';
 const home = origin + '/my/conferences';
+const roles = origin + '/my/roles';
 const welcome = origin + '/my/welcome';
 const login = origin + '/account/signin';
 const board = origin + '/conferences/overview?a=demo';
@@ -19,6 +20,18 @@ const detail = origin + '/conferences/submission?a=demo&submission=123';
 const empty = '<div id="content"><p>There seems to be no EasyChair conferences you have been involved.</p></div>';
 const link = (role, id = 'demo') => '<a href="/conferences/overview?a=' + id + '">' + role + '</a>';
 const list = '<table><tr><td>' + link('Demo') + '</td><td>Author</td></tr><tr><td>' + link('PC member', 'other') + '</td></tr></table>';
+const conferenceList = `
+  <table><tr><td class="rolecell">My EasyChair</td></tr></table>
+  <div id="rmenu" class="rmenu"><a href="/my/roles">My roles</a><a href="/my/roles_all">All roles</a></div>
+  <div class="summary"><div class="pagetitle">My Conferences</div><b>only your roles</b></div>
+  <div id="content"><div class="subcontent">
+    <div class="attention"><a href="/publications/preprints">Preprints</a></div>
+    <div class="ct_tbl"><table class="ct_table">
+      <tr><th>#</th><th>Acronym</th><th>Name</th></tr>
+      <tr class="green"><td class="right">1</td><td><a href="/my/conference?conf=10">DEMO2030</a></td><td>Demo Conference</td></tr>
+      <tr class="green"><td class="right">2</td><td><a href="/my/conference?conf=20">XYZ</a></td><td>Example Symposium</td></tr>
+    </table></div>
+  </div></div>`;
 const role = '<table><tr><td class="rolecell">DEMO2030 (author)</td></tr></table>';
 const view = '<a href="/conferences/submission?a=demo&amp;submission=123">View</a>';
 const overview = (body, extra = '') => role + '<div id="content"><table class="ct_table"><thead><tr><th>#</th><th>Authors</th><th>Title</th><th>Track</th><th>View</th>' +
@@ -79,6 +92,38 @@ test('EasyChair 多重角色按链接区分，作者链接去重，不能借相�
   assert.equal(parse('<a href="https://example.invalid/conferences/overview?a=1">Author</a>', home).field, 'a');
   assert.equal(parse(overview(row(1)).replace('(author)', '(reviewer)')).kind, 'role');
   assert.equal(parse(overview(row(1)).replace(role, '')).field, 'rolecell');
+});
+
+test('EasyChair 新版会议列表要求表头及站内会议链接，不从会议名称推断角色', () => {
+  assert.deepEqual(parse(conferenceList.replace('Example Symposium', 'Author Symposium'), home), { kind: 'conference-list', count: 2 });
+  for (const html of [conferenceList.replace('Acronym', 'Code'), conferenceList.replace('conf=10', 'conf='),
+    conferenceList.replace('/my/conference?', 'https://example.invalid/my/conference?'),
+    conferenceList.replace('Demo Conference', '<a href="/my/other">Demo Conference</a>')]) {
+    assert.equal(parse(html, home).kind, 'unknown');
+  }
+});
+
+test('EasyChair 新版会议列表从固定的 /my/roles 读取角色，只访问作者会议', async () => {
+  const ctx = context({
+    [home]: conferenceList,
+    [roles]: `<table><tr><th>Conference</th><th>Role</th></tr>
+      <tr><td>${link('DEMO2030')}</td><td>Author</td></tr>
+      <tr><td>XYZ</td><td>${link('PC member', 'other')}</td></tr></table>`,
+    [board]: overview(row(7, '<td>Accept</td>'), '<th>Decision</th>'),
+  });
+  const { items } = await easychair.run(ctx);
+  assert.deepEqual(ctx.calls, [home, roles, board]);
+  assert.deepEqual(items.map((it) => [it.manuscriptId, it.status]), [['DEMO2030#7', 'Accept']]);
+});
+
+test('EasyChair 新版会议列表遇到未知角色页，诊断指向 roles 且不保留页面内容', async () => {
+  const ctx = context({ [home]: conferenceList, [roles]: '<main class="private"><p>Secret</p></main>' });
+  await assert.rejects(easychair.run(ctx), { code: 'parse-error', message: /未认出 EasyChair 页面 roles/ });
+  assert.deepEqual(ctx.calls, [home, roles]);
+  assert.equal(ctx.state.failure.page, 'roles');
+  assert.equal(ctx.state.failure.reason, 'unknown');
+  assert.match(ctx.state.failure.outline, /main/);
+  assert.doesNotMatch(JSON.stringify(ctx.state.failure), /private|secret/i);
 });
 
 test('EasyChair 会议列表跳到 /my/welcome，逐会读取 author，忽略同一行的 submissions 链接', async () => {
