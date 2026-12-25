@@ -46,17 +46,33 @@ export async function showReceipts() {
   d.querySelector('[data-list]').textContent = '';
   for (const { id, at, category, issue: localIssue } of receipts) {
     const row = document.createElement('p');
-    const { state, issue } = result[id] || {};
+    const { state, issue, reply } = result[id] || {};
     const number = isIssueNumber(issue) ? issue : localIssue;
     const status = states[state] || (Date.now() - at > 90 * 86400000 ? states.expired : [ '暂时无法查询', 'Unavailable' ]);
     const label = category === 'auto' ? L('反馈','Feedback') : L(...categories[category]);
-    row.textContent = new Date(at).toLocaleDateString() + ' · ' + label + ' · ' + L(...status);
+    row.textContent = new Date(at).toLocaleDateString() + ' · ' + label + ' · ';
+    if (state === 'closed' && typeof reply === 'string' && reply.trim()) {
+      const open = document.createElement('button');
+      open.className = 'sm ghost';
+      open.dataset.reply = '';
+      open.textContent = L(...status);
+      open.onclick = () => showReply(reply);
+      row.append(open);
+    } else row.append(L(...status));
     const sub = document.createElement('div');
     sub.className = 'small';
     sub.innerHTML = isIssueNumber(number) ? issueLink(number) : esc(id);
     row.append(sub);
     d.querySelector('[data-list]').append(row);
   }
+}
+
+function showReply(text) {
+  const d = dialog(L('mituan 的回复', 'Reply from mituan'), `<p class="reply-text"></p>${done()}`);
+  d.classList.add('reply');
+  d.removeAttribute('aria-labelledby'); // 叠在进度列表上，标题 id 重复
+  d.setAttribute('aria-label', L('mituan 的回复', 'Reply from mituan'));
+  d.querySelector('.reply-text').textContent = text;
 }
 
 // 在本机重新编码，文件名、EXIF 和遮住的像素都不会上传
