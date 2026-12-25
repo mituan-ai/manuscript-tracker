@@ -288,8 +288,8 @@ export function toMarkdown(itemsObj) {
       out.push(L(`#### ${i + 1}. ${venue}（${it.manuscriptId || '—'}）`, `#### ${i + 1}. ${venue} (${it.manuscriptId || '—'})`), '```');
       if (it.people?.length) out.push(peopleText(it));
       if (it.submittedAt) out.push(`${fmtDate(it.submittedAt)}: Submitted`);
-      for (const h of it.history || []) out.push(`${fmtDate(h.at)}: ${h.review && h.from === h.status ? reviewChange(h.reviewFrom, h.review) : h.status}${h.initial ? L('（首次记录）', ' (first recorded)') : ''}`);
-      if (it.decidedAt && !(it.history || []).some((h) => fmtDate(h.at) === fmtDate(it.decidedAt))) out.push(`${fmtDate(it.decidedAt)}: ${L('决定日期', 'Decision date')}`);
+      for (const h of it.history || []) out.push(`${fmtDate(h.siteAt ?? h.at)}: ${h.review && h.from === h.status ? reviewChange(h.reviewFrom, h.review) : h.status}${h.initial ? L('（首次记录）', ' (first recorded)') : ''}`);
+      if (it.decidedAt && !(it.history || []).some((h) => fmtDate(h.siteAt ?? h.at) === fmtDate(it.decidedAt))) out.push(`${fmtDate(it.decidedAt)}: ${L('决定日期', 'Decision date')}`);
       const rv = reviewText(it);
       if (rv) out.push(rv);
       out.push('```');
