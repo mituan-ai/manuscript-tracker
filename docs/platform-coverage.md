@@ -62,9 +62,9 @@
 
 还支持 The BMJ、Wolters Kluwer、AMS、SIAM、AGU、ASM、GSA、A&A、Inderscience、Editorial System、Dove Medical Press、Ivyspring（IJMS、Theranostics 等）、PeerJ、Optica、JCI（含 JCI Insight）、TCCT（中国控制会议）、EasyChair、IEEE EDS/IES 会议、SciELO 和 Duke UP。
 
-**测试中**　知网采编平台、玛格泰克、科学出版社 SciCloud、IEICE
+**测试中**　知网采编平台、玛格泰克、科学出版社 SciCloud、IEICE、SPIE
 
-**适配中**　SPIE、cmsworkshops（ICASSP 等）
+**适配中**　cmsworkshops（ICASSP 等）
 
 Sage、Oxford、Cambridge、The BMJ、SciELO 和 Duke UP 限使用 ScholarOne 的期刊。PLOS、Cell Press 和 Wolters Kluwer 限使用 Editorial Manager 的期刊。
 

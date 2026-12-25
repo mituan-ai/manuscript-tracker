@@ -42,9 +42,9 @@
 
 Also supported are The BMJ, Wolters Kluwer, AMS, SIAM, AGU, ASM, GSA, A&A, Inderscience, Editorial System, Dove Medical Press, Ivyspring (including IJMS and Theranostics), PeerJ, Optica, JCI (including JCI Insight), TCCT (Chinese Control Conference), EasyChair, IEEE EDS/IES conferences, SciELO and Duke UP.
 
-**In testing** CNKI submission system (`*.cbpt.cnki.net`), Magtech, Science Press SciCloud and IEICE
+**In testing** CNKI submission system (`*.cbpt.cnki.net`), Magtech, Science Press SciCloud, IEICE and SPIE
 
-**In progress** SPIE and cmsworkshops (including ICASSP)
+**In progress** cmsworkshops (including ICASSP)
 
 ### How to connect
 
