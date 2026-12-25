@@ -64,6 +64,7 @@
     : /^https:\/\/www\.dovepress\.com\//.test(pageUrl.href) ? 'dove'
     : /^https:\/\/(?:www\.)?indersciencesubmissions\.com\//.test(pageUrl.href) ? 'inderscience'
     : pageUrl.origin === 'https://cts.sciencemag.org' && /^\/scc\/?$/.test(pageUrl.pathname) ? 'science'
+    : pageUrl.origin === 'https://prism.optica.org' ? 'optica'
     : pageUrl.origin === 'https://nestor.aanda.org' ? 'nestor'
     : host === 'auth.mdpi.com' ? 'mdpi'
     : isEjp ? 'aip'
@@ -237,6 +238,11 @@
       user: '#pw-login input[name="_username"]', pass: '#pw-login input[type=password][name="_password"]',
       submit: '#pw-login button[type=submit][name="_submit"]', formSelector: 'form#pw-login',
       valid: () => /^\/login\/?$/.test(location.pathname) && !!$('form#pw-login[method=post][action="/login_check"] input[name="_csrf_token"]')?.value,
+    },
+    optica: {
+      user: '#tabs-1 form input[name=UserName]', pass: '#tabs-1 form input[name=Password][type=password]',
+      submit: '#tabs-1 form input[name=Command][value=Login]', formSelector: '#tabs-1 form',
+      valid: () => /^\/Account\/Login\/?$/i.test(location.pathname) && !!$('#tabs-1 form input[name=__RequestVerificationToken]'),
     },
     dove: {
       user: 'form[name=login] input[name=email]', pass: 'form[name=login] input[name=password][type=password]',
@@ -770,6 +776,7 @@
   const authorPage = platform === 'em' ? !challenge && !loginForm && !loginError && emAuthorPage()
     : esKind ? esKind === 'signed-in'
     : platform === 'peerj' ? !loginForm && !loginError && !!$('.isLoggedIn, .dashboard-items, form[action="/manuscripts/new/"]')
+    : platform === 'optica' ? !loginForm && !loginError && !!$('a[href="/Account/LogOff"], #tabs-1 table.queue tbody')
     : doveKind ? doveKind === 'signed-in'
     : indPage ? indPage === 'signed-in'
     : platform === 'nestor' ? !nestorChallenge && [...document.querySelectorAll('.card .card-header h4')].some((h) => textOf(h) === 'To-do list') && !!$('.card ul.list-group')
@@ -778,7 +785,7 @@
   send({ type: 'tracker:hello', platform, loginForm, loginError, authorPage, signedIn,
     ...(platform === 'em' && { challenge, emIdentity: emMode() }) }).then((info) => {
     if (!info) {
-      if (esKind || doveKind || indPage || platform === 'peerj' || platform === 'nestor' || platform === 'easychair' || platform === 'science') delete window.__submissionTracker; // 断开后在当前页重新连接时允许补注入
+      if (esKind || doveKind || indPage || platform === 'peerj' || platform === 'optica' || platform === 'nestor' || platform === 'easychair' || platform === 'science') delete window.__submissionTracker; // 断开后在当前页重新连接时允许补注入
       return;
     }
     role = info.role;
@@ -795,7 +802,7 @@
       return;
     }
     if (platform === 'easychair' && !easychairForm()) return;
-    if ((esKind || doveKind || indPage || platform === 'peerj') && !loginForm) return;
+    if ((esKind || doveKind || indPage || platform === 'peerj' || platform === 'optica') && !loginForm) return;
     if (platform === 'nestor' && (!nestorForm || nestorChallenge)) return;
     capture = info.capture;
     setupCapture();

@@ -96,6 +96,7 @@ const PLATFORM_LABEL = {
   editorialsystem: 'Editorial System',
   peerj: 'PeerJ',
   dove: 'Dove Medical Press',
+  optica: 'Optica Prism',
   science: 'Science',
   aip: PLATFORM_NAME.aip,
   snapp: 'Springer Nature Snapp',
