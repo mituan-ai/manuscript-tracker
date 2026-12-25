@@ -9,7 +9,7 @@ import { isNatureSpd } from '../lib/nature.js';
 import { pagesSummary, pagePlatform } from '../lib/report.js';
 import { classicCode, emOrigins } from '../lib/em-login.js';
 import { isCbpt, scanPage, siteOf, originPattern, NATIVE_HOSTS } from '../lib/scan.js';
-import { MSTRACK, S1_HOST, s1SiteOf, s1Pattern, SESSION_SITES, UNSUPPORTED_SITES, publisherOfPage, platformOrigins, connectionOrigins, sessionSiteOf, esJournal, pxpSite, pxpNeedsGrant, pxpPattern, isSiam, ORCID_PERMISSION, ivyspringJournal, ivyspringHint } from '../lib/hosts.js';
+import { MSTRACK, S1_HOST, s1SiteOf, s1Pattern, SESSION_SITES, UNSUPPORTED_SITES, publisherOfPage, platformOrigins, connectionOrigins, sessionSiteOf, pxpSite, pxpNeedsGrant, pxpPattern, isSiam, ORCID_PERMISSION, ivyspringJournal, ivyspringHint } from '../lib/hosts.js';
 import { ojsSite } from '../lib/ojs.js';
 
 const $ = (s) => document.querySelector(s);
@@ -170,7 +170,8 @@ async function detectHere(s) {
     return;
   }
   const status = (id) => id === 'aip' ? s.sessions.aip?.checks?.[host]?.status : s.platforms[id]?.status;
-  const newJournal = sid === 'editorialsystem' && !s.sessions?.[sid]?.sites.some(([code]) => code === esJournal(tab.url));
+  const journalCode = SESSION_SITES[sid]?.journalFromPage?.(tab.url);
+  const newJournal = journalCode && !s.sessions?.[sid]?.sites.some(([code]) => code === journalCode);
   if (!newJournal && platform && status(platform) === 'parse-error')
     return slim(L('没能读出稿件列表', "Couldn't read the manuscript list"), L(`打开稿件列表后，${reportLink()}`, `Open the manuscript list, then ${reportLink()}`), '!');
   if (host === 'track.authorhub.elsevier.com') return elsevierHere(s, tab.url);

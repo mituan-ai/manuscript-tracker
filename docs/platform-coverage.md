@@ -27,6 +27,7 @@
 | Science | Science 系列 6 刊 | 在 cts.sciencemag.org 点扩展图标连接 | 🔶 登录、草稿列表、记账号和续登 Edge 实测；正式稿件仅离线 |
 | Frontiers | Frontiers 期刊 | 在 My Frontiers 点扩展图标连接 | 🔶 项目接口和登录表单已核实；作者已投稿件无实样 |
 | EasyChair | 使用 EasyChair 的会议 | 在 easychair.org 点扩展图标连接 | 🔶 登录、空列表、超时页 `/account/signin_timeout`、续登 Edge 实测；作者表格参考 #66，非空列表仅离线 |
+| 科学出版社 SciCloud | 中国科学：信息科学、科学通报等 | 在 www.scicloudcenter.com 各刊作者页点扩展图标连接，可填写邮箱和密码续登 | 🔶 真实账号核实登录、菜单、空列表、草稿行和过期跳转；正式稿件和自动续登仅离线（#179） |
 | Editorial System | Psychiatria Polska 等（波兰 editorialsystem.com） | 在各刊作者列表页点扩展图标连接 | 🔶 Edge 真实空账号核实英文版登录、看板计数和四个空列表；非空列表与续登仅离线 |
 | PeerJ | PeerJ 期刊 | 在 peerj.com 点扩展图标连接，记账号并续登 | 🔶 真实账号核实登录、空列表和草稿行；正式稿件和续登仅离线（#142） |
 | Optica Prism | Optica 期刊 | 在 prism.optica.org 点扩展图标连接 | 🔶 真实账号核实登录、空列表和草稿行，正式稿件和续登仅离线（#162） |
@@ -80,7 +81,6 @@ Sage、Oxford、Cambridge、The BMJ、SciELO 和 Duke UP 限使用 ScholarOne �
 | 单刊中文投稿系统 | ebcc.tyut.edu.cn 等 | 适配中 | 先实地认厂商（#134） |
 | SPIE AuthorHub | SPIE 期刊与会议（authorhub.spie.org） | 适配中 | 自建 React 应用，oauth.spie.org 登录、前置 Imperva；有 JSON 接口（#167） |
 | cmsworkshops | cmsworkshops.com | 适配中 | #145 |
-| scicloudcenter | www.scicloudcenter.com | 适配中 | 已请用户在列表页「追踪这些稿件」后再反馈（#179） |
 | HotCRP | 各类会议 | 不对外提 | 通用识别够用 |
 | 微信小程序查询、Hindawi | — | 不对外提 | 扩展接不了；Hindawi 已并入 Wiley |
 

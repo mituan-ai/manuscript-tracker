@@ -94,6 +94,7 @@ const PLATFORM_LABEL = {
   ies: 'IEEE IES',
   inderscience: 'Inderscience',
   editorialsystem: 'Editorial System',
+  scicloud: 'SciCloud',
   peerj: 'PeerJ',
   dove: 'Dove Medical Press',
   optica: 'Optica Prism',

@@ -425,6 +425,7 @@ const SESSION_CRED = {
   acs: 'ACS ID',
   inderscience: L('用户名', 'Username'),
   editorialsystem: L('邮箱', 'Email'),
+  scicloud: L('邮箱', 'Email'),
   peerj: L('邮箱', 'Email'),
   dove: L('用户名或邮箱', 'Username or email'),
   optica: L('邮箱', 'Email'),
@@ -921,7 +922,7 @@ function renderSession(blk, id, family) {
   const sessionOn = ejp ? ejp.connected : !!session;
   const missing = ejp && ejp.checks.find((c) => c.status === 'need-credential')?.site;
   const site = missing || L(...SESSION_SITES[id].site);
-  const journals = id === 'editorialsystem' ? session?.journals : ejp && sessionOn ? ejp.journals : null;
+  const journals = SESSION_SITES[id].journalFromPage ? session?.journals : ejp && sessionOn ? ejp.journals : null;
   const granted = ejp && family !== 'aip' ? !missing : !!state.granted?.[id];
   const canSave = !!SESSION_CRED[id] && (!ejp || family === 'aip' || ejp.sites.length);
   const c = canSave && (!ejp || family === 'aip') && state.creds.creds[id];
