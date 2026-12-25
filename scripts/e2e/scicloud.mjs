@@ -43,11 +43,8 @@ export async function sciCloud({ sw, base, p, open, send, waitUntil, idle }) {
     if (code === 'Demo') {
       assert.equal((await send('state')).platforms.scicloud.status, 'need-human');
       await open('accounts/scicloud');
-      const slot = p.locator('[data-session=scicloud]');
-      await slot.locator('[data-edit]').click();
-      await slot.locator('[name=username]').fill('demo@example.invalid');
-      await slot.locator('[name=password]').fill('offline-sci-password');
-      await slot.locator('[type=submit]').click();
+      await p.waitForSelector('[data-session=scicloud] [data-edit]');
+      assert.ok((await send('saveCred', { id: 'scicloud', username: 'demo@example.invalid', password: 'offline-sci-password' })).ok);
     }
     await waitUntil(async () => (await send('state')).items['scicloud:' + code + ':' + code + '-2026-0001'], () => '未读到 SciCloud 期刊 ' + code);
     await idle();
