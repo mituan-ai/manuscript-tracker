@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# 开发用：把扩展复制到 Windows 目录，供 Edge / Chrome「加载解压缩的扩展」测试（WSL 下运行）。用户从扩展商店安装。
-# 用法：npm run deploy            → 复制到 %USERPROFILE%\Extensions\submission-tracker
+# 开发用：在 WSL 同步开发版，随后在专用 Windows Chrome 里用 ext-page.mjs 重载。
+# 用法：npm run deploy            → 复制到 %USERPROFILE%\Extensions\mituan-dev
 #       npm run deploy -- <目录>  → 复制到指定目录
 set -euo pipefail
 SRC="$(cd "$(dirname "$0")/.." && pwd)"
@@ -8,7 +8,7 @@ if [ $# -ge 1 ]; then
   DEST="$1"
 else
   WINHOME="$(wslpath "$(cmd.exe /c 'echo %USERPROFILE%' 2>/dev/null | tr -d '\r')")"
-  DEST="$WINHOME/Extensions/submission-tracker"
+  DEST="$WINHOME/Extensions/mituan-dev"
 fi
 mkdir -p "$DEST"
 DEST="$(realpath "$DEST")"
@@ -29,5 +29,11 @@ files="$(bash scripts/package.sh --files)"
 mapfile -t files <<< "$files"
 rsync -a --delete -- "${files[@]}" "$DEST/"
 echo "已复制到：$(wslpath -w "$DEST" 2>/dev/null || echo "$DEST")"
-echo "开发用。首次：edge://extensions → 打开「开发人员模式」→「加载解压缩的扩展」→ 选择上面的目录"
-echo "之后更新：再运行一次本命令，然后在 edge://extensions 里点这个扩展的「重新加载」"
+if [ "$#" -eq 0 ]; then
+  echo '在专用 Chrome（127.0.0.1:9222）重载开发版，请运行 npm run e2e:reload，或用 ext-page.mjs 执行以下命令'
+  cat <<'CMD'
+node "$HOME/.orca/bots/bot/skills/agent-chrome/ext-page.mjs" 'new Promise(r => chrome.developerPrivate.reload("dohmncmimffpejlgnfellofohdnngppm", {failQuietly:false}, () => r(chrome.runtime.lastError?.message || "reloaded")))'
+CMD
+else
+  echo '专用 Chrome 只加载 Extensions\mituan-dev。若复制到该目录，请运行 npm run e2e:reload 重载开发版。'
+fi
