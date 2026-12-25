@@ -515,15 +515,18 @@ const LOGOS = {
   ieee: '-0.3 -0.3 61.91 17', elsevier: '0 0 600 91.37', 'springer-nature': '0 0 175 17', wiley: '0 0 680 144',
   mdpi: '0 0 598.7 394.9', 'taylor-francis': '-2.2 339.1 202.2 36.61', acs: '0 0 127 32', science: '0 0 185 51',
   pnas: '0 0 280.3 103.61', frontiers: '0 0 2811 590', aip: '10 1 171 46', aps: '9 28 405 210',
-  iop: '0 0 346 54', siam: '0 0 350 46', agu: '-0.1 -0.1 758.5 150.2', ams: '0 0 300 68.01', asm: '0 0 1236.1 402.98',
-  gsa: '0 0 200 35', aa: '0 0 180 65', inderscience: '96 53 263.5 23.5', ifac: '35 2 235 106', sage: '0 0 117.83 40.58',
+  // SIAM、AMS、IFAC 只取图形和缩写（裁掉长副标题），GSA 只取图形、旁边写缩写
+  iop: '0 0 346 54', siam: '0 0 145 46', agu: '-0.1 -0.1 758.5 150.2', ams: '0 0 141 68.01', asm: '0 0 1236.1 402.98',
+  gsa: '0 0 34.5 35', aa: '0 0 180 65', inderscience: '96 53 263.5 23.5', ifac: '35 2 235 71', sage: '0 0 117.83 40.58',
   oxford: '0 0 254.7 71.8', cambridge: '0 0 180 31', plos: '0 0 300 54.05', 'cell-press': '0 0 165 32',
   'wolters-kluwer': '0 0 214 34', optica: '0 0 1000 150', spie: '0 0 95.305 27.22',
-  easychair: 'png', 'the-bmj': 'png', dove: 'png', editorialsystem: 'png', scicloud: 'png', magtech: 'png', cnki: 'mask',
+  easychair: 'png', openreview: 'png', 'the-bmj': 'png', dove: 'png', editorialsystem: 'png', scicloud: 'png', magtech: 'png', cnki: 'mask',
 };
 /** 不是出版社主卡的平台和添加步骤格用哪个 Logo。 */
 const LOGO_OF = { nestor: 'aa', paperplaza: 'ifac', journalx: 'magtech' };
 const logoOf = (id, f) => f?.logo || LOGO_OF[id] || (LOGOS[id] ? id : '');
+/** 只用图形标志的，旁边写缩写。 */
+const LOGO_TEXT = { gsa: 'GSA' };
 function logoHtml(logo, name) {
   const kind = LOGOS[logo];
   const cls = `pub-logo pub-logo--${logo}`;
@@ -531,7 +534,9 @@ function logoHtml(logo, name) {
     : kind === 'mask' ? `<span class="${cls} pub-mask" style="--src:url(publishers/${logo}.png)"></span>`
     : `<svg class="${cls}" viewBox="${kind}" aria-hidden="true"><use href="publishers/${logo}.svg#logo"/></svg>`;
   // 玛格泰克只有图形标志，名字照常显示
-  return logo === 'magtech' ? `${mark}<span>${esc(name)}</span>` : `${mark}<span class="vh">${esc(name)}</span>`;
+  if (logo === 'magtech') return `${mark}<span>${esc(name)}</span>`;
+  const abbr = LOGO_TEXT[logo] ? `<span class="logo-text" aria-hidden="true">${LOGO_TEXT[logo]}</span>` : '';
+  return `${mark}${abbr}<span class="vh">${esc(name)}</span>`;
 }
 
 /** 接入块的小标题：一张卡里有几种接入方式时，说清楚这一块是什么。 */
@@ -565,11 +570,13 @@ const accountRows = [...FAMILIES, orcid];
 const chevron = '<svg class="chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 5.75 8 10.25 12.5 5.75"/></svg>';
 const conferenceNames = (names) => names.join(' · ');
 /** 格子上写会议名时，悬停显示投稿系统名；OpenReview 悬停列出常见会议。 */
-const TILE_TITLE = { openreview: 'ICLR · NeurIPS · ICML · TMLR' };
+/** 对外「测试中」的平台：格子上不加字，悬停写全称和「测试中」。 */
+const TESTING = new Set(['scicloud', 'ieice', 'spie', 'cnki']);
+const tileTitle = (id, name) => id === 'openreview' ? 'ICLR · NeurIPS · ICML · TMLR' : TESTING.has(id) ? `${name} · ${L('测试中', 'in testing')}` : name;
 
 /** 只说怎么添加的格子（ADD_GUIDES）：点开是一句添加方法。 */
 const guideHtml = (id, g) => `<div class="fam guide" data-family="${id}">
-  <div class="summary"><button class="platform-row" type="button" data-expand aria-expanded="false" aria-controls="details-${id}" title="${esc(g.name)}">
+  <div class="summary"><button class="platform-row" type="button" data-expand aria-expanded="false" aria-controls="details-${id}" title="${esc(tileTitle(id, g.name))}">
     <span class="platform-name">${logoHtml(logoOf(id), g.name)}</span></button></div>
   <div class="disclosure" id="details-${id}" inert><div class="body"><div class="body-content"><p class="guide-how">${esc(g.how)}</p></div></div></div>
 </div>`;
@@ -806,7 +813,7 @@ function renderAccounts() {
     if (fam.conferences) {
       $('.platform-name', card).textContent = connected ? fam.name : conferenceNames(fam.conferences);
       $('[data-expand]', card).title = connected ? '' : fam.name;
-    } else if (TILE_TITLE[fam.id]) $('[data-expand]', card).title = connected ? '' : TILE_TITLE[fam.id];
+    } else $('[data-expand]', card).title = connected ? '' : tileTitle(fam.id, fam.name);
     $('[data-count]', card).textContent = count ? L(`${count} 篇`, `${count} paper${count === 1 ? '' : 's'}`) : '';
     const reason = $('[data-reason]', card);
     reason.classList.toggle('warn', !!issue && issue.level !== 'action');

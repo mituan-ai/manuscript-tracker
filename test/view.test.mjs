@@ -132,6 +132,7 @@ test('界面语言：L 立即取当前语言，B 存两种、loc 显示时再取
   assert.equal(STAGES.reviewing.label, '审稿中');
   assert.equal(STAGES.expired.label, '已结束');
   assert.equal(familyById('other-publishers').name, '其他出版社');
+  assert.equal(familyById('other-sites').name, '其他投稿网站');
   assert.equal(FILTERS.active.label, '进行中');
   assert.deepEqual(Object.values(ENDED_FILTERS).map((f) => f.label), ['全部', '录用', '拒稿']);
   assert.equal(ACCOUNT_LABEL.scholarone, 'ScholarOne 账号');
@@ -142,6 +143,7 @@ test('界面语言：L 立即取当前语言，B 存两种、loc 显示时再取
   assert.equal(STAGES.reviewing.label, 'In review');
   assert.equal(STAGES.expired.label, 'Ended');
   assert.equal(familyById('other-publishers').name, 'Other publishers');
+  assert.equal(familyById('other-sites').name, 'Other sites');
   assert.equal(FILTERS.active.label, 'In progress');
   assert.deepEqual(Object.values(ENDED_FILTERS).map((f) => f.label), ['All', 'Accepted', 'Rejected']);
   assert.equal(ACCOUNT_LABEL.scholarone, 'ScholarOne account');

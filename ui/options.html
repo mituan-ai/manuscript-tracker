@@ -116,7 +116,7 @@
     /* 把行距放在格子上，折叠到零高的详情不占行距。 */
     .tiles .summary, .tiles .shortcut { margin-bottom: 8px; }
     .tiles .fam { display: contents; }
-    .tiles .platform-row { height: 40px; padding-inline: 5px; border-color: var(--line-strong); border-radius: 6px; }
+    .tiles .platform-row { display: flex; height: 40px; padding-inline: 5px; border-color: var(--line-strong); border-radius: 6px; }
     .tiles .platform-row:hover, .tiles .platform-row[aria-expanded="true"] { background: var(--hover); border-color: var(--accent-text); }
     .tiles .platform-name { justify-content: center; font-size: 13px; text-wrap: balance; text-align: center; }
     .tiles .summary .chevron { display: none; }
@@ -142,17 +142,18 @@
     .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
     .pub-logo { display: block; flex: none; width: auto; height: 20px; max-width: 100%; }
     .pub-mask { aspect-ratio: 190 / 45; background: var(--text); mask: var(--src) center / contain no-repeat; }
-    .platform-name:has(.pub-logo--magtech) { gap: 6px; }
+    .platform-name:has(.pub-logo--magtech), .platform-name:has(.logo-text) { gap: 6px; }
+    .logo-text { font: 600 17px/1 var(--serif); letter-spacing: .04em; color: var(--logo-ink, #422862); }
     .pub-logo--elsevier { height: 14px; } .pub-logo--science { height: 15px; } .pub-logo--wiley { height: 16px; }
     .pub-logo--frontiers { height: 19px; } .pub-logo--ieee { height: 21px; } .pub-logo--springer-nature { height: 13px; }
     .pub-logo--mdpi { height: 26px; } .pub-logo--taylor-francis { height: 25px; } .pub-logo--acs { height: 17px; }
     .pub-logo--pnas { height: 22px; } .pub-logo--aip { height: 22px; --logo-ink: var(--text); } .pub-logo--aps { height: 23px; }
-    .pub-logo--iop { height: 15px; } .pub-logo--siam { height: 19px; } .pub-logo--agu { height: 22px; } .pub-logo--ams { height: 27px; }
-    .pub-logo--asm { height: 21px; } .pub-logo--gsa { height: 23px; } .pub-logo--aa { height: 26px; } .pub-logo--inderscience { height: 9.5px; }
-    .pub-logo--ifac { height: 32px; } .pub-logo--sage { height: 20px; } .pub-logo--oxford { height: 24px; } .pub-logo--cambridge { height: 19px; }
+    .pub-logo--iop { height: 15px; } .pub-logo--siam { height: 21px; } .pub-logo--agu { height: 22px; } .pub-logo--ams { height: 31px; }
+    .pub-logo--asm { height: 21px; } .pub-logo--gsa { height: 24px; } .pub-logo--aa { height: 34px; } .pub-logo--inderscience { height: 9.5px; }
+    .pub-logo--ifac { height: 22px; --logo-ink: #204394; } /* 白字压在蓝底上，暗色也保留原色 */ .pub-logo--sage { height: 20px; } .pub-logo--oxford { height: 24px; } .pub-logo--cambridge { height: 19px; }
     .pub-logo--plos { height: 21px; } .pub-logo--cell-press { height: 16px; --logo-ink: var(--text); } /* 原图为白色 */
     .pub-logo--wolters-kluwer { height: 19px; } .pub-logo--optica { height: 13px; } .pub-logo--spie { height: 16px; }
-    .pub-logo--easychair { height: 30px; } .pub-logo--the-bmj { height: 28px; } .pub-logo--dove { height: 25px; }
+    .pub-logo--easychair { height: 30px; } .pub-logo--openreview { height: 34px; border-radius: 3px; } .pub-logo--the-bmj { height: 28px; } .pub-logo--dove { height: 25px; }
     .pub-logo--editorialsystem { height: 24px; } .pub-logo--scicloud { height: 16px; } .pub-logo--cnki { height: 24px; } .pub-logo--magtech { height: 16px; }
     .picks svg.pub-logo { height: 28px; }
     .picks svg.pub-logo--springer-nature { height: 18px; }
@@ -162,7 +163,14 @@
     .picks svg.pub-logo--pnas, .picks svg.pub-logo--aip { height: 33px; }
     :root[data-theme="dark"] { --logo-ink: var(--text); --logo-filter: invert(1) hue-rotate(180deg) brightness(1.5); }
     @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --logo-ink: var(--text); --logo-filter: invert(1) hue-rotate(180deg) brightness(1.5); } }
-    :is(.pub-logo--easychair, .pub-logo--dove, .pub-logo--editorialsystem, .pub-logo--scicloud) { filter: var(--logo-filter, none); }
+    :is(.pub-logo--editorialsystem, .pub-logo--scicloud) { filter: var(--logo-filter, none); }
+    /* EasyChair 的黑字、Dove 的深蓝字：暗色主题换成预先改成文字色的版本 */
+    :root[data-theme="dark"] .pub-logo--easychair { content: url(publishers/easychair-dark.png); }
+    :root[data-theme="dark"] .pub-logo--dove { content: url(publishers/dove-dark.png); }
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) .pub-logo--easychair { content: url(publishers/easychair-dark.png); }
+      :root:not([data-theme="light"]) .pub-logo--dove { content: url(publishers/dove-dark.png); }
+    }
     /* 接入块：一张卡里的几种接入方式。已连接的卡只显示在用的块，点「添加其他接入方式」再显示其余的 */
     .blk { display: grid; gap: 8px; }
     .blk-title { font-size: 12.5px; font-weight: 600; color: var(--muted); }
@@ -233,7 +241,6 @@
       .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 6px; }
       .tiles .summary, .tiles .shortcut { margin-bottom: 6px; }
       .tiles .platform-name { font-size: 12px; }
-      #conferences .platform-name { font-weight: 500; letter-spacing: -.02em; }
       .fam .found { gap: 8px; }
     }
 
