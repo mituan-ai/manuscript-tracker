@@ -94,6 +94,7 @@ const PLATFORM_LABEL = {
   ies: 'IEEE IES',
   inderscience: 'Inderscience',
   editorialsystem: 'Editorial System',
+  peerj: 'PeerJ',
   dove: 'Dove Medical Press',
   science: 'Science',
   aip: PLATFORM_NAME.aip,

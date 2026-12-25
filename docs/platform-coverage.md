@@ -28,6 +28,7 @@
 | Frontiers | Frontiers 期刊 | 在 My Frontiers 点扩展图标连接 | 🔶 项目接口和登录表单已核实；作者已投稿件无实样 |
 | EasyChair | 使用 EasyChair 的会议 | 在 easychair.org 点扩展图标连接 | 🔶 登录、空列表、超时页 `/account/signin_timeout`、续登 Edge 实测；作者表格参考 #66，非空列表仅离线 |
 | Editorial System | Psychiatria Polska 等（波兰 editorialsystem.com） | 在各刊作者列表页点扩展图标连接 | 🔶 Edge 真实空账号核实英文版登录、看板计数和四个空列表；非空列表与续登仅离线 |
+| PeerJ | PeerJ 期刊 | 在 peerj.com 点扩展图标连接，记账号并续登 | 🔶 真实账号核实登录、空列表和草稿行；正式稿件和续登仅离线（#142） |
 | Dove Medical Press | Dove 期刊 | 在稿件状态页点扩展图标连接 | 🔶 空列表、登录、过期跳转 Edge 实测；非空列表、续登仅离线 |
 | Inderscience Submissions | Inderscience 期刊 | 在投稿网站点扩展图标连接 | 🔶 登录、空列表、草稿行、跳裸域后续登 Edge 实测；正式稿件仅离线 |
 | A&A NESTOR | Astronomy & Astrophysics | 在 nestor.aanda.org 点扩展图标连接 | ⚠️ 登录、续登、空看板和草稿行已核实；正式稿件按[作者指南](https://doc.nestor-edp.org/books/user-guide/page/what-is-the-status-of-my-article)模拟 |
@@ -77,7 +78,6 @@ Sage、Oxford、Cambridge、The BMJ、SciELO 和 Duke UP 限使用 ScholarOne �
 | 单刊中文投稿系统 | ebcc.tyut.edu.cn 等 | 适配中 | 先实地认厂商（#134） |
 | Optica Prism | Optica 期刊（prism.optica.org） | 适配中 | 新投稿系统（#162） |
 | SPIE AuthorHub | SPIE 期刊与会议（authorhub.spie.org） | 适配中 | 自建 React 应用，oauth.spie.org 登录、前置 Imperva；有 JSON 接口（#167） |
-| PeerJ | PeerJ 期刊 | 适配中 | #142 |
 | JCI / JCI Insight | The Journal of Clinical Investigation 系列 | 适配中 | #140 |
 | cmsworkshops | cmsworkshops.com | 适配中 | #145 |
 | scicloudcenter | www.scicloudcenter.com | 适配中 | 已请用户在列表页「追踪这些稿件」后再反馈（#179） |
@@ -114,6 +114,7 @@ Sage、Oxford、Cambridge、The BMJ、SciELO 和 Duke UP 限使用 ScholarOne �
 - **Frontiers**（`adapters/frontiers.js`）：需要 `myfrontiers`、`ebhub-api`、`www` 三个子域；读 `GET /v2/projects` 只收 `authoring`。登录接口返回 HTTP 412 且 Code 为 6 表示密码错误。
 - **EasyChair**（`adapters/easychair.js`）：从 `/my/conferences` 选作者身份会议，读 `/conferences/overview`。行颜色不代表决定。
 - **Editorial System**（`adapters/editorialsystem.js`）：账号跨刊通用（见[注册提示](https://www.editorialsystem.com/ppen/register/)），看板和稿号按刊独立。按 `/<刊>/dashboard/` 栏目计数，只查非空的四个作者列表（`/<刊>/author/` 下 `sent/`、`final/`、`coauthored/`、`withdrawn/`）。**栏目名只认英文**（`lib/hosts.js` 的 `ES_LISTS`），波兰语等界面会报「未认出作者页面」。空列表可能没有 `(0)`。退修列表只有退修日和截止日，没有投稿日。
+- **PeerJ**（`adapters/peerj.js`）：独立于 T&F 门户。读 `/api/v2/articles`，按 `hydra:totalItems` 核对后排除 `currentRevision.status` 为 `new` 的草稿。列表 404 时再查 `/api/users/me/`，401 才判过期。按 `statusLabel` 完整文本归类，大小修、接收和拒稿的含义参考 [PeerJ 审稿流程研究第 8 页](https://peerj.com/articles/11999.pdf#page=8)，正式稿标签尚未实测。
 - **Dove Medical Press**（`adapters/dove.js`、`lib/dove.js`）：跨刊读 `script_status.php`，按页面总数核对。稿号只从撤稿按钮上取，绝不跟随操作链接。按[完整状态码](https://www.dovepress.com/author-guidelines/submission-status)归类，Rejected 组中注明 Withdrawn 的算已撤回。标题在左列链接里，表格是相邻单元格成对的字段。自动登录只提交到本站 `login.php`。
 - **Ivyspring**（`adapters/web.js`、`lib/extract.js`）：#160 截图里 `valid` 伴随 `Received on`，只确认已投稿。其余阶段参考 [IJMS 投稿说明](https://medsci.org/ms/submit?submissiontype=new)、[出版伦理](https://medsci.org/ms/ethics)和 [Journal of Cancer 论文题录](https://jcancer.org/v09p2571.htm)中的收稿、审稿、修回、拒稿、撤稿、接收和出版流程。未见状态码表，仅匹配明确的完整英文词组，其他保留 unknown。
 - **Inderscience**（`adapters/inderscience.js`）：没有会话时常跳到不带 www 的裸域登录，两个主机各有会话，所以要两个权限，登录后用 www 的 `/track/index.php?mode=c` 确认。有 Imperva 验证。

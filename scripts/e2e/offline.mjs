@@ -10,6 +10,7 @@ import { readNotes } from '../../adapters/openreview.js';
 import { readDashboard } from '../../adapters/tandf.js';
 import { naturePage } from '../../test/nature-page.mjs';
 import { authorPage, revision, site as cbptSite, submitted } from '../../test/cbpt-page.mjs';
+import { peerj } from './peerj.mjs';
 import { dove } from './dove.mjs';
 import { editorialSystem } from './editorialsystem.mjs';
 import { accountUI, manualOwners, scholarDiscovery, scholarDots } from './accounts.mjs';
@@ -32,7 +33,7 @@ function browserPath() {
   }
   throw new Error('请安装 Chrome for Testing 或设置 CHROME_BIN');
 }
-// 在一次性副本里预授 ACS、Frontiers、EasyChair、Inderscience、Editorial System、Dove、Science 和 CONNECT 权限，让浏览器实际注入登录脚本、分发带网址的标签页事件。
+// 在一次性副本里预授 ACS、Frontiers、EasyChair、Inderscience、Editorial System、Dove、PeerJ、Science 和 CONNECT 权限，让浏览器实际注入登录脚本、分发带网址的标签页事件。
 const extension = mkdtempSync(join(tmpdir(), 'tracker-offline-'));
 let ctx;
 try {
@@ -44,7 +45,7 @@ try {
   const inderscienceOrigins = ['https://www.indersciencesubmissions.com/*', 'https://indersciencesubmissions.com/*'];
   manifest.host_permissions.push(...frontiersOrigins, 'https://easychair.org/*', ...inderscienceOrigins);
   manifest.host_permissions.push('https://cts.sciencemag.org/*', 'https://www.editorialsystem.com/*');
-  manifest.host_permissions.push('https://journals.example/*', 'https://www.dovepress.com/*');
+  manifest.host_permissions.push('https://journals.example/*', 'https://www.dovepress.com/*', 'https://peerj.com/*');
   manifest.host_permissions.push('https://' + cbptSite + '/*');
   writeFileSync(join(extension, 'manifest.json'), JSON.stringify(manifest));
   const launch = () => chromium.launchPersistentContext('', {
@@ -825,6 +826,7 @@ try {
   }
 
   await editorialSystem({ ctx, sw, base, p, open, send, waitUntil, idle });
+  await peerj({ ctx, sw, open, send, waitUntil, idle });
   await dove({ ctx, sw, base, p, open, send, waitUntil, idle });
 
   // Conferences Community：在 IES 直接保存账号，EDS 从弹窗借用已有会话。

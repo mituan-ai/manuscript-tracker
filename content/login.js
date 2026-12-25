@@ -59,6 +59,7 @@
     : location.origin === 'https://login.acs.org' && /^\/u\/login\/?$/.test(location.pathname) ? 'acs'
     : pageUrl.origin === 'https://www.frontiersin.org' && /^\/people\/login\/?$/.test(pageUrl.pathname) ? 'frontiers'
     : /^https:\/\/www\.editorialsystem\.com\/[a-z0-9][\w-]{0,63}\//.test(pageUrl.href) ? 'editorialsystem'
+    : pageUrl.origin === 'https://peerj.com' ? 'peerj'
     : pageUrl.origin === 'https://easychair.org' ? 'easychair'
     : /^https:\/\/www\.dovepress\.com\//.test(pageUrl.href) ? 'dove'
     : /^https:\/\/(?:www\.)?indersciencesubmissions\.com\//.test(pageUrl.href) ? 'inderscience'
@@ -231,6 +232,11 @@
       user: '#loginForm input[name=email]', pass: '#loginForm input[name=password][type=password]',
       submit: 'a[onclick*="loginForm"], #loginForm input[type=image], #loginForm [type=submit]', formSelector: '#loginForm',
       valid: esForm, worker: workerEditorialSystem,
+    },
+    peerj: {
+      user: '#pw-login input[name="_username"]', pass: '#pw-login input[type=password][name="_password"]',
+      submit: '#pw-login button[type=submit][name="_submit"]', formSelector: 'form#pw-login',
+      valid: () => /^\/login\/?$/.test(location.pathname) && !!$('form#pw-login[method=post][action="/login_check"] input[name="_csrf_token"]')?.value,
     },
     dove: {
       user: 'form[name=login] input[name=email]', pass: 'form[name=login] input[name=password][type=password]',
@@ -737,6 +743,7 @@
     login.querySelector(FORMS.nestor.submit) && new URL(login.getAttribute('action') || location.href, location.href).origin === pageUrl.origin;
   // ORCID 的登录表单晚于页面出现：看网址
   const loginForm = esKind ? esKind === 'login' || (esKind === 'rejected' && esForm())
+    : platform === 'peerj' ? !!$('form#pw-login')
     : doveKind ? doveKind === 'login' || (doveKind === 'rejected' && doveForm())
     : indPage ? indPage === 'login' || (indPage === 'rejected' && inderscienceForm())
     : platform === 'orcid' ? location.pathname.startsWith('/signin') : [...document.querySelectorAll('input[type=password]')].some((el) => el.offsetParent || el.getClientRects().length);
@@ -762,6 +769,7 @@
   if (journal && !classicLogin && loginForm && !loginError && !challenge) return;
   const authorPage = platform === 'em' ? !challenge && !loginForm && !loginError && emAuthorPage()
     : esKind ? esKind === 'signed-in'
+    : platform === 'peerj' ? !loginForm && !loginError && !!$('.isLoggedIn, .dashboard-items, form[action="/manuscripts/new/"]')
     : doveKind ? doveKind === 'signed-in'
     : indPage ? indPage === 'signed-in'
     : platform === 'nestor' ? !nestorChallenge && [...document.querySelectorAll('.card .card-header h4')].some((h) => textOf(h) === 'To-do list') && !!$('.card ul.list-group')
@@ -770,7 +778,7 @@
   send({ type: 'tracker:hello', platform, loginForm, loginError, authorPage, signedIn,
     ...(platform === 'em' && { challenge, emIdentity: emMode() }) }).then((info) => {
     if (!info) {
-      if (esKind || doveKind || indPage || platform === 'nestor' || platform === 'easychair' || platform === 'science') delete window.__submissionTracker; // 断开后在当前页重新连接时允许补注入
+      if (esKind || doveKind || indPage || platform === 'peerj' || platform === 'nestor' || platform === 'easychair' || platform === 'science') delete window.__submissionTracker; // 断开后在当前页重新连接时允许补注入
       return;
     }
     role = info.role;
@@ -787,7 +795,7 @@
       return;
     }
     if (platform === 'easychair' && !easychairForm()) return;
-    if ((esKind || doveKind || indPage) && !loginForm) return;
+    if ((esKind || doveKind || indPage || platform === 'peerj') && !loginForm) return;
     if (platform === 'nestor' && (!nestorForm || nestorChallenge)) return;
     capture = info.capture;
     setupCapture();

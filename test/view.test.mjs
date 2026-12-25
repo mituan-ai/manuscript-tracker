@@ -145,7 +145,7 @@ test('界面语言：L 立即取当前语言，B 存两种、loc 显示时再取
   assert.equal(FILTERS.active.label, 'In progress');
   assert.deepEqual(Object.values(ENDED_FILTERS).map((f) => f.label), ['All', 'Accepted', 'Rejected']);
   assert.equal(ACCOUNT_LABEL.scholarone, 'ScholarOne account');
-  assert.deepEqual(Object.keys(ACCOUNT_LABEL), ['scholarone', 'rex', 'paperplaza', 'css', 'ras', 'tcct', 'elsevier', 'emsubmit', 'iop', 'aps', 'ams', 'ieice', 'mdpi', 'wiley', 'aip', 'snapp', 'tandf', 'acs', 'openreview', 'nestor', 'frontiers', 'easychair', 'eds', 'ies', 'inderscience', 'editorialsystem', 'dove', 'science', 'web']);
+  assert.deepEqual(Object.keys(ACCOUNT_LABEL), ['scholarone', 'rex', 'paperplaza', 'css', 'ras', 'tcct', 'elsevier', 'emsubmit', 'iop', 'aps', 'ams', 'ieice', 'mdpi', 'wiley', 'aip', 'snapp', 'tandf', 'acs', 'openreview', 'nestor', 'frontiers', 'easychair', 'eds', 'ies', 'inderscience', 'editorialsystem', 'peerj', 'dove', 'science', 'web']);
 });
 
 test('需要登录：平台已经说明了原因时，标题只写期刊类型，不重复「登录」', () => {
@@ -173,7 +173,7 @@ test('账号分组：按出版社，网站和 ScholarOne 期刊按归属分卡',
   assert.deepEqual(FAMILIES.filter((f) => f.main).map((f) => f.id),
     ['ieee', 'elsevier', 'springer-nature', 'science', 'frontiers', 'wiley', 'mdpi', 'tandf', 'acs', 'pnas', 'aip', 'aps']);
   assert.deepEqual(FAMILIES.filter((f) => !f.main).map((f) => f.id),
-    ['openreview', 'other-publishers', 'iop', 'ams', 'ieice', 'siam', 'agu', 'asm', 'gsa', 'nestor', 'inderscience', 'editorialsystem', 'dove', 'easychair', 'confcomm', 'paperplaza', 'tcct', 'other-sites']);
+    ['openreview', 'other-publishers', 'iop', 'ams', 'ieice', 'siam', 'agu', 'asm', 'gsa', 'nestor', 'inderscience', 'editorialsystem', 'peerj', 'dove', 'easychair', 'confcomm', 'paperplaza', 'tcct', 'other-sites']);
   for (const [id, family] of Object.entries({ springer: 'springer-nature', snapp: 'springer-nature', papercept: 'ieee',
     css: 'ieee', ras: 'ieee', societies: 'paperplaza', ifac: 'paperplaza', other: 'other-sites', emsubmit: 'elsevier' }))
     assert.equal(familyById(id).id, family);
@@ -240,13 +240,13 @@ test('网站、ScholarOne 期刊只能归到有对应接入块的卡；问题提
 });
 
 test('防遗漏：每个查询平台都有主卡，每个接入块都能找到，旧链接都能跳到现在的卡', () => {
-  const adapters = ['rex', 'scholarone', 'paperplaza', 'css', 'ras', 'tcct', 'elsevier', 'emsubmit', 'iop', 'aps', 'ams', 'ieice', 'mdpi', 'wiley', 'aip', 'snapp', 'tandf', 'acs', 'openreview', 'nestor', 'frontiers', 'easychair', 'eds', 'ies', 'inderscience', 'editorialsystem', 'dove', 'science', 'web'];
+  const adapters = ['rex', 'scholarone', 'paperplaza', 'css', 'ras', 'tcct', 'elsevier', 'emsubmit', 'iop', 'aps', 'ams', 'ieice', 'mdpi', 'wiley', 'aip', 'snapp', 'tandf', 'acs', 'openreview', 'nestor', 'frontiers', 'easychair', 'eds', 'ies', 'inderscience', 'editorialsystem', 'peerj', 'dove', 'science', 'web'];
   for (const a of adapters) assert.ok(FAMILIES.some((f) => f.adapters.includes(a)), a);
   assert.deepEqual(Object.keys(ACCOUNT_LABEL).sort(), [...adapters].sort());
   assert.deepEqual(Object.keys(PLATFORM_NAME).sort(), [...adapters].sort());
   // 每个平台都在某张卡的接入块里能连上（ScholarOne 账号、IEEE 账号、PaperCept 在 IEEE 卡；网站在多张卡里）
   const blocks = FAMILIES.flatMap((f) => f.blocks);
-  const reach = { rex: 'cred:ieee', scholarone: 'cred:scholarone', css: 'papercept', ras: 'papercept', paperplaza: 'cred:paperplaza', tcct: 'cred:tcct', elsevier: 'ids:elsevier', emsubmit: 'session:emsubmit', iop: 'ids:iop', aps: 'ids:aps', ams: 'ids:ams', ieice: 'ids:ieice', mdpi: 'session:mdpi', wiley: 'session:wiley', aip: 'session:aip', snapp: 'session:snapp', tandf: 'session:tandf', acs: 'session:acs', openreview: 'session:openreview', nestor: 'session:nestor', frontiers: 'session:frontiers', easychair: 'session:easychair', eds: 'session:eds', ies: 'session:ies', inderscience: 'session:inderscience', editorialsystem: 'session:editorialsystem', dove: 'session:dove', science: 'session:science', web: 'web' };
+  const reach = { rex: 'cred:ieee', scholarone: 'cred:scholarone', css: 'papercept', ras: 'papercept', paperplaza: 'cred:paperplaza', tcct: 'cred:tcct', elsevier: 'ids:elsevier', emsubmit: 'session:emsubmit', iop: 'ids:iop', aps: 'ids:aps', ams: 'ids:ams', ieice: 'ids:ieice', mdpi: 'session:mdpi', wiley: 'session:wiley', aip: 'session:aip', snapp: 'session:snapp', tandf: 'session:tandf', acs: 'session:acs', openreview: 'session:openreview', nestor: 'session:nestor', frontiers: 'session:frontiers', easychair: 'session:easychair', eds: 'session:eds', ies: 'session:ies', inderscience: 'session:inderscience', editorialsystem: 'session:editorialsystem', peerj: 'session:peerj', dove: 'session:dove', science: 'session:science', web: 'web' };
   for (const a of adapters) assert.ok(blocks.includes(reach[a]), a);
   for (const old of ['springer', 'snapp', 'aip', 'iop', 'aps', 'papercept', 'ifac', 'tcct', 'other', ...FAMILIES.map((f) => f.id)]) assert.ok(familyById(old), old);
   assert.equal(familyById('nope'), null);
