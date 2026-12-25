@@ -37,7 +37,7 @@ async function run(t, reply, hosts = [host]) {
   let state = { pages };
   const calls = [];
   t.mock.method(globalThis, 'fetch', async (url, opts) => {
-    const path = new URL(url).pathname.slice(author.length).split('&')[0];
+    const path = new URL(url).pathname.slice(author.length);
     calls.push([opts.method, url, opts.body?.toString(), opts.credentials]);
     return reply(url, path);
   });
@@ -74,7 +74,7 @@ test('JournalX3 八个列表按文件夹或正处理阶段归类，未编号稿�
   assert.equal(current.url, base + author + 'manuscriptDetailsView?statusflag=blank&returnbackType=blank&entrance=handlingManuList&manuId=6&handlingManu=true');
 });
 
-test('JournalX3 全空才报零篇，GET 用 &，POST 用表单，不查草稿或跨刊计数', async (t) => {
+test('JournalX3 全空才报零篇，GET 用 ?，POST 用表单，不查草稿或跨刊计数', async (t) => {
   const { pages, checked, calls } = await run(t, (url) => json(url, []));
   assert.equal(checked, true);
   assert.equal(pages[host].count, 0);
@@ -82,7 +82,7 @@ test('JournalX3 全空才报零篇，GET 用 &，POST 用表单，不查草稿�
   const gets = ['handlingManuList', 'manuscriptModifyRejectEditList', 'manuscriptModifiedRejectEditList',
     'manuscriptModifyPublishList', 'manuscriptModifiedPublishList', 'newManuRejectList'];
   const posts = ['newManuList?sort=submission_time', 'newManuDismissedList?sort=dismissed_time'];
-  assert.deepEqual(calls.sort(), [...gets.map((name) => ['GET', base + author + name + '&' + params, undefined, 'include']),
+  assert.deepEqual(calls.sort(), [...gets.map((name) => ['GET', base + author + name + '?' + params, undefined, 'include']),
     ...posts.map((name) => ['POST', base + author + name, params, 'include'])].sort());
 });
 

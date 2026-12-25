@@ -161,7 +161,7 @@ try {
     await sw.evaluate(() => {
       globalThis.beforeJournalX = globalThis.fetch;
       globalThis.fetch = async (url) => {
-        const rows = url.includes('/handlingManuList&') ? [{ manuId: 42, manuNumber: 'J-42', phaseName: '外审', titleCnDisplay: '样稿' }] : [];
+        const rows = url.endsWith('/userInfo/author/handlingManuList?order=asc&offset=0&limit=10') ? [{ manuId: 42, manuNumber: 'J-42', phaseName: '外审', titleCnDisplay: '样稿' }] : [];
         return Object.defineProperty(Response.json({ code: 200, total: rows.length, rows }), 'url', { value: url });
       };
     });
