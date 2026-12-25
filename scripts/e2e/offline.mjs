@@ -18,6 +18,7 @@ import { cookiesRoundTrip } from './rotation.mjs';
 import { classicEm } from './em-classic.mjs';
 import { harden } from './harden.mjs';
 import { ojs } from './ojs.mjs';
+import { journalXClassic } from './journalx-classic.mjs';
 import { verification, journalPopup } from './verification.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
@@ -122,6 +123,7 @@ try {
   await sw.evaluate(() => chrome.storage.local.remove('items'));
   console.log('✓ 单账号详情仅增加不再追踪，提示恢复位置，设置按需显示，备份后逐篇恢复');
   await ojs({ ctx, sw, send, waitUntil, idle });
+  await journalXClassic({ ctx, sw, p, base, send, waitUntil, idle });
   {
     const origin = 'https://www.thno.org';
     await p.goto(base + 'popup.html');

@@ -1,5 +1,5 @@
 // 其他期刊和会议：你在稿件列表页点扩展图标添加的网站（Editorial Manager 等），通用识别，未逐一实测。
-// 后台带着浏览器里的登录状态重新打开这些页面并识别稿件；经典 EM 和 OJS 支持按刊记账号和续登。
+// 后台带着浏览器里的登录状态重新打开这些页面并识别稿件；经典 EM、JournalX 经典版和 OJS 支持按刊记账号和续登。
 // 需要你允许扩展访问该网站，否则只在你打开页面、点扩展图标时更新。
 
 import { emLogin, loginOwner, setEmLogin } from '../lib/accounts.js';
@@ -135,7 +135,7 @@ const authorMenu = (page) => EM_CLASSIC + '/' + new URL(page.url).pathname.split
 export default {
   id: 'web',
   label: B('其他投稿网站', 'Other sites'),
-  credIds: ['em', 'ojs'],
+  credIds: ['em', 'ojs', 'journalx'],
   openUrl: null,
 
   async enabled(ctx) {

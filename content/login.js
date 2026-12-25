@@ -54,6 +54,7 @@
     : isConnect ? 'connect'
     : pageUrl.origin === 'https://openreview.net' && /^\/login\/?$/.test(pageUrl.pathname) ? 'openreview'
     : host === 'accounts.taylorfrancis.com' && location.pathname === '/identity/' ? 'tandf'
+    : /^https:\/\/[a-z0-9.-]+\/Journalx_[\w-]+\/(?:authorLogOn|Login|author\/Author)\.action(?:[;?#]|$)/.test(pageUrl.href) ? 'journalx'
     : journal || emIdentityPage ? 'em'
     : pageUrl.origin === 'https://id.editorialmanager.com' && pageUrl.pathname === '/' ? 'emsubmit'
     : location.origin === 'https://login.acs.org' && /^\/u\/login\/?$/.test(location.pathname) ? 'acs'
@@ -244,6 +245,10 @@
       submit: '#tabs-1 form input[name=Command][value=Login]', formSelector: '#tabs-1 form',
       valid: () => /^\/Account\/Login\/?$/i.test(location.pathname) && !!$('#tabs-1 form input[name=__RequestVerificationToken]'),
     },
+    journalx: {
+      user: '#user_name', pass: '#password[type=password]', submit: 'input[onclick="login()"]', formSelector: '#login_form',
+      requirePassword: true, valid: journalXForm, guardPath: /^\/Journalx_[\w-]+\/authorLogOn\.action$/,
+    },
     dove: {
       user: 'form[name=login] input[name=email]', pass: 'form[name=login] input[name=password][type=password]',
       submit: 'form[name=login] input[type=submit][name=submit][value=Login]', formSelector: 'form[name=login]',
@@ -331,6 +336,16 @@
     // 公开页的登录按钮在表单外，用原表单提交，保留隐藏字段且不跟随按钮改写的地址。
     if (esForm()) $('form#loginForm').requestSubmit();
     else await report(esPage());
+  }
+
+  // 两个明文框和按钮都在表单外。只点本站按钮，由页面脚本生成 j_username 和 j_password。
+  function journalXForm() {
+    const f = FORMS.journalx;
+    const form = $('form#login_form[method=post i]');
+    return !!(form && location.href === pageUrl.href && /\/(authorLogOn|Login)\.action(?:;|$)/.test(location.pathname) &&
+      new URL(form.getAttribute('action'), document.baseURI || location.href).href === new URL('j_acegi_security_check', pageUrl).href &&
+      form.querySelector('[name=j_username]') && form.querySelector('[name=j_password]') &&
+      $('#role_id')?.value === 'author' && $(f.user) && $(f.pass) && $(f.submit));
   }
 
   function doveForm() {
@@ -594,6 +609,7 @@
         }
         const ok = await send({ type: 'tracker:attempt', error: err || undefined });
         if (!ok?.ok || leftLogin()) return;
+        if (platform === 'journalx' && !f.valid()) return;
         if (platform === 'em' && (!f.valid() || f.verify())) return;
         if (user && user.value !== info.username) setValue(user, info.username);
         if (platform === 'em' && !f.valid()) return;
@@ -749,6 +765,7 @@
     login.querySelector(FORMS.nestor.submit) && new URL(login.getAttribute('action') || location.href, location.href).origin === pageUrl.origin;
   // ORCID 的登录表单晚于页面出现：看网址
   const loginForm = esKind ? esKind === 'login' || (esKind === 'rejected' && esForm())
+    : platform === 'journalx' ? journalXForm()
     : platform === 'peerj' ? !!$('form#pw-login')
     : doveKind ? doveKind === 'login' || (doveKind === 'rejected' && doveForm())
     : indPage ? indPage === 'login' || (indPage === 'rejected' && inderscienceForm())
@@ -764,6 +781,7 @@
       (FORMS.easychair.guardPath.test(location.pathname) && /you are already logged in/i.test(textOf(document.body))));
   const loginError = platform === 'easychair' ? !signedIn && !easychairChallenge && (!!loginErrorText() ||
     /(?:incorrect|invalid|wrong|unknown|bad) (?:user\s*name|email|e-mail|password|credentials|login)|(?:password|user\s*name|email|e-mail).{0,50}(?:incorrect|invalid|wrong|not (?:found|match|correct|recognised|recognized))|(?:sign.in|login|authentication) failed/i.test(textOf(document.body))) :
+    platform === 'journalx' ? pageUrl.searchParams.has('login_error') :
     esKind ? esKind === 'rejected' :
     doveKind ? doveKind === 'rejected' :
     indPage ? indPage === 'rejected' :
@@ -774,6 +792,8 @@
   const challenge = platform === 'em' && emChallenge();
   if (journal && !classicLogin && loginForm && !loginError && !challenge) return;
   const authorPage = platform === 'em' ? !challenge && !loginForm && !loginError && emAuthorPage()
+    : platform === 'journalx' ? pageUrl.pathname.endsWith('/author/Author.action') && !loginForm &&
+      !!$('a[href$="/Logout.action"]') && textOf(document.body).includes('需要您进行操作的稿件')
     : esKind ? esKind === 'signed-in'
     : platform === 'peerj' ? !loginForm && !loginError && !!$('.isLoggedIn, .dashboard-items, form[action="/manuscripts/new/"]')
     : platform === 'optica' ? !loginForm && !loginError && !!$('a[href="/Account/LogOff"], #tabs-1 table.queue tbody')

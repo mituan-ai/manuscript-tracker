@@ -33,6 +33,7 @@ import inderscience from './adapters/inderscience.js';
 import editorialsystem from './adapters/editorialsystem.js';
 import nestor from './adapters/nestor.js';
 import web, { toItems, originPattern, rekeyLegacy } from './adapters/web.js';
+import { classicJournalX, journalXSite, journalXAccount } from './lib/journalx.js';
 import { ojsPage, ojsSite } from './lib/ojs.js';
 import { siteOf, listUrl, isJournalX, NATIVE_HOSTS } from './lib/scan.js';
 import { EM_CLASSIC, classicCode, classicPageCode, classicIdentityCode, emAccount, emOrigins, readEmIdentity } from './lib/em-login.js';
@@ -161,7 +162,7 @@ async function makeCtx(adapter, { signal, alive = () => true } = {}) {
 }
 
 /** 账号属于哪个平台：IEEE 账号用在 IEEE Author Portal（rex）；scholarone:<站点>、aip:<网站> 取冒号前。 */
-const adapterOfCred = (id) => (id === 'ieee' ? 'rex' : /^(?:em|ojs):/.test(id) ? 'web' : id.split(':')[0]);
+const adapterOfCred = (id) => (id === 'ieee' ? 'rex' : /^(?:em|ojs|journalx):/.test(id) ? 'web' : id.split(':')[0]);
 
 // 断开平台、替换稿件号、删除账号时加一：在那之前发出的查询，结果不再写回（否则刚删的稿件会被写回来）
 const generation = {};
@@ -665,6 +666,37 @@ async function emHello(msg, sender, w) {
   return { role: 'normal', capture: (await getSettings()).captureLogins };
 }
 
+async function journalXMessage(msg, sender) {
+  const site = journalXSite(sender.url);
+  if (!site || sender.frameId) return;
+  const page = (await getPlatformState('web')).pages?.[site];
+  if (!classicJournalX(page) || !await chrome.permissions.contains({ origins: [originPattern(page.url)] })) return;
+  const tabId = sender.tab.id;
+  const id = 'journalx:' + site;
+  const author = msg.authorPage && !msg.loginError && sender.url.split('?')[0] === page.url;
+  const w = getWorker(tabId);
+  if (w) {
+    if (w.platform !== 'web' || w.credId !== id || !w.alive()) return;
+    if (author) onWorkerPage(tabId, { kind: 'author' });
+    if (msg.loginError && w.attempts) onWorkerAttempt(tabId, { error: 'Sign-in failed' });
+    if (!msg.loginForm || msg.loginError || w.attempts || sender.url !== 'https://' + site + '/authorLogOn.action') return;
+    return { role: 'worker', username: w.credential.username, password: w.credential.password };
+  }
+  if (msg.type === 'tracker:capture') {
+    if (!/\/(?:authorLogOn|Login)\.action(?:;|$)/.test(new URL(sender.url).pathname)) return;
+    return stageWebLogin(tabId, id, msg);
+  }
+  // 回到本刊登录表单就丢弃暂存值，避免以后打开作者桌面误记上次输错的密码。
+  if (author || msg.loginForm || msg.loginError) await settleCapture(tabId, sender.url, false, !author, id);
+  if (author && page.status === 'expired') retrySoon('web', 1);
+  if (msg.loginForm) return { role: 'normal', capture: (await getSettings()).captureLogins };
+}
+
+async function stageWebLogin(tabId, platform, msg) {
+  if (msg.username && msg.password && (await getSettings()).captureLogins)
+    await chrome.storage.session.set({ ['capture:' + tabId]: { platform, username: msg.username, password: msg.password, at: Date.now() } });
+}
+
 async function ojsMessage(msg, sender) {
   const tabId = sender.tab.id;
   if (sender.frameId || isWorkerTab(tabId)) return;
@@ -676,7 +708,6 @@ async function ojsMessage(msg, sender) {
   const page = (await getPlatformState('web')).pages?.[site];
   if (!ojsPage(page) || u.origin !== new URL(page.url).origin ||
       !await chrome.permissions.contains({ origins: [originPattern(page.url)] })) return;
-  const key = 'capture:' + tabId;
   const platform = 'ojs:' + site;
   if (msg.signedIn) {
     await settleCapture(tabId, sender.url, false, false, platform);
@@ -687,12 +718,12 @@ async function ojsMessage(msg, sender) {
     await settleCapture(tabId, sender.url, true, true, platform);
     return { capture: (await getSettings()).captureLogins };
   }
-  if (msg.username && msg.password && (await getSettings()).captureLogins)
-    await chrome.storage.session.set({ [key]: { platform, username: msg.username, password: msg.password, at: Date.now() } });
+  return stageWebLogin(tabId, platform, msg);
 }
 
 async function onContentMessage(msg, sender) {
   const tabId = sender.tab?.id;
+  if (msg.platform === 'journalx' && (msg.type === 'tracker:hello' || msg.type === 'tracker:capture')) return journalXMessage(msg, sender);
   switch (msg.type) {
     case 'tracker:ojs':
       return ojsMessage(msg, sender);
@@ -1252,6 +1283,7 @@ async function saveCaptured(c) {
   const myGen = generation[adapterId];
   const { creds = {} } = await readVault();
   let id = c.platform;
+  if (journalXAccount(id) && !classicJournalX((await getPlatformState('web')).pages?.[id.slice(9)])) return;
   if (id.startsWith('ojs:') && !ojsPage((await getPlatformState('web')).pages?.[id.slice(4)])) return;
   if (c.emSite) {
     const page = (await getPlatformState('web')).pages?.[c.emSite];
@@ -1376,6 +1408,11 @@ async function syncWebScripts(options) {
   await syncScript({ id: WEB_SCRIPT, matches, js: ['content/capture.js'], runAt: 'document_idle', allFrames: true }, options);
   const classic = matches.filter((o) => o === EM_CLASSIC + '/*');
   await syncScript({ id: 'em-login', matches: classic, js: ['content/login.js'], runAt: 'document_idle', allFrames: true }, options);
+  const journals = Object.values(pages).filter(classicJournalX);
+  const allowed = await granted([...new Set(journals.map((p) => originPattern(p.url)))]);
+  const journalX = journals.filter((p) => allowed.includes(originPattern(p.url)))
+    .flatMap((p) => ['authorLogOn.action', 'Login.action', 'author/Author.action'].map((path) => 'https://' + p.site + '/' + path + '*'));
+  await syncScript({ id: 'journalx-login', matches: journalX, js: ['content/login.js'], runAt: 'document_idle' }, options);
   const ojs = Object.values(pages).filter((p) => ojsPage(p) && matches.includes(originPattern(p.url)))
     .flatMap((p) => ['login', 'dashboard', 'submissions'].map((path) => 'https://' + p.site + '/' + path + '*'));
   await syncScript({ id: 'ojs-login', matches: ojs, js: ['content/ojs.js'], runAt: 'document_idle' }, options);
@@ -1507,9 +1544,10 @@ async function removeWebSite(site) {
     await setEmLogin(site, null);
     await removeCredential('em:' + code);
   }
-  if (ojsPage(page)) {
-    await clearPending('ojs:' + site);
-    await removeCredential('ojs:' + site);
+  if (ojsPage(page) || classicJournalX(page)) {
+    const id = (ojsPage(page) ? 'ojs:' : 'journalx:') + site;
+    await clearPending(id);
+    await removeCredential(id);
   }
   await deleteItems((k) => k.startsWith(`web:${site}:`));
   await syncWebScripts();
@@ -1875,7 +1913,7 @@ async function onUiMessage(msg) {
     case 'ui:deleteCred': {
       const id = String(msg.id);
       if (!CRED_ID.test(id)) return { ok: false };
-      if (id.startsWith('ojs:')) await clearPending(id);
+      if (id.startsWith('ojs:') || journalXAccount(id)) await clearPending(id);
       if (id === 'orcid') {
         await removeCredential(id);
         await log(B('账号', 'Account'), B('已删除 ORCID 账号', 'Removed the ORCID account'));
@@ -2019,7 +2057,7 @@ async function onUiMessage(msg) {
       const site = ojs ? msg.ojs : siteOf(u.href);
       if (ojs) u.search = '';
       const first = !(await getPlatformState('web')).pages?.[site];
-      // JournalX3 只有接口结果能确认稿件数量。连接时不把桌面空表记为查询成功。
+      // JournalX 的稿件数以后台读到的列表为准，连接时不把桌面空表记为查询成功。
       if (msg.journalX && isJournalX(u.href)) {
         const journal = cut(msg.journal, 120) || site;
         await updatePlatformState('web', (cur) => {
@@ -2027,8 +2065,9 @@ async function onUiMessage(msg) {
           const page = { journal, addedAt: Date.now(), ...cur.pages?.[site], site, url: u.origin + u.pathname };
           return { ...cur, pages: { ...cur.pages, [site]: page } };
         });
+        if (journalXSite(u.href)) await syncWebScripts();
         if (alive() && await chrome.permissions.contains({ origins: [originPattern(u.href)] }))
-          enqueue('web', { reason: '打开 JournalX3 作者页' });
+          enqueue('web', { reason: '打开 JournalX 作者页' });
         return { ok: alive(), first, journal };
       }
       const page = await mergeWebRows(site, Array.isArray(msg.rows) ? msg.rows : [], { url: u.href.split('#')[0], journal: cut(msg.journal, 120), family: msg.family, first, alive });
