@@ -2886,7 +2886,7 @@ try {
   assert.equal(await home.locator('.pub-marks > li').count(), 21);
   const sources = await home.locator('#support img, #support use').evaluateAll((els) =>
     els.map((el) => el.getAttribute('src') || el.getAttribute('href').split('#')[0]).sort());
-  assert.equal(sources.length, 37);
+  assert.equal(sources.length, 36);
   assert.equal(await band.locator('.logo-set').count(), 2);
   assert.equal(await band.locator('.logo-set').last().getAttribute('aria-hidden'), 'true');
   for (const group of await band.locator('.logo-set').all()) {

@@ -40,10 +40,10 @@
   <!-- 首屏：左边一句话和安装按钮，右边是弹窗示意。打开页面后示意里的 TPAMI 稿件从“审稿中”变成“需修改”，随后弹出桌面通知（site.js 加 .playing 播放；不运行脚本或要求减少动效时直接显示变化后的样子） -->
   <section class="wrap hero">
     <div class="pitch">
-      <h1 data-l="zh">自动追踪<br>期刊投稿状态</h1>
-      <h1 data-l="en">Track journal submissions automatically</h1>
-      <p class="lead" data-l="zh">定时查询你在 IEEE、Elsevier、Springer Nature、Wiley、MDPI 等期刊的投稿状态，有变化就通知你，不用再挨个登录投稿系统。</p>
-      <p class="lead" data-l="en">Checks your submissions at IEEE, Elsevier, Springer Nature, Wiley, MDPI and more on a schedule, and tells you when a status changes. No more signing in to each system.</p>
+      <h1 data-l="zh">投稿进度不用挨个查<br>有变化会通知你</h1>
+      <h1 data-l="en">Know when your submission status changes</h1>
+      <p class="lead" data-l="zh">每个投稿系统只需连接一次，之后扩展在浏览器后台自动登录、定时查询，不用开着投稿网页。</p>
+      <p class="lead" data-l="en">Connect each submission system once. The extension then signs in and checks in the background, so you never keep a tab open or log in just to look.</p>
       <div class="cta">
         <a class="btn primary lg" href="#install"><span data-l="zh">安装</span><span data-l="en">Install</span></a>
         <a class="more" href="#support"><span data-l="zh">查看支持的期刊和会议</span><span data-l="en">Journals and conferences</span></a>
@@ -113,7 +113,6 @@
         <img src="img/publishers/aa.svg" alt="A&amp;A">
         <img src="img/publishers/optica.svg" alt="Optica">
         <img src="img/publishers/jci.png" alt="JCI">
-        <img src="img/publishers/peerj.png" alt="PeerJ">
         <img src="img/publishers/dove.png" alt="Dove Medical Press">
         <img src="img/publishers/editorial-system.png" alt="Editorial System">
         <img src="img/publishers/inderscience.svg" alt="Inderscience">
@@ -129,21 +128,21 @@
     <div class="head"><h2><span data-l="zh">功能</span><span data-l="en">Features</span></h2></div>
     <div class="feats">
       <div class="feat">
-        <h3><span data-l="zh">后台定时查询</span><span data-l="en">Background checks</span></h3>
-        <p data-l="zh">默认每 4 小时查一次，可改为每 1 或 12 小时，也可点「立即查询」。</p>
-        <p data-l="en">Every 4 hours by default. Choose 1 or 12 hours, or click “Check now” anytime.</p></div>
-      <div class="feat">
-        <h3><span data-l="zh">状态变化通知</span><span data-l="en">Status change notifications</span></h3>
-        <p data-l="zh">状态一变就发桌面通知，也可推送到微信或手机。</p>
-        <p data-l="en">Get desktop alerts and optional notifications via WeChat or on your phone.</p></div>
-      <div class="feat">
         <h3><span data-l="zh">按期刊汇总</span><span data-l="en">Grouped by journal</span></h3>
-        <p data-l="zh">每本期刊一张卡片，用颜色区分稿件阶段。</p>
-        <p data-l="en">One card per journal, with a color for each stage.</p></div>
+        <p data-l="zh">各系统的不同说法，统一成审稿中、待决定、需修改等阶段。</p>
+        <p data-l="en">Whatever each system calls it, you see the same stages: in review, awaiting decision, revision.</p></div>
       <div class="feat">
-        <h3><span data-l="zh">状态历史与导出</span><span data-l="en">Status history and export</span></h3>
-        <p data-l="zh">记下每次变化的日期，可导出 Markdown。</p>
-        <p data-l="en">Each change is kept with its date; export to Markdown.</p></div>
+        <h3><span data-l="zh">提醒不止桌面</span><span data-l="en">Alerts beyond the desktop</span></h3>
+        <p data-l="zh">除了桌面通知和图标未读数，还能推送到微信或手机。</p>
+        <p data-l="en">Besides desktop alerts and an unread badge, get them in WeChat or on your phone.</p></div>
+      <div class="feat">
+        <h3><span data-l="zh">稿件时间线</span><span data-l="en">Manuscript timeline</span></h3>
+        <p data-l="zh">显示已投天数，记下每次状态变化的日期，可导出。</p>
+        <p data-l="en">See days since submission and the date of every status change. Export anytime.</p></div>
+      <div class="feat">
+        <h3><span data-l="zh">列表外的网站也能加</span><span data-l="en">Add other sites</span></h3>
+        <p data-l="zh">在投稿网站的稿件列表页点扩展图标，识别到稿件即可追踪。</p>
+        <p data-l="en">On a site's manuscript list, click the extension icon to track the manuscripts it finds.</p></div>
     </div>
   </section>
 
@@ -342,7 +341,7 @@
       <li><svg viewBox="0 0 180 65" role="img" aria-label="A&amp;A"><use href="img/publishers/aa.svg#logo"/></svg></li>
       <li><svg viewBox="0 0 780 135.1" role="img" aria-label="Optica"><use href="img/publishers/optica.svg#logo"/></svg></li>
       <li><img src="img/publishers/jci.png" alt="JCI" height="34"></li>
-      <li><img src="img/publishers/peerj.png" alt="PeerJ" height="44"></li>
+      <li>PeerJ</li>
       <li>Ivyspring</li>
       <li><img src="img/publishers/dove.png" alt="Dove Medical Press" height="34"></li>
       <li><svg viewBox="96 53 263.5 23.5" role="img" aria-label="Inderscience"><use href="img/publishers/inderscience.svg#logo"/></svg></li>

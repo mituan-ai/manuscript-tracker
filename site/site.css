@@ -66,6 +66,8 @@ p:last-child { margin-bottom: 0; }
 .hero { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 72px; align-items: center; padding-top: 88px; margin-bottom: 144px; }
 h1 { font: 600 clamp(44px, 5.4vw, 66px)/1.16 var(--display); letter-spacing: .01em; margin: 0 0 26px; }
 html[data-lang="en"] h1 { font-size: clamp(38px, 4.5vw, 56px); line-height: 1.1; letter-spacing: -.022em; }
+/* 中文标题两行各 9 字，按左栏宽度定字号，保证每行不折。 */
+@media (min-width: 981px) { html[data-lang="zh"] h1 { font-size: min(50px, calc((100vw - 136px) * .048)); } }
 .lead { font-size: 17.5px; color: var(--muted); max-width: 30em; }
 .lead b { color: var(--text); font-weight: 600; }
 .cta { display: flex; align-items: center; gap: 28px; flex-wrap: wrap; margin: 36px 0 22px; }
@@ -235,7 +237,6 @@ html[data-lang="en"] .mock-top .brand .product { font-size: 14px; }
 .logos img[src$="scielo.png"] { height: 1.9em; }
 .logos img[src$="optica.svg"] { height: .8em; }
 .logos img[src$="jci.png"], .logos img[src$="dove.png"], .logos img[src$="editorial-system.png"] { height: 1.3em; }
-.logos img[src$="peerj.png"] { height: 1.6em; --brightness: .8; }
 :root[data-theme="dark"] .logoband { --invert: 1; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .logoband { --invert: 1; } }
 .addr { font-size: 14px; color: var(--text); user-select: all; }
@@ -400,6 +401,7 @@ footer { display: block; border-top: 1px solid var(--line); padding: 28px 0 40px
   .pub-marks li { height: 64px; }
   .support-note { font-size: 14px; }
   h1, html[data-lang="en"] h1 { font-size: 38px; }
+  html[data-lang="zh"] h1 { font-size: min(38px, calc((100vw - 32px) / 9.3)); }
   h2 { font-size: 27px; }
   .lead { font-size: 16.5px; }
   .sec { margin-bottom: 72px; }
