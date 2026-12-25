@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 
 // 独立的一次性浏览器配置，避免故意挂起的请求影响其他用例。所有外部链接只记录地址。
-export async function harden(ctx) {
+export async function harden(ctx, waitUntil) {
   const sw = ctx.serviceWorkers()[0] || await ctx.waitForEvent('serviceworker');
   const base = new URL('ui/', sw.url()).href;
   const errors = [];
@@ -37,10 +37,18 @@ export async function harden(ctx) {
   };
   const popup = await page('popup.html', 'hang', 'light');
   // 首次安装会异步打开欢迎页。若只关此刻可见的页面，稍后出现的欢迎页会被首次点击复用。
-  const welcome = await popup.waitForFunction(async (url) => {
-    const tabs = await chrome.runtime.getContexts({ contextTypes: ['TAB'] });
-    return tabs.find((c) => c.documentUrl === url)?.tabId;
-  }, base + 'options.html#welcome', { timeout: 4000 });
+  const panelTabs = async (url) => {
+    let ids;
+    await waitUntil(async () => {
+      ids = await popup.evaluate(async (url) => {
+        const tabs = await chrome.runtime.getContexts({ contextTypes: ['TAB'] });
+        return tabs.filter((c) => c.documentUrl === url).map((c) => c.tabId);
+      }, url);
+      return ids.length;
+    }, () => `未找到面板文档 ${url}`, 4000);
+    return ids;
+  };
+  const [welcome] = await panelTabs(base + 'options.html#welcome');
   await popup.evaluate((id) => chrome.tabs.remove(id), welcome);
   for (const p of ctx.pages()) if (p !== popup) await p.close();
   const issue = 'https://github.com/mituan-ai/manuscript-tracker/issues/new/choose';
@@ -53,12 +61,8 @@ export async function harden(ctx) {
     else await popup.click('#panel');
     await popup.waitForFunction((n) => closes === n, n, { timeout: 4000 });
     // tabs.create 返回时页面可能还没加载。等面板文档出现，再用标签页编号核对是否激活。
-    const panels = await popup.waitForFunction(async (url) => {
-      const tabs = await chrome.runtime.getContexts({ contextTypes: ['TAB'] });
-      const matches = tabs.filter((c) => c.documentUrl === url);
-      if (matches.length) return Promise.all(matches.map(async (c) => (await chrome.tabs.get(c.tabId)).active));
-    }, base + 'options.html', { timeout: 4000 });
-    const active = await panels.jsonValue();
+    const panels = await panelTabs(base + 'options.html');
+    const active = await popup.evaluate((ids) => Promise.all(ids.map(async (id) => (await chrome.tabs.get(id)).active)), panels);
     check(`第${n}次点击面板`, active.length === 1 && active[0]);
   }
   await popup.click('#footer [data-panel="#feedback"]');

@@ -51,8 +51,16 @@ try {
     headless: true, executablePath: browserPath(),
     args: ['--disable-extensions-except=' + extension, '--load-extension=' + extension, '--host-resolver-rules=MAP * ~NOTFOUND', '--no-proxy-server'],
   });
+  // 在 Node 端等待异步检查完成，避免把尚未兑现的 Promise 当成真值。
+  const waitUntil = async (check, message, timeout = 6000) => {
+    const deadline = Date.now() + timeout;
+    while (!(await check())) {
+      if (Date.now() >= deadline) throw new Error(message());
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+  };
   ctx = await launch();
-  await harden(ctx);
+  await harden(ctx, waitUntil);
   await ctx.close();
   ctx = await launch();
   const sw = ctx.serviceWorkers()[0] || await ctx.waitForEvent('serviceworker');
@@ -62,14 +70,6 @@ try {
   p.on('pageerror', (e) => { errors.push(e.message); console.error(e.message); });
   p.setDefaultTimeout(6000);
   const send = (type, data = {}) => p.evaluate((m) => chrome.runtime.sendMessage(m), { type: 'ui:' + type, ...data });
-  // 在 Node 端等待异步检查完成，避免把尚未兑现的 Promise 当成真值。
-  const waitUntil = async (check, message, timeout = 6000) => {
-    const deadline = Date.now() + timeout;
-    while (!(await check())) {
-      if (Date.now() >= deadline) throw new Error(message());
-      await new Promise((resolve) => setTimeout(resolve, 50));
-    }
-  };
   const idle = async (timeout) => {
     let running;
     await waitUntil(async () => {
@@ -961,6 +961,7 @@ try {
   await open('accounts/elsevier');
   await p.click('.fam[data-family=elsevier] [data-ids-edit]');
   const links = p.locator('form[data-ids=elsevier] textarea');
+  await links.waitFor(); // 管理表单在 ui:getIds 回填链接后才显示。
   assert.ok((await links.inputValue()).includes(text));
   // 清空时所有打开的扩展页都应重载，旧表单也不能保留链接。
   const reload = p.waitForEvent('load');
