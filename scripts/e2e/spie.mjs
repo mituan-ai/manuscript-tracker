@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 export async function spie({ ctx, sw, p, open, send, idle }) {
   const id = 'spie', hub = 'https://authorhub.spie.org', oauth = 'https://oauth.spie.org';
   const board = hub + '/dashboard', login = oauth + '/Account/Login', options = login + 'Options';
+  const passwordUrl = login + 'WithPassword?returnUrl=%2F';
   const key = 'oidc.user:https://oauth.spie.org:d6a4ff5c-f8c0-490c-8f8c-12017a40c2d4';
   const first = `<form id="LoginForm" method="post"><input type="hidden" id="LoginStage" name="LoginStage" value="UsernameEntry">
     <input id="Username" name="Username"><button id="continue-button" formaction="/Account/LoginOptions">Continue</button></form>`;
@@ -10,7 +11,8 @@ export async function spie({ ctx, sw, p, open, send, idle }) {
     <input type="hidden" id="LoginStage" name="LoginStage" value="LoginOptions">
     <input type="hidden" id="Username" name="Username" value="demo_author">
     <input name="SelectedLoginMethod" type="radio" value="email" checked>
-    <input name="SelectedLoginMethod" type="radio" value="password" id="passwordOption" onclick="document.getElementById('Password').hidden=false">
+    <input name="SelectedLoginMethod" type="radio" value="password" id="passwordOption"
+      onclick="this.form.action='/Account/LoginWithPassword?returnUrl=%2F'; document.getElementById('Password').hidden=false; document.getElementById('continue-button').textContent='Sign In'">
     <input id="Password" name="Password" type="password" hidden><button id="continue-button">Continue</button></form>`;
   const row = { trackingNumber: 'TEST-1', journalCode: 'TEST', journalTitle: 'Demo', htmlTitle: '<i>Example</i> &amp; test',
     dateSubmitted: '2026-01-02T15:04:05Z', lastActivity: '2026-01-03T08:05:06', submissionStatus: '100000009', pubStatus: 'In review' };
@@ -25,10 +27,10 @@ export async function spie({ ctx, sw, p, open, send, idle }) {
       return html(`<script>localStorage.setItem("${key}", JSON.stringify({access_token:"offline-token",expires_at:Date.now()/1000+3600,profile:{sub:"123"}}))</script>`);
     }
     if (url === login) return html(first);
-    if (url.startsWith(options) && req.method() === 'POST') {
+    if ((url === options || url === passwordUrl) && req.method() === 'POST') {
       const data = new URLSearchParams(req.postData());
-      posts.push([data.get('LoginStage'), data.get('Username'), data.get('SelectedLoginMethod'), data.get('Password')]);
-      if (data.get('LoginStage') === 'UsernameEntry') return html(second);
+      posts.push([url, data.get('LoginStage'), data.get('Username'), data.get('SelectedLoginMethod'), data.get('Password')]);
+      if (url === options) return html(second);
       signed = data.get('SelectedLoginMethod') === 'password' && data.get('Password') === 'offline-only';
       return html(signed ? `<script>location.replace("${board}")</script>` : first.replace('</form>', '<div class="danger">We could not complete your Sign in request.</div></form>'));
     }
@@ -60,7 +62,10 @@ export async function spie({ ctx, sw, p, open, send, idle }) {
   const result = (await send('state')).platforms.spie;
   assert.equal(result.status, 'ok', result.message);
   assert.equal(result.count, 0);
-  assert.deepEqual(posts, [['UsernameEntry', 'demo_author', null, null], ['LoginOptions', 'demo_author', 'password', 'offline-only']]);
+  assert.deepEqual(posts, [
+    [options, 'UsernameEntry', 'demo_author', null, null],
+    [passwordUrl, 'LoginOptions', 'demo_author', 'password', 'offline-only'],
+  ]);
   assert.deepEqual(calls, Array(2).fill(['POST', 'Bearer offline-token', null]));
   assert.deepEqual(unexpected, []);
   assert.ok((await send('session', { id, connect: false })).ok);

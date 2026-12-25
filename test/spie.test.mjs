@@ -14,6 +14,7 @@ import { signInWindow, onWorkerAttempt } from '../lib/worker.js';
 
 const hub = 'https://authorhub.spie.org', oauth = 'https://oauth.spie.org';
 const board = hub + '/dashboard', login = oauth + '/Account/Login', options = login + 'Options';
+const passwordUrl = login + 'WithPassword?returnUrl=%2F';
 const account = { username: 'demo_author', password: 'offline-only' };
 const key = 'oidc.user:https://oauth.spie.org:d6a4ff5c-f8c0-490c-8f8c-12017a40c2d4';
 const session = { access_token: 'demo-token', expires_at: Date.now() / 1000 + 3600, profile: { sub: 'ID+1', spie_web_username: account.username } };
@@ -28,11 +29,11 @@ test('SPIE 只申请两站可选权限，用户名可进凭证库，密码只交
   assert.deepEqual(connectionOrigins('spie'), [hub + '/*', oauth + '/*']);
   assert.ok(NATIVE_HOSTS.test('authorhub.spie.org'));
   assert.equal(cleanVault({ creds: { spie: account } }).creds.spie.username, account.username);
-  for (const url of [login, options + '?returnUrl=%2F']) {
+  for (const url of [login, options + '?returnUrl=%2F', passwordUrl]) {
     assert.equal(sessionSiteOf(url), 'spie');
     assert.ok(credentialOriginOk('spie', url));
   }
-  for (const url of [board, oauth + '/connect/token', login + 'Other', login.replace('https:', 'http:'), login.replace('.org', '.org.invalid')])
+  for (const url of [board, oauth + '/connect/token', login + 'Other', login + 'WithPasswordOther', login.replace('https:', 'http:'), login.replace('.org', '.org.invalid')])
     assert.ok(!credentialOriginOk('spie', url), url);
 });
 
@@ -138,7 +139,7 @@ test('SPIE 无账号遇登录页、连续 401 或续登后仍 401 都报过期�
 });
 
 const script = readFileSync(new URL('../content/login.js', import.meta.url), 'utf8');
-async function formPage(second, { action = '/Account/LoginOptions', error = '', username = account.username, manual = false } = {}) {
+async function formPage(second, { action = '/Account/LoginOptions', passwordAction = passwordUrl, url = second ? options : login, error = '', username = account.username, manual = false } = {}) {
   const { document, Event } = parseHTML(`<html><body><form id="LoginForm" method="post" ${second ? 'action="' + action + '?returnUrl=%2F"' : ''}>
     <input type="hidden" name="LoginStage" id="LoginStage" value="${second ? 'LoginOptions' : 'UsernameEntry'}">
     <input type="${second ? 'hidden' : 'text'}" name="Username" id="Username" value="${second ? username : ''}">
@@ -155,16 +156,20 @@ async function formPage(second, { action = '/Account/LoginOptions', error = '', 
     el.form = form;
     el.getClientRects = () => el.type === 'hidden' || el === pass && !radio.checked ? [] : [{}];
   }
-  radio?.addEventListener('click', () => { radio.checked = true; });
+  radio?.addEventListener('click', () => {
+    radio.checked = true;
+    form.action = passwordAction;
+    button.textContent = 'Sign In';
+  });
   document.addEventListener('click', (e) => clicks.push(e.target.id));
   const runtime = { id: 'demo', onMessage: { addListener() {} }, sendMessage: async (msg) => {
     messages.push(msg);
     if (msg.type === 'tracker:hello') return manual ? { role: 'normal', capture: true } : { role: 'worker', ...account };
     return { ok: true };
   } };
-  runInNewContext(script, { chrome: { runtime }, window, document, Event, location: new URL(second ? options : login), URL, setTimeout(fn, ms) { if (ms === 400) fn(); } });
+  runInNewContext(script, { chrome: { runtime }, window, document, Event, location: new URL(url), URL, setTimeout(fn, ms) { if (ms === 400) fn(); } });
   await new Promise(setImmediate);
-  return { messages, clicks, radio, button, user: document.querySelector('#Username'), pass };
+  return { messages, clicks, radio, button, form, user: document.querySelector('#Username'), pass };
 }
 
 test('SPIE 分两次提交用户名和密码，先选密码方式，识别用户名错误，拒绝外站或错账号表单', async () => {
@@ -172,6 +177,7 @@ test('SPIE 分两次提交用户名和密码，先选密码方式，识别用户
   assert.equal(first.user.value, account.username);
   assert.deepEqual(first.clicks, ['continue-button']);
   const second = await formPage(true);
+  assert.equal(second.form.action, passwordUrl);
   assert.equal(second.pass.value, account.password);
   assert.deepEqual(second.clicks, ['passwordOption', 'continue-button']);
   const failure = await formPage(false, { error: '<div class="danger">We could not complete your Sign in request.</div>' });
@@ -182,6 +188,26 @@ test('SPIE 分两次提交用户名和密码，先选密码方式，识别用户
     assert.deepEqual(bad.clicks, []);
     assert.ok(!bad.pass?.value);
   }
+});
+
+test('SPIE 仅选中密码方式后允许 LoginWithPassword，防止密码交给错误地址', async () => {
+  for (const second of [false, true]) {
+    const page = await formPage(second, { action: '/Account/LoginWithPassword' });
+    assert.deepEqual(page.clicks, []);
+  }
+  for (const passwordAction of [options, passwordUrl.replace('.org', '.org.invalid')]) {
+    const page = await formPage(true, { passwordAction });
+    assert.deepEqual(page.clicks, ['passwordOption']);
+    assert.ok(!page.pass.value);
+  }
+});
+
+test('SPIE 密码提交后停在 LoginWithPassword 的错误页，报告登录失败，避免误报缺少表单', async () => {
+  const page = await formPage(true, { url: passwordUrl, action: '/Account/LoginWithPassword', error: '<div class="danger">We could not complete your Sign in request.</div>' });
+  assert.ok(page.messages.some((m) => m.platform === 'spie' && m.loginError));
+  assert.ok(page.messages.some((m) => m.type === 'tracker:attempt' && m.error));
+  assert.ok(!page.messages.some((m) => m.page?.kind === 'missing-form'));
+  assert.deepEqual(page.clicks, []);
 });
 
 test('SPIE 手动登录只记选了密码的第二步，默认邮件方式不记', async () => {

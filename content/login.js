@@ -52,7 +52,7 @@
     : host === 'cms.amss.ac.cn' ? 'tcct'
     : host === 'wiley.scienceconnect.io' ? 'wiley'
     : isConnect ? 'connect'
-    : /^https:\/\/oauth\.spie\.org\/Account\/Login(?:Options)?\/?(?:[?#]|$)/.test(pageUrl.href) ? 'spie'
+    : /^https:\/\/oauth\.spie\.org\/Account\/Login(?:Options|WithPassword)?\/?(?:[?#]|$)/.test(pageUrl.href) ? 'spie'
     : pageUrl.origin === 'https://openreview.net' && /^\/login\/?$/.test(pageUrl.pathname) ? 'openreview'
     : host === 'accounts.taylorfrancis.com' && location.pathname === '/identity/' ? 'tandf'
     : /^https:\/\/[a-z0-9.-]+\/Journalx_[\w-]+\/(?:authorLogOn|Login|author\/Author)\.action(?:[;?#]|$)/.test(pageUrl.href) ? 'journalx'
@@ -353,18 +353,19 @@
       $('#role_id')?.value === 'author' && $(f.user) && $(f.pass) && $(f.submit));
   }
 
-  // 第一步由按钮的 formaction 指定地址，第二步由表单的 action 指定，并带 returnUrl。
+  // 第一步看按钮的 formaction。第二步选中密码后，网站会把表单 action 从 LoginOptions 改成 LoginWithPassword。
   function spieForm() {
     const f = FORMS.spie;
     const form = $(f.formSelector), button = $(f.submit);
     if (!form || form.method !== 'post' || button?.form !== form || button.hasAttribute('formmethod') ||
         $(f.user)?.form !== form || formChallenge()) return;
     const action = button.hasAttribute('formaction') ? button.formAction : form.action;
-    if (!/^https:\/\/oauth\.spie\.org\/Account\/LoginOptions(?:\?|$)/.test(action)) return;
     const stage = form.querySelector('#LoginStage')?.value;
+    const password = $('#passwordOption[name=SelectedLoginMethod][value=password]');
+    const endpoint = stage === 'LoginOptions' && password?.checked ? 'LoginWithPassword' : 'LoginOptions';
+    if (action.split('?')[0] !== 'https://oauth.spie.org/Account/' + endpoint) return;
     if (stage === 'UsernameEntry' && shown($(f.user)) && !$(f.pass)) return stage;
-    if (stage === 'LoginOptions' && $(f.pass)?.form === form &&
-        $('#passwordOption[name=SelectedLoginMethod][value=password]')?.form === form) return stage;
+    if (stage === 'LoginOptions' && $(f.pass)?.form === form && password?.form === form) return stage;
   }
 
   async function workerSpie(info, f) {
