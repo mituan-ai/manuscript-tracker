@@ -40,9 +40,9 @@
 
 **IEEE** (TPAMI, TII, ICRA, CDC), **Elsevier**, **Springer Nature**, **Science**, **Cell Press**, **PLOS**, **Frontiers**, **Wiley**, **MDPI**, **Taylor & Francis**, **ACS**, **PNAS**, **OpenReview** (ICLR, NeurIPS, ICML, TMLR), **IOP**, **AIP**, **APS**, **Sage**, **Oxford**, **Cambridge**, **IFAC** (Automatica, Control Engineering Practice, IFAC World Congress, IFAC SYSID).
 
-Also supported are The BMJ, Wolters Kluwer, AMS, SIAM, AGU, ASM, GSA, A&A, Inderscience, Editorial System, Dove Medical Press, Ivyspring (including IJMS and Theranostics), PeerJ, Optica, JCI (including JCI Insight), TCCT (Chinese Control Conference), EasyChair, IEEE EDS/IES conferences, SciELO and Duke UP.
+Also supported are The BMJ, Wolters Kluwer, AMS, SIAM, AGU, ASM, GSA, A&A, Inderscience, Editorial System, Dove Medical Press, Ivyspring (including IJMS and Theranostics), PeerJ, Optica, JCI (including JCI Insight), Magtech (including Acta Geographica Sinica and Journal of Mechanical Engineering), TCCT (Chinese Control Conference), EasyChair, IEEE EDS/IES conferences, SciELO and Duke UP.
 
-**In testing** CNKI submission system (`*.cbpt.cnki.net`), Magtech, Science Press SciCloud, IEICE and SPIE
+**In testing** CNKI submission system (`*.cbpt.cnki.net`), Science Press SciCloud, IEICE and SPIE
 
 **In progress** cmsworkshops (including ICASSP)
 

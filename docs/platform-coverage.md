@@ -2,7 +2,7 @@
 
 「支持哪些期刊」的唯一底稿，供网站、扩展、README 和宣传文案取用。按投稿系统接入，表里只列代表期刊。实现细节以代码为准，这里只记读代码不易知道的事。
 
-最后更新：2026-12-25
+最后更新：2026-12-26
 
 **对外只说三种：支持、测试中、适配中。**「验证情况」只给自己看，用来决定宣传时点不点名、出问题先查哪里，不出现在网站和扩展里。
 
@@ -60,9 +60,9 @@
 
 **IEEE**（TPAMI、TII、ICRA、CDC）、**Elsevier**、**Springer Nature**、**Science**、**Cell Press**、**PLOS**、**Frontiers**、**Wiley**、**MDPI**、**Taylor & Francis**、**ACS**、**PNAS**、**OpenReview**（ICLR、NeurIPS、ICML、TMLR）、**IOP**、**AIP**、**APS**、**Sage**、**Oxford**、**Cambridge**、**IFAC**（Automatica、Control Engineering Practice、IFAC World Congress、IFAC SYSID）。
 
-还支持 The BMJ、Wolters Kluwer、AMS、SIAM、AGU、ASM、GSA、A&A、Inderscience、Editorial System、Dove Medical Press、Ivyspring（IJMS、Theranostics 等）、PeerJ、Optica、JCI（含 JCI Insight）、TCCT（中国控制会议）、EasyChair、IEEE EDS/IES 会议、SciELO 和 Duke UP。
+还支持 The BMJ、Wolters Kluwer、AMS、SIAM、AGU、ASM、GSA、A&A、Inderscience、Editorial System、Dove Medical Press、Ivyspring（IJMS、Theranostics 等）、PeerJ、Optica、JCI（含 JCI Insight）、玛格泰克（地理学报、机械工程学报等）、TCCT（中国控制会议）、EasyChair、IEEE EDS/IES 会议、SciELO 和 Duke UP。
 
-**测试中**　知网采编平台、玛格泰克、科学出版社 SciCloud、IEICE、SPIE
+**测试中**　知网采编平台、科学出版社 SciCloud、IEICE、SPIE
 
 **适配中**　cmsworkshops（ICASSP 等）
 
@@ -92,7 +92,7 @@ Sage、Oxford、Cambridge、The BMJ、SciELO 和 Duke UP 限使用 ScholarOne �
 
 改了这份清单，同步改这几处：
 
-- 官网 `site/index.html` 的 `#support`：20 张出版社和平台卡、1 张知网采编平台卡（也列出其他测试中平台），下方 13 个标识及「还支持」「适配中」两行文字。
+- 官网 `site/index.html` 的 `#support`：19 张出版社和平台卡（带代表期刊）和 1 张「中文期刊」卡（玛格泰克；知网采编平台、科学出版社 SciCloud 标测试中），4 列正好排满；下方 21 个「还支持」标识（PNAS 及其余还支持的平台，会议系统排最后，每行 7 个、窄屏 3 个）；末尾一行测试中（IEICE、SPIE）和适配中，一句怎么申请新网站。卡片或标识增减时保持各断点排满。
 - 扩展首次引导、账号页「添加平台」和反馈下拉框共用 `lib/view.js` 的 12 家主要出版社：IEEE、Elsevier、Springer Nature、Science、Frontiers、Wiley、MDPI、Taylor & Francis、ACS、PNAS、AIP、APS；其余按「会议」和「更多平台」分组。
 - `README.md`、`README.en.md`（官网分组、连接方法、期刊限制）。
 - 商店介绍 `dist/chrome-store/listing.md`、`dist/edge-store/listing.md`（含权限说明，适配中清单与网站一致）。
