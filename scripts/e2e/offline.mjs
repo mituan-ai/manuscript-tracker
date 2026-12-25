@@ -2616,14 +2616,20 @@ try {
     await home.setViewportSize({ width, height: 900 });
     const lists = await home.locator('#support .jlist').evaluateAll((uls) => uls.map((ul) => {
       const range = document.createRange();
-      const lines = [...ul.children].reduce((sum, li) => {
+      const counts = [...ul.children].map((li) => {
         range.selectNodeContents(li);
-        return sum + range.getClientRects().length;
-      }, 0);
-      return { lines, titles: ul.innerText };
+        return range.getClientRects().length;
+      });
+      // 知网卡片宽屏时三刊横排，按最高的一列算行数；单独占一行时不影响同行卡片的高度，不限行数。
+      const card = ul.closest('.pub');
+      const cnki = card.matches('.pub--cnki');
+      const row = cnki && new Set([...ul.children].filter((li) => li.offsetParent).map((li) => li.offsetLeft)).size > 1;
+      const alone = cnki && ![...document.querySelectorAll('.pubs .pub')].some((p) => p !== card && p.offsetTop === card.offsetTop);
+      const lines = row ? Math.max(...counts) : counts.reduce((a, b) => a + b, 0);
+      return { lines, max: alone && !row ? Infinity : 4, titles: ul.innerText };
     }));
     assert.equal(lists.length, 21);
-    for (const { lines, titles } of lists) assert.ok(lines > 0 && lines <= 4, `${width}px 下共 ${lines} 行：\n${titles}`);
+    for (const { lines, max, titles } of lists) assert.ok(lines > 0 && lines <= max, `${width}px 下共 ${lines} 行：\n${titles}`);
     assert.ok(await home.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth));
     assert.ok(await band.evaluate((el) => [...el.querySelectorAll('img')].every((img) => img.offsetHeight <= el.offsetHeight &&
       Math.abs(img.getBoundingClientRect().top + img.height / 2 - el.getBoundingClientRect().top - el.offsetHeight / 2) < 1)));

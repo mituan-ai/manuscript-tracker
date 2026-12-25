@@ -41,7 +41,7 @@
 | ASM、PNAS、GSA 等 eJournalPress 期刊 | `*.msubmit.net`、`www.pnascentral.org` 等的 `/cgi-bin/main.plex` | 在期刊网站点扩展图标连接 | 🔶 ASM 零稿件主页和经 CONNECT 续登、PNAS 连接和读取 Edge 实测；GSA 无真实账号 |
 | Microsoft CMT | `cmt3.research.microsoft.com` 作者控制台 | 在稿件列表页点扩展图标 →「追踪这些稿件」 | ⚠️ 按 [Status 列](https://cmt3.research.microsoft.com/docs/help/author/author-notification.html)读状态，缺列记为 Submitted，仅离线 |
 | OJS 3.4 / 3.5 | Information & Culture 等自建站期刊 | 在作者看板点扩展图标 →「追踪这些稿件」，按刊记住登录 | 🔶 Edge 实测 3.5.0.6 空列表 200、仅读者身份返回 401 按零篇处理；正式稿件和续登仅离线 |
-| 知网腾云采编系统（测试中） | `*.cbpt.cnki.net`，如《清华大学学报（哲学社会科学版）》《清华法学》《中国电化教育》 | 在作者工作中心打开稿件列表，点扩展图标 →「追踪这些稿件」 | ⚠️ 依据脱敏页面结构和离线测试，未经真实在审稿验证 |
+| 知网腾云采编系统（测试中） | `*.cbpt.cnki.net`，如《清华大学学报（哲学社会科学版）》《中国矿业大学学报》《中国电化教育》 | 在作者工作中心打开稿件列表，点扩展图标 →「追踪这些稿件」 | ⚠️ 依据脱敏页面结构和离线测试，未经真实在审稿验证 |
 | 其他用表格列出稿件的网站 | 部分中文期刊采编系统 | 在稿件列表页点扩展图标 →「追踪这些稿件」 | ⚠️ 通用识别，未逐一核对；识别不到时不显示 |
 
 图例：✅ 真实在审稿件跑通；🔶 接口或页面已核实，缺真实在审稿件；⚠️ 没用真实稿件跑过。宣传时 ✅ 和 🔶 可以点名期刊；⚠️ 点名要慎重，出问题优先查这些。
@@ -63,7 +63,7 @@ Sage、Oxford、Cambridge、The BMJ、SciELO 和 Duke UP 限使用 ScholarOne �
 - **Cell Press**　EM 页面的刊名和 Cell Press 链接：[Cell](https://www.editorialmanager.com/cell/)、[Joule](https://www.editorialmanager.com/joule/)、[Cell Reports](https://www.editorialmanager.com/cell-reports/)、[iScience](https://www.editorialmanager.com/iscience/)
 - **Cambridge、Sage、Oxford**　ScholarOne 登录页的刊名和出版社链接：Cambridge [JFM](https://mc.manuscriptcentral.com/jfm)、[Robotica](https://mc.manuscriptcentral.com/robotica)、[Data-Centric Engineering](https://mc.manuscriptcentral.com/dce)、[The ANZIAM Journal](https://mc.manuscriptcentral.com/anziam)；Sage [Sage Open](https://mc.manuscriptcentral.com/sageopen)、[JOM](https://mc.manuscriptcentral.com/jom)、[Organization Studies](https://mc.manuscriptcentral.com/orgstudies)、[JOME](https://mc.manuscriptcentral.com/jome)；Oxford [Bioinformatics](https://mc.manuscriptcentral.com/bioinformatics)、[Brain](https://mc.manuscriptcentral.com/brain)、[Systematic Biology](https://mc.manuscriptcentral.com/systbiol)、[MNRAS](https://mc.manuscriptcentral.com/mnras)
 - **IFAC**　[Automatica](https://ifac-sms.org/conferences/scripts/start.pl) 投稿页要求登录 IFAC 工作区，未确认 EM 入口。[Control Engineering Practice](https://www.editorialmanager.com/conengprac/) 的 EM [作者说明](https://www.editorialmanager.com/conengprac/mainpage.html)指向 Elsevier 主页。[IFAC World Congress](https://ifac2026.org/pages/GuideToAuthors.html) 和 [IFAC SYSID](https://conferences.ifac-control.org/sysid2027/participate/) 指向 PaperPlaza，[现用入口为 IFAC SMS](https://ifac-control.org/about-ifac/ifac-papercept-is-now-ifac-sms/)。
-- **知网采编平台（测试中）**　[清华大学学报（哲学社会科学版）](https://qhdz.cbpt.cnki.net/index.aspx?t=1)的[投稿须知](https://qhdz.cbpt.cnki.net/EditorH3N/PromptPageInfo.aspx?t=v&c=1)指定通过该平台上传 Word 稿件，不收纸质或邮箱投稿。[清华大学法学院启事](https://www.law.tsinghua.edu.cn/info/1134/13180.htm)列明[清华法学](https://qhfx.cbpt.cnki.net/index.aspx?t=1)唯一的网上投稿平台。[中国电化教育](https://zdjy.cbpt.cnki.net/index.aspx?t=1)的[投稿须知](https://zdjy.cbpt.cnki.net/EditorAN/PromptPageInfo.aspx?t=v&c=1)第 7 条确认该站为唯一官网，要求实名注册投稿。三刊均已打开带刊名的作者工作中心登录页。
+- **知网采编平台（测试中）**　[清华大学学报（哲学社会科学版）](https://qhdz.cbpt.cnki.net/index.aspx?t=1)的[投稿须知](https://qhdz.cbpt.cnki.net/EditorH3N/PromptPageInfo.aspx?t=v&c=1)指定通过该平台上传 Word 稿件，不收纸质或邮箱投稿。[中国矿业大学学报](https://zgkd.cbpt.cnki.net/EditorD2N/index.aspx?t=1)（EI、CSCD）的[官网投稿须知](https://kdxb.cumt.edu.cn/tgxz.htm)要求登录本刊网站投稿，官网的「投稿登录」即指向该平台。[中国电化教育](https://zdjy.cbpt.cnki.net/index.aspx?t=1)的[投稿须知](https://zdjy.cbpt.cnki.net/EditorAN/PromptPageInfo.aspx?t=v&c=1)第 7 条确认该站为唯一官网，要求实名注册投稿。三刊均已打开带刊名的作者工作中心登录页。
 
 ## 二、暂不支持
 
