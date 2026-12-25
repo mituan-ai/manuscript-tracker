@@ -401,6 +401,7 @@ function credFormHtml(id, user, submit = L('保存并验证', 'Save and verify')
   return `<form data-id="${esc(id)}" autocomplete="off" hidden>
       ${id === 'scholarone' ? `<input name="site" aria-label="${site}" placeholder="${site}" hidden>` : ''}
       ${id === 'aip' ? `<select name="site" aria-label="${L('期刊', 'Journal')}"></select>` : ''}
+      ${id === 'jci' ? `<div class="small muted">${L('填 JCI 用户名，不是邮箱', 'Enter your JCI username, not your email address.')}</div>` : ''}
       <div class="two"><input name="username" aria-label="${esc(user)}" placeholder="${esc(user)}" autocomplete="off" required><input name="password" aria-label="${L('密码', 'Password')}" type="password" placeholder="${L('密码', 'Password')}" autocomplete="new-password" required></div>
       <div class="row"><button class="primary sm" type="submit">${submit}</button><button class="sm ghost" type="button" data-cancel>${L('取消', 'Cancel')}</button></div>
     </form>`;
@@ -427,6 +428,7 @@ const SESSION_CRED = {
   peerj: L('邮箱', 'Email'),
   dove: L('用户名或邮箱', 'Username or email'),
   optica: L('邮箱', 'Email'),
+  jci: L('用户名', 'Username'),
   science: L('邮箱', 'Email'),
   frontiers: L('邮箱', 'Email'),
   easychair: L('邮箱或用户名', 'Email or username'),

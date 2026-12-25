@@ -97,6 +97,7 @@ const PLATFORM_LABEL = {
   peerj: 'PeerJ',
   dove: 'Dove Medical Press',
   optica: 'Optica Prism',
+  jci: 'JCI / JCI Insight',
   science: 'Science',
   aip: PLATFORM_NAME.aip,
   snapp: 'Springer Nature Snapp',
