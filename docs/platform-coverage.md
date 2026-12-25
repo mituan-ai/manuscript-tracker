@@ -40,6 +40,7 @@
 | AGU GEMS（eJournalPress） | AGU 各刊（`*-submit.agu.org`） | 在期刊网站点扩展图标连接 | ⚠️ 详情页按用户提供的结构，未用真实账号 |
 | ASM、PNAS、GSA 等 eJournalPress 期刊 | `*.msubmit.net`、`www.pnascentral.org` 等的 `/cgi-bin/main.plex` | 在期刊网站点扩展图标连接 | 🔶 ASM 零稿件主页和经 CONNECT 续登、PNAS 连接和读取 Edge 实测；GSA 无真实账号 |
 | Microsoft CMT | `cmt3.research.microsoft.com` 作者控制台 | 在稿件列表页点扩展图标 →「追踪这些稿件」 | ⚠️ 按 [Status 列](https://cmt3.research.microsoft.com/docs/help/author/author-notification.html)读状态，缺列记为 Submitted，仅离线 |
+| Ivyspring | IJMS、Theranostics、IJBS、Journal of Cancer | 每刊手动登录后在 `/ms/status` 点扩展图标追踪，验证码由本人填写 | 🔶 登录和空账号已真实核实；有稿件的详情块依据 #160 用户截图，未获真实 HTML |
 | OJS 3.4 / 3.5 | Information & Culture 等自建站期刊 | 在作者看板点扩展图标 →「追踪这些稿件」，按刊记住登录 | 🔶 Edge 实测 3.5.0.6 空列表 200、仅读者身份返回 401 按零篇处理；正式稿件和续登仅离线 |
 | 知网腾云采编系统（测试中） | `*.cbpt.cnki.net`，如《清华大学学报（哲学社会科学版）》《中国矿业大学学报》《中国电化教育》 | 在作者工作中心打开稿件列表，点扩展图标 →「追踪这些稿件」 | ⚠️ 依据脱敏页面结构和离线测试，未经真实在审稿验证 |
 | 其他用表格列出稿件的网站 | 部分中文期刊采编系统 | 在稿件列表页点扩展图标 →「追踪这些稿件」 | ⚠️ 通用识别，未逐一核对；识别不到时不显示 |
@@ -75,7 +76,6 @@ Sage、Oxford、Cambridge、The BMJ、SciELO 和 Duke UP 限使用 ScholarOne �
 | 勤云 | 中文期刊 | 适配中 | 待认出代表站 |
 | 单刊中文投稿系统 | ebcc.tyut.edu.cn 等 | 适配中 | 先实地认厂商（#134） |
 | 地理学报 | 地理学报 | 适配中 | 先实地认厂商（#41） |
-| Ivyspring | IJMS（medsci.org）、Theranostics、IJBS、Journal of Cancer 等 | 适配中 | 自建系统 `/ms/status`，每次登录都要填页面验证码：用户手动登录后读取，不做后台续登（#160） |
 | Optica Prism | Optica 期刊（prism.optica.org） | 适配中 | 新投稿系统（#162） |
 | SPIE AuthorHub | SPIE 期刊与会议（authorhub.spie.org） | 适配中 | 自建 React 应用，oauth.spie.org 登录、前置 Imperva；有 JSON 接口（#167） |
 | PeerJ | PeerJ 期刊 | 适配中 | #142 |
@@ -117,6 +117,7 @@ Sage、Oxford、Cambridge、The BMJ、SciELO 和 Duke UP 限使用 ScholarOne �
 - **EasyChair**（`adapters/easychair.js`）：从 `/my/conferences` 选作者身份会议，读 `/conferences/overview`。行颜色不代表决定。
 - **Editorial System**（`adapters/editorialsystem.js`）：账号跨刊通用（见[注册提示](https://www.editorialsystem.com/ppen/register/)），看板和稿号按刊独立。按 `/<刊>/dashboard/` 栏目计数，只查非空的四个作者列表（`/<刊>/author/` 下 `sent/`、`final/`、`coauthored/`、`withdrawn/`）。**栏目名只认英文**（`lib/hosts.js` 的 `ES_LISTS`），波兰语等界面会报「未认出作者页面」。空列表可能没有 `(0)`。退修列表只有退修日和截止日，没有投稿日。
 - **Dove Medical Press**（`adapters/dove.js`、`lib/dove.js`）：跨刊读 `script_status.php`，按页面总数核对。稿号只从撤稿按钮上取，绝不跟随操作链接。按[完整状态码](https://www.dovepress.com/author-guidelines/submission-status)归类，Rejected 组中注明 Withdrawn 的算已撤回。标题在左列链接里，表格是相邻单元格成对的字段。自动登录只提交到本站 `login.php`。
+- **Ivyspring**（`adapters/web.js`、`lib/extract.js`）：#160 截图里 `valid` 伴随 `Received on`，只确认已投稿。其余阶段参考 [IJMS 投稿说明](https://medsci.org/ms/submit?submissiontype=new)、[出版伦理](https://medsci.org/ms/ethics)和 [Journal of Cancer 论文题录](https://jcancer.org/v09p2571.htm)中的收稿、审稿、修回、拒稿、撤稿、接收和出版流程。未见状态码表，仅匹配明确的完整英文词组，其他保留 unknown。
 - **Inderscience**（`adapters/inderscience.js`）：没有会话时常跳到不带 www 的裸域登录，两个主机各有会话，所以要两个权限，登录后用 www 的 `/track/index.php?mode=c` 确认。有 Imperva 验证。
 - **A&A NESTOR**（`adapters/nestor.js`）：有 DataDome 验证。To-do list 算待作者处理。
 - **Taylor & Francis**（`adapters/tandf.js`）：看板在浏览器里渲染，必须开窗口读；登录在 `accounts.taylorfrancis.com`。`Revision Incomplete`、`Submission Returned to Author` 算需修改。

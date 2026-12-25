@@ -122,6 +122,31 @@ try {
   console.log('✓ 单账号详情仅增加不再追踪，提示恢复位置，设置按需显示，备份后逐篇恢复');
   await ojs({ ctx, sw, send, waitUntil, idle });
   {
+    const origin = 'https://www.thno.org';
+    await p.goto(base + 'popup.html');
+    await p.evaluate(async (origin) => {
+      chrome.tabs.query = async () => [{ id: 1, url: origin + '/ms/userlogin' }];
+      chrome.permissions.request = async ({ origins }) => { globalThis.requested = origins; return false; };
+      globalThis.fetch = async (url) => Object.defineProperty(new Response(
+        '<h2>Manuscript ID 900001z</h2>Article type: Research<br>Title: Offline study<br>Authors: Example<br>Status: 900001z (valid)<br>Received on 2025-3-7'
+      ), 'url', { value: url });
+      chrome.scripting.executeScript = async ({ func, args }) => [{ result: await func(...args) }];
+      await import('./popup.js?ivyspring');
+    }, origin);
+    await p.waitForSelector('#hereAdd');
+    assert.equal(await p.inputValue('#hereJournal'), 'Theranostics');
+    assert.match(await p.innerText('#here'), /验证码|CAPTCHA/);
+    await p.click('#hereAdd');
+    await p.waitForSelector('#here .slim');
+    assert.deepEqual(await p.evaluate(() => globalThis.requested), [origin + '/*']);
+    const state = await send('state');
+    assert.equal(state.items['web:thno.org:900001z'].url, origin + '/ms/status');
+    assert.equal(state.web.find((w) => w.site === 'thno.org').granted, false);
+    await send('webRemove', { site: 'thno.org' });
+    await open('settings');
+    console.log('✓ Ivyspring 从账号页读取状态页，只申请当前刊权限，拒绝后仅手动更新');
+  }
+  {
     const tab = await ctx.newPage();
     const pages = { [submitted]: authorPage([['DEMO-1', '外审专家审回']]), [revision]: authorPage([['DEMO-2', '退改']], 1, '待修改稿件') };
     await tab.route('https://' + cbptSite + '/**', (route) => route.fulfill({ contentType: 'text/html; charset=utf-8', body: pages[route.request().url()] }));

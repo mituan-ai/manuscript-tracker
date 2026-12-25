@@ -2,14 +2,14 @@ import { openReport } from "./feedback.js";
 // 弹窗：一眼看到各期刊里进行中的稿件和未读结果。账号、全部稿件和设置在追踪面板里。
 import { watchUnread, send, showReadError, problemHtml, esc, ago, prepareItems, isActive, showInPopup, groupByJournal, problems, lastCheckedAt, msRow, journalHead, ICON, openPanel, openIssue, BRAND, footerHtml, L, localizeAttrs, setHtml, onlyLogs, hasConnection, isEditorialManager, familyById, ACCOUNT_LABEL } from './common.js';
 import { editFlowLink, parseAmsEntries } from '../adapters/ams.js';
-import { amsPage } from '../lib/extract.js';
+import { amsPage, ivyspringPage } from '../lib/extract.js';
 import { trackRef } from '../adapters/elsevier.js';
 import { ejpFamily } from '../lib/ejp.js';
 import { isNatureSpd } from '../lib/nature.js';
 import { pagesSummary, pagePlatform } from '../lib/report.js';
 import { classicCode, emOrigins } from '../lib/em-login.js';
 import { isCbpt, scanPage, siteOf, originPattern, NATIVE_HOSTS } from '../lib/scan.js';
-import { MSTRACK, S1_HOST, s1SiteOf, s1Pattern, SESSION_SITES, UNSUPPORTED_SITES, publisherOfPage, platformOrigins, connectionOrigins, sessionSiteOf, esJournal, pxpSite, pxpNeedsGrant, pxpPattern, isSiam, ORCID_PERMISSION } from '../lib/hosts.js';
+import { MSTRACK, S1_HOST, s1SiteOf, s1Pattern, SESSION_SITES, UNSUPPORTED_SITES, publisherOfPage, platformOrigins, connectionOrigins, sessionSiteOf, esJournal, pxpSite, pxpNeedsGrant, pxpPattern, isSiam, ORCID_PERMISSION, ivyspringJournal, ivyspringHint } from '../lib/hosts.js';
 import { ojsSite } from '../lib/ojs.js';
 
 const $ = (s) => document.querySelector(s);
@@ -137,6 +137,19 @@ async function detectHere(s) {
   const platform = matched === 'web' ? '' : matched;
   bindReport(s, tab, platform);
   if (platform === 'ams') return amsHere(s, tab);
+  const ivy = ivyspringJournal(tab.url);
+  if (ivy) {
+    // 账号页可能是直接打开的，状态页又可能被浏览器翻译。用当前标签的会话读原始状态页。
+    const url = new URL('/ms/status', tab.url).href;
+    const page = await readTab(tab.id, async (url) => {
+      const r = await fetch(url, { mode: 'same-origin', cache: 'no-store' });
+      return r.ok && { html: await r.text(), url: r.url };
+    }, [url]).catch(() => null);
+    const data = page && ivyspringJournal(page.url) === ivy && ivyspringPage(new DOMParser().parseFromString(page.html, 'text/html'), page.url);
+    if (data?.login) return slim(ivyspringHint(), '', 'i');
+    if (!data?.rows) return slim(L('没能读出稿件状态', "Couldn't read the manuscript status"), reportLink(), '!');
+    return offerWeb(s, { ...tab, url }, ivy, data.rows);
+  }
   if (isNatureSpd(tab.url)) {
     // 网站访问被限制时，点图标才有 activeTab 权限读取总页。只申请缺少的站点。
     const result = await send('ui:natureSpd', { tabId: tab.id });
@@ -292,13 +305,14 @@ async function offerWeb(s, tab, journalName, rows, truncated, folders = [], fram
   }
   // Editorial Manager 上的期刊：选它属于哪家出版社（从页面上指向出版社网站的链接认出来的为默认，认不出就是「其他出版社」）
   const em = isEditorialManager(tab.url);
+  const ivy = ivyspringJournal(tab.url);
   const emFamily = em ? publisherOfPage((frames.find((f) => f.url === tab.url) || frames[0]).html) || 'other-publishers' : null;
   here(`<div class="card here">
     <div class="here-head"><span class="ico">${ICON.search}</span><div class="grow"><b>${L(`本页识别到 ${rows.length} 篇稿件`, `${rows.length} manuscript${rows.length === 1 ? '' : 's'} found on this page`)}</b></div></div>
-    <label>${L('期刊名称', 'Journal name')}<input id="hereJournal" maxlength="120" value="${esc(journalName)}"></label>
+    <label>${L('期刊名称', 'Journal name')}<input id="hereJournal" maxlength="120" value="${esc(journalName)}"${ivy ? ' readonly' : ''}></label>
     ${em ? `<label>${L('出版社', 'Publisher')}<select id="hereFamily">${EM_FAMILIES.map((id) => `<option value="${id}"${id === emFamily ? ' selected' : ''}>${esc(familyById(id).name)}</option>`).join('')}</select></label>` : ''}
     <button class="primary" id="hereAdd" type="button">${L('追踪这些稿件', 'Track these manuscripts')}</button>
-    <div class="small faint">${limit || L('状态以投稿网站为准。', 'The site itself is authoritative.')}</div>
+    <div class="small faint">${ivy ? ivyspringHint() : limit || L('状态以投稿网站为准。', 'The site itself is authoritative.')}</div>
   </div>`);
   $('#hereAdd').addEventListener('click', () => {
     const journal = $('#hereJournal').value.trim();
