@@ -91,6 +91,7 @@ const PLATFORM_LABEL = {
   easychair: 'EasyChair',
   inderscience: 'Inderscience',
   editorialsystem: 'Editorial System',
+  peerj: 'PeerJ',
   dove: 'Dove Medical Press',
   science: 'Science',
   aip: PLATFORM_NAME.aip,

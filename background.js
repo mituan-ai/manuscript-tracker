@@ -23,6 +23,7 @@ import openreview, { openreviewProfile } from './adapters/openreview.js';
 import science, { scienceSignedIn } from './adapters/science.js';
 import frontiers, { frontiersProjects } from './adapters/frontiers.js';
 import easychair from './adapters/easychair.js';
+import peerj from './adapters/peerj.js';
 import dove from './adapters/dove.js';
 import inderscience from './adapters/inderscience.js';
 import editorialsystem from './adapters/editorialsystem.js';
@@ -52,7 +53,7 @@ import { L, B, loc, pair, mapB, setLang, resolveLang } from './lib/i18n.js';
 import { hasPush, pushTitle, readSendKey, removeWeChatNotice, sendPushes, sendWeChatTest } from './lib/push.js';
 
 // 顺序有意义：ReX 先跑，ScholarOne 才知道要查哪些站点
-const ADAPTERS = [rex, scholarone, paperplaza, css, ras, tcct, elsevier, emsubmit, iop, aps, ams, mdpi, wiley, aip, snapp, tandf, acs, openreview, nestor, frontiers, easychair, inderscience, editorialsystem, dove, science, web];
+const ADAPTERS = [rex, scholarone, paperplaza, css, ras, tcct, elsevier, emsubmit, iop, aps, ams, mdpi, wiley, aip, snapp, tandf, acs, openreview, nestor, frontiers, easychair, inderscience, editorialsystem, peerj, dove, science, web];
 const byId = Object.fromEntries(ADAPTERS.map((a) => [a.id, a]));
 const TICK_MINUTES = 10;
 
@@ -715,10 +716,10 @@ async function onContentMessage(msg, sender) {
           if (msg.signedIn && !msg.loginForm && !msg.loginError) await retrySoonIfStuck('easychair', 1, sender.tab);
           else if (!msg.loginForm && !msg.loginError) return null;
         }
-        if (['inderscience', 'editorialsystem', 'dove'].includes(msg.platform)) {
+        if (['inderscience', 'editorialsystem', 'peerj', 'dove'].includes(msg.platform)) {
           const state = await getPlatformState(msg.platform);
           if (!site.pages.test(sender.url) || !state.connected) return null;
-          if (msg.platform === 'dove' && sender.frameId) return null;
+          if (['dove', 'peerj'].includes(msg.platform) && sender.frameId) return null;
           if (msg.platform === 'editorialsystem' && (sender.frameId || !Object.hasOwn(state.sites || {}, esJournal(sender.url)))) return null;
           // 登录后仍可能有隐藏的登录表单。只在页面确认登录后才保存并重查。
           if (msg.authorPage) await retrySoonIfStuck(msg.platform, 1, sender.tab);
@@ -1380,7 +1381,7 @@ async function syncWebScripts(options) {
 async function syncLoginScripts(options) {
   const { sites } = await getPlatformState('aip');
   const journals = Object.keys(sites || {}).filter((site) => PXP_SITE.test(site) && pxpNeedsGrant(site)).map(pxpPattern);
-  const origins = [...Object.values(LOGIN_PERMISSION), SITE_PERMISSION.nestor, SITE_PERMISSION.easychair, SITE_PERMISSION.editorialsystem, SITE_PERMISSION.dove, ...platformOrigins('inderscience'), SITE_PERMISSION.science, ORCID_PERMISSION, SIAM_PERMISSION, MSUBMIT_PERMISSION, ...journals];
+  const origins = [...Object.values(LOGIN_PERMISSION), SITE_PERMISSION.nestor, SITE_PERMISSION.easychair, SITE_PERMISSION.editorialsystem, SITE_PERMISSION.dove, SITE_PERMISSION.peerj, ...platformOrigins('inderscience'), SITE_PERMISSION.science, ORCID_PERMISSION, SIAM_PERMISSION, MSUBMIT_PERMISSION, ...journals];
   const matches = await granted([...new Set(origins)]);
   await syncScript({ id: LOGIN_SCRIPT, matches, js: ['content/login.js'], runAt: 'document_idle' }, options);
   // 只有登录页能看到密码被拒的响应，在网站保存 fetch 引用前开始监听。
