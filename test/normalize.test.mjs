@@ -161,6 +161,13 @@ for (const [status, stage] of [
   assert.equal(stageOf(status + ' Tomorrow'), 'unknown');
 });
 
+test('经典 Editorial Manager 仅在完整状态为 Submission deleted 时判为已结束', () => {
+  assert.equal(stageOf('Submission deleted', '', 'web'), 'expired');
+  assert.equal(stageOf('  SUBMISSION\t  Deleted  ', '', 'web'), 'expired');
+  assert.equal(stageOf('Not Submission deleted', '', 'web'), 'unknown');
+  assert.equal(stageOf('Submission deleted comment', '', 'web'), 'unknown');
+});
+
 test('完整状态 Transfer Pending 只有 Elsevier 确认本刊已拒，Springer 保持未知', () => {
   for (const platform of ['emsubmit', 'elsevier']) {
     assert.equal(stageOf('Transfer Pending', undefined, platform), 'rejected');
