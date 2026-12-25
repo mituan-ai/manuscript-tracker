@@ -15,6 +15,7 @@
 | 其他出版社的 ScholarOne 期刊 | Wiley、Taylor & Francis、Sage、Oxford、Cambridge、The BMJ 等仍用 ScholarOne 的期刊 | 打开一次作者中心 | ⚠️ Sage 登录（SAGE_LOGIN）仅离线验证 |
 | IEEE PaperCept | TAC、L-CSS、CDC、ACC、RA-L、ICRA、IROS | 填一次账号（PIN 与 IFAC 不通用） | ⚠️ 与 IFAC PaperPlaza 同一套，入口页已核实 |
 | IFAC PaperPlaza | Automatica、IFAC 世界大会等 | 填一次账号 | ✅ |
+| IEEE EDS / IES Conferences Community | EDTM 等会议（confcomm.ieee-eds.org、confcomm.ieee-ies.org） | 登录后点扩展图标连接，或填写账号并自动续登 | 🔶 EDS 真实账号核实登录、空列表和过期 403，IES 核实未登录 403；非空列表和自动续登仅离线（#88） |
 | TCCT 会议系统 | CCDC、CCC | 填一次账号 | ✅ |
 | OpenReview | ICLR、NeurIPS、ICML、TMLR | 在 openreview.net 点扩展图标连接 | 🔶 真实账号仅核实登录和空列表；字段依据 [API v2 定义](https://api2.openreview.net/docs/api.yml) |
 | Elsevier 新版投稿 | Food Chemistry 等使用 `submit.editorialmanager.com` 的期刊 | 登录后打开 Submissions 自动连接，跨刊查询 | 🔶 草稿和接口已核实，续登 Edge 实测；正式稿字段仅离线 |
@@ -81,7 +82,7 @@ Sage、Oxford、Cambridge、The BMJ、SciELO 和 Duke UP 限使用 ScholarOne �
 | PeerJ | PeerJ 期刊 | 适配中 | #142 |
 | JCI / JCI Insight | The Journal of Clinical Investigation 系列 | 适配中 | #140 |
 | IEICE | review.ieice.org | 适配中 | #147 |
-| IEEE EDS 会议、cmsworkshops | confcomm.ieee-eds.org、cmsworkshops.com | 适配中 | #88 #145 |
+| cmsworkshops | cmsworkshops.com | 适配中 | #145 |
 | scicloudcenter | www.scicloudcenter.com | 适配中 | 已请用户在列表页「追踪这些稿件」后再反馈（#179） |
 | HotCRP | 各类会议 | 不对外提 | 通用识别够用 |
 | 微信小程序查询、Hindawi | — | 不对外提 | 扩展接不了；Hindawi 已并入 Wiley |
