@@ -47,6 +47,32 @@ test('NESTOR 后台读取三栏，稿号优先于内部编号，恢复备份后�
   assert.deepEqual(resolveItems(saved).map((x) => x.stage), ['revision', 'reviewing', 'accepted', 'expired']);
 });
 
+const progressRow = (status) => `<li class="list-group-item">
+  <div><div><div><div><span class="font-italic">DEMO12345-26</span> ${status}</div>
+    <div class="article-title">Example E</div><div>Demo authors</div></div></div></div>
+  <div><div><a href="/demo/article/75"><span>View</span></a></div></div>
+</li>`;
+
+for (const label of [' class="label label-inverse-primary-border"', '']) {
+  test(`NESTOR 从${label ? '看板标签' : '无类名的 span'}读取 Registration，按正式稿号显示已投稿`, async () => {
+    const row = progressRow(`<span${label}>Registration</span>`);
+    const { items } = await nestor.run(context(board(empty, row)));
+    assert.equal(items.length, 1);
+    assert.equal(items[0].manuscriptId, 'DEMO12345-26');
+    assert.equal(items[0].status, 'Registration');
+    assert.equal(resolveItems({ [items[0].key]: items[0] })[0].stage, 'submitted');
+  });
+}
+
+test('NESTOR 保留看板标签里的未知状态，忽略标题和链接中的标签', async () => {
+  const row = progressRow('<span class="label">Demo phase</span>');
+  const { items } = await nestor.run(context(board(empty, row)));
+  assert.equal(items[0].status, 'Demo phase');
+  const missing = progressRow('').replace('Example E', '<span class="label">Registration</span>')
+    .replace('<span>View</span>', '<span class="label">Accepted</span>');
+  await assert.rejects(nestor.run(context(board(empty, missing))), { code: 'parse-error', message: /缺少字段 status/ });
+});
+
 const finalize = '<a href="/demo/edit/article/uuid/0123456789abcdef0123456789abcdef">Finalize submission</a>';
 const draft = `<li class="list-group-item">
   <div class="article-reference"><span class="font-italic">Reference pending</span> —
