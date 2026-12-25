@@ -85,6 +85,14 @@ const phones = {
   ntfy: { on: true, key: ntfyTopic() },
 };
 
+test('Bark 拒绝 64 位十六进制 Device Token，仍接受常规 key 和推送地址', () => {
+  const token = '0123456789aBcDeF'.repeat(4);
+  assert.equal(barkKey(token), undefined);
+  assert.equal(barkKey('https://api.day.app/' + token + '/内容'), undefined);
+  assert.equal(barkKey(key), key);
+  assert.equal(barkKey('https://api.day.app/' + key + '/内容'), key);
+});
+
 test('iPhone 从完整地址、带示例内容的文本或裸 key 提取第一段，只接受 api.day.app', () => {
   const url = 'https://api.day.app/' + key;
   for (const input of [url, url + '/', url + '/标题/测试内容?group=test', '打开 ' + url + '/复制这条\n下一行', ' ' + key + '\n'])
@@ -136,6 +144,21 @@ test('三路独立开关，未配置、暂停和已移除的企业微信都不�
   assert.deepEqual(await sendPushes({ push, phones }, title, text), [true, true, true]);
   assert.deepEqual(request.mock.calls.slice(-3).map(({ arguments: [url, init] }) => [new URL(url).host, init.method, init.redirect]),
     ['sctapi.ftqq.com', 'api.day.app', 'ntfy.sh'].map((host) => [host, 'POST', 'error']));
+});
+
+test('Bark 400 日志提示重新复制地址且不泄露 key，500 和其他渠道保持 HTTP 状态码', async (t) => {
+  const store = {};
+  chrome.storage = { local: { get: async () => store, set: async (o) => Object.assign(store, o) } };
+  const statuses = [400, 500, 400];
+  t.mock.method(globalThis, 'fetch', async (url) => response(url, statuses.shift(), url + key));
+  for (const kind of ['bark', 'bark', 'ntfy'])
+    assert.equal(await sendPush({ kind, ...phones[kind] }, title, text), false);
+  assert.deepEqual(store.logs.map(({ msg }) => msg), [
+    B('Bark 地址无效，请重新复制 App 首页的推送地址', "Invalid Bark address. Copy the push address from the app's home screen again"),
+    'HTTP 500', 'HTTP 400',
+  ]);
+  assert.ok(!JSON.stringify(store.logs).includes(key));
+  assert.doesNotMatch(JSON.stringify(store.logs), /https?:\/\//);
 });
 
 test('单路失败不影响其余推送，日志和诊断不带地址和密钥', async (t) => {

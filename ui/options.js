@@ -11,7 +11,7 @@ import { ejpSession } from '../lib/view.js';
 import { deleteVaultDatabase, s1CredentialIds } from '../lib/vault.js';
 import { withTimeout } from '../lib/timeout.js';
 import { DEFAULT_SETTINGS, INTERVALS } from '../lib/store.js';
-import { PHONE_NAMES, barkKey, ntfyTopic, pushPermission, sendPush, sendWeChatTest } from '../lib/push.js';
+import { PHONE_NAMES, barkKey, ntfyTopic, pushPermission, sendPushResult, sendWeChatTest } from '../lib/push.js';
 import { qrSvg } from '../lib/qrcode.js';
 import { MIN_PASSWORD } from '../lib/backup.js';
 import { parseIds, trackingKeys } from '../lib/tracking.js';
@@ -1597,11 +1597,12 @@ for (const [kind, { service, hint, read, error }] of Object.entries(guides)) {
   const toggle = $('.switch input', row), result = $('.push-result', row), guide = $('.push-guide', row);
   const cancel = $('.cancel', row), actions = $('.push-actions', row), test = $('.test', row);
   const save = (channel) => saveSetting({ phones: { [kind]: channel } }, result);
+  let retrying = false;
 
   phoneRows[kind] = (channel) => {
     if (channel?.key) guide.hidden = true;
     toggle.disabled = !state;
-    toggle.checked = !guide.hidden || !!channel?.on;
+    toggle.checked = (!guide.hidden && !retrying) || !!channel?.on;
     cancel.hidden = guide.hidden;
     actions.hidden = !channel?.on || !!result.textContent;
   };
@@ -1609,9 +1610,13 @@ for (const [kind, { service, hint, read, error }] of Object.entries(guides)) {
   async function testChannel(setup) {
     const channel = state.settings.phones[kind];
     test.disabled = true;
-    const sent = await sendPush({ kind, ...channel }, L('测试推送', 'Test push'), BRAND.name);
+    const { sent, invalidAddress } = await sendPushResult({ kind, ...channel }, L('测试推送', 'Test push'), BRAND.name);
     test.disabled = false;
     if (toggle.checked && state?.settings.phones[kind]?.key === channel.key) {
+      if (setup && invalidAddress) {
+        if (await save({ on: false, key: '' })) start(loc(invalidAddress));
+        return;
+      }
       flashPush(result, setup && sent ? L('已设置，测试消息已发送', 'Set up. Test sent') : testResult(sent));
       renderPush();
     }
@@ -1624,13 +1629,14 @@ for (const [kind, { service, hint, read, error }] of Object.entries(guides)) {
     }
   }
 
-  function start() {
+  function start(retryHint) {
+    retrying = !!retryHint;
     const topic = kind === 'ntfy' ? ntfyTopic() : '';
     // ntfy App 没有扫码入口，相机和微信扫出 ntfy:// 也打不开订阅；二维码只放订阅名，手机扫出来即可复制。
     const qr = topic || (kind === 'bark' ? 'https://apps.apple.com/app/id1403753865' : '');
     guide.innerHTML = (qr ? qrSvg(qr) : '') + (topic
       ? `<div>${hint} <button class="link done">${L('完成', 'Done')}</button><code>${topic}</code></div>`
-      : `<div><span aria-live="polite" id="${kind}Hint">${hint}</span><input type="password" autocomplete="off" aria-label="${name}" aria-describedby="${kind}Hint"></div>`);
+      : `<div><span aria-live="polite" id="${kind}Hint">${retryHint || hint}</span><input type="password" autocomplete="off" aria-label="${name}" aria-describedby="${kind}Hint"></div>`);
     guide.hidden = false;
     renderPush();
     if (topic) {
@@ -1647,21 +1653,22 @@ for (const [kind, { service, hint, read, error }] of Object.entries(guides)) {
     }
   }
 
+  function closeGuide() {
+    guide.hidden = true;
+    guide.replaceChildren();
+    renderPush();
+  }
   toggle.onchange = async () => {
     flashPush(result, '');
     const channel = state.settings.phones[kind];
     if (channel?.key) return save({ ...channel, on: toggle.checked });
-    if (!toggle.checked) {
-      guide.hidden = true;
-      guide.replaceChildren();
-      return renderPush();
-    }
+    if (!toggle.checked) return closeGuide();
     const granted = await chrome.permissions.request(pushPermission(kind)).catch(() => false);
     if (granted) return start();
     flashPush(result, accessNeeded);
     renderPush();
   };
-  cancel.onclick = () => toggle.click();
+  cancel.onclick = closeGuide;
   test.onclick = () => testChannel(false);
   $('.unlink', row).onclick = () => save({ on: false, key: '' });
 }
