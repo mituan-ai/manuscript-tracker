@@ -74,6 +74,15 @@ test('恢复：稿件记录按白名单重建，坏字段进不来，本机已�
   assert.equal(it.submittedAt, 5);
 });
 
+test('备份往返保留网站日期，非法日期仅丢弃该字段', async () => {
+  const key = 'emsubmit:site-date', status = 'Under Review';
+  const history = [200, -1, '200', 9e15].map((siteAt, i) => ({ at: 300 + i, siteAt, status }));
+  const items = { [key]: { platform: 'emsubmit', status, history } };
+  const text = await sealBackup({ items }, 'test-password');
+  const restored = newItems({}, (await openBackup(text, 'test-password')).items, new Set(['emsubmit']));
+  assert.deepEqual(restored[key].history, [history[0], { at: 301, status }, { at: 302, status }, { at: 303, status }]);
+});
+
 test('手动结束标记随加密备份恢复，已失效和不合法的标记不能改变阶段', async () => {
   const status = 'Under Review';
   const mark = { status, stage: 'transferred', at: 100 };

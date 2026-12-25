@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { prepareItems, isActive, showInPopup, needsYou, canNotify, FILTERS } from '../lib/view.js';
 import { newItems, restoreItems } from '../lib/backup.js';
-import { toMarkdown } from '../ui/common.js';
+import { fmtDate, toMarkdown } from '../ui/common.js';
 import { getLang, setLang } from '../lib/i18n.js';
 
 const mem = {};
@@ -192,6 +192,55 @@ test('状态变化会提醒并记入历史', async () => {
   const a = mem.items['scholarone:tii:A'];
   assert.equal(a.unseen, true);
   assert.deepEqual(a.history.map((h) => h.status), ['Under Review', 'Awaiting AE Recommendation']);
+});
+
+test('新版 EM 和 Track 状态变化显示网站日期，通知和未读仍按查询时间记录', async (t) => {
+  const seen = new Date(2026, 11, 21, 12).getTime();
+  const siteAt = new Date(2026, 11, 23, 19, 25).getTime();
+  const now = new Date(2026, 11, 25, 15, 56).getTime();
+  let clock = seen;
+  t.mock.method(Date, 'now', () => clock);
+  for (const platform of ['emsubmit', 'elsevier']) {
+    const key = platform + ':site-date';
+    clock = seen;
+    await applyResults([{ key, platform, status: 'With Editor', updatedAt: seen }], { firstRun: true });
+    clock = now;
+    const changes = await applyResults([{ key, platform, status: 'Under Review', updatedAt: siteAt }], { firstRun: false });
+    const row = mem.items[key];
+    assert.deepEqual(changes.map((c) => c.type), ['status']);
+    assert.equal(row.lastChangedAt, now);
+    assert.equal(row.unseen, true);
+    assert.deepEqual(row.history, [
+      { at: seen, status: 'With Editor', initial: true },
+      { at: now, siteAt, status: 'Under Review', from: 'With Editor' },
+    ]);
+    const text = toMarkdown({ [key]: { ...row, decidedAt: siteAt } });
+    assert.ok(text.includes(`${fmtDate(siteAt)}: Under Review`));
+    assert.doesNotMatch(text, /决定日期|Decision date/);
+  }
+});
+
+test('网站日期须在两次查询之间且比旧日期新，仅用于新版 EM 和 Track 的状态变化', async (t) => {
+  const now = 500, lastSeenAt = 200;
+  mem.items ??= {};
+  t.mock.method(Date, 'now', () => now);
+  for (const [platform, previous, updatedAt, expected] of [
+    ['emsubmit', 100, 150, false], ['emsubmit', 100, lastSeenAt, false],
+    ['emsubmit', 300, 300, false], ['elsevier', 400, 300, false],
+    ['elsevier', 100, now + 1, false], ['emsubmit', null, '300', false],
+    ['web', 100, 300, false], ['snapp', 100, 300, false],
+    ['emsubmit', null, 300, true], ['elsevier', 100, now, true],
+  ]) {
+    const key = platform + ':date-window';
+    mem.items[key] = { key, platform, lastSeenAt, updatedAt: previous, status: 'With Editor' };
+    await applyResults([{ key, platform, updatedAt, status: 'Under Review' }], { firstRun: false });
+    const event = mem.items[key].history.at(-1);
+    assert.equal(Object.hasOwn(event, 'siteAt'), expected, `${platform} ${previous} → ${updatedAt}`);
+  }
+  const key = 'emsubmit:date-only';
+  mem.items[key] = { key, platform: 'emsubmit', lastSeenAt, updatedAt: 100, status: 'Under Review' };
+  assert.deepEqual(await applyResults([{ key, platform: 'emsubmit', updatedAt: 300, status: 'Under Review' }], { firstRun: false }), []);
+  assert.deepEqual(mem.items[key].history, [{ at: now, status: 'Under Review', from: 'Under Review', review: 'site' }]);
 });
 
 test('新出现的稿件：最近投的提醒，很久以前的只补录', async () => {

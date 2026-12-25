@@ -1,11 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { abbrOf, journalKey, groupByJournal, prepareItems, problems, FILTERS, ENDED_FILTERS, FAMILIES, ACCOUNT_LABEL, showInPopup, familyOf, familyOfItem, familyById, familyOfPage, familyOfS1, PLATFORM_NAME, FAMILY_CHOICES, makeS1Clues, needsYou } from '../lib/view.js';
+import { abbrOf, journalKey, groupByJournal, prepareItems, changedAt, problems, FILTERS, ENDED_FILTERS, FAMILIES, ACCOUNT_LABEL, showInPopup, familyOf, familyOfItem, familyById, familyOfPage, familyOfS1, PLATFORM_NAME, FAMILY_CHOICES, makeS1Clues, needsYou } from '../lib/view.js';
 import { STAGES } from '../lib/normalize.js';
 import { setLang, L, B, loc, pair, mapB, prefixB } from '../lib/i18n.js';
 
 const D = 86400000;
 const now = Date.now();
+
+test('最近变化仅使用最后一次非初始记录的网站日期，缺失时回退到本地变化时间', () => {
+  const history = [{ at: 300, siteAt: 200 }, { at: 400, initial: true }];
+  assert.equal(changedAt({ history, lastChangedAt: 300 }), 200);
+  history.push({ at: 500 });
+  assert.equal(changedAt({ history, lastChangedAt: 501 }), 501);
+});
 
 test('从稿件号取期刊缩写', () => {
   assert.equal(abbrOf('TII-26-0412'), 'TII');
