@@ -428,6 +428,8 @@ const SESSION_CRED = {
   science: L('邮箱', 'Email'),
   frontiers: L('邮箱', 'Email'),
   easychair: L('邮箱或用户名', 'Email or username'),
+  eds: L('邮箱', 'Email'),
+  ies: L('邮箱', 'Email'),
   openreview: L('邮箱', 'Email'),
   nestor: L('邮箱', 'Email'),
   tandf: L('邮箱', 'Email'),
@@ -778,8 +780,10 @@ function renderAccounts() {
     $('[data-run]', card).hidden = !connected || !adapters.size;
     const open = $('a[data-open]', card);
     if (open) {
-      open.href = adapterUrl(fam.open);
-      open.hidden = adapterUrl(fam.open) === '#';
+      const current = fam.conferences && fam.adapters.find((id) => active['session:' + id]);
+      const url = adapterUrl(current || fam.open);
+      open.href = url;
+      open.hidden = url === '#';
     }
     $('.found', card).hidden = !connected && (!open || open.hidden) || fam === orcid;
     const msg = $('[data-msg]', card);
@@ -944,7 +948,7 @@ function renderSession(blk, id, family) {
   if (loginBlocked && granted) acts.push(`<button class="sm primary" type="button" data-login-grant="${id}">${L('允许', 'Allow')}</button>`);
   const target = missing || (family === 'pnas' ? 'www.pnascentral.org' : '');
   if (sessionOn && !granted) acts.push(`<button class="sm primary" type="button" data-session-on="${id}" data-site="${esc(target)}">${L('允许', 'Allow')}</button>`);
-  if (canSave && sessionOn && !multiple) acts.push(c && id !== 'aip' ? `<button class="sm ghost" type="button" data-edit>${id === 'emsubmit' ? L('更新密码', 'Update password') : L('更换账号', 'Change account')}</button><button class="sm ghost danger" type="button" data-delete="${id}">${id === 'emsubmit' ? L('移除账号', 'Remove account') : L('删除账号', 'Delete account')}</button>` : `<button class="sm ghost" type="button" data-edit>${L('填写账号', 'Add account')}</button>${c ? `<button class="sm ghost danger" type="button" data-delete="${id}">${L('删除通用账号', 'Delete shared account')}</button>` : ''}`);
+  if (canSave && (sessionOn || SESSION_SITES[id].directLogin) && !multiple) acts.push(c && id !== 'aip' ? `<button class="sm ghost" type="button" data-edit>${id === 'emsubmit' ? L('更新密码', 'Update password') : L('更换账号', 'Change account')}</button><button class="sm ghost danger" type="button" data-delete="${id}">${id === 'emsubmit' ? L('移除账号', 'Remove account') : L('删除账号', 'Delete account')}</button>` : `<button class="sm ghost" type="button" data-edit>${L('填写账号', 'Add account')}</button>${c ? `<button class="sm ghost danger" type="button" data-delete="${id}">${L('删除通用账号', 'Delete shared account')}</button>` : ''}`);
   if (sessionOn || !ejp || family === 'aip' || target) acts.push(sessionOn ? `<button class="sm ghost danger" type="button" data-session-off="${id}">${L('断开', 'Disconnect')}</button>` : `<button class="sm primary" type="button" data-session-on="${id}" data-site="${esc(target)}">${L('连接', 'Connect')}</button>`);
   // 只能从期刊网站发起连接的期刊，保留按需查看的操作入口。
   if (!acts.length && ejp) acts.push(`<details class="howto"><summary>${L('添加方法', 'How to add')}</summary>${esc(L(...SESSION_SITES.aip.connectHint))}</details>`);

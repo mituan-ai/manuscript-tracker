@@ -90,6 +90,8 @@ const PLATFORM_LABEL = {
   nestor: 'A&A NESTOR',
   frontiers: 'Frontiers',
   easychair: 'EasyChair',
+  eds: 'IEEE EDS',
+  ies: 'IEEE IES',
   inderscience: 'Inderscience',
   editorialsystem: 'Editorial System',
   dove: 'Dove Medical Press',
