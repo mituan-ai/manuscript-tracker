@@ -38,7 +38,7 @@ async function read(ctx, url, tabId) {
     [...expected.searchParams].every(([k, v]) => actual.searchParams.get(k) === v);
   const page = match ? await ctx.extract('easychairPage', text, url) : { kind: 'unknown' };
   if (page.kind === 'login') return null;
-  if (['conferences', 'overview', 'detail'].includes(page.kind)) return page;
+  if (['conferences', 'conference-list', 'overview', 'detail'].includes(page.kind)) return page;
   const name = expected.pathname.split('/').pop();
   const reason = page.field || page.kind;
   ctx.log('EasyChair ' + name + ' skipped=1 reason=' + reason, 'warn');
@@ -54,26 +54,27 @@ async function read(ctx, url, tabId) {
 }
 
 async function collect(ctx, budget, tabId) {
-  const list = await read(ctx, HOME, tabId);
-  if (!list) return null;
-  ctx.log('EasyChair conferences total=' + (list.ids.length + list.other) + ' author=' + list.ids.length + ' skipped=' + list.other + ' nonAuthor=' + list.other);
-  if (list.ids.length > 20) throw limit();
   const next = async (path, params) => {
     if (++budget.requests > 60) throw limit();
     await sleep(750);
-    return read(ctx, EASYCHAIR + '/conferences/' + path + '?' + new URLSearchParams(params), tabId);
+    return read(ctx, EASYCHAIR + path + (params ? '?' + new URLSearchParams(params) : ''), tabId);
   };
+  let list = await read(ctx, HOME, tabId);
+  if (list?.kind === 'conference-list') list = await next('/my/roles');
+  if (!list) return null;
+  ctx.log('EasyChair conferences total=' + (list.ids.length + list.other) + ' author=' + list.ids.length + ' skipped=' + list.other + ' nonAuthor=' + list.other);
+  if (list.ids.length > 20) throw limit();
   const items = [];
   let drafts = 0;
   for (const a of list.ids) {
-    const board = await next('overview', { a });
+    const board = await next('/conferences/overview', { a });
     if (!board) return null;
     drafts += board.drafts;
     for (const row of board.rows) {
       const { number, title, submission } = row;
       let status = row.status;
       if (!status && submission) {
-        const info = await next('submission', { a, submission });
+        const info = await next('/conferences/submission', { a, submission });
         if (!info) return null;
         if (info.draft) { drafts++; continue; }
         status = info.status;
