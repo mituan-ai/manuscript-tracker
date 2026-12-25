@@ -15,7 +15,7 @@ import mdpi from './adapters/mdpi.js';
 import wiley from './adapters/wiley.js';
 import { EJP_FAMILIES, ejpFamily, ejpItemSite, ejpCredFamily, ejpJournal, ejpOff, peerConnected, connectEjp, disconnectEjp, ejpChecks } from './lib/ejp.js';
 import aip, { migrateEjp, pxpHome } from './adapters/aip.js';
-import { MSTRACK, ejpConnectHost, ejpConnectPermission, isMsubmit, esJournal, esJournalCode } from './lib/hosts.js';
+import { MSTRACK, ejpConnectHost, ejpConnectPermission, isMsubmit, esJournal } from './lib/hosts.js';
 import { NATURE_SPD, isNatureSpd, readNatureSites } from './lib/nature.js';
 import snapp from './adapters/snapp.js';
 import acs, { acsInTab } from './adapters/acs.js';
@@ -31,6 +31,7 @@ import optica from './adapters/optica.js';
 import jci from './adapters/jci.js';
 import inderscience from './adapters/inderscience.js';
 import editorialsystem from './adapters/editorialsystem.js';
+import scicloud from './adapters/scicloud.js';
 import nestor from './adapters/nestor.js';
 import web, { toItems, originPattern, rekeyLegacy } from './adapters/web.js';
 import { classicJournalX, journalXSite, journalXAccount } from './lib/journalx.js';
@@ -58,7 +59,7 @@ import { L, B, loc, pair, mapB, setLang, resolveLang } from './lib/i18n.js';
 import { hasPush, pushTitle, readSendKey, removeWeChatNotice, sendPushes, sendWeChatTest } from './lib/push.js';
 
 // 顺序有意义：ReX 先跑，ScholarOne 才知道要查哪些站点
-const ADAPTERS = [rex, scholarone, paperplaza, css, ras, tcct, elsevier, emsubmit, iop, aps, ams, ieice, mdpi, wiley, aip, snapp, tandf, acs, openreview, nestor, frontiers, easychair, eds, ies, inderscience, editorialsystem, peerj, dove, optica, jci, science, web];
+const ADAPTERS = [rex, scholarone, paperplaza, css, ras, tcct, elsevier, emsubmit, iop, aps, ams, ieice, mdpi, wiley, aip, snapp, tandf, acs, openreview, nestor, frontiers, easychair, eds, ies, inderscience, editorialsystem, scicloud, peerj, dove, optica, jci, science, web];
 const byId = Object.fromEntries(ADAPTERS.map((a) => [a.id, a]));
 const TICK_MINUTES = 10;
 
@@ -1569,7 +1570,7 @@ async function collectBackup() {
         sites: Object.fromEntries(Object.entries(st.sites || {}).filter(([, v]) => v.okAt).map(([site, v]) => [site, { journal: v.journal }])),
       };
     } else if (st.off) sessions[k] = { off: true };
-    else if (st.connected && k === 'editorialsystem') sessions[k] = { connected: true, journals: Object.keys(st.sites || {}) };
+    else if (st.connected && SESSION_SITES[k].journalFromPage) sessions[k] = { connected: true, journals: Object.keys(st.sites || {}) };
     else if (st.connected && k === 'emsubmit') sessions[k] = { connected: true, journal: emJournalCode(st.journal) };
     else if (st.connected) sessions[k] = { connected: true, sites: Object.fromEntries(Object.entries(st.sites || {}).filter(([, v]) => v.okAt).map(([site, v]) => [site, { journal: v.journal }])) };
   }
@@ -1643,10 +1644,10 @@ async function restoreBackup(b, alive, replace) {
       if (st.off) continue;
       if (src.off && !st.connected) patch[`state:${id}`] = { ...st, off: true, connected: false };
       if (src.connected !== true || src.off) continue;
-      if (id === 'editorialsystem') {
+      if (def.journalFromPage) {
         const sites = { ...st.sites };
-        if (Array.isArray(src.journals)) for (const code of src.journals.filter(esJournalCode))
-          if (!Object.hasOwn(sites, code)) sites[code] = { journal: code.toUpperCase() };
+        if (Array.isArray(src.journals)) for (const code of src.journals.filter(def.validJournal))
+          if (!Object.hasOwn(sites, code)) sites[code] = { journal: id === 'scicloud' ? code : code.toUpperCase() };
         if (!Object.keys(sites).length) continue;
         st.sites = sites;
       }
@@ -1993,13 +1994,17 @@ async function onUiMessage(msg) {
         if (id === 'aip' && msg.url && !journal) return { ok: false };
         const origins = connectionOrigins(id, journal ? pxpPattern(journal) : undefined);
         if (!(await chrome.permissions.contains({ origins }))) return { ok: false };
-        const { connectFirst, journalOf } = SESSION_SITES[id];
+        const { connectFirst, journalOf, journalFromPage } = SESSION_SITES[id];
         if (connectFirst) await syncLoginScripts();
-        if (id === 'editorialsystem') {
-          const code = msg.url ? esJournal(msg.url) : (await chrome.tabs.query({ url: SITE_PERMISSION[id] })).map((t) => esJournal(t.url)).find(Boolean);
-          if (!code && (msg.url || !Object.keys((await getPlatformState(id)).sites || {}).length)) return { ok: false, noJournal: true };
-          if (code) await updatePlatformState(id, (st) => Object.hasOwn(st.sites || {}, code) ? st :
-            { ...st, sites: { ...st.sites, [code]: { journal: code.toUpperCase() } } });
+        if (journalFromPage) {
+          const code = msg.url ? journalFromPage(msg.url) : (await chrome.tabs.query({ url: SITE_PERMISSION[id] })).map((t) => journalFromPage(t.url)).find(Boolean);
+          const sites = (await getPlatformState(id)).sites || {};
+          if (!code && (msg.url || !Object.keys(sites).length)) return { ok: false, noJournal: true };
+          if (code && !Object.hasOwn(sites, code)) {
+            const journal = id === 'scicloud' ? await scicloud.journalName({ request, extract }, code) : code.toUpperCase();
+            if (!alive()) return { ok: false };
+            await updatePlatformState(id, (st) => ({ ...st, sites: { ...st.sites, [code]: { journal } } }));
+          }
         }
         if (journalOf) {
           const code = journalOf(msg.url) || (await chrome.tabs.query({ url: SITE_PERMISSION[id] })).map((t) => journalOf(t.url)).find(Boolean);
@@ -2023,6 +2028,7 @@ async function onUiMessage(msg) {
         ...(id === 'easychair' && { failure: null }),
         ...(['inderscience', 'dove'].includes(id) && { failure: null }),
         ...(id === 'editorialsystem' && { sites: {}, failure: null }),
+        ...(id === 'scicloud' && { sites: {}, expired: [] }),
         ...(id === 'science' && { failure: null }),
         ...(id === 'snapp' && { dashboardFailure: null }) });
       invalidate(id);

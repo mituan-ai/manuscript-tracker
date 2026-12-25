@@ -13,6 +13,7 @@ import { authorPage, revision, site as cbptSite, submitted } from '../../test/cb
 import { peerj } from './peerj.mjs';
 import { dove } from './dove.mjs';
 import { editorialSystem } from './editorialsystem.mjs';
+import { sciCloud } from './scicloud.mjs';
 import { accountUI, manualOwners, scholarDiscovery, scholarDots } from './accounts.mjs';
 import { cookiesRoundTrip } from './rotation.mjs';
 import { classicEm } from './em-classic.mjs';
@@ -828,6 +829,7 @@ try {
   }
 
   await editorialSystem({ ctx, sw, base, p, open, send, waitUntil, idle });
+  await sciCloud({ sw, base, p, open, send, waitUntil, idle });
   await peerj({ ctx, sw, open, send, waitUntil, idle });
   await dove({ ctx, sw, base, p, open, send, waitUntil, idle });
 
