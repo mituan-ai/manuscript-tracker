@@ -21,7 +21,7 @@ globalThis.chrome = {
   alarms: { onAlarm: ignore, get: async () => ({}), create: (name) => alarms.add(name) },
   storage: { onChanged: ignore, local: { setAccessLevel() {}, get: async () => stored, set: async (patch) => Object.assign(stored, patch) } },
   notifications: { onClicked: ignore },
-  tabs: { onActivated: ignore, onRemoved: ignore, onUpdated: ignore },
+  tabs: { onActivated: ignore, onRemoved: ignore, onUpdated: event('updated') },
   windows: { onRemoved: ignore },
   permissions: { onAdded: event('added'), onRemoved: event('removed'), contains: async () => true },
   scripting: {
@@ -109,3 +109,19 @@ for (const method of ['getRegisteredContentScripts', 'unregisterContentScripts']
     assert.ok(alarms.has('startup'));
   });
 }
+
+test('JournalX3 登录过期后本人在网页上回到工作桌面，一分钟后重查；经典版、别的路径和未过期都不触发', async () => {
+  const home = 'https://alphaauthor.manuscriptcloud.com/userInfo/common/userMain';
+  const classic = 'https://example.org/Journalx_demo/author/Author.action';
+  stored['state:web'] = { pages: {
+    'alphaauthor.manuscriptcloud.com': { site: 'alphaauthor.manuscriptcloud.com', url: home, status: 'expired' },
+    'beta.example.org': { site: 'beta.example.org', url: 'https://beta.example.org/userInfo/common/userMain', status: 'ok' },
+    'example.org/Journalx_demo': { site: 'example.org/Journalx_demo', url: classic, status: 'expired' },
+  } };
+  const load = (url) => events.updated(7, { status: 'complete' }, { id: 7, windowId: 1, status: 'complete', url });
+  for (const url of [home.replace('common/userMain', 'author/handlingManus'), 'https://beta.example.org/userInfo/common/userMain?v=1', classic])
+    await load(url);
+  assert.deepEqual([...alarms], []);
+  await load(home + '?version=2');
+  assert.deepEqual([...alarms], ['soon:web']);
+});

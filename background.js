@@ -1152,6 +1152,12 @@ chrome.tabs.onUpdated.addListener(async (tabId, info, tab) => {
   }
   if (info.status !== 'complete') return;
   if (isNatureSpd(tab.url)) return noticeNatureSpd(tabId);
+  // JournalX3 不注入页面脚本。本人重新登录回到工作桌面时，过期的这本刊尽快重查。
+  const desk = tab.url?.split(/[?#]/)[0];
+  if (desk?.endsWith('/userInfo/common/userMain')) {
+    const page = (await getPlatformState('web')).pages?.[siteOf(desk)];
+    if (page?.status === 'expired' && page.url === desk && await chrome.permissions.contains({ origins: [originPattern(desk)] })) retrySoon('web', 1);
+  }
   // 未登录也会先到看板外壳。等本人标签页出现列表后再确认这次手动登录。
   if (SESSION_SITES.tandf.pages.test(tab.url || '')) {
     if (!(await getPlatformState('tandf')).connected) return;
