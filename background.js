@@ -24,6 +24,7 @@ import science, { scienceSignedIn } from './adapters/science.js';
 import frontiers, { frontiersProjects } from './adapters/frontiers.js';
 import easychair from './adapters/easychair.js';
 import dove from './adapters/dove.js';
+import jci from './adapters/jci.js';
 import inderscience from './adapters/inderscience.js';
 import editorialsystem from './adapters/editorialsystem.js';
 import nestor from './adapters/nestor.js';
@@ -52,7 +53,7 @@ import { L, B, loc, pair, mapB, setLang, resolveLang } from './lib/i18n.js';
 import { hasPush, pushTitle, readSendKey, removeWeChatNotice, sendPushes, sendWeChatTest } from './lib/push.js';
 
 // 顺序有意义：ReX 先跑，ScholarOne 才知道要查哪些站点
-const ADAPTERS = [rex, scholarone, paperplaza, css, ras, tcct, elsevier, emsubmit, iop, aps, ams, mdpi, wiley, aip, snapp, tandf, acs, openreview, nestor, frontiers, easychair, inderscience, editorialsystem, dove, science, web];
+const ADAPTERS = [rex, scholarone, paperplaza, css, ras, tcct, elsevier, emsubmit, iop, aps, ams, mdpi, wiley, aip, snapp, tandf, acs, openreview, nestor, frontiers, easychair, inderscience, editorialsystem, dove, jci, science, web];
 const byId = Object.fromEntries(ADAPTERS.map((a) => [a.id, a]));
 const TICK_MINUTES = 10;
 
