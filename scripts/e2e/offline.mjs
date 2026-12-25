@@ -1079,7 +1079,7 @@ try {
       chrome.permissions.contains = async () => true;
       globalThis.fetch = async (url, init) => {
         pushCalls.push([url, init.method]);
-        return new Response();
+        return new Response(null, { status: pushCalls.length === 1 ? 400 : 200 });
       };
     });
     const paste = (text) => p.locator('.push-guide input:visible').evaluate((input, text) => {
@@ -1094,12 +1094,21 @@ try {
     await p.waitForSelector('.push-guide svg');
     await paste('https://example.org/demo');
     assert.match(await p.innerText('#barkHint'), /没有找到|No Bark/);
+    await paste('invalidDeviceKey123456');
+    await p.waitForSelector('#barkStatus .push-result:not(:empty), .push-row:has(#barkOn:not(:checked)) #barkHint');
+    assert.ok(!await p.isChecked('#barkOn'), '首次测试 400 后开关应关闭');
+    assert.ok(await p.isVisible('.push-guide input'));
+    assert.match(await p.innerText('#barkHint'), /^(Bark 地址无效，请重新复制 App 首页的推送地址|Invalid Bark address\. Copy the push address from the app's home screen again)$/);
+    assert.deepEqual((await send('state')).settings.phones.bark, { on: false, key: '' });
     const key = 'testDeviceKey123456789';
     await paste('https://api.day.app/' + key + '/标题/正文');
     await p.waitForSelector('#barkStatus .push-result:not(:empty)');
+    assert.match(await p.innerText('#barkStatus .push-result'), /已设置，测试消息已发送|Set up\. Test sent/);
+    assert.ok(await p.isChecked('#barkOn'));
     assert.ok(await p.isHidden('.push-guide svg'));
-    assert.deepEqual(await p.evaluate(() => pushCalls), [['https://api.day.app/push', 'POST']]);
+    assert.deepEqual(await p.evaluate(() => pushCalls), Array(2).fill(['https://api.day.app/push', 'POST']));
     assert.deepEqual((await send('state')).settings.phones.bark, { on: true, key });
+    console.log('✓ Bark 首次测试 400 关闭开关、清空 key 并提示重新粘贴，重试 200 设置成功');
     await p.click('label:has(#barkOn)');
     await waitUntil(async () => !(await send('state')).settings.phones.bark.on, () => '未暂停');
     assert.equal((await send('state')).settings.phones.bark.key, key);
@@ -1121,7 +1130,7 @@ try {
     assert.deepEqual(await p.evaluate(() => pushGestures), [true, true, true, true]);
     const { push, phones } = (await send('state')).settings;
     assert.deepEqual(phones, { bark: { on: true, key }, ntfy: { on: true, key: topic } });
-    assert.equal(await p.evaluate(() => pushCalls.length), 2);
+    assert.equal(await p.evaluate(() => pushCalls.length), 3);
     const backup = await send('exportBackup', { password: 'sample-123' });
     const { settings } = await openBackup(backup.text, 'sample-123');
     assert.ok(!('push' in settings) && !('phones' in settings));
