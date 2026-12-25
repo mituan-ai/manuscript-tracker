@@ -79,6 +79,7 @@ const PLATFORM_LABEL = {
   elsevier: 'Elsevier',
   get emsubmit() { return PLATFORM_NAME.emsubmit; },
   iop: 'IOP Publishing',
+  ieice: 'IEICE',
   aps: 'APS',
   ams: 'AMS',
   mdpi: 'MDPI',

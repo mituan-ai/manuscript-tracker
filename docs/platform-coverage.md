@@ -34,6 +34,7 @@
 | Springer Nature（Snapp 和统一后台） | BMC、Nature 系列（含 Nature MTS）、Scientific Reports、迁入 Snapp 的 Springer 期刊 | 打开任一来源的 Your submissions 自动连接 | ⚠️ Snapp 空列表和登录跳转已核实；详情页和统一后台卡片无实样 |
 | AIP Publishing（Peer X-Press） | JAP、APL 等，每刊一个站（jap.peerx-press.org…） | 登录一次投稿的期刊网站即自动加入 | ⚠️ 主页、草稿详情、登录页已核实；「Live Manuscripts」按 APL 作者说明处理 |
 | IOP Publishing | 全部 IOP 期刊 | 填稿件号（如 JPCM-123456），不用登录 | 🔶 接口和 19 个阶段名已核实 |
+| IEICE | IEICE 期刊（review.ieice.org） | 填「Receipt of Manuscript」邮件里的稿件号和密码 | ⚠️ 表单和错误页已核实，结果页依据用户诊断结构，仅离线验证（#147） |
 | AMS | 美国数学会期刊 | 打开 EditFlow 确认邮件链接或生产进度页，点扩展图标 | ⚠️ 无实样 |
 | APS | Physical Review 系列 | 填稿件号（可带修改稿后缀，如 `R1`、`A`）和前三位作者之一的姓，顺序不限；也可粘贴查询网址 | ⚠️ 查询表单和「查不到」页已核实，查到时的结果页没有样本 |
 | SIAM（eJournalPress） | SIAM 各刊（simax.siam.org…） | 在期刊网站点扩展图标连接 | ⚠️ 主页、草稿详情、登录页已核实；投出稿件只有 status_details 链接（依据用户截图） |
@@ -80,7 +81,6 @@ Sage、Oxford、Cambridge、The BMJ、SciELO 和 Duke UP 限使用 ScholarOne �
 | SPIE AuthorHub | SPIE 期刊与会议（authorhub.spie.org） | 适配中 | 自建 React 应用，oauth.spie.org 登录、前置 Imperva；有 JSON 接口（#167） |
 | PeerJ | PeerJ 期刊 | 适配中 | #142 |
 | JCI / JCI Insight | The Journal of Clinical Investigation 系列 | 适配中 | #140 |
-| IEICE | review.ieice.org | 适配中 | #147 |
 | IEEE EDS 会议、cmsworkshops | confcomm.ieee-eds.org、cmsworkshops.com | 适配中 | #88 #145 |
 | scicloudcenter | www.scicloudcenter.com | 适配中 | 已请用户在列表页「追踪这些稿件」后再反馈（#179） |
 | HotCRP | 各类会议 | 不对外提 | 通用识别够用 |

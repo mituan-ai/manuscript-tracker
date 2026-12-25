@@ -339,6 +339,11 @@ const ID_SLOTS = {
     count: (n) => L(`已添加 <b>${n}</b> 篇稿件`, `<b>${n}</b> manuscript${n === 1 ? '' : 's'} added`),
     unit: (n) => L(`${n} 篇稿件`, `${n} manuscript${n === 1 ? '' : 's'}`),
   },
+  ieice: {
+    label: L('填「Receipt of Manuscript」邮件里的稿件号和密码', 'Enter the ID and password from “Receipt of Manuscript”'),
+    none: L('请核对稿件号，如 2025EAP1234', 'Check the manuscript ID, e.g. 2025EAP1234'),
+    count: (n) => L(`已添加 <b>${n}</b> 篇稿件`, `<b>${n}</b> manuscript${n === 1 ? '' : 's'} added`),
+  },
   ams: {
     label: L('AMS 期刊', 'AMS journals'),
     none: L('请核对 AMS 链接或编号', 'Check the AMS link or IDs'),
@@ -362,6 +367,8 @@ function idSlotHtml(fam) {
     <div class="slot-head"><span class="label">${esc(ID_SLOTS[fam].label)}</span><span class="grow"></span><span class="row" data-acts></span></div>
     <div class="who" data-who></div>
     <form data-ids="${fam}">
+      ${fam === 'ieice' ? `<div class="two"><input name="manuscriptId" aria-label="${L('稿件号', 'Manuscript ID')}" placeholder="2025EAP1234" autocomplete="off" required>
+        <input name="password" type="password" aria-label="${L('密码', 'Password')}" placeholder="${L('密码', 'Password')}" autocomplete="new-password" required></div>` : ''}
       <textarea name="links" aria-label="${esc(ID_SLOTS[fam].label)}" rows="2" spellcheck="false"></textarea>
       <div class="row"><button class="primary sm" type="submit" data-submit></button><button class="sm ghost" type="button" data-cancel-ids>${L('取消', 'Cancel')}</button></div>
     </form>
@@ -372,7 +379,10 @@ function idSlotHtml(fam) {
 function idMode(form, mode, cancellable) {
   const c = ID_SLOTS[form.dataset.ids];
   form.dataset.mode = mode;
-  form.elements.links.placeholder = mode === 'edit' ? '' : c.placeholder;
+  if (form.dataset.ids === 'ieice') {
+    $('.two', form).hidden = form.elements.manuscriptId.disabled = form.elements.password.disabled = mode === 'edit';
+    form.elements.links.hidden = mode !== 'edit';
+  } else form.elements.links.placeholder = mode === 'edit' ? '' : c.placeholder;
   $('[data-submit]', form).textContent = mode === 'edit' ? L('保存', 'Save') : L('添加', 'Add');
   $('[data-cancel-ids]', form).hidden = !cancellable;
 }
@@ -1106,7 +1116,10 @@ async function saveIds(form) {
   const fam = form.dataset.ids;
   const cfg = ID_SLOTS[fam];
   const append = form.dataset.mode !== 'edit';
-  const text = String(form.elements.links.value || '');
+  const paper = fam === 'ieice' && append;
+  const text = paper ? form.elements.manuscriptId.value : form.elements.links.value;
+  const password = paper ? form.elements.password.value : undefined;
+  if (paper && !parseIds(fam, text).length) return toast(cfg.none);
   const before = append ? undefined : JSON.parse(form.dataset.before || '[]');
   let adding = append;
   if (!append) {
@@ -1114,6 +1127,7 @@ async function saveIds(form) {
     const now = trackingKeys(fam, parseIds(fam, text));
     const old = trackingKeys(fam, parseIds(fam, before.join('\n')));
     adding = [...now].some((id) => !old.has(id));
+    if (fam === 'ieice' && adding) return toast(L('新增或改密码请点「添加」', 'Use Add to enter a new ID or change a password.'));
     const gone = [...old].filter((id) => !now.has(id)).length;
     if (text.trim() && !now.size) {
       // 全部没认出的编辑也走后台校验，记录 APS 错行形状，不会改列表。
@@ -1125,20 +1139,22 @@ async function saveIds(form) {
       : L('清空后，这里的稿件都不再追踪，记录也会删除。继续？', 'Clearing stops tracking all of these manuscripts and deletes their records. Continue?'))) return;
   }
   // 单纯删除时即使撤销了网站权限，也能清掉本机的链接。
-  const allowed = await askAccess(fam === 'ams' && adding ? platformOrigins(fam) : cfg.perm ? [cfg.perm] : []);
+  const allowed = await askAccess((fam === 'ams' || fam === 'ieice') && adding ? platformOrigins(fam) : cfg.perm ? [cfg.perm] : []);
   if (!allowed) return toast(L('没有允许访问，没有保存', 'Access not allowed; nothing was saved'));
-  const res = await send(fam === 'elsevier' ? 'ui:setElsevier' : 'ui:setIds', { kind: fam, text, append, before });
+  const res = await send(fam === 'elsevier' ? 'ui:setElsevier' : 'ui:setIds', { kind: fam, text, password, append, before });
   if (res?.code === 'stale') return toast(L('列表已有更新，请重新打开管理后再修改。', 'List changed. Reopen Manage to edit it.'));
   if (res?.error) return toast(L('保存失败，请查看设置', 'Save failed. Check Settings.'));
   // 有认不出的行、或一条都没认出来时什么都不改
   if (!res?.ok)
-    return toast(fam !== 'ams' && res?.bad?.length
+    return toast(fam !== 'ams' && fam !== 'ieice' && res?.bad?.length
       ? L(`这几行没有认出来，什么都没改：${res.bad.slice(0, 3).join('、')}`, `These lines weren't recognised, so nothing was changed: ${res.bad.slice(0, 3).join(', ')}`)
       : cfg.none);
   closeIds(form);
   const n = res.count;
-  if (append && !n) return toast(L('已在追踪', 'Already tracked'));
-  toast(append ? L(`已添加 ${cfg.unit(n)}，正在查询…`, `Added ${cfg.unit(n)}. Checking…`) : n ? L('已保存，正在查询…', 'Saved. Checking…') : L('已清空，不再追踪', 'Cleared; nothing is tracked here now'));
+  if (append && !paper) {
+    if (!n) return toast(L('已在追踪', 'Already tracked'));
+    toast(L(`已添加 ${cfg.unit(n)}，正在查询…`, `Added ${cfg.unit(n)}. Checking…`));
+  } else toast(paper || n ? L('已保存，正在查询…', 'Saved. Checking…') : L('已清空，不再追踪', 'Cleared; nothing is tracked here now'));
   render();
 }
 
@@ -1233,7 +1249,7 @@ async function onAccountClick(e) {
     idMode(form, edit ? 'edit' : 'add', true);
     form.dataset.open = '1';
     form.hidden = false;
-    form.elements.links.focus({ preventScroll: true });
+    (form.elements.links.hidden ? form.elements.manuscriptId : form.elements.links).focus({ preventScroll: true });
   } else if (t.matches('[data-cancel-ids]')) {
     closeIds(t.closest('form'));
     render(false);
