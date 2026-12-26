@@ -378,15 +378,27 @@ test('Elsevier 一边没有审稿进度（从备份恢复）：不算变化；�
   assert.equal(mem.items['elsevier:3'].lastChangedAt, 5 * day);
 });
 
-test('查询频率：旧的分平台间隔换成统一的一档', () => {
+test('查询频率：五档统一间隔都能保存，默认每 4 小时', async (t) => {
+  const { getSettings, saveSettings } = await import('../lib/store.js');
+  t.after(() => { delete mem.settings; });
+  assert.deepEqual(INTERVALS, [10, 30, 60, 240, 720]);
+  assert.equal((await getSettings()).interval, 240);
+  for (const interval of INTERVALS) {
+    await saveSettings({ interval });
+    assert.equal((await getSettings()).interval, interval);
+  }
+});
+
+test('查询频率：旧的分平台间隔只迁到原来的 1、4、12 小时档', () => {
   const old = (s1, other) => ({ intervals: { scholarone: s1, rex: other, paperplaza: other, css: other, ras: other, tcct: other, elsevier: other, web: other } });
-  assert.deepEqual(INTERVALS, [60, 240, 720]);
+  assert.equal(migrateInterval(old(10, 10)), 60);
+  assert.equal(migrateInterval(old(10, 30)), 60);
   assert.equal(migrateInterval(old(60, 120)), 60); // 高频
   assert.equal(migrateInterval(old(120, 360)), 240); // 标准
   assert.equal(migrateInterval(old(360, 720)), 720); // 低频
   assert.equal(migrateInterval(old(120, 180)), 240); // 自定义：取最近的一档
   assert.equal(migrateInterval({}), 240); // 新装
-  assert.equal(migrateInterval({ interval: 720, intervals: { scholarone: 60 } }), 720); // 已经是新设置
+  for (const interval of [60, 240, 720]) assert.equal(migrateInterval({ interval, intervals: { scholarone: 30 } }), interval);
   assert.equal(migrateInterval({ interval: 99 }), 240); // 不认识的值
 });
 

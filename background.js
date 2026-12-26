@@ -63,7 +63,6 @@ import { hasPush, pushTitle, readSendKey, removeWeChatNotice, sendPushes, sendWe
 // 顺序有意义：ReX 先跑，ScholarOne 才知道要查哪些站点
 const ADAPTERS = [rex, scholarone, paperplaza, css, ras, tcct, elsevier, emsubmit, iop, aps, ams, ieice, cmsworkshops, mdpi, wiley, aip, snapp, tandf, acs, openreview, nestor, frontiers, easychair, eds, ies, inderscience, editorialsystem, scicloud, peerj, dove, optica, jci, science, spie, web];
 const byId = Object.fromEntries(ADAPTERS.map((a) => [a.id, a]));
-const TICK_MINUTES = 10;
 
 // 后台生成的文字（通知、平台状态）跟随设置里的语言：auto = 浏览器界面语言
 const syncLang = async () => setLang(resolveLang((await getSettings()).lang));
@@ -135,7 +134,7 @@ function stillRejected(adapter, p, creds) {
   return !(adapter.id === 'rex' && creds.ieee?.others && credentialRows(creds.ieee).some((c) => !c.rejected));
 }
 
-async function makeCtx(adapter, { signal, alive = () => true } = {}) {
+async function makeCtx(adapter, { signal, scheduled, alive = () => true } = {}) {
   const settings = await getSettings();
   const requests = [];
   const useDefault = (id) => id.startsWith('scholarone:') ? !id.includes('/') && isIeeeS1Site(id.slice(11)) : true;
@@ -143,6 +142,7 @@ async function makeCtx(adapter, { signal, alive = () => true } = {}) {
     requests,
     platform: adapter.id,
     settings,
+    scheduled,
     alive, // false：这次查询已作废（你断开了平台或全部清除），不要再发请求、改状态
     log: (msg, level, stack) => alive() && log(adapter.label, msg, level, stack),
     request: trackedRequest(requests, signal),
@@ -186,7 +186,7 @@ async function runPlatform(id, { reason = '定时', families, scheduled, scopes 
   const adapter = byId[id];
   const controller = new AbortController();
   controllers.set(id, controller);
-  const ctx = await makeCtx(adapter, { signal: controller.signal, alive: () => myEpoch === epoch && myGen === generation[id] });
+  const ctx = await makeCtx(adapter, { signal: controller.signal, scheduled, alive: () => myEpoch === epoch && myGen === generation[id] });
   const { platforms = {} } = await chrome.storage.local.get('platforms');
   const prev = platforms[id] || {};
   const before = id === 'aip' && await ctx.getState();
@@ -305,20 +305,31 @@ async function runPlatform(id, { reason = '定时', families, scheduled, scopes 
   }
 }
 
+function isDue(p, minutes) {
+  if (p.retryAt) return Date.now() >= p.retryAt; // ScholarOne 等你用完再查
+  if (!p.lastRunAt) return true;
+  const elapsed = Date.now() - p.lastRunAt;
+  if (minutes >= 60) return elapsed >= minutes * 60000 * (0.9 + Math.random() * 0.2);
+  // 分钟档失败后沿用原来最快的 1 小时，避免反复请求或开窗续登。手动刷新和更新账号不走这里。
+  if (['error', 'parse-error', 'need-credential', 'link-expired', 'partial'].includes(p.status)) return elapsed >= 3600000;
+  // 不提前查。10 / 30 分钟档分别向后抖动最多 1 / 2 分钟，再等下一个分钟闹钟。
+  return elapsed >= (minutes + Math.random() * Math.min(minutes / 10, 2)) * 60000;
+}
+
 async function runDue(reason = '定时') {
   const settings = await getSettings();
-  const { platforms = {} } = await chrome.storage.local.get('platforms');
   const summary = await credentialSummary().catch(() => null);
   if (!summary) return;
   const { creds } = summary;
-  const interval = settings.interval * 60000;
+  const { platforms = {} } = await chrome.storage.local.get('platforms');
   for (const a of ADAPTERS) {
+    // 登录、轮换等可能跨过下一次闹钟。等本轮写入结果后再判断到期，避免紧接着又查一次。
+    if (current?.id === a.id) continue;
     const p = platforms[a.id] || {};
-    // 密码被拒：等你更新账号；需要人工处理：12 小时后再试
     if (stillRejected(a, p, creds)) continue;
     // 要人工处理的：12 小时后再试（密码被拒的由上面 stillRejected 管：换了账号就照常查）
     if (a.id !== 'aip' && cooling(p)) continue;
-    if (p.retryAt ? Date.now() >= p.retryAt : !p.lastRunAt || Date.now() - p.lastRunAt >= interval * (0.9 + Math.random() * 0.2)) enqueue(a.id, { reason, scheduled: true });
+    if (isDue(p, settings.interval)) enqueue(a.id, { reason, scheduled: true });
   }
 }
 
@@ -478,8 +489,13 @@ async function updateBadge() {
 
 // ───────────────────────── 调度 ─────────────────────────
 
+// 小时档每次闹钟都重抽到期阈值，保留 10 分钟周期，避免提前查询和多余唤醒。
+const tickMinutes = (interval) => interval < 60 ? 1 : 10;
+
 async function ensureAlarms() {
-  if (!(await chrome.alarms.get('tick'))) chrome.alarms.create('tick', { periodInMinutes: TICK_MINUTES, delayInMinutes: 1 });
+  const periodInMinutes = tickMinutes((await getSettings()).interval);
+  if ((await chrome.alarms.get('tick'))?.periodInMinutes !== periodInMinutes)
+    await chrome.alarms.create('tick', { periodInMinutes, delayInMinutes: 1 });
 }
 
 // 每次 service worker 启动都检查：闹钟丢了就补上；上次被终止时没跑完的平台不再显示"查询中"
@@ -2214,6 +2230,7 @@ chrome.storage.onChanged.addListener((changes) => {
     syncLang();
     const enabled = changes.settings.newValue?.captureLogins ?? true;
     if (enabled !== (changes.settings.oldValue?.captureLogins ?? true)) syncCapture(enabled);
+    if (tickMinutes(changes.settings.newValue?.interval) !== tickMinutes(changes.settings.oldValue?.interval)) return ensureAlarms();
   }
 });
 

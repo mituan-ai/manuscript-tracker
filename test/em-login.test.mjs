@@ -66,7 +66,7 @@ function fixture(journals, creds = {}) {
       return true;
     },
   };
-  return { run: () => web.run(ctx), events, logs, state: () => state };
+  return { run: (options) => web.run({ ...ctx, ...options }), events, logs, state: () => state };
 }
 
 test('经典 EM 先读有效期刊，再逐刊登录并立即读，人工验证不影响下一刊', async () => {
@@ -76,6 +76,23 @@ test('经典 EM 先读有效期刊，再逐刊登录并立即读，人工验证�
   assert.deepEqual(result.items.map((it) => it.key), ['c', 'b', 'd'].map((x) => 'web:editorialmanager.com/' + x + ':' + x + '-1'));
   assert.deepEqual(f.events, ['read:a', 'read:b', 'read:c', 'read:d', 'login:a:em:a:1', 'login:b:em:b:1', 'read:b', 'login:d:em:d:1', 'read:d']);
   assert.equal(f.state().pages['editorialmanager.com/a'].status, 'expired');
+});
+
+test('查询频率：同组有成功的期刊时，过期的经典 EM 不在每个分钟档周期重开登录窗口', async (t) => {
+  t.mock.method(globalThis, 'setTimeout', (fn) => setImmediate(fn));
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+  const f = fixture({ a: { error: needHuman('captcha') }, b: { active: true } }, { 'em:a': {} });
+  const scheduled = { scheduled: true, settings: { interval: 10 } };
+  const first = await f.run(scheduled);
+  assert.equal(first.checked, true);
+  assert.deepEqual(first.warnings, []);
+  t.mock.timers.tick(12 * 60000);
+  assert.equal((await f.run(scheduled)).items[0].manuscriptId, 'b-1');
+  assert.deepEqual(f.events, ['read:a', 'read:b', 'login:a:em:a:1', 'read:b']);
+  t.mock.timers.tick(48 * 60000);
+  await f.run(scheduled);
+  await f.run({ ...scheduled, scheduled: false });
+  assert.equal(f.events.filter((e) => e.startsWith('login:a:')).length, 3);
 });
 
 test('统一登录借会话，真停在表单就结束，独立账号缺失和未知类型不开窗口', async () => {
