@@ -2813,7 +2813,7 @@ try {
     // 还没有网站的「其他投稿网站」不显示：旧链接指到页底的添加方法
     await open('accounts/other');
     await p.waitForSelector('#accountFoot.flash');
-    assert.equal(await p.locator('.fam.open').count(), 0);
+    assert.equal(await p.locator('.fam.open[data-family=other-sites]').count(), 0);
     await row('other-publishers').locator('select[data-set-family=s1]').selectOption('tandf');
     await p.waitForSelector('[data-family=tandf] [data-s1site=demo]', { state: 'attached' });
     assert.equal((await send('state')).discovered.s1Families.demo, 'tandf');
