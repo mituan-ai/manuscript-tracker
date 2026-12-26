@@ -1433,7 +1433,7 @@ try {
         const rect = (s) => document.querySelector(s).getBoundingClientRect();
         const mid = (s) => rect(s).y + rect(s).height / 2;
         return Math.abs(mid('#pushOn') - mid('.push-title')) < 1 && rect('#wechatTip').right <= rect('#notify').right
-          && [...document.querySelectorAll('.set select')].every((el) => el.getBoundingClientRect().right === rect('#notify').right);
+          && [...document.querySelectorAll('.set .dd.sel')].every((el) => el.getBoundingClientRect().right === rect('#notify').right);
       }), '窄屏微信开关对齐标题，推送说明不越界，所有下拉靠右对齐');
     }
   }
