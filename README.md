@@ -17,7 +17,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-1.6.0-2b50c0" alt="版本 1.6.0">
+  <img src="https://img.shields.io/badge/version-1.6.6-2b50c0" alt="版本 1.6.6">
   <img src="https://img.shields.io/badge/Edge%20%7C%20Chrome-Manifest%20V3-9c7633" alt="Edge 和 Chrome，Manifest V3">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-PolyForm%20Strict%201.0.0-596070" alt="许可证 PolyForm Strict 1.0.0"></a>
 </p>
