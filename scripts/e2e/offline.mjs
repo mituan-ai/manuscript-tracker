@@ -93,6 +93,59 @@ try {
     globalThis.fetch = async (url) => new Response(JSON.stringify(url.includes('tracker/')
       ? { PubdNumber: 'DEMO-123', JournalName: 'Demo', Status: 3 } : { stage: 0 }), { headers: { 'Content-Type': 'application/json' } });
   });
+  const project = 'https://github.com/mituan-ai/manuscript-tracker';
+  const projectLink = `a[href="${project}"]`;
+  {
+    const github = p.locator('#footer ' + projectLink);
+    const zh = await p.locator('html').getAttribute('data-lang') === 'zh';
+    assert.equal(await github.innerText(), zh ? '在 GitHub 点 Star' : 'Star on GitHub');
+    await open('feedback');
+    await p.waitForSelector('#feedback.flash');
+    assert.equal(await github.innerText(), 'GitHub');
+    const before = await sw.evaluate(async () => {
+      const saved = await chrome.storage.local.get(['items', 'settings', 'rate']);
+      const key = 'mdpi:demo';
+      const row = { key, platform: 'mdpi', venue: 'Demo', manuscriptId: 'DEMO', status: 'Under Review' };
+      await chrome.storage.local.set({ items: { [key]: row }, rate: { firstSuccessAt: Date.now() - 7 * 86400000 } });
+      return saved;
+    });
+    await open('manuscripts');
+    await p.waitForSelector('.ms[data-key="mdpi:demo"]');
+    assert.ok(await p.isHidden('#rate'), '开发版不提示评分');
+    assert.equal(await github.innerText(), 'GitHub');
+    for (const [updateUrl, href, label] of [
+      ['https://clients2.google.com/service/update2/crx', 'https://chromewebstore.google.com/detail/cgegoafnapldoacegnnapjbhpfnmjijo/reviews', zh ? '在 Chrome 应用商店评分' : 'Rate on the Chrome Web Store'],
+      ['https://edge.microsoft.com/extensionwebstorebase/v1/crx', 'https://microsoftedge.microsoft.com/addons/detail/hkljgniplahnifceaoaehfkefbcilmpd', zh ? '在 Edge 加载项商店评分' : 'Rate on Edge Add-ons'],
+    ]) {
+      const panel = await ctx.newPage();
+      await panel.addInitScript((update_url) => {
+        const manifest = chrome.runtime.getManifest();
+        chrome.runtime.getManifest = () => ({ ...manifest, update_url });
+      }, updateUrl);
+      await panel.goto(base + 'options.html');
+      await panel.waitForSelector('#rate a');
+      assert.equal(await panel.getAttribute('#rate a', 'href'), href);
+      assert.equal(await panel.innerText('#rate a'), label);
+      assert.equal(await panel.innerText('#rate button'), zh ? '不再提示' : 'Don’t ask again');
+      await waitUntil(async () => (await send('state')).rate.days?.length === 1, () => '同一天只记一次');
+      if (updateUrl.includes('edge.microsoft.com')) {
+        await panel.click('#rate button');
+        await waitUntil(async () => (await send('state')).settings.ratePrompted, () => '未记住不再提示');
+        await panel.reload();
+        await panel.waitForSelector('.ms[data-key="mdpi:demo"]');
+        assert.ok(await panel.isHidden('#rate'));
+        const backup = await openBackup((await send('exportBackup', { password: 'sample-123' })).text, 'sample-123');
+        assert.ok(backup.settings.ratePrompted && !('rate' in backup) && !('rate' in backup.settings));
+      }
+      await panel.close();
+    }
+    await sw.evaluate(async (saved) => {
+      await chrome.storage.local.remove(['items', 'settings', 'rate']);
+      await chrome.storage.local.set(saved);
+    }, before);
+    await open('settings');
+    console.log('✓ 评分只在商店版按天显示、永久关闭写入备份，Star 只在设置页脚');
+  }
   await scholarDiscovery({ ctx, sw, p, send, idle, waitUntil });
   await verification({ ctx, sw, send, waitUntil, idle });
   await scholarDots({ p, sw, send, open, idle, waitUntil });
@@ -1244,6 +1297,8 @@ try {
   });
   await p.goto(base + 'popup.html');
   await p.waitForSelector('a.ms.done.unseen');
+  assert.equal(await p.innerText('#footer ' + projectLink), 'GitHub');
+  assert.equal(await p.locator('#rate').count(), 0);
   assert.equal(await p.locator('a.ms').count(), 2);
   assert.equal(await p.locator('[data-end]').count(), 0);
   await p.waitForSelector('a.ms.done', { state: 'detached' });
@@ -2571,6 +2626,8 @@ try {
     });
     await open('welcome');
     await p.waitForSelector('#installed');
+    assert.equal(await p.innerText('#footer ' + projectLink), 'GitHub');
+    assert.ok(await p.isHidden('#rate'));
     const logos = await p.locator('#picks button').evaluateAll((els) => els.map((el) => ({
       name: el.querySelector('use').getAttribute('href'), height: el.offsetHeight,
     })));
@@ -2904,12 +2961,16 @@ try {
   await home.goto('https://site.test/index.html');
   await home.evaluate(() => document.fonts.ready);
   const band = home.locator('.logos');
+  const star = home.locator('.nav .links ' + projectLink);
+  assert.equal(await star.innerText(), 'Star');
+  assert.equal(await star.locator('svg[aria-hidden=true]').count(), 1);
   // 19 张出版社卡加 1 张「中文期刊」卡，4 列、2 列都正好排满；知网和 SciCloud 标测试中，玛格泰克不标
   assert.equal(await home.locator('.pubs .pub:not(.pub--zh)').count(), 19);
   const zh = home.locator('.pubs .pub--zh');
   assert.equal(await zh.count(), 1);
   for (const [lang, label] of [['zh', '测试中'], ['en', 'In testing']]) {
     await home.evaluate((lang) => { document.documentElement.dataset.lang = lang; }, lang);
+    assert.equal(await home.locator('footer ' + projectLink).innerText(), lang === 'zh' ? '在 GitHub 点 Star' : 'Star on GitHub');
     const platforms = await zh.locator('dt').evaluateAll((dts) => dts.map((dt) => dt.innerText));
     assert.equal(platforms.length, 3);
     assert.deepEqual(platforms.map((t) => t.includes(label)), [false, true, true]);

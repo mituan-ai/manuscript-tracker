@@ -51,6 +51,7 @@ p:last-child { margin-bottom: 0; }
 .navin { display: flex; align-items: center; gap: 22px; min-height: 66px; }
 .links { display: flex; align-items: center; gap: 24px; font-size: 14.5px; margin-left: auto; }
 .links a { color: var(--muted); white-space: nowrap; }
+.links .star { display: inline-flex; align-items: center; gap: 4px; }
 .links a:hover { color: var(--text); }
 .tools { display: flex; align-items: center; gap: 8px; }
 #themeSlot, #langSlot { display: contents; }

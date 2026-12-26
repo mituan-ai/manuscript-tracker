@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { abbrOf, journalKey, groupByJournal, prepareItems, changedAt, problems, FILTERS, ENDED_FILTERS, FAMILIES, ACCOUNT_LABEL, showInPopup, familyOf, familyOfItem, familyById, familyOfPage, familyOfS1, PLATFORM_NAME, FAMILY_CHOICES, makeS1Clues, needsYou, ADD_GROUPS, ADD_GUIDES } from '../lib/view.js';
+import { abbrOf, journalKey, groupByJournal, prepareItems, changedAt, problems, FILTERS, ENDED_FILTERS, FAMILIES, ACCOUNT_LABEL, showInPopup, familyOf, familyOfItem, familyById, familyOfPage, familyOfS1, PLATFORM_NAME, FAMILY_CHOICES, makeS1Clues, needsYou, ADD_GROUPS, ADD_GUIDES, rateDays, rateUrl, STORE_REVIEW } from '../lib/view.js';
 import { STAGES } from '../lib/normalize.js';
 import { setLang, L, B, loc, pair, mapB, prefixB } from '../lib/i18n.js';
 
@@ -306,21 +306,57 @@ test('ScholarOne 稿件没有 site 字段时，从键里取站点', () => {
   assert.equal(familyOfItem(items.b, { items }).id, 'ieee');
 });
 
-test('评分提示：商店版、查到过真实状态变化、没关掉时才显示，并指向对应商店', async () => {
-  const { rateUrl, STORE_REVIEW } = await import('../lib/view.js');
-  const changed = { a: { history: [{ status: 'Under Review', initial: true }, { status: 'Accepted', from: 'Under Review' }] } };
-  const quiet = { a: { history: [{ status: 'Under Review', initial: true }, { status: 'Under Review', from: 'Under Review', review: '1/2' }] } };
-  const chrome = 'https://clients2.google.com/service/update2/crx';
-  const edge = 'https://edge.microsoft.com/extensionwebstorebase/v1/crx';
-  assert.equal(rateUrl(changed, chrome, false), STORE_REVIEW.chrome);
-  assert.equal(rateUrl(changed, edge, false), STORE_REVIEW.edge);
-  assert.equal(rateUrl(changed, undefined, false), null);
-  assert.equal(rateUrl(changed, chrome, true), null);
-  assert.equal(rateUrl(quiet, chrome, false), null);
-  assert.equal(rateUrl({}, chrome, false), null);
+const chromeUpdate = 'https://clients2.google.com/service/update2/crx';
+const edgeUpdate = 'https://edge.microsoft.com/extensionwebstorebase/v1/crx';
+const rateState = {
+  adapters: [{ id: 'mdpi' }], platforms: {}, running: [], settings: {},
+  items: { a: { platform: 'mdpi', status: 'Under Review', history: [{ status: 'Under Review', from: 'Submitted' }] } },
+};
+
+test('评分提示：真实变化后按安装商店跳转，开发版和已永久关闭的都不显示', () => {
+  assert.equal(rateUrl(rateState, chromeUpdate), 'https://chromewebstore.google.com/detail/cgegoafnapldoacegnnapjbhpfnmjijo/reviews');
+  assert.equal(rateUrl(rateState, edgeUpdate), 'https://microsoftedge.microsoft.com/addons/detail/hkljgniplahnifceaoaehfkefbcilmpd');
+  assert.equal(rateUrl(rateState, undefined), null);
+  assert.equal(rateUrl({ ...rateState, settings: { ratePrompted: true } }, chromeUpdate, now + 365 * D), null);
+  for (const status of ['Accepted', 'Rejected']) {
+    const items = { a: { status, history: [{ status, from: 'Under Review' }] } };
+    assert.equal(rateUrl({ ...rateState, items }, chromeUpdate), STORE_REVIEW.chrome);
+  }
 });
 
-test('评分提示：历史记录格式异常时不报错', async () => {
-  const { rateUrl } = await import('../lib/view.js');
-  assert.equal(rateUrl({ a: { history: {} }, b: { history: [null] }, c: null }, 'https://clients2.google.com/service/update2/crx', false), null);
+test('评分提示：首次记录、仅人数变化和异常历史不算状态变化，首次查到稿件满七天也可显示', () => {
+  const quiet = { ...rateState, items: { a: { history: [{ status: 'Under Review', initial: true }, { status: 'Under Review', from: 'Under Review', review: '1/2' }] } } };
+  assert.equal(rateUrl(quiet, chromeUpdate), null);
+  assert.equal(rateUrl({ ...rateState, items: {} }, chromeUpdate), null);
+  assert.equal(rateUrl({ ...rateState, items: { a: { history: {} }, b: { history: [null] }, c: null } }, chromeUpdate), null);
+  const waiting = { ...quiet, rate: { firstSuccessAt: now } };
+  assert.equal(rateUrl(waiting, chromeUpdate, now + 7 * D - 1), null);
+  assert.equal(rateUrl(waiting, chromeUpdate, now + 7 * D), STORE_REVIEW.chrome);
+  assert.equal(rateUrl(waiting, undefined, now + 8 * D), null);
+});
+
+test('评分提示：正在查询、任何问题（包括 quiet）、读取故障和其他稿件的未读变化都阻止显示', () => {
+  const ready = { ...rateState, rate: { firstSuccessAt: now - 8 * D } };
+  for (const patch of [
+    { running: ['mdpi'] }, { storageErrors: ['items'] }, { vaultError: true },
+    { items: { ...ready.items, b: { unseen: true } } },
+    ...['need-human', 'need-credential', 'auth-rejected', 'error', 'partial'].map((status) => ({ platforms: { mdpi: { status } } })),
+    { platforms: { mdpi: { windowId: 1 } } },
+    { adapters: [{ id: 'web' }], web: [{ site: 'example.org', status: 'expired', journal: 'Demo' }] },
+  ]) assert.equal(rateUrl({ ...ready, ...patch }, chromeUpdate), null, JSON.stringify(patch));
+  assert.equal(rateUrl(ready, chromeUpdate), STORE_REVIEW.chrome);
+});
+
+test('评分提示：累计三个本地日期，同一天重绘不扣次数，第三天结束后不再显示', () => {
+  const state = { ...rateState, rate: { days: [] } };
+  for (const date of [1, 4, 11]) {
+    const start = new Date(2026, 2, date);
+    assert.equal(rateUrl(state, chromeUpdate, +start), STORE_REVIEW.chrome);
+    state.rate.days = rateDays(state.rate.days, start.toDateString());
+    assert.equal(rateDays(state.rate.days, start.toDateString()), state.rate.days);
+    assert.equal(rateUrl(state, chromeUpdate, +new Date(2026, 2, date, 23, 59, 59, 999)), STORE_REVIEW.chrome);
+  }
+  assert.equal(state.rate.days.length, 3);
+  assert.equal(rateUrl(state, chromeUpdate, +new Date(2026, 2, 12)), null);
+  assert.equal(rateUrl(state, edgeUpdate, +new Date(2027, 2, 1)), null);
 });

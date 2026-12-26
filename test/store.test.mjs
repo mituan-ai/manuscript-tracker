@@ -20,10 +20,30 @@ globalThis.chrome = {
     },
   },
 };
-const { applyResults, migrateInterval, INTERVALS, setManualEnd } = await import('../lib/store.js');
+const { applyResults, migrateInterval, INTERVALS, setManualEnd, recordRateDay } = await import('../lib/store.js');
 
 const DAY = 86400000;
 const item = (id, status, extra = {}) => ({ key: `scholarone:tii:${id}`, platform: 'scholarone', manuscriptId: id, status, ...extra });
+
+test('评分计时只从本机第一次成功写入查询结果开始，并发记录展示日期不覆盖时间或重复计数', async (t) => {
+  t.after(() => { delete mem.items; delete mem.rate; delete mem.removedItems; });
+  const now = Date.now();
+  t.mock.timers.enable({ apis: ['Date'], now });
+  const row = item('DEMO', 'Under Review');
+  await applyResults([], { firstRun: true });
+  await applyResults([row], { firstRun: true, checked: false });
+  await applyResults([row], { firstRun: false, alive: () => false });
+  mem.removedItems = { [row.key]: row };
+  await applyResults([row], { firstRun: false });
+  assert.equal(mem.rate, undefined);
+  delete mem.removedItems;
+  await Promise.all([recordRateDay('Mon Jan 05 2026'), applyResults([row], { firstRun: false }), recordRateDay('Mon Jan 05 2026')]);
+  t.mock.timers.tick(DAY);
+  await applyResults([row], { firstRun: false });
+  const days = ['Mon Jan 05 2026', 'Tue Jan 06 2026', 'Thu Jan 08 2026'];
+  await Promise.all([...days, 'Fri Jan 09 2026'].map(recordRateDay));
+  assert.deepEqual(mem.rate, { firstSuccessAt: now, days });
+});
 
 test('站点大小写不同的旧稿只显示一条，升级保留已读、手动结束和归属，不重报新稿', async () => {
   const status = 'Under Review', submittedAt = Date.now();

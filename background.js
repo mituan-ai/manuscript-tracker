@@ -53,7 +53,7 @@ import { saveTracking, trackingLines, trackingUrl, stripTrackingUrls } from './l
 import { sealBackup, openBackup, mergeVault, cleanVault, cleanSettings, strArr, isObj, restoreAccounts, restoreItems } from './lib/backup.js';
 import { withTimeout } from './lib/timeout.js';
 import { openPanel } from './ui/common.js';
-import { serial, DEFAULT_SETTINGS, getSettings, saveSettings, getPlatformState, patchPlatformState, updatePlatformState, setPlatformStatus, snapshot, applyResults, trackItem, markSeen, setManualEnd, deleteItems, updateItems, clearLocal, log } from './lib/store.js';
+import { serial, DEFAULT_SETTINGS, getSettings, saveSettings, recordRateDay, getPlatformState, patchPlatformState, updatePlatformState, setPlatformStatus, snapshot, applyResults, trackItem, markSeen, setManualEnd, deleteItems, updateItems, clearLocal, log } from './lib/store.js';
 import { getWorker, isWorkerTab, onWorkerPage, onWorkerAttempt, closeAllWorkers, closeHandedWindow, handedTab, forgetHanded, signInWindow } from './lib/worker.js';
 import { stageOf, STAGES, resolveItems, withWebFamilies, workId, sameSubmission, duplicatePairs, canNotify } from './lib/normalize.js';
 import { familyOf, familyOfS1, s1ProblemFamily, makeS1Clues, FAMILY_CHOICES, ACCOUNT_LABEL, PLATFORM_NAME, needsYou, problems } from './lib/view.js';
@@ -236,6 +236,7 @@ async function runPlatform(id, { reason = '定时', families, scheduled, scopes 
     }
     const changes = await applyResults(batch, {
       firstRun: before ? (it) => !before.sites?.[it.site]?.okAt : !prev.lastOkAt, alive: ctx.alive,
+      checked: res.checked !== false && !res.warnings?.length,
     });
     if (!ctx.alive()) return; // 写入期间作废：刚写的稿件会被随后排队的删除清掉，不再记状态、发通知
     if (!before && prev.windowId && prev.windowId !== res.attention?.windowId) {
@@ -1763,7 +1764,7 @@ async function uiState() {
   const storageErrors = [];
   const platforms = new Set(['aip', 'web', 'scholarone', 'rex', 'tcct', 'orcid', ...Object.keys(SESSION_SITES),
     ...ADAPTERS.filter((a) => a.openUrlFor).map((a) => a.id)]);
-  const keys = ['items', 'platforms', 'removedItems', 'accountLinks', 'removedAccounts', 'settings',
+  const keys = ['items', 'platforms', 'removedItems', 'accountLinks', 'removedAccounts', 'settings', 'rate',
     ...Array.from(platforms, (id) => 'state:' + id)];
   const read = async (key) => {
     try {
@@ -1819,6 +1820,7 @@ async function uiState() {
     removedItems: Object.values(all.removedItems || {}).filter((it) => !it.removedWith)
       .map((it) => ({ key: it.key, venue: it.venue, manuscriptId: manuscriptIdOf(it), title: it.title })),
     platforms: all.platforms || {},
+    rate: all.rate,
     settings,
     creds,
     storageErrors, vaultError: !!vaultErrorType, vaultErrorType,
@@ -1885,6 +1887,9 @@ async function onUiMessage(msg) {
       return { ok: true };
     case 'ui:state':
       return uiState();
+    case 'ui:rateShown':
+      await recordRateDay(msg.day);
+      return { ok: true };
     case 'ui:crash':
       return logCrash(String(msg.where).slice(0, 40), { message: String(msg.message).slice(0, 300), stack: String(msg.stack || '') });
     case 'ui:refresh':
@@ -1998,7 +2003,7 @@ async function onUiMessage(msg) {
       const result = await saveTracking(kind, msg, { alive, invalidate });
       // 结果页没有可重放的私人链接。先保存弹窗已读到的这篇，后台查询失败也能看到本次状态。
       if (result.ok && kind === 'cmsworkshops' && msg.append && msg.row)
-        await applyResults([cmsItem(cmsId(msg.text), msg.row)], { firstRun: true, alive: () => alive() && generation[kind] === gen });
+        await applyResults([cmsItem(cmsId(msg.text), msg.row)], { firstRun: true, checked: false, alive: () => alive() && generation[kind] === gen });
       if (alive() && result.ok) enqueue(kind, { reason: '更新追踪列表' });
       return result;
     }

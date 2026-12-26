@@ -36,6 +36,8 @@
 - **变化即通知**：状态一变就发桌面通知，也可推送到微信或手机。图标上显示未读数。
 - **一键添加其他网站**：在其他投稿网站的稿件列表页点扩展图标，识别到稿件时会出现「追踪这些稿件」。
 
+如果它帮你省了时间，欢迎[在 GitHub 点个 Star](https://github.com/mituan-ai/manuscript-tracker)。
+
 ## 支持范围
 
 **IEEE**（TPAMI、TII、ICRA、CDC）、**Elsevier**、**Springer Nature**、**Science**、**Cell Press**、**PLOS**、**Frontiers**、**Wiley**、**MDPI**、**Taylor & Francis**、**ACS**、**PNAS**、**OpenReview**（ICLR、NeurIPS、ICML、TMLR）、**IOP**、**AIP**、**APS**、**Sage**、**Oxford**、**Cambridge**、**IFAC**（Automatica、Control Engineering Practice、IFAC World Congress、IFAC SYSID）。

@@ -1,8 +1,9 @@
 import { openReport, showReceipts } from "./feedback.js";
+import { bindRate } from './rate.js';
 // 追踪面板：稿件（按期刊）、账号（按期刊类型）、设置。
 import {
   watchUnread, send, showReadError, problemHtml, openIssue, readLocal, esc, ago, fmtDate, STAGES, stageOf, prepareItems, isActive, groupByJournal, FILTERS, ENDED_FILTERS, FAMILIES, problems, lastCheckedAt,
-  msRow, canNotify, rateUrl, journalHead, cleanStatus, peopleText, reviewText, reviewChange, toMarkdown, ICON, BRAND, footerHtml, toast,
+  msRow, canNotify, journalHead, cleanStatus, peopleText, reviewText, reviewChange, toMarkdown, ICON, BRAND, footerHtml, toast,
   L, loc, currentLangPref, setLangPref, currentTheme, setTheme, THEME_TITLE, localizeAttrs, setHtml, onlyLogs, hasConnection,
   workId, familyOfItem, familyOfPage, familyOfS1, familyById, s1Clues, FAMILY_CHOICES,
 } from './common.js';
@@ -43,6 +44,7 @@ function route() {
   const tab = h.startsWith('accounts') ? 'accounts' : h === 'settings' || h === 'feedback' ? 'settings' : 'manuscripts';
   for (const t of ['manuscripts', 'accounts', 'settings']) $(`#view-${t}`).hidden = t !== tab;
   $$('#tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));
+  $(`#footer a[href="${BRAND.github}"]`).textContent = h === 'settings' ? L('在 GitHub 点 Star', 'Star on GitHub') : 'GitHub';
   if (h === 'all' || h.startsWith('ms=')) $('#search').value = '';
   if (h === 'all') filter = 'all';
   if (h.startsWith('ms=')) pendingFocus = { ms: h.slice(3) };
@@ -110,8 +112,7 @@ function renderBar() {
 
 // ───────── 稿件 ─────────
 
-function renderAlerts() {
-  const list = problems(state);
+function renderAlerts(list) {
   const action = list.filter((p) => p.level === 'action');
   const warn = list.filter((p) => p.level === 'warn' && !p.own);
   let html = action.map((p) => problemHtml(p, state.adapters, 'goto')).join('');
@@ -233,6 +234,7 @@ function unlinkButton(it) {
 }
 
 const observeList = watchUnread($('#journals'));
+const renderRate = bindRate($('#rate'));
 
 function hideManuscripts() {
   $('#dash').hidden = $('#onboard').hidden = $('#rate').hidden = true;
@@ -248,12 +250,14 @@ function renderManuscripts() {
   $('#onboard').hidden = !fresh;
   $('#installed').hidden = location.hash !== '#welcome';
   $('#dash').hidden = fresh;
-  renderAlerts();
-  renderRate();
+  const issues = problems(state);
+  renderAlerts(issues);
   if (fresh) {
+    $('#rate').hidden = true;
     setHtml($('#journals'), '');
     return;
   }
+  renderRate(state, issues);
   renderFilters(all);
 
   const q = $('#search').value.trim().toLowerCase();
@@ -283,20 +287,6 @@ function renderManuscripts() {
     .join(''));
   observeList(state.items);
 }
-
-// 评分提示：见 rateUrl
-function renderRate() {
-  const url = rateUrl(state.items, chrome.runtime.getManifest().update_url, state.settings.ratePrompted);
-  const box = $('#rate');
-  box.hidden = !url;
-  if (url) setHtml(box, `${L('好用的话，欢迎', 'Find it useful? ')}<a href="${esc(url)}" target="_blank" rel="noopener" data-rate>${L('评分', 'Rate it')}</a><button type="button" class="link" data-rate>${L('不再显示', "Don't show again")}</button>`);
-}
-$('#rate').addEventListener('click', async (e) => {
-  if (!e.target.closest('[data-rate]')) return;
-  $('#rate').hidden = true;
-  const r = await send('ui:saveSettings', { patch: { ratePrompted: true } });
-  if (r?.ok) state.settings = r.settings;
-});
 
 function toggleRow(row) {
   const key = row.dataset.key;

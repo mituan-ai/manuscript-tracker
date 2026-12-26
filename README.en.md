@@ -36,6 +36,8 @@
 - **Notified on change**: When a status changes, you get a desktop alert and can also receive notifications via WeChat or on your phone. The toolbar icon shows the unread count.
 - **Add other sites in one click**: On another submission site's manuscript list, click the extension icon. If manuscripts are found, choose "Track these manuscripts".
 
+If it saves you time, [a star on GitHub](https://github.com/mituan-ai/manuscript-tracker) helps others find it.
+
 ## Supported platforms
 
 **IEEE** (TPAMI, TII, ICRA, CDC), **Elsevier**, **Springer Nature**, **Science**, **Cell Press**, **PLOS**, **Frontiers**, **Wiley**, **MDPI**, **Taylor & Francis**, **ACS**, **PNAS**, **OpenReview** (ICLR, NeurIPS, ICML, TMLR), **IOP**, **AIP**, **APS**, **Sage**, **Oxford**, **Cambridge**, **IFAC** (Automatica, Control Engineering Practice, IFAC World Congress, IFAC SYSID).
