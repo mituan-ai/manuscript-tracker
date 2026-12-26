@@ -84,7 +84,9 @@ try {
   };
   const open = async (hash) => {
     await p.goto(base + 'options.html#' + hash);
-    await p.waitForSelector('#tabs button.on');
+    // 只改 hash 时页面不重载，等 hashchange 里的 route() 切好页签再往下断言
+    const tab = hash.startsWith('accounts') ? 'accounts' : hash === 'settings' || hash === 'feedback' ? 'settings' : 'manuscripts';
+    await p.waitForSelector(`#tabs button.on[data-tab="${tab}"]`);
   };
   await open('settings');
   for (const tab of ctx.pages()) if (tab !== p) await tab.close();
