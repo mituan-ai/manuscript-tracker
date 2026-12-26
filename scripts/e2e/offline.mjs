@@ -69,6 +69,24 @@ try {
   await ctx.close();
   ctx = await launch();
   const sw = ctx.serviceWorkers()[0] || await ctx.waitForEvent('serviceworker');
+  // Playwright 的 ctx.route 拦不到未选中标签页里由浏览器或页面发起的导航（新开、跨站跳转都会落到 chrome-error，无头、有界面都一样，AutoDL 实测），
+  // 由 Playwright 自己发起的导航能拦到。落到错误页时取出原地址重新打开一次；同一地址再失败（route 主动 abort）就不再试。
+  // 真浏览器走真实网络，无此问题：后台标签页在 Windows 专用 Chrome 实测正常加载。
+  ctx.on('page', (page) => {
+    const tried = new Set();
+    const reopen = async () => {
+      if (!page.url().startsWith('chrome-error://')) return;
+      const cdp = await ctx.newCDPSession(page).catch(() => null);
+      const history = await cdp?.send('Page.getNavigationHistory').catch(() => null);
+      await cdp?.detach().catch(() => {});
+      const url = history?.entries[history.currentIndex]?.url;
+      if (!url || url.startsWith('chrome-error://') || tried.has(url)) return;
+      tried.add(url);
+      await page.goto(url).catch(() => {});
+    };
+    page.on('framenavigated', (frame) => frame === page.mainFrame() && reopen());
+    page.waitForLoadState('domcontentloaded').then(reopen, () => {});
+  });
   const base = new URL('ui/', sw.url()).href;
   const p = await ctx.newPage();
   const errors = [];
