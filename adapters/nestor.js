@@ -1,5 +1,5 @@
 // NESTOR 直接返回作者看板 HTML。后台没带上会话时，在浏览器顶层打开同一看板，
-// 登录后直接读取窗口里的页面，避免再发一次跨站请求又跳回登录页。
+// 登录后直接读取标签页里的页面，避免再发一次跨站请求又跳回登录页。
 import { NESTOR, SESSION_SITES, nestorLogin, requireAccess } from '../lib/hosts.js';
 import { needHuman, parseError } from '../lib/errors.js';
 import { throwIfDown } from '../lib/http.js';
@@ -22,19 +22,19 @@ async function read(ctx, { url, text, status }) {
   return ctx.extract('nestorPage', text, url);
 }
 
-async function inWindow(ctx, url) {
+async function inTab(ctx, url) {
   const page = await ctx.signIn({
     ...(await loginPlan(ctx, 'nestor')), url, label: 'NESTOR',
-    timeoutError: () => needHuman(B('等待 NESTOR 登录或看板超时，请检查登录窗口', 'Timed out waiting for NESTOR sign-in or dashboard. Check the sign-in window.'), { keep: true }),
+    timeoutError: () => needHuman(B('等待 NESTOR 登录或看板超时，请检查登录标签页', 'Timed out waiting for NESTOR sign-in or dashboard. Check the sign-in tab.'), { keep: true }),
     atLogin: (tab) => nestorLogin(tab.url),
     ready: (w, tab) => {
       if (w.page?.kind === 'missing-form') throw parseError(B('NESTOR 登录表单缺少字段', 'Missing NESTOR sign-in fields'));
       return SESSION_SITES.nestor.pages.test(tab.url);
     },
     check: async (w) => {
-      ctx.log(B('读取登录窗口中的作者看板', 'Reading the author dashboard in the sign-in window'));
+      ctx.log(B('读取登录标签页中的作者看板', 'Reading the author dashboard in the sign-in tab'));
       const tab = await chrome.tabs.sendMessage(w.tabId, { type: 'tracker:html' }).catch(() => null);
-      if (!tab?.html) throw parseError(B('无法读取窗口中的 NESTOR 看板', 'Could not read the NESTOR dashboard in the window'));
+      if (!tab?.html) throw parseError(B('无法读取标签页中的 NESTOR 看板', 'Could not read the NESTOR dashboard in the tab'));
       return read(ctx, { url: tab.url, text: tab.html, status: 200 });
     },
   });
@@ -61,8 +61,8 @@ export default {
     });
     let page = await read(ctx, response);
     if (page.kind === 'login') {
-      ctx.log(B('后台返回登录页，改在窗口中读取', 'The background request reached sign-in. Trying the dashboard in a window.'));
-      page = await inWindow(ctx, url);
+      ctx.log(B('后台返回登录页，改用后台标签页读取', 'The background request reached sign-in. Trying the dashboard in a background tab.'));
+      page = await inTab(ctx, url);
     }
     if (page.kind === 'role') throw needHuman(B('请在 NESTOR 切换到作者身份', 'Switch to the Author or Coauthor role in NESTOR'));
     if (page.kind === 'journal') throw parseError(B('无法识别 NESTOR 期刊代码', 'Could not identify the NESTOR journal code'));

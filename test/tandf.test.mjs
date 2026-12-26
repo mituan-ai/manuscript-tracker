@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { parseHTML } from 'linkedom';
-import './fake.mjs';
+import { mockWorkerTab } from './fake.mjs';
 import tandf, { readDashboard } from '../adapters/tandf.js';
 import { connectionOrigins, orcidKeyOf, orcidReturnOf, platformOrigins, sessionSiteOf, tandfLogin, UNSUPPORTED_SITES } from '../lib/hosts.js';
-import { signInWindow } from '../lib/worker.js';
+import { signInTab } from '../lib/worker.js';
 import { credentialOriginOk } from '../lib/http.js';
 import { NATIVE_HOSTS } from '../lib/scan.js';
 import { stageOf } from '../lib/normalize.js';
@@ -27,6 +27,21 @@ const card = (id, status) => `<li><div><app-submission><div><div class="submissi
   <div><label>JOURNAL</label><span>Demo Journal</span></div>
 </div></div></app-submission></div></li>`;
 const read = (html) => readDashboard(0, parseHTML(`<app-submission-list>${html}</app-submission-list>`).document);
+
+test('T&F 每秒只检查一次，截止前渲染的稿件卡片仍能读取', async () => {
+  const { document } = parseHTML('<app-submission-list></app-submission-list>');
+  let now = 0;
+  const page = await runInNewContext('(' + readDashboard + ')()', {
+    document, Date: { now: () => now },
+    setTimeout(fn, ms) {
+      now += Math.max(1000, ms);
+      if (now >= 19900) document.querySelector('app-submission-list').innerHTML = card('DEMO-27', 'In Review');
+      fn();
+    },
+  });
+  assert.equal(page.rows[0].manuscriptId, 'DEMO-27');
+  assert.equal(now, 20000);
+});
 
 test('T&F 按卡片标签读取所有稿件，阶段沿用通用判定', async () => {
   const statuses = ['With Journal Administrator', 'Rejected', 'Unclassified'];
@@ -109,7 +124,7 @@ test('T&F 只有明确的空列表才返回零篇，未渲染、加载失败、�
   assert.equal((await readDashboard(0, parseHTML(card('DEMO-3', 'Rejected')).document)).kind, 'timeout');
 });
 
-test('T&F 连接只申请两个可选网站，缺权限不打开窗口', async (t) => {
+test('T&F 连接只申请两个可选网站，缺权限不打开标签页', async (t) => {
   assert.equal(sessionSiteOf(dashboard), 'tandf');
   assert.equal(sessionSiteOf('http://rp.tandfonline.com/'), null);
   assert.ok(NATIVE_HOSTS.test('rp.tandfonline.com'));
@@ -146,13 +161,12 @@ test('T&F 账号可恢复，仅在投稿门户的统一登录页填表，ORCID �
 test('T&F 看板跳转时等待，连续看到登录页只记一次日志', async (t) => {
   t.mock.method(globalThis, 'setTimeout', (fn) => fn());
   const tabs = [dashboard, login, login, login, dashboard];
-  chrome.windows = { create: async () => ({ id: 1, tabs: [{ id: 7 }] }), remove: async () => {} };
-  chrome.tabs = { get: async () => ({ status: 'complete', url: tabs.shift() }) };
+  mockWorkerTab(t, 7, { get: async () => ({ status: 'complete', url: tabs.shift() }) });
   let reads = 0;
   chrome.scripting = { executeScript: async () => reads++ ? [{ result: { kind: 'empty', rows: [] } }] : [] };
-  t.after(() => { delete chrome.windows; delete chrome.tabs; delete chrome.scripting; });
+  t.after(() => { delete chrome.scripting; });
   const logs = [];
-  const ctx = { log: (s) => logs.push(s), getCred: async () => account, signIn: (opts) => signInWindow(ctx, opts) };
+  const ctx = { log: (s) => logs.push(s), getCred: async () => account, signIn: (opts) => signInTab(ctx, opts) };
   assert.deepEqual(await tandf.run(ctx), { items: [] });
   assert.equal(reads, 2);
   assert.equal(logs.filter((s) => s.includes('登录页')).length, 1);
@@ -212,7 +226,7 @@ async function simulate(url, html, info) {
   return { document, messages, clicks };
 }
 
-test('T&F 手动登录提交账号，工作窗口自动填邮箱密码并提交', async () => {
+test('T&F 手动登录提交账号，工作标签页自动填邮箱密码并提交', async () => {
   const manual = await simulate(login, form, { role: 'normal', capture: true });
   manual.document.querySelector('#inputEmail').value = account.username;
   manual.document.querySelector('#inputPassword').value = account.password;

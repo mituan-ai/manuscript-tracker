@@ -117,9 +117,9 @@ Sage、Oxford、Cambridge、The BMJ、SciELO 和 Duke UP 仅支持使用 Scholar
 </details>
 
 <details>
-<summary><b>为什么弹出了一个小窗口？</b></summary>
+<summary><b>为什么会自动打开投稿网站？</b></summary>
 
-登录过期、或者登录只能在真实页面里完成（例如 IEEE 账号页的防火墙、ScholarOne 偶尔出现的 Cloudflare 检查）时，扩展会在最小化窗口里自动登录，完成后自动关闭，通常只需几秒。遇到验证码或人机验证时，窗口会保留，并发通知请你处理。
+有些网站需要打开网页才能登录或查询。扩展会在后台打开标签页，不切走你正在看的页面。没有普通窗口时，才会新开最小化窗口。查询完成后标签页会自动关闭。需要你验证时，扩展会保留标签页并通知你。
 
 </details>
 
@@ -153,13 +153,13 @@ mituan@eonmaze.com
 ```text
 background.js        调度、通知、消息处理
 adapters/            各投稿系统的适配器和通用网页识别
-content/login.js     登录窗口里自动填表；在你的标签页里记下登录
+content/login.js     在后台标签页自动填表，在你的标签页里记下登录
 content/capture.js   你打开已添加的网站时，顺手识别稿件
 lib/scan.js          通用识别：在任意页面里找稿件表格
 lib/vault.js         账号加密存储
 lib/http.js          请求、域名白名单、拦截检测
 lib/extract.js       页面解析（在 offscreen 文档里用 DOMParser 运行）
-lib/worker.js        最小化登录窗口
+lib/worker.js        管理登录和查询用的后台标签页
 lib/store.js         稿件合并、状态历史、设置
 lib/normalize.js     状态归类、日期
 lib/view.js          界面用的稿件视图：按期刊归并、筛选、问题提示

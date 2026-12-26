@@ -3,14 +3,14 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { parseHTML } from 'linkedom';
-import './fake.mjs';
+import { mockWorkerTab } from './fake.mjs';
 import openreview, { openreviewProfile, readNotes } from '../adapters/openreview.js';
 import { connectionOrigins, platformOrigins, sessionSiteOf, UNSUPPORTED_SITES } from '../lib/hosts.js';
 import { credentialOriginOk, trackedRequest } from '../lib/http.js';
 import { NATIVE_HOSTS } from '../lib/scan.js';
 import { resolveItems, stageOf } from '../lib/normalize.js';
 import { cleanVault } from '../lib/backup.js';
-import { signInWindow } from '../lib/worker.js';
+import { signInTab } from '../lib/worker.js';
 import { problems } from '../lib/view.js';
 import { setLang } from '../lib/i18n.js';
 
@@ -201,7 +201,7 @@ async function loginPage(info, extra = '') {
   return { document, messages, clicks };
 }
 
-test('OpenReview 点导航和对话框按钮不记账号，工作窗口只点表单外的 btn-login', async () => {
+test('OpenReview 点导航和对话框按钮不记账号，工作标签页只点表单外的 btn-login', async () => {
   const manual = await loginPage({ role: 'normal', capture: true });
   manual.document.querySelector('#email-input').value = account.username;
   manual.document.querySelector('#password-input').value = account.password;
@@ -228,21 +228,20 @@ test('OpenReview 出现验证码或 Turnstile 不提交，交给用户验证', a
   }
 });
 
-test('OpenReview 普通登录超时保留窗口，中英文提示都不误报验证', async (t) => {
+test('OpenReview 普通登录超时保留标签页，中英文提示都不误报验证', async (t) => {
   const { ctx } = mock(t, []);
-  chrome.windows = { create: async () => ({ id: 42, tabs: [{ id: 7 }] }) };
-  t.after(() => { delete chrome.windows; });
+  mockWorkerTab(t, 7);
   ctx.getCred = async () => account;
-  ctx.signIn = (opts) => signInWindow(ctx, { ...opts, timeoutMs: 0 });
+  ctx.signIn = (opts) => signInTab(ctx, { ...opts, timeoutMs: 0 });
   await assert.rejects(openreview.run(ctx), (error) => {
     assert.equal(error.code, 'need-human');
-    assert.equal(error.windowId, 42);
+    assert.equal(error.tabId, 7);
     assert.equal(error.title, 'platform');
-    const state = { adapters: [openreview], running: [], platforms: { openreview: { status: error.code, message: error.message, windowId: error.windowId } } };
+    const state = { adapters: [openreview], running: [], platforms: { openreview: { status: error.code, message: error.message, tabId: error.tabId } } };
     for (const [lang, expected] of [['zh', /没能自动登录/], ['en', /Could not sign in/]]) {
       setLang(lang);
       const [problem] = problems(state);
-      assert.equal(problem.windowId, 42);
+      assert.equal(problem.tabId, 7);
       assert.match(problem.detail, expected);
       assert.doesNotMatch(problem.title + problem.detail, /验证|verif/i);
     }

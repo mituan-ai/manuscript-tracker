@@ -2,16 +2,16 @@
 // 2026-12 实测：作者主页 /cgi-bin/main.plex?form_type=home 只靠 Cookie，没登录时同一网址返回登录页；稿件在主页（view_ms 链接）
 // 或「Live Manuscripts」等文件夹里（SIAM 只给 status_details 链接）；详情页有 Manuscript #、Current Stage、Submission Date。
 // 草稿的详情页有「Continue Partial Submission」，不追踪。
-// 登录 Cookie 几个小时就失效：用保存的账号在最小化窗口里登录（content/login.js 填表）。账号按期刊记在 aip:<网站>，
+// 登录 Cookie 几个小时就失效：用保存的账号在后台标签页里登录（content/login.js 填表）。账号按期刊记在 aip:<网站>，
 // 你在期刊网站登录时自动记下，也可以在账号页填；通用的 aip 账号只用于 AIP 期刊。密码被拒后记在 rejected[网站]，换密码之前不再试。
 // SIAM 没有密码时用 ORCID 登录（lib/orcid.js）：登录页的「Log in through ORCID」在 ORCID 还登着、授权过 SIAM 时
 // 几秒内直接跳回、已登录（2026-12 实测）；ORCID 也过期时用记下的 ORCID 账号在 orcid.org 填表。
-// SIAM 的 Cloudflare 常拦后台请求、不拦网页：被拦时在最小化窗口里逐页打开期刊页面读稿件（页面里代发的请求也被拦，2026-12 实测）。
+// SIAM 的 Cloudflare 常拦后台请求、不拦网页：被拦时在后台标签页里逐页打开期刊页面读稿件（页面里代发的请求也被拦，2026-12 实测）。
 // 只读：只打开同一网站上的主页、稿件文件夹和稿件详情页（lib/extract.js 的 pxpPage 负责筛链接）。
 
 import { ejpFamily, ejpHome, ejpJournal, ejpOff } from '../lib/ejp.js';
 import { sleep } from '../lib/http.js';
-import { openWorker, waitWorker, closeWorker, readViaTab, isWorkerTab, handedTab } from '../lib/worker.js';
+import { openWorker, waitWorker, closeWorker, readViaTab, handedTab } from '../lib/worker.js';
 import { SESSION_SITES, pxpSite, isSiam, isGems, isMsubmit, ejpConnectHost, pxpNeedsGrant, pxpPattern, PXP_SITE } from '../lib/hosts.js';
 import { TrackerError, needCredential, needHuman, parseError } from '../lib/errors.js';
 import { parseDate } from '../lib/normalize.js';
@@ -90,7 +90,7 @@ class Cancelled extends Error {
   constructor() { super('Check cancelled'); }
 }
 
-/** 读一本期刊的全部稿件；没登录时返回 null。get 默认是后台请求，窗口里读时换成页面代发。 */
+/** 读一本期刊的全部稿件；没登录时返回 null。get 默认是后台请求，标签页里读时换成页面代发。 */
 export async function readSite(ctx, site, get = ctx.request, login = {}) {
   const gems = isGems(site);
   const limit = gems ? 30 : MAX_MANUSCRIPTS;
@@ -210,11 +210,11 @@ async function siteCred(ctx, site) {
 }
 
 /**
- * 后台请求被人机验证拦下时，在最小化窗口里打开期刊主页，过了验证后逐页打开读稿件（readViaTab）。
- * 停在登录页时返回 null（同登录过期，由 signInSite 登录）。要你点验证时，超时后窗口留给你（need-human）。
+ * 后台请求被人机验证拦下时，在后台标签页打开期刊主页，过了验证后逐页打开读稿件（readViaTab）。
+ * 停在登录页时返回 null（同登录过期，由 signInSite 登录）。要你点验证时，超时后标签页留给你（need-human）。
  */
-async function readSiteInWindow(ctx, site, name) {
-  ctx.log(B(`${name}：后台请求要人机验证，改用最小化窗口`, `${name}: CAPTCHA on background requests; using a minimized window`));
+async function readSiteInTab(ctx, site, name) {
+  ctx.log(B(`${name}：后台请求要人机验证，改用后台标签页`, `${name}: CAPTCHA on background requests; using a background tab`));
   const w = await openWorker({ platform: ctx.platform, credId: null, site, url: pxpHome(site), label: name });
   w.alive = ctx.alive;
   try {
@@ -226,22 +226,22 @@ async function readSiteInWindow(ctx, site, name) {
     });
     return out.r;
   } finally {
-    if (isWorkerTab(w.tabId)) await closeWorker(w);
+    await closeWorker(w);
   }
 }
 
-/** 读一本期刊：后台请求，被人机验证拦下时改由窗口里的页面代发。没登录时返回 null。 */
+/** 读一本期刊：后台请求，被人机验证拦下时改由标签页里的页面代发。没登录时返回 null。 */
 async function readAny(ctx, site, name, login) {
   try {
     return await readSite(ctx, site, ctx.request, login);
   } catch (e) {
     if (e.code !== 'blocked') throw e;
-    return readSiteInWindow(ctx, site, name);
+    return readSiteInTab(ctx, site, name);
   }
 }
 
 /**
- * 期刊返回登录页：在最小化窗口里登录，和其他平台共用 signInWindow。有密码时页面脚本填表；
+ * 期刊返回登录页：在后台标签页里登录，和其他平台共用 signInTab。有密码时页面脚本填表；
  * SIAM 没有密码（或密码被拒）时打开 ORCID 登录链接：ORCID 还登着就直接回来，否则用 ORCID 账号填表。登上了返回 true，否则 false。
  */
 async function signInSite(ctx, site, name, login) {
@@ -254,9 +254,9 @@ async function signInSite(ctx, site, name, login) {
   const ok = await ctx.signIn({
     ...(plan || { credId: cred?.credId || null }),
     site, connectHost: login.host,
-    // 只重开 home 会停在本地密码框，无本刊账号时窗口随即关闭，走不到 CONNECT。
+    // 只重开 home 会停在本地密码框，无本刊账号时标签页随即关闭，走不到 CONNECT。
     url: plan ? ssoLogin(site, 'orcid') : login.connect ? ssoLogin(site, 'connect') : pxpHome(site),
-    opening: login.connect ? B(`${name}：在最小化窗口里通过 CONNECT 续登`, `${name}: renewing sign-in via CONNECT in a minimized window`) : undefined,
+    opening: login.connect ? B(`${name}：在后台标签页通过 CONNECT 续登`, `${name}: renewing sign-in via CONNECT in a background tab`) : undefined,
     label: name,
     // 回到这本期刊、页面脚本报告不是登录页，就是登上了（SIAM 的后台请求常被拦，不再用后台请求确认）
     ready: (w, tab) => {
@@ -264,12 +264,12 @@ async function signInSite(ctx, site, name, login) {
         // 未允许访问 CONNECT 时，浏览器隐藏中转页网址。给现有会话时间跳回，仍停在那里就交给本人。
         if (!tab.url) {
           hiddenSince ??= Date.now();
-          if (Date.now() - hiddenSince > 12000) throw needHuman(B('请在登录窗口里完成登录', 'Finish signing in in the open window'), { keep: true });
+          if (Date.now() - hiddenSince > 12000) throw needHuman(B('请在标签页完成登录', 'Finish signing in on the open tab'), { keep: true });
           return false;
         }
         hiddenSince = null;
         if (ejpConnectHost(tab.url) && /^\/login\/join(?:\/|$)/.test(new URL(tab.url).pathname))
-          throw needHuman(B('请在登录窗口里确认授权', 'Confirm access in the sign-in window'), { keep: true });
+          throw needHuman(B('请在登录标签页确认授权', 'Confirm access in the sign-in tab'), { keep: true });
       }
       return pxpSite(tab.url || '') === site && w.page?.kind === 'other' && (!connect || pxpSite(w.page.url) === site);
     },
@@ -314,14 +314,14 @@ export default {
     const connectHosts = {};
     const verify = []; // 返回了人机验证页
     let firstError = null;
-    let attention = null; // 留给你验证的窗口
+    let attention = null; // 留给你验证的标签页
     for (const [site, s] of sites) {
       let name = ejpJournal(s.journal) || site;
       const login = { host: s.connectHost };
       let renewing = false;
-      const held = await handedTab(s.check?.windowId, 'aip', site);
+      const held = await handedTab(s.check?.tabId, 'aip', site);
       try {
-        // 先尝试后台恢复。已有本人窗口时，即使返回登录页也不再开窗或填写账号。
+        // 先尝试后台恢复。已有待验证的标签页时，即使返回登录页也不再打开新标签页或填写账号。
         let r = attention || held ? await readSite(ctx, site, ctx.request, login) : await readAny(ctx, site, name, login);
         if (!r) {
           if (held) throw needHuman(s.check.message);
@@ -353,17 +353,17 @@ export default {
       } catch (e) {
         if (e instanceof Cancelled) return { items: [] }; // 结果不会被采用
         if (held) {
-          e.windowId = s.check.windowId;
-          if (e.code === 'blocked') e = needHuman(s.check.message, { windowId: e.windowId });
+          e.tabId = s.check.tabId;
+          if (e.code === 'blocked') e = needHuman(s.check.message, { tabId: e.tabId });
         }
         if (renewing && ['need-human', 'auth-rejected'].includes(e.code)) expired.push(site);
         else if (e.code === 'blocked' || e.code === 'need-human') verify.push(site);
         const text = e.code === 'blocked' ? B('需要人机验证，打开一次期刊网站即可', 'Needs a CAPTCHA check; open the journal site once') : e.message;
-        const msg = text.startsWith(name) ? text : prefixB(name, text); // 窗口的提示已经带着期刊名
-        const err = new TrackerError(e.code || 'error', msg, { windowId: e.windowId }); // 保留错误类型（被拦截、改版……）和留给你的窗口
-        checks[site] = { status: err.code, message: msg, windowId: e.windowId };
+        const msg = text.startsWith(name) ? text : prefixB(name, text); // 标签页的提示已经带着期刊名
+        const err = new TrackerError(e.code || 'error', msg, { tabId: e.tabId }); // 保留错误类型（被拦截、改版……）和留给你的标签页
+        checks[site] = { status: err.code, message: msg, tabId: e.tabId };
         firstError ||= err;
-        if (e.windowId) attention = err;
+        if (e.tabId) attention = err;
         warnings.push(msg);
         ctx.log(msg, 'error');
       }

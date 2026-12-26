@@ -14,7 +14,7 @@ export async function journalPopup(ctx, sw, url) {
   return connect;
 }
 
-// 用真实的页面脚本、工作窗口和报警器。只推进扩展后台时钟，避免等两分钟。
+// 用真实的页面脚本、工作标签页和报警器。只推进扩展后台时钟，避免等两分钟。
 export async function verification({ ctx, sw, send, waitUntil, idle }) {
   const site = 'simax.siam.org';
   const home = 'https://' + site + '/cgi-bin/main.plex?form_type=home';
@@ -33,23 +33,35 @@ export async function verification({ ctx, sw, send, waitUntil, idle }) {
   await first.close();
   body = challenge;
   await sw.evaluate(async ({ site, author }) => {
-    globalThis.simax = { now: Date.now, fetch, create: chrome.windows.create, windows: 0, success: false };
-    chrome.windows.create = (opts) => { simax.windows++; return simax.create(opts); };
+    globalThis.simax = { now: Date.now, fetch, create: chrome.tabs.create.bind(chrome.tabs), notify: chrome.notifications.create, tabs: 0, success: false };
+    chrome.tabs.create = (opts) => { simax.tabs++; return simax.create(opts); };
+    chrome.notifications.create = async (id) => { simax.notice = id; };
     globalThis.fetch = async (url) => Object.defineProperty(
       simax.success ? new Response(author) : new Response('Just a moment', { status: 403 }), 'url', { value: url });
     await chrome.storage.local.set({ 'state:aip': { connected: true, sites: { [site]: { okAt: 1 } } } });
   }, { site, author });
-  const count = () => sw.evaluate(() => simax.windows);
+  const count = () => sw.evaluate(() => simax.tabs);
   const check = async () => (await send('state')).sessions.aip.checks[site];
+  const selected = () => sw.evaluate(async () => {
+    const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+    return [tab.windowId, tab.id];
+  });
+  const initial = await selected();
   await send('refresh', { id: 'aip' });
-  await waitUntil(() => ctx.pages().some((t) => t.url() === home), () => '未打开验证窗');
+  await waitUntil(() => ctx.pages().some((t) => t.url() === home), () => '未打开验证标签页');
   const tab = ctx.pages().find((t) => t.url() === home);
   await tab.waitForSelector('#challenge-form');
   await sw.evaluate(() => { Date.now = () => simax.now() + 125000; });
   await idle();
   await sw.evaluate(() => { Date.now = simax.now; });
-  const win = (await check()).windowId;
-  assert.ok(win);
+  const tabId = (await check()).tabId;
+  assert.ok(tabId);
+  assert.equal(await sw.evaluate(() => simax.notice), 'tab:' + tabId);
+  assert.deepEqual(await selected(), initial, '后台查询不能切走当前标签页');
+  assert.deepEqual(await sw.evaluate(async (id) => {
+    const tab = await chrome.tabs.get(id);
+    return [tab.windowId, tab.active, tab.url];
+  }, tabId), [initial[0], false, home]);
   await tab.goto(home + '&__cf_chl_rt_tk=test');
   await tab.reload();
   await tab.waitForTimeout(250);
@@ -59,9 +71,9 @@ export async function verification({ ctx, sw, send, waitUntil, idle }) {
   await send('refresh', { id: 'aip' });
   await idle();
   assert.equal(await count(), 1);
-  assert.equal((await check()).windowId, win);
+  assert.equal((await check()).tabId, tabId);
   await tab.close();
-  await waitUntil(async () => !(await check()).windowId, () => '关闭窗口后仍提示去窗口验证');
+  await waitUntil(async () => !(await check()).tabId, () => '关闭标签页后仍提示验证');
   // 定时刷新和其他出版社手动刷新合并，不能把 SIMAX 一起带起来。
   await sw.evaluate(async () => {
     await Promise.all([tracker.enqueue('aip', { scheduled: true }), tracker.enqueue('aip', { family: 'pnas' })]);
@@ -97,7 +109,8 @@ export async function verification({ ctx, sw, send, waitUntil, idle }) {
   await sw.evaluate(async () => {
     Date.now = simax.now;
     globalThis.fetch = simax.fetch;
-    chrome.windows.create = simax.create;
+    chrome.tabs.create = simax.create;
+    chrome.notifications.create = simax.notify;
     delete globalThis.simax;
     await chrome.storage.local.clear();
   });

@@ -134,7 +134,7 @@ export default {
       timeoutError: () => parseError(B('等待 Science 登录超时', 'Science sign-in timed out')),
       check: async () => {
         const current = await token();
-        // 旧令牌已经被拒。自动登录时等新令牌，只借会话时直接关窗。
+        // 旧令牌已经被拒。自动登录时等新令牌，只借会话时直接关闭标签页。
         if (!current || current === before) return saved ? null : SIGN_IN_FAILED;
         return await tasks(ctx, current) || SIGN_IN_FAILED;
       },

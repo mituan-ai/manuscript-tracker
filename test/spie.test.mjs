@@ -3,14 +3,14 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { parseHTML } from 'linkedom';
-import './fake.mjs';
+import { mockWorkerTab } from './fake.mjs';
 import spie, { spieSignedIn } from '../adapters/spie.js';
 import { connectionOrigins, sessionSiteOf } from '../lib/hosts.js';
 import { credentialOriginOk, trackedRequest } from '../lib/http.js';
 import { cleanVault, newItems } from '../lib/backup.js';
 import { NATIVE_HOSTS } from '../lib/scan.js';
 import { stageOf } from '../lib/normalize.js';
-import { signInWindow, onWorkerAttempt } from '../lib/worker.js';
+import { signInTab, onWorkerAttempt } from '../lib/worker.js';
 
 const hub = 'https://authorhub.spie.org', oauth = 'https://oauth.spie.org';
 const board = hub + '/dashboard', login = oauth + '/Account/Login', options = login + 'Options';
@@ -47,18 +47,16 @@ test('SPIE 用前端数字枚举区分同名 In review，未知码不猜决定',
   })) for (const code of codes) assert.equal(stageOf('In review', String(code), 'spie'), stage, String(code));
 });
 
-// 真正走 signInWindow 和注入函数，只有窗口、网络与 OIDC 存储用合成数据。
+// 真正走 signInTab 和注入函数，只有标签页、网络与 OIDC 存储用合成数据。
 function mock(t, pages, responses, cred = account) {
   t.mock.method(globalThis, 'setTimeout', (fn) => setImmediate(fn));
-  t.after(() => { delete chrome.windows; delete chrome.tabs; delete chrome.scripting; });
+  t.after(() => { delete chrome.scripting; });
   const requests = [], calls = [], events = [], results = [];
-  const ctx = { platform: 'spie', log() {}, getCred: async () => cred, request: trackedRequest(requests), signIn: (opts) => signInWindow(ctx, opts) };
-  chrome.windows = {
-    create: async (opts) => { events.push([opts.url, opts.state]); return { id: 2, tabs: [{ id: 3 }] }; },
-    remove: async () => events.push('closed'),
-  };
+  const ctx = { platform: 'spie', log() {}, getCred: async () => cred, request: trackedRequest(requests), signIn: (opts) => signInTab(ctx, opts) };
   let current;
-  chrome.tabs = {
+  mockWorkerTab(t, 3, {
+    onCreate: (opts) => events.push(opts),
+    remove: async () => events.push('closed'),
     get: async (id) => {
       current = pages.shift();
       if (!current) return null;
@@ -67,7 +65,7 @@ function mock(t, pages, responses, cred = account) {
       return { status: 'complete', url: current };
     },
     update: async (id, opts) => events.push(opts.url),
-  };
+  });
   const { document } = parseHTML('<html></html>');
   // linkedom 的 DocumentFragment.textContent 固定为 null，模板元素自身可读到解析后的文本。
   const template = document.createElement('template');
@@ -134,7 +132,7 @@ test('SPIE 无账号遇登录页、连续 401 或续登后仍 401 都报过期�
   }
   const m = mock(t, [session, login, options, session], [unauthorized(), { status: true, data: [row] }]);
   assert.equal((await m.run()).items.length, 1);
-  assert.deepEqual(m.events, [[board, 'minimized'], board, login, options, 'closed']);
+  assert.deepEqual(m.events, [{ windowId: 1, url: board, active: false }, board, login, options, 'closed']);
   assert.deepEqual(m.requests.map((r) => r.status), [401, 200]);
 });
 

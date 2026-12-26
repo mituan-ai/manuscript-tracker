@@ -38,8 +38,8 @@ export function showReadError(root) {
 export function problemHtml(p, adapters, target) {
   const url = p.openUrl || adapters.find((a) => a.id === p.id)?.openUrl;
   const inline = target === 'inline';
-  const btn = p.windowId
-    ? `<button class="sm" data-window="${Number(p.windowId)}">${L('打开窗口', 'Open window')}</button>`
+  const btn = p.tabId
+    ? `<button class="sm" data-focus-tab="${Number(p.tabId)}">${L('打开标签页', 'Open tab')}</button>`
     : p.fix === 'open' && url
       ? `<a class="button sm" href="${esc(url)}" target="_blank">${L('去登录', 'Sign in')}</a>`
       : `<button class="sm" ${inline ? 'data-resolve' : `data-${target}="#accounts/${esc(p.family)}"`}>${inline ? L('修复', 'Fix') : p.fix === 'password' ? L('更新密码', 'Update password') : L('去处理', 'Fix')}</button>`;

@@ -1,4 +1,4 @@
-// MDPI SuSy：借用浏览器里的 MDPI 登录；会话（SUSYPHPSESSID，会话 Cookie）几个小时就失效，这时在最小化窗口里
+// MDPI SuSy：借用浏览器里的 MDPI 登录；会话（SUSYPHPSESSID，会话 Cookie）几个小时就失效，这时在后台标签页里
 // 打开稿件页，统一登录 auth.mdpi.com 还记得你就直接回来，停在登录页时用保存的账号填表（content/login.js）。
 // 2026-12 用真实账号核实的流程：
 //   1. GET /user/my_manuscripts/status：页面脚本里有 susy_csrf_token；没登录时经 /user/login 跳到 auth.mdpi.com（扩展没有权限，请求失败）

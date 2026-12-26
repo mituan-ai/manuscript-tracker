@@ -4,9 +4,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { parseHTML } from 'linkedom';
-import './fake.mjs';
+import { mockWorkerTab } from './fake.mjs';
 import rex from '../adapters/rex.js';
-import { getWorker, onWorkerPage, signInWindow } from '../lib/worker.js';
+import { getWorker, onWorkerPage, signInTab } from '../lib/worker.js';
 import { snapshot, applyResults, setManualEnd } from '../lib/store.js';
 import { newItems, mergeItemOwners } from '../lib/backup.js';
 import { showInPopup, canNotify } from '../lib/view.js';
@@ -34,41 +34,40 @@ const loginScript = readFileSync(new URL('../content/login.js', import.meta.url)
 const ieee = 'https://services10.ieee.org/login';
 const form = '<input name="pf.username"><input name="pf.pass" type="password"><button type="submit">Sign in</button>';
 
-// 使用真实的窗口轮询和登录脚本，只替换浏览器 API、网络和等待时间。
+// 使用真实的标签页轮询和登录脚本，只替换浏览器 API、网络和等待时间。
 function expiredSession(t, pages, account = null) {
   const events = [];
   t.mock.method(globalThis, 'setTimeout', (fn) => setImmediate(fn));
-  chrome.windows = {
-    async create(opts) {
-      assert.deepEqual(opts, { url: rex.openUrl, state: 'minimized', focused: false, type: 'normal' });
+  mockWorkerTab(t, 11, {
+    onCreate(opts) {
+      assert.deepEqual(opts, { windowId: 1, url: rex.openUrl, active: false });
       events.push('open');
-      return { id: 10, tabs: [{ id: 11 }] };
     },
-    async remove(id) { assert.equal(id, 10); events.push('close'); },
-  };
-  chrome.tabs = { async get(id) {
-    const page = pages.shift();
-    if (!page) { events.push('extra poll'); return null; }
-    const { url, html = '', delayed = false } = page;
-    events.push(url);
-    const { document, Event } = parseHTML('<html><body><form>' + html + '</form></body></html>');
-    let visible = !delayed;
-    for (const el of document.querySelectorAll('*')) el.getClientRects = () => visible ? [{}] : [];
-    document.addEventListener('click', () => events.push('click'));
-    const runtime = { id: 'demo', onMessage: { addListener() {} }, async sendMessage(msg) {
-      if (msg.type === 'tracker:hello') return { role: 'worker', ...(url === ieee ? account : null) };
-      if (msg.type === 'tracker:page') onWorkerPage(id, msg.page);
-      if (msg.type === 'tracker:attempt') events.push('attempt');
-      return { ok: true };
-    } };
-    const window = {};
-    window.top = window;
-    runInNewContext(loginScript, { chrome: { runtime }, window, document, location: new URL(url), URL, Event,
-      setTimeout(fn) { visible = true; fn(); } });
-    await new Promise(setImmediate);
-    return { url, status: 'complete' };
-  } };
-  t.after(() => { delete chrome.windows; delete chrome.tabs; assert.equal(getWorker(11), undefined); });
+    async remove(id) { assert.equal(id, 11); events.push('close'); },
+    async get(id) {
+      const page = pages.shift();
+      if (!page) { events.push('extra poll'); return null; }
+      const { url, html = '', delayed = false } = page;
+      events.push(url);
+      const { document, Event } = parseHTML('<html><body><form>' + html + '</form></body></html>');
+      let visible = !delayed;
+      for (const el of document.querySelectorAll('*')) el.getClientRects = () => visible ? [{}] : [];
+      document.addEventListener('click', () => events.push('click'));
+      const runtime = { id: 'demo', onMessage: { addListener() {} }, async sendMessage(msg) {
+        if (msg.type === 'tracker:hello') return { role: 'worker', ...(url === ieee ? account : null) };
+        if (msg.type === 'tracker:page') onWorkerPage(id, msg.page);
+        if (msg.type === 'tracker:attempt') events.push('attempt');
+        return { ok: true };
+      } };
+      const window = {};
+      window.top = window;
+      runInNewContext(loginScript, { chrome: { runtime }, window, document, location: new URL(url), URL, Event,
+        setTimeout(fn) { visible = true; fn(); } });
+      await new Promise(setImmediate);
+      return { url, status: 'complete' };
+    },
+  });
+  t.after(() => assert.equal(getWorker(11), undefined));
   const ctx = {
     platform: 'rex', getCred: async (id) => id === 'ieee' ? account : null,
     getState: async () => ({}), setState() {}, log() {},
@@ -80,26 +79,26 @@ function expiredSession(t, pages, account = null) {
     },
     signIn(opts) {
       assert.equal(opts.credId, 'ieee');
-      return signInWindow(ctx, opts);
+      return signInTab(ctx, opts);
     },
   };
   return { events, ctx };
 }
 
-test('ReX 无账号时等统一登录跳回 ReX 域再查稿件，只开一次窗口', async (t) => {
+test('ReX 无账号时等统一登录跳回 ReX 域再查稿件，只开一次标签页', async (t) => {
   const back = new URL('/api/dashboard/2/submissions/_search', rex.openUrl).href;
   const { ctx, events } = expiredSession(t, [{ url: ieee }, { url: back }]);
   assert.equal((await rex.run(ctx)).items.length, 4);
   assert.deepEqual(events, ['search', 'open', ieee, back, 'search', 'close']);
 });
 
-test('ReX 无账号时识别稍后显示的 IEEE 登录表单，首次轮询即关窗并提示登录', async (t) => {
+test('ReX 无账号时识别稍后显示的 IEEE 登录表单，首次轮询即关闭标签页并提示登录', async (t) => {
   const { ctx, events } = expiredSession(t, [{ url: ieee, html: form, delayed: true }]);
   await assert.rejects(rex.run(ctx), { code: 'need-credential', message: /请登录一次 IEEE/ });
   assert.deepEqual(events, ['search', 'open', ieee, 'close']);
 });
 
-test('ReX 无账号遇到带验证码的登录表单或注册页时按未登录关窗', async (t) => {
+test('ReX 无账号遇到带验证码的登录表单或注册页时按未登录关闭标签页', async (t) => {
   for (const html of [form + '<input name="captcha">', '<a class="ca-signin-link" href="#">Sign In</a><iframe src="https://www.google.com/recaptcha/api2/anchor"></iframe>']) {
     const { ctx, events } = expiredSession(t, [{ url: ieee, html }]);
     await assert.rejects(rex.run(ctx), { code: 'need-credential', message: /请登录一次 IEEE/ });
@@ -107,9 +106,9 @@ test('ReX 无账号遇到带验证码的登录表单或注册页时按未登录�
   }
 });
 
-test('ReX 无账号遇到单独的人机验证页时留窗', async (t) => {
+test('ReX 无账号遇到单独的人机验证页时保留标签页', async (t) => {
   const { ctx, events } = expiredSession(t, [{ url: ieee, html: '<input name="captcha">' }]);
-  await assert.rejects(rex.run(ctx), { code: 'need-human', keep: true, windowId: 10 });
+  await assert.rejects(rex.run(ctx), { code: 'need-human', keep: true, tabId: 11 });
   assert.deepEqual(events, ['search', 'open', ieee]);
 });
 

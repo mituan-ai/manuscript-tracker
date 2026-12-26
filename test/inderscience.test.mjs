@@ -3,11 +3,11 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { parseHTML } from 'linkedom';
-import './fake.mjs';
+import { mockWorkerTab } from './fake.mjs';
 import inderscience from '../adapters/inderscience.js';
 import { EXTRACTORS } from '../lib/extract.js';
 import { platformOrigins, connectionOrigins, queryOrigins, sessionSiteOf, SESSION_SITES } from '../lib/hosts.js';
-import { SIGN_IN_FAILED, signInWindow, onWorkerAttempt, onWorkerPage } from '../lib/worker.js';
+import { SIGN_IN_FAILED, signInTab, onWorkerAttempt, onWorkerPage } from '../lib/worker.js';
 import { credentialOriginOk } from '../lib/http.js';
 import { stageOf } from '../lib/normalize.js';
 import { cleanVault } from '../lib/backup.js';
@@ -100,32 +100,27 @@ test('Inderscience 会话失效只尝试一次，错密、超时和无账号分�
   }
 });
 
-test('Inderscience 提交后跳到裸域登录页只回查一次 www，确认成功即关窗，否则仍处理拒绝和验证', async (t) => {
+test('Inderscience 提交后跳到裸域登录页只回查一次 www，确认成功即关闭标签页，否则仍处理拒绝和验证', async (t) => {
   t.mock.method(globalThis, 'setTimeout', (fn) => setImmediate(fn));
-  t.after(() => { delete chrome.windows; delete chrome.tabs; });
   for (const [html, last] of [[empty], [table(row('DEMO-901', 'Screening'))], [login, 'rejected'], [login, 'verification']]) {
     const ctx = context(login);
     const events = [];
     const pages = ['login', 'login', 'login', last];
-    chrome.windows = {
-      create: async () => ({ id: 6, tabs: [{ id: 7 }] }),
-      remove: async () => events.push('close'),
-    };
-    chrome.tabs = { get: async (id) => {
+    mockWorkerTab(t, 7, { remove: async () => events.push('close'), get: async (id) => {
       const kind = pages.shift();
       if (!kind) return null;
       const url = (pages.length === 3 ? host : bare) + '/index.php';
       onWorkerPage(id, { kind, url });
       if (kind === 'login' && onWorkerAttempt(id)) events.push('submit');
       return { url, status: 'complete' };
-    } };
+    } });
     ctx.getCred = async () => ({ username: 'demo', password: 'offline' });
-    ctx.signIn = (opts) => signInWindow(ctx, opts);
+    ctx.signIn = (opts) => signInTab(ctx, opts);
     ctx.request = async (url) => {
       events.push(url);
       return { url, status: 200, text: events.length === 1 ? login : html };
     };
-    if (last === 'verification') await assert.rejects(inderscience.run(ctx), { code: 'need-human', windowId: 6 });
+    if (last === 'verification') await assert.rejects(inderscience.run(ctx), { code: 'need-human', tabId: 7 });
     else if (last === 'rejected') await assert.rejects(inderscience.run(ctx), { code: 'auth-rejected' });
     else {
       const { items } = await inderscience.run(ctx);
@@ -192,7 +187,7 @@ test('Inderscience 两个登录站都能记账号、填表、识别错密和登�
   }
 });
 
-test('Inderscience 后台读取 www，续登窗口同源读列表和缺日期的详情，入库链接统一用 www', async (t) => {
+test('Inderscience 后台读取 www，续登标签页同源读列表和缺日期的详情，入库链接统一用 www', async (t) => {
   const path = '/track/index.php?action=view&intSubmissionId=305';
   const requests = [];
   t.after(() => { delete chrome.tabs; });

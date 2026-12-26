@@ -300,9 +300,9 @@ try {
       if (path === 'submissions') return Response.json(em.rows);
       return new Response('', { status: 404 });
     };
-    const create = chrome.windows.create.bind(chrome.windows);
-    chrome.windows.create = (opts) => {
-      if (opts.url?.startsWith('https://submit.editorialmanager.com/')) em.window = [opts.url, opts.state];
+    const create = chrome.tabs.create.bind(chrome.tabs);
+    chrome.tabs.create = (opts) => {
+      if (opts.url?.startsWith('https://submit.editorialmanager.com/')) em.tab = [opts.url, opts.active];
       return create(opts);
     };
   }, { api: emApi, draft });
@@ -382,7 +382,7 @@ try {
   await send('refresh', { id: 'emsubmit' });
   await idle(12000);
   assert.equal((await send('state')).platforms.emsubmit.status, 'need-human');
-  assert.deepEqual(await sw.evaluate(() => em.window), [emBoard, 'minimized']);
+  assert.deepEqual(await sw.evaluate(() => em.tab), [emBoard, false]);
   // 看板把过期会话送回期刊首页。第一次用已有的 Elsevier 会话，第二次实际走两步填表。
   const redirectHome = () => ctx.route(emBoard, (route) => route.fulfill({
     contentType: 'text/html', body: `<script>location.replace('${emHome}')</script>`,
@@ -438,8 +438,8 @@ try {
     const attempts = [];
     await sw.evaluate((board) => {
       const fetch = globalThis.fetch;
-      const create = chrome.windows.create.bind(chrome.windows);
-      globalThis.fr = { signedIn: false, windows: [], calls: [] };
+      const create = chrome.tabs.create.bind(chrome.tabs);
+      globalThis.fr = { signedIn: false, tabs: [], calls: [] };
       // 只缩短 Frontiers 重查的等待时间，保留浏览器闹钟和后台调度。
       const schedule = fr.schedule = chrome.alarms.create.bind(chrome.alarms);
       chrome.alarms.create = (name, opts) => {
@@ -447,8 +447,8 @@ try {
         fr.retryMinutes = opts.delayInMinutes;
         return schedule(name, { when: Date.now() + 500 });
       };
-      chrome.windows.create = (opts) => {
-        if (opts.url === board) fr.windows.push(opts.state);
+      chrome.tabs.create = (opts) => {
+        if (opts.url === board) fr.tabs.push(opts.active);
         return create(opts);
       };
       globalThis.fetch = async (url, opts) => {
@@ -500,7 +500,7 @@ try {
     const expired = (await send('state')).platforms.frontiers;
     assert.equal(expired.status, 'need-human', expired.message);
     assert.match(expired.message, /请登录一次 Frontiers/);
-    assert.ok(!expired.windowId && !ctx.pages().some((t) => t.url() === login));
+    assert.ok(!expired.tabId && !ctx.pages().some((t) => t.url() === login));
     assert.deepEqual(attempts, []);
     await open('accounts/frontiers');
     await p.waitForSelector('[data-session=frontiers] [data-edit]');
@@ -542,7 +542,7 @@ try {
     assert.equal(result.items['frontiers:3'].status, 'inInteractiveReview');
     assert.ok(!result.items['frontiers:1'] && !result.items['frontiers:2']);
     assert.deepEqual(attempts, [{ ok: false, remember: true }, { ok: true, remember: false }, { ok: true, remember: true }]);
-    assert.deepEqual(await sw.evaluate(() => fr.windows), ['minimized', 'minimized', 'minimized']);
+    assert.deepEqual(await sw.evaluate(() => fr.tabs), Array(3).fill(false));
     assert.ok(await sw.evaluate(() => fr.calls.every(([method, credentials]) => method === 'GET' && credentials === 'include')));
     assert.ok(!ctx.pages().some((t) => t.url() === board || t.url() === login));
     // ORCID 在同一标签页直接回到官网，不能靠落点判定成功。
@@ -570,7 +570,7 @@ try {
     console.log('✓ Frontiers ORCID 回到首页但接口返回 401 时不保存，转到期刊页且接口成功后保存');
     assert.ok((await send('session', { id: 'frontiers', connect: false })).ok);
     await open('settings');
-    console.log('✓ Frontiers 一次授权三站、无账号关窗、412 Code 6 停试、手动记账号、401 最小化续登、3 条只保存 1 篇作者稿件');
+    console.log('✓ Frontiers 一次授权三站、无账号时关闭标签页、412 Code 6 停试、手动记账号、401 后台标签页续登、3 条只保存 1 篇作者稿件');
   }
 
   {
@@ -706,10 +706,10 @@ try {
     const requests = [];
     await sw.evaluate(({ home, login, form }) => {
       const fetch = globalThis.fetch;
-      const create = chrome.windows.create.bind(chrome.windows);
-      globalThis.ecWindows = [];
-      chrome.windows.create = (opts) => {
-        if (opts.url === login) ecWindows.push(opts.state);
+      const create = chrome.tabs.create.bind(chrome.tabs);
+      globalThis.ecTabs = [];
+      chrome.tabs.create = (opts) => {
+        if (opts.url === login) ecTabs.push(opts.active);
         return create(opts);
       };
       globalThis.fetch = async (url, opts) => url === home
@@ -749,7 +749,7 @@ try {
     const expired = (await send('state')).platforms.easychair;
     assert.equal(expired.status, 'need-human', expired.message);
     assert.match(expired.message, /请登录一次 EasyChair/);
-    assert.ok(!expired.windowId && !ctx.pages().some((tab) => tab.url() === login));
+    assert.ok(!expired.tabId && !ctx.pages().some((tab) => tab.url() === login));
     await open('accounts/easychair');
     await p.waitForSelector('[data-session=easychair] [data-edit]');
     assert.ok((await send('saveCred', { id: 'easychair', username: 'demo@example.invalid', password: 'wrong' })).ok);
@@ -778,14 +778,14 @@ try {
     assert.equal(result.items['easychair:Demo#7'].status, 'Accept');
     assert.deepEqual(requests, ['/conferences/overview?a=1', '/conferences/submission?a=1&submission=88']);
     assert.deepEqual(attempts, [false, true, true]);
-    assert.deepEqual(await sw.evaluate(() => ecWindows), ['minimized', 'minimized', 'minimized']);
+    assert.deepEqual(await sw.evaluate(() => ecTabs), Array(3).fill(false));
     assert.ok(!ctx.pages().some((tab) => tab.url().startsWith(origin)));
     assert.ok((await send('session', { id: 'easychair', connect: false })).ok);
     await open('settings');
-    console.log('✓ EasyChair 一次授权、无账号关窗、错密停试、确认手动登录、最小化续登、跳过审稿和草稿、读到 1 篇录用');
+    console.log('✓ EasyChair 一次授权、无账号时关闭标签页、错密停试、确认手动登录、后台标签页续登、跳过审稿和草稿、读到 1 篇录用');
   }
 
-  // Inderscience 的后台请求始终没有会话。顶层窗口走原生表单和同源请求，登录后仍有隐藏表单。
+  // Inderscience 的后台请求始终没有会话。标签页走原生表单和同源请求，登录后仍有隐藏表单。
   {
     const home = 'https://www.indersciencesubmissions.com/index.php';
     const bare = 'https://indersciencesubmissions.com/';
@@ -801,10 +801,10 @@ try {
       <tr><td>TEST-72</td><td>Draft</td><td>13-Jun-2026</td><td>Continue Submission</td><td>Incomplete</td></tr></table>`;
     await sw.evaluate(({ home, list, form }) => {
       const fetch = globalThis.fetch;
-      const create = chrome.windows.create.bind(chrome.windows);
-      globalThis.indWindows = [];
-      chrome.windows.create = (opts) => {
-        if (opts.url === home) indWindows.push(opts.state);
+      const create = chrome.tabs.create.bind(chrome.tabs);
+      globalThis.indTabs = [];
+      chrome.tabs.create = (opts) => {
+        if (opts.url === home) indTabs.push(opts.active);
         return create(opts);
       };
       globalThis.fetch = async (url, opts) => url === list
@@ -844,7 +844,7 @@ try {
     const expired = (await send('state')).platforms.inderscience;
     assert.equal(expired.status, 'need-human', expired.message);
     assert.match(expired.message, /请登录一次 Inderscience/);
-    assert.ok(!expired.windowId && !ctx.pages().some((t) => t.url() === home));
+    assert.ok(!expired.tabId && !ctx.pages().some((t) => t.url() === home));
     redirect = true;
     await open('accounts/inderscience');
     await p.waitForSelector('[data-session=inderscience] [data-edit]');
@@ -880,11 +880,11 @@ try {
     assert.equal(result.items['inderscience:TEST-71'].url, list);
     assert.ok(!result.items['inderscience:TEST-72']);
     assert.deepEqual(attempts, [['Log in', false], ['Log in', true], ['Log in', true]]);
-    assert.deepEqual(await sw.evaluate(() => indWindows), ['minimized', 'minimized', 'minimized']);
+    assert.deepEqual(await sw.evaluate(() => indTabs), Array(3).fill(false));
     assert.ok(!ctx.pages().some((t) => t.url() === home || t.url().startsWith(bare)));
     assert.ok((await send('session', { id: 'inderscience', connect: false })).ok);
     await open('settings');
-    console.log('✓ Inderscience 仅授权本站、无账号关窗、错密停试、手动登录确认身份、最小化续登、2 行只存 1 篇作者稿');
+    console.log('✓ Inderscience 仅授权本站、无账号时关闭标签页、错密停试、手动登录确认身份、后台标签页续登、2 行只存 1 篇作者稿');
   }
 
   await editorialSystem({ ctx, sw, base, p, open, send, waitUntil, idle });
@@ -993,10 +993,10 @@ try {
     const attempts = [];
     await sw.evaluate((home) => {
       const fetch = globalThis.fetch;
-      const create = chrome.windows.create.bind(chrome.windows);
-      globalThis.sci = { windows: [], profiles: 0, tasks: [], valid: false };
-      chrome.windows.create = (opts) => {
-        if (opts.url?.startsWith(home)) sci.windows.push(opts.state);
+      const create = chrome.tabs.create.bind(chrome.tabs);
+      globalThis.sci = { tabs: [], profiles: 0, tasks: [], valid: false };
+      chrome.tabs.create = (opts) => {
+        if (opts.url?.startsWith(home)) sci.tabs.push(opts.active);
         return create(opts);
       };
       globalThis.fetch = async (url, opts) => {
@@ -1055,7 +1055,7 @@ try {
     const expired = (await send('state')).platforms.science;
     assert.equal(expired.status, 'need-human', expired.message);
     assert.match(expired.message, /请登录一次 Science/);
-    assert.ok(!expired.windowId && !ctx.pages().some((t) => t.url().startsWith(home)));
+    assert.ok(!expired.tabId && !ctx.pages().some((t) => t.url().startsWith(home)));
     assert.deepEqual(attempts, []);
     await open('accounts/science');
     await p.waitForSelector('[data-session=science] [data-edit]');
@@ -1087,10 +1087,10 @@ try {
     assert.equal(result.items['science:A-1'].status, 'Under Review');
     assert.equal(result.items['science:A-1'].section, 'To-do list');
     assert.deepEqual(attempts, [['PUT', 'bad'], ['PUT', 'ok'], ['PUT', 'ok']]);
-    assert.deepEqual(await sw.evaluate(() => sci.windows), ['minimized', 'minimized', 'minimized']);
+    assert.deepEqual(await sw.evaluate(() => sci.tabs), Array(3).fill(false));
     assert.deepEqual(await sw.evaluate(() => sci.tasks), ['manual', 'renewed']);
     assert.ok(!ctx.pages().some((t) => t.url().startsWith(home)));
-    // 删除保存的账号会立即重查。保留浏览器会话，确认只多一次列表请求，窗口数不变。
+    // 删除保存的账号会立即重查。保留浏览器会话，确认只多一次列表请求，标签页数不变。
     assert.ok((await send('deleteCred', { id: 'science' })).ok);
     await idle();
     const borrowed = await send('state');
@@ -1098,11 +1098,11 @@ try {
     assert.equal(borrowed.platforms.science.status, 'ok', borrowed.platforms.science.message);
     assert.equal(borrowed.platforms.science.count, 1);
     assert.deepEqual(await sw.evaluate(() => sci.tasks), ['manual', 'renewed', 'renewed']);
-    assert.equal(await sw.evaluate(() => sci.windows.length), 3);
-    console.log('✓ Science 未保存账号、令牌有效，直接读取 1 篇，新增窗口 0 个');
+    assert.equal(await sw.evaluate(() => sci.tabs.length), 3);
+    console.log('✓ Science 未保存账号、令牌有效，直接读取 1 篇，新增标签页 0 个');
     assert.ok((await send('session', { id: 'science', connect: false })).ok);
     await open('settings');
-    console.log('✓ Science 一次授权、无账号关窗、登录 401 停试、用户接口确认后记账号、列表 401 最小化续登，3 条只收 1 篇作者稿');
+    console.log('✓ Science 一次授权、无账号时关闭标签页、登录 401 停试、用户接口确认后记账号、列表 401 后台标签页续登，3 条只收 1 篇作者稿');
   }
 
   {
@@ -1909,12 +1909,12 @@ try {
         [siam]: { journal: 'SIAM', okAt: 1, count: 0 }, [asm]: { journal: 'Microbiology Spectrum', okAt: 1, count: 0 },
       } } });
       const { fetch } = globalThis;
-      const create = chrome.windows.create;
+      const create = chrome.tabs.create;
       const contains = chrome.permissions.contains;
-      globalThis.spectrum = { windows: [], fetch, create, contains, signed: false, granted: false };
+      globalThis.spectrum = { tabs: [], fetch, create, contains, signed: false, granted: false };
       chrome.permissions.contains = async ({ origins }) => !origins.includes('https://*.scienceconnect.io/*') || spectrum.granted;
-      chrome.windows.create = (opts) => {
-        spectrum.windows.push([opts.url, opts.state]);
+      chrome.tabs.create = (opts) => {
+        spectrum.tabs.push([opts.url, opts.active]);
         return create(opts);
       };
       globalThis.fetch = async (url) => {
@@ -1944,20 +1944,20 @@ try {
     assert.ok((await send('refresh', { id: 'aip' })).ok);
     await idle(16000);
     const result = await send('state');
-    assert.deepEqual(await sw.evaluate(() => spectrum.windows), [[siamHome, 'minimized'], [sso, 'minimized']]);
+    assert.deepEqual(await sw.evaluate(() => spectrum.tabs), [[siamHome, false], [sso, false]]);
     assert.equal(result.platforms.aip.status, 'ok', result.platforms.aip.message);
     assert.deepEqual(result.sessions.aip.expired, []);
     for (const url of [siamHome, home, sso, authorize, author]) await ctx.unroute(url);
     await sw.evaluate(async (state) => {
       globalThis.fetch = spectrum.fetch;
-      chrome.windows.create = spectrum.create;
+      chrome.tabs.create = spectrum.create;
       chrome.permissions.contains = spectrum.contains;
       delete globalThis.spectrum;
       await chrome.storage.local.set(state);
     }, original);
-    console.log('✓ SIAM 先经窗口读取，Spectrum 无本刊账号时通过同刊 CONNECT 入口借会话续登');
+    console.log('✓ SIAM 先经标签页读取，Spectrum 无本刊账号时通过同刊 CONNECT 入口借会话续登');
   }
-  // 同时追踪一本正常的 AGU 和上次查到 0 篇的 ASM。真实窗口跳到 CONNECT，后台请求只在回刊后恢复。
+  // 同时追踪一本正常的 AGU 和上次查到 0 篇的 ASM。真实标签页跳到 CONNECT，后台请求只在回刊后恢复。
   {
     const asm = 'spectrum.msubmit.net';
     const home = 'https://' + asm + '/cgi-bin/main.plex?form_type=home';
@@ -1980,9 +1980,9 @@ try {
       const fetch = globalThis.fetch;
       globalThis.fetch = async (url) => url !== home ? fetch(url) :
         Object.defineProperty(new Response(globalThis.asmOk ? body : ''), 'url', { value: globalThis.asmOk ? home : login + '?private=1' });
-      const create = chrome.windows.create.bind(chrome.windows);
-      chrome.windows.create = async (opts) => {
-        if (opts.url === home) globalThis.asmWindow = opts.state;
+      const create = chrome.tabs.create.bind(chrome.tabs);
+      chrome.tabs.create = async (opts) => {
+        if (opts.url === home) globalThis.asmActive = opts.active;
         return create(opts);
       };
       chrome.permissions.contains = async ({ origins }) => !origins.includes(grant) || !!(await chrome.storage.session.get('asmGrant')).asmGrant;
@@ -2025,7 +2025,7 @@ try {
       return send('state');
     };
     const renewed = await renew('session');
-    assert.equal(await sw.evaluate(() => globalThis.asmWindow), 'minimized');
+    assert.equal(await sw.evaluate(() => globalThis.asmActive), false);
     assert.equal(visits, 1);
     assert.equal(renewed.platforms.aip.status, 'ok', renewed.platforms.aip.message);
     assert.deepEqual(renewed.sessions.aip.expired, []);
@@ -2057,7 +2057,7 @@ try {
     assert.deepEqual(signed.sessions.aip.expired, []);
     assert.ok(!ctx.pages().some((t) => t.url() === author));
     const consent = await renew('join');
-    assert.ok(consent.platforms.aip.windowId);
+    assert.ok(consent.platforms.aip.tabId);
     assert.deepEqual(consent.sessions.aip.expired, ['Microbiology Spectrum']);
     const join = ctx.pages().find((t) => t.url() === login + '/join');
     assert.ok(join);
@@ -2068,7 +2068,7 @@ try {
     await sw.evaluate(() => { chrome.permissions.contains = async () => true; });
     console.log('✓ ASM 通过 CONNECT 续登、无账号提示过期、按域授权、用本刊账号两步登录、授权页交给本人');
   }
-  // T&F：模拟两个站点的可选权限和看板响应。实际创建工作窗口，借 Playwright 把读取函数送入模拟页。
+  // T&F：模拟两个站点的可选权限和看板响应。实际创建工作标签页，借 Playwright 把读取函数送入模拟页。
   const dashboard = 'https://rp.tandfonline.com/dashboard/';
   await ctx.route(dashboard, (route) => route.fulfill({ contentType: 'text/html', body: '<app-submission-list></app-submission-list>' }));
   await p.goto(base + 'popup.html');
@@ -2085,16 +2085,16 @@ try {
     return tab.evaluate(readDashboard);
   });
   await sw.evaluate((dashboard) => {
-    const create = chrome.windows.create.bind(chrome.windows);
+    const create = chrome.tabs.create.bind(chrome.tabs);
     const get = chrome.tabs.get.bind(chrome.tabs);
     const execute = chrome.scripting.executeScript.bind(chrome.scripting);
-    chrome.windows.create = async (opts) => {
-      const win = await create(opts);
+    chrome.tabs.create = async (opts) => {
+      const tab = await create(opts);
       if (opts.url === dashboard) {
-        globalThis.dashboardTab = win.tabs[0].id;
-        globalThis.dashboardState = opts.state;
+        globalThis.dashboardTab = tab.id;
+        globalThis.dashboardActive = opts.active;
       }
-      return win;
+      return tab;
     };
     chrome.tabs.get = async (id) => {
       const tab = await get(id);
@@ -2123,7 +2123,7 @@ try {
   assert.deepEqual(await p.evaluate(() => globalThis.requests), [['https://rp.tandfonline.com/*', 'https://accounts.taylorfrancis.com/*']]);
   const scripts = await sw.evaluate(() => chrome.scripting.getRegisteredContentScripts());
   assert.ok(scripts.some((s) => s.js.includes('content/login.js') && s.matches.includes('https://accounts.taylorfrancis.com/*')));
-  assert.equal(await sw.evaluate(() => globalThis.dashboardState), 'minimized');
+  assert.equal(await sw.evaluate(() => globalThis.dashboardActive), false);
   const tf = await send('state');
   assert.equal(tf.platforms.tandf.status, 'ok', tf.platforms.tandf.message);
   const paper = tf.items['tandf:DEMO-27'];
@@ -2132,7 +2132,7 @@ try {
   assert.equal(paper.status, 'With Journal Administrator');
   assert.equal(paper.url, dashboard);
   assert.ok(!ctx.pages().some((tab) => tab.url() === dashboard));
-  console.log('✓ T&F 弹窗连接、同时申请两站权限、最小化窗口等卡片渲染、保存稿件并关窗');
+  console.log('✓ T&F 弹窗连接、同时申请两站权限、后台标签页等卡片渲染、保存稿件并关闭标签页');
   // 用浏览器实际布局区分隐藏的风险检测和提交后才显示的验证框。只模拟后台消息。
   const acsLogin = 'https://login.acs.org/u/login?state=offline';
   await ctx.route(acsLogin, (route) => route.fulfill({ contentType: 'text/html', body: `<form>
@@ -2200,11 +2200,11 @@ try {
   });
   await p.goto(base + 'popup.html');
   await sw.evaluate((url) => {
-    const create = chrome.windows.create;
-    chrome.windows.create = async (opts) => {
-      const win = await create(opts);
-      if (opts.url === url) globalThis.acsState = opts.state;
-      return win;
+    const create = chrome.tabs.create;
+    chrome.tabs.create = async (opts) => {
+      const tab = await create(opts);
+      if (opts.url === url) globalThis.acsActive = opts.active;
+      return tab;
     };
   }, acsDashboard);
   await p.evaluate(async (url) => {
@@ -2218,7 +2218,7 @@ try {
   await p.waitForSelector('#here .slim');
   await idle();
   assert.deepEqual(await p.evaluate(() => globalThis.requests), [['https://publish.acs.org/*', 'https://login.acs.org/*']]);
-  assert.equal(await sw.evaluate(() => globalThis.acsState), 'minimized');
+  assert.equal(await sw.evaluate(() => globalThis.acsActive), false);
   const acsScripts = await sw.evaluate(() => chrome.scripting.getRegisteredContentScripts());
   assert.ok(acsScripts.some((s) => s.js.includes('content/login.js') && s.matches.includes('https://login.acs.org/*')));
   const acs = await send('state');
@@ -2228,8 +2228,8 @@ try {
   assert.equal(acs.items['acs:ACS-27'].venue, 'Demo Journal');
   assert.doesNotMatch(JSON.stringify(acs), /fresh-token|test-sid|demo-user/);
   assert.ok(!ctx.pages().some((tab) => tab.url() === acsDashboard));
-  console.log('✓ ACS 弹窗一次申请两站权限、最小化窗口等页面刷新令牌、查用户和看板、保存 1 篇并关窗');
-  // 延迟渲染、自动放行和超时兜底都走真实登录脚本、工作窗口、标签页事件和查询队列。
+  console.log('✓ ACS 弹窗一次申请两站权限、后台标签页等页面刷新令牌、查用户和看板、保存 1 篇并关闭标签页');
+  // 延迟渲染、自动放行和超时兜底都走真实登录脚本、工作标签页、标签页事件和查询队列。
   const callback = 'https://publish.acs.org/app/callback';
   await ctx.route(callback, (route) => route.fulfill({ contentType: 'text/html', body: `<script>
     document.cookie = 'e-shop=CHRONOSPRODUCTION=pending; path=/';
@@ -2304,17 +2304,20 @@ try {
       assert.equal(await tab.evaluate(() => window.submissions), 0);
       console.log(`✓ ACS 验证框延迟显示且未放行，${handed.ms} ms 后交接，无提前提交`);
     }
-    assert.ok(handed.windowId);
+    assert.ok(handed.tabId);
     await send('refresh', { id: 'acs' });
     await idle();
-    assert.equal((await send('state')).platforms.acs.windowId, handed.windowId, '手动重查不能替换仍在等验证的 ACS 窗口');
-    await send('focusWindow', { windowId: handed.windowId });
+    assert.equal((await send('state')).platforms.acs.tabId, handed.tabId, '手动重查不能替换仍在等验证的 ACS 标签页');
+    const active = () => sw.evaluate(async (id) => (await chrome.tabs.get(id)).active, handed.tabId);
+    assert.equal(await active(), false);
+    await send('focusTab', { tabId: handed.tabId });
+    assert.equal(await active(), true);
     await tab.frames()[1].getByRole('checkbox').check();
     await tab.getByText('Log In').click();
     await tab.waitForURL(acsDashboard + '?ready');
     await waitUntil(async () => (await send('state')).platforms.acs.status === 'ok', () => 'ACS 人工登录后未自动恢复');
     await idle();
-    assert.equal((await send('state')).platforms.acs.windowId, null);
+    assert.equal((await send('state')).platforms.acs.tabId, null);
     assert.equal(await sw.evaluate(() => chrome.alarms.get('soon:acs')), undefined);
     assert.deepEqual(acsCalls.filter(([url]) => url !== acsApi).map(([url]) => new URL(url).searchParams.get('sessionid')),
       ['pending', 'test-sid', 'test-sid']);
@@ -2322,8 +2325,8 @@ try {
     assert.ok(!tab.isClosed());
     await tab.close();
   }
-  console.log('✓ ACS 超时和可见 Turnstile 均留窗，人工登录后等待会话生效、自动查一次并保留已打开的窗口');
-  // OpenReview：与上面一样模拟权限和脚本注入。由工作窗口带会话发请求，接口完全在本地响应。
+  console.log('✓ ACS 超时和可见 Turnstile 均保留标签页，人工登录后等待会话生效、自动查一次并保留已打开的标签页');
+  // OpenReview：与上面一样模拟权限和脚本注入。由工作标签页带会话发请求，接口完全在本地响应。
   const orHome = 'https://openreview.net/';
   const orProfile = '~Demo_Author1';
   const orQueries = [];
@@ -2342,19 +2345,19 @@ try {
   await p.goto(base + 'popup.html');
   await p.exposeFunction('readMockNotes', (args) => ctx.pages().find((tab) => tab.url() === orHome).evaluate(readNotes, args));
   await sw.evaluate(({ orHome, orProfile }) => {
-    const create = chrome.windows.create.bind(chrome.windows);
+    const create = chrome.tabs.create.bind(chrome.tabs);
     const get = chrome.tabs.get.bind(chrome.tabs);
     const execute = chrome.scripting.executeScript.bind(chrome.scripting);
     const cookie = chrome.cookies.get.bind(chrome.cookies);
     chrome.cookies.get = (opts) => opts.name === 'openreview.user' && opts.url === orHome
       ? Promise.resolve({ value: encodeURIComponent(JSON.stringify({ profile: { id: orProfile } })) }) : cookie(opts);
-    chrome.windows.create = async (opts) => {
-      const win = await create(opts);
+    chrome.tabs.create = async (opts) => {
+      const tab = await create(opts);
       if (opts.url === orHome) {
-        globalThis.orTab = win.tabs[0].id;
-        globalThis.orWindow = opts.state;
+        globalThis.orTab = tab.id;
+        globalThis.orActive = opts.active;
       }
-      return win;
+      return tab;
     };
     chrome.tabs.get = async (id) => {
       const tab = await get(id);
@@ -2382,14 +2385,14 @@ try {
   await p.waitForSelector('#here .slim');
   await idle();
   assert.deepEqual(await p.evaluate(() => globalThis.requests), [['https://api2.openreview.net/*', 'https://openreview.net/*']]);
-  assert.equal(await sw.evaluate(() => globalThis.orWindow), 'minimized');
+  assert.equal(await sw.evaluate(() => globalThis.orActive), false);
   const orState = await send('state');
   assert.equal(orState.platforms.openreview.status, 'ok', orState.platforms.openreview.message);
   assert.deepEqual(orQueries, [orProfile]);
   assert.equal(orState.items['openreview:demo-note'].manuscriptId, 'Demo 2026 #42');
   assert.equal(orState.items['openreview:demo-note'].status, 'Demo 2026 Poster');
   assert.ok(!ctx.pages().some((tab) => tab.url() === orHome));
-  console.log('✓ OpenReview 弹窗一次授权两站、最小化窗口按作者查询、保存 1 篇投稿并关窗');
+  console.log('✓ OpenReview 弹窗一次授权两站、后台标签页按作者查询、保存 1 篇投稿并关闭标签页');
   // Prism 复用上面模拟的可选授权。用保存的账号续登，重读两张表，按稿号入库。
   {
     const id = 'optica';
@@ -2422,7 +2425,7 @@ try {
     await sw.evaluate(() => { globalThis.fetch = opticaTest.fetch; delete globalThis.opticaTest; });
     console.log('✓ Optica Prism 保存账号后自动续登一次，重读列表并保存 1 篇合著稿件');
   }
-  // NESTOR：后台没有会话而顶层窗口已有登录。模拟可选权限和脚本消息，真实走弹窗、窗口、解析和入库。
+  // NESTOR：后台没有会话而标签页已有登录。模拟可选权限和脚本消息，真实走弹窗、标签页、解析和入库。
   const nestor = 'https://nestor.aanda.org';
   const board = nestor + '/demo/dashboard';
   const cards = ['To-do list', 'In progress', 'Finished'].map((name, i) =>
@@ -2431,7 +2434,7 @@ try {
   cards[0] = cards[0].replace('<i>No article</i>', '<div class="article-reference"><span>Reference pending</span> — <span>Article in preparation</span></div>');
   await ctx.route(board, (route) => route.fulfill({ contentType: 'text/html; charset=utf-8', body: cards.join('') }));
   await sw.evaluate(({ board, nestor }) => {
-    const create = chrome.windows.create;
+    const create = chrome.tabs.create;
     const get = chrome.tabs.get;
     const send = chrome.tabs.sendMessage.bind(chrome.tabs);
     const fetch = globalThis.fetch;
@@ -2441,13 +2444,13 @@ try {
       globalThis.nestorRequests.push(url);
       return Object.defineProperty(new Response('<form></form>'), 'url', { value: nestor + '/login/demo' });
     };
-    chrome.windows.create = async (opts) => {
-      const win = await create(opts);
+    chrome.tabs.create = async (opts) => {
+      const tab = await create(opts);
       if (opts.url === board) {
-        globalThis.nestorTab = win.tabs[0].id;
-        globalThis.nestorWindow = opts.state;
+        globalThis.nestorTab = tab.id;
+        globalThis.nestorActive = opts.active;
       }
-      return win;
+      return tab;
     };
     chrome.tabs.get = async (id) => {
       const tab = await get(id);
@@ -2479,7 +2482,7 @@ try {
   await idle();
   assert.deepEqual(await p.evaluate(() => globalThis.requests), [[nestor + '/*']]);
   assert.deepEqual(await sw.evaluate(() => globalThis.nestorRequests), [board]);
-  assert.equal(await sw.evaluate(() => globalThis.nestorWindow), 'minimized');
+  assert.equal(await sw.evaluate(() => globalThis.nestorActive), false);
   const state = await send('state');
   assert.equal(state.platforms.nestor.status, 'ok', state.platforms.nestor.message);
   assert.equal(state.platforms.nestor.count, 1);
@@ -2487,7 +2490,7 @@ try {
   assert.equal(state.items['nestor:demo:51'].url, board);
   assert.ok(!ctx.pages().some((tab) => tab.url() === board));
   assert.ok((await sw.evaluate(() => chrome.scripting.getRegisteredContentScripts())).some((s) => s.js.includes('content/login.js') && s.matches.includes(nestor + '/*')));
-  console.log('✓ NESTOR 弹窗一次授权、后台遇登录页、最小化窗口读三栏、保存稿件并关窗');
+  console.log('✓ NESTOR 弹窗一次授权、后台遇登录页、后台标签页读三栏、保存稿件并关闭标签页');
   cards[1] = cards[2].replace('Finished', 'In progress');
   await send('refresh', { id: 'nestor' });
   await idle();

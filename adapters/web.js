@@ -105,7 +105,7 @@ async function scan(ctx, url, done, depth = 0, findPublisher = false) {
   return { rows, tables, menu, login, missed, publisher, truncated };
 }
 
-// 每轮先完成所有网站的会话读取。再逐刊开窗、关窗并重读，避免换刊时冲掉上一刊的会话。
+// 每轮先完成所有网站的会话读取。再逐刊打开、关闭标签页并重读，避免换刊时冲掉上一刊的会话。
 async function renew(ctx, page, status, previous) {
   const site = classicPageCode(page);
   const identity = await readEmIdentity(ctx, site);
@@ -115,7 +115,7 @@ async function renew(ctx, page, status, previous) {
   const id = emAccount(site, identity);
   const cred = await renewalCredential(ctx, id, previous);
   if (cred?.rejected || (!identity && !cred)) return false;
-  // 需要本人处理时沿用网站行的打开入口，关掉本轮工作窗口再查下一刊。
+  // 需要本人处理时沿用网站行的打开入口，关掉本轮工作标签页再查下一刊。
   const manual = () => needHuman(B('请在期刊网站完成登录', 'Finish signing in on the journal site'));
   return ctx.signIn({
     site, credId: cred ? id : null, credential: cred, url: classicLogin(site, identity), label: page.journal, maxAttempts: 1,

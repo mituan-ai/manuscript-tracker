@@ -117,9 +117,9 @@ ScholarOne journal sites on the same server share one session, so opening any si
 </details>
 
 <details>
-<summary><b>Why did a small window pop up?</b></summary>
+<summary><b>Why did the submission site open automatically?</b></summary>
 
-When a sign-in expires, or a sign-in only works in a real page (for example behind the IEEE account page's firewall, or when ScholarOne shows a Cloudflare check), the extension signs in within a minimized window and closes it when done, usually within seconds. If a CAPTCHA or human verification appears, the window stays open and you get a notification asking you to handle it.
+Some sites require a web page for sign-in or status checks. The extension opens a background tab and keeps your current tab selected. It opens a minimized window only if no regular window is available. The tab closes when the check finishes. If you need to complete verification, the tab stays open and you get a notification.
 
 </details>
 
@@ -153,13 +153,13 @@ Plain JavaScript (Manifest V3) with no build step. After making changes, click "
 ```text
 background.js        scheduling, notifications, message handling
 adapters/            submission system adapters and generic web page recognition
-content/login.js     fills in forms in sign-in windows; remembers sign-ins in your tabs
+content/login.js     fills in forms in background tabs and remembers sign-ins in your tabs
 content/capture.js   recognizes manuscripts when you open a site you've added
 lib/scan.js          generic recognition: finds manuscript tables on any page
 lib/vault.js         encrypted account storage
 lib/http.js          requests, domain allowlist, block detection
 lib/extract.js       page parsing (runs with DOMParser in an offscreen document)
-lib/worker.js        minimized sign-in windows
+lib/worker.js        background tabs for sign-in and status checks
 lib/store.js         manuscript merging, status history, settings
 lib/normalize.js     status classification, dates
 lib/view.js          manuscript view for the UI: grouping by journal, filters, problem hints

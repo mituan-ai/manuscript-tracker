@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import './fake.mjs';
+import { mockWorkerTab } from './fake.mjs';
 import emsubmit, { emSignedIn, parseSubmissions } from '../adapters/emsubmit.js';
 import { emJournal, sessionSiteOf, platformOrigins, connectionOrigins, SESSION_SITES } from '../lib/hosts.js';
-import { getWorker, signInWindow } from '../lib/worker.js';
+import { getWorker, signInTab } from '../lib/worker.js';
 import { credentialOriginOk } from '../lib/http.js';
 import { cleanVault, newItems } from '../lib/backup.js';
 import { resolveItems, sameVersion } from '../lib/normalize.js';
@@ -217,19 +217,16 @@ for (const mode of ['借会话', '保存账号', '仍未登录']) {
   test('新版 EM 续登落到本刊首页：' + mode, async (t) => {
     const saved = mode === '保存账号';
     const landing = saved ? home + '/' : home;
-    let elapsed = 0, windows = 0, redirects = 0, closed, url = null;
+    let elapsed = 0, opened = 0, redirects = 0, closed, url = null;
     const reads = [], pages = [landing];
     t.mock.method(Date, 'now', () => elapsed);
     t.mock.method(globalThis, 'setTimeout', (fn, ms) => { elapsed += ms; fn(); });
-    chrome.windows = {
-      create: async (opts) => {
+    mockWorkerTab(t, 7, {
+      onCreate: (opts) => {
         assert.equal(opts.url, board);
-        windows++;
-        return { id: 4, tabs: [{ id: 7 }] };
+        opened++;
       },
       remove: async (id) => { closed = id; },
-    };
-    chrome.tabs = {
       get: async () => {
         url = pages.shift() || url;
         return { status: 'complete', url };
@@ -242,19 +239,18 @@ for (const mode of ['借会话', '保存账号', '仍未登录']) {
         if (saved) pages.push(opts.url);
         pages.push(home + '/login-callback', mode === '仍未登录' ? home : board);
       },
-    };
-    t.after(() => { delete chrome.windows; delete chrome.tabs; });
+    });
     const ctx = {
       log() {}, getState: async () => ({ journal: 'DEMO' }), getCred: async () => saved ? { username: 'demo' } : null,
       request: async () => {
         reads.push(url);
         return url === board ? response(200, [paper]) : response(401, {});
       },
-      signIn: (opts) => signInWindow(ctx, opts),
+      signIn: (opts) => signInTab(ctx, opts),
     };
     if (mode === '仍未登录') await assert.rejects(emsubmit.run(ctx), { code: 'need-human' });
     else assert.equal((await emsubmit.run(ctx)).items.length, 1);
-    assert.deepEqual([windows, redirects, closed], [1, 1, 4]);
+    assert.deepEqual([opened, redirects, closed], [1, 1, 7]);
     assert.deepEqual(reads, [null, landing, mode === '仍未登录' ? home : board]);
     assert.ok(elapsed <= 6000, '不应等到超时：' + elapsed);
   });
@@ -279,19 +275,19 @@ test('新版 EM 续登只认本刊首页，首页不触发自动连接或填入�
   await emsubmit.run(ctx);
 });
 
-test('新版 EM 跳转一次后仍未登录，立即关闭窗口并结束等待', async (t) => {
+test('新版 EM 跳转一次后仍未登录，立即关闭标签页并结束等待', async (t) => {
   t.mock.method(globalThis, 'setTimeout', (fn) => fn());
   let closed, redirects = 0, reads = 0;
-  chrome.windows = { create: async () => ({ id: 4, tabs: [{ id: 7 }] }), remove: async (id) => { closed = id; } };
-  chrome.tabs = { get: async () => ({ status: 'complete', url: board }), update: async () => { redirects++; } };
-  t.after(() => { delete chrome.windows; delete chrome.tabs; });
+  mockWorkerTab(t, 7, {
+    get: async () => ({ status: 'complete', url: board }), update: async () => { redirects++; }, remove: async (id) => { closed = id; },
+  });
   const ctx = {
     log() {}, getState: async () => ({ journal: 'DEMO' }), getCred: async () => ({}),
     request: async () => { assert.ok(++reads <= 3); return response(401, {}); },
-    signIn: (opts) => signInWindow(ctx, opts),
+    signIn: (opts) => signInTab(ctx, opts),
   };
   await assert.rejects(emsubmit.run(ctx), { code: 'need-human', message: /请登录 Elsevier/ });
-  assert.deepEqual([reads, redirects, closed], [3, 1, 4]);
+  assert.deepEqual([reads, redirects, closed], [3, 1, 7]);
 });
 
 test('新版 EM、邮件链接和旧版网页的同一篇只显示一次，保留审稿统计和其他期刊', () => {

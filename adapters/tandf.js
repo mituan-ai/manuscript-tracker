@@ -1,4 +1,4 @@
-// Taylor & Francis Submission Portal 是单页应用。沿用登录窗口，在原标签页等卡片渲染，
+// Taylor & Francis Submission Portal 是单页应用。沿用登录标签页，在原标签页等卡片渲染，
 // 只取稿件字段，不取登录令牌，也不把整页 HTML 传给后台。
 import { SESSION_SITES, requireAccess, tandfLogin } from '../lib/hosts.js';
 import { loginPlan } from '../lib/orcid.js';
@@ -59,7 +59,7 @@ export default {
     await requireAccess('tandf', B('请允许访问 Taylor & Francis 投稿和登录网站', 'Allow access to the Taylor & Francis submission and login sites'));
     const result = await ctx.signIn({
       ...(await loginPlan(ctx, 'tandf')), url: DASHBOARD, label: 'Taylor & Francis',
-      opening: B('在最小化窗口里打开投稿看板', 'Opening the submission dashboard in a minimized window'),
+      opening: B('在后台标签页打开投稿看板', 'Opening the submission dashboard in a background tab'),
       loginMessage: B('已到达投稿门户登录页', 'Reached the Submission Portal login page'),
       ready: (_, tab) => SESSION_SITES.tandf.pages.test(tab.url || ''),
       atLogin: (tab) => tandfLogin(tab.url),
