@@ -1160,7 +1160,7 @@ try {
     ? ['主要出版社', '会议', '更多平台'] : ['Major publishers', 'Conferences', 'More platforms']);
   assert.deepEqual(groups[0].values, ['rex', 'scholarone', 'elsevier', 'emsubmit', 'snapp', 'aip:springer-nature',
     'science', 'frontiers', 'wiley', 'mdpi', 'tandf', 'acs', 'aip:pnas', 'aip', 'aps']);
-  assert.deepEqual(groups[1].values, ['openreview', 'ras', 'css']);
+  assert.deepEqual(groups[1].values, ['openreview', 'ras', 'css', 'cmsworkshops']);
   for (const id of ['siam', 'agu', 'asm', 'gsa', 'other-publishers']) assert.ok(groups[2].values.includes('aip:' + id));
   assert.match(await platform.locator('[value=rex]').innerText(), /^IEEE (期刊|journals)$/);
   const row = await p.locator('dialog label, dialog [data-preview], dialog .report-links a').evaluateAll((els) =>
