@@ -88,6 +88,8 @@ try {
     const tab = hash.startsWith('accounts') ? 'accounts' : hash === 'settings' || hash === 'feedback' ? 'settings' : 'manuscripts';
     await p.waitForSelector(`#tabs button.on[data-tab="${tab}"]`);
   };
+  // 首次安装会打开欢迎页，可能复用刚开的面板标签；等它打开后再切到设置
+  await waitUntil(() => ctx.pages().some((x) => x.url().endsWith('/ui/options.html#welcome')), () => '首次安装没打开欢迎页');
   await open('settings');
   for (const tab of ctx.pages()) if (tab !== p) await tab.close();
   await sw.evaluate(async () => {
