@@ -31,7 +31,7 @@
 
 ## 核心功能
 
-- **自动登录，后台查询**：每类期刊只需连接一次账号，填写或在投稿网站上正常登录一次都可以。之后的登录和查询都在后台完成，不用开着任何投稿网页。
+- **自动登录，后台查询**：按平台提示填写账号或在投稿网站上登录。之后扩展在后台定时查询，不用开着投稿网页。登录过期时，支持自动登录的平台可以用已保存的账号重新登录。
 - **按期刊组织**：每本期刊一张卡片，标出每篇稿件所处的阶段：已投稿、编辑处理、审稿中、待决定、需修改、接收或拒稿。每篇稿件都有状态时间线，记录可导出为 Markdown。
 - **变化即通知**：状态一变就发桌面通知，也可推送到微信或手机。图标上显示未读数。
 - **一键添加其他网站**：在其他投稿网站的稿件列表页点扩展图标，识别到稿件时会出现「追踪这些稿件」。
@@ -58,14 +58,14 @@ Sage、Oxford、Cambridge、The BMJ、SciELO 和 Duke UP 仅支持使用 Scholar
 | IEEE EDS/IES 会议 | 登录后点扩展图标，或在「账号」页填写账号 |
 | IOP、APS | 填稿件号，APS 还需前三位作者之一的姓 |
 | IEICE | 填写「Receipt of Manuscript」邮件里的稿件号和密码 |
-| Elsevier 追踪链接、AMS | 打开投稿邮件中的链接，点扩展图标 |
+| Elsevier 追踪链接、AMS | 打开投稿邮件中的链接，点扩展图标。AMS 录用后也可填写 AMS ID 和 Article ID |
 | Ivyspring | 登录各刊网站，在稿件状态页点扩展图标 |
-| 玛格泰克 | 在工作桌面、作者文件夹或作者首页点扩展图标 |
+| 玛格泰克 | 新版打开工作桌面或作者文件夹，经典版打开作者首页。点扩展图标，允许后台更新以读取各文件夹 |
 | 科学出版社 SciCloud | 在各刊作者页点扩展图标 |
-| OJS 等以表格列出稿件的网站 | 在稿件列表页点扩展图标 |
-| 其他平台 | 在投稿网站的作者页点扩展图标 |
+| 知网采编平台、OJS 等以表格列出稿件的网站 | 在稿件列表页点扩展图标 |
+| SPIE AuthorHub、PeerJ、Optica Prism、JCI 等平台 | 在投稿网站的作者页点扩展图标 |
 
-没有你投稿的期刊？通过 [GitHub](https://github.com/mituan-ai/manuscript-tracker/issues/new?template=journal.yml) 或[邮件](mailto:mituan@eonmaze.com?subject=%E5%B8%8C%E6%9C%9B%E6%94%AF%E6%8C%81%EF%BC%9A%EF%BC%88%E6%9C%9F%E5%88%8A%E5%90%8D%E7%A7%B0%EF%BC%89&body=%E4%BD%A0%E5%A5%BD%EF%BC%8C%E6%88%91%E5%B8%8C%E6%9C%9B%20mituan%20%E6%8A%95%E7%A8%BF%E8%BF%BD%E8%B8%AA%E6%94%AF%E6%8C%81%E4%B8%8B%E9%9D%A2%E7%9A%84%E6%9C%9F%E5%88%8A%E3%80%82%0A%0A%E6%9C%9F%E5%88%8A%E5%90%8D%E7%A7%B0%EF%BC%9A%0A%E5%87%BA%E7%89%88%E7%A4%BE%EF%BC%9A%0A%E6%8A%95%E7%A8%BF%E7%BD%91%E7%AB%99%E7%BD%91%E5%9D%80%EF%BC%88%E7%99%BB%E5%BD%95%E9%A1%B5%E6%88%96%E9%A6%96%E9%A1%B5%E5%8D%B3%E5%8F%AF%EF%BC%8C%E4%B8%8D%E7%94%A8%E8%B4%B4%E7%A8%BF%E4%BB%B6%E9%A1%B5%EF%BC%89%EF%BC%9A%0A%0A%E6%88%91%E7%9A%84%E7%A8%BF%E4%BB%B6%E5%9C%A8%E8%BF%99%E4%B8%AA%E7%BD%91%E7%AB%99%E4%B8%8A%E7%9A%84%E6%83%85%E5%86%B5%EF%BC%88%E6%9C%89%E5%87%A0%E7%AF%87%E3%80%81%E5%9C%A8%E5%93%AA%E4%B8%AA%E6%A0%8F%E7%9B%AE%E3%80%81%E7%8E%B0%E5%9C%A8%E6%98%AF%E4%BB%80%E4%B9%88%E7%8A%B6%E6%80%81%EF%BC%89%EF%BC%9A%0A%0A%E5%9C%A8%E7%A8%BF%E4%BB%B6%E5%88%97%E8%A1%A8%E9%A1%B5%E7%82%B9%E5%B7%A5%E5%85%B7%E6%A0%8F%E4%B8%8A%E7%9A%84%20mituan%20%E5%9B%BE%E6%A0%87%E5%90%8E%EF%BC%8C%E5%BC%B9%E7%AA%97%E9%87%8C%E5%86%99%E4%BA%86%E4%BB%80%E4%B9%88%EF%BC%9A%0A%0A%E7%A8%BF%E4%BB%B6%E5%88%97%E8%A1%A8%E9%A1%B5%E7%9A%84%E6%88%AA%E5%9B%BE%EF%BC%88%E8%AF%B7%E9%81%AE%E4%BD%8F%E7%A8%BF%E4%BB%B6%E6%A0%87%E9%A2%98%E3%80%81%E5%A7%93%E5%90%8D%E5%92%8C%E7%A8%BF%E4%BB%B6%E7%BC%96%E5%8F%B7%EF%BC%89%EF%BC%9A%0A)告诉我们。
+没有你投稿的期刊？在「设置 → 反馈问题」中选「申请支持新网站」，或通过 [GitHub](https://github.com/mituan-ai/manuscript-tracker/issues/new?template=journal.yml) 或[邮件](mailto:mituan@eonmaze.com?subject=%E5%B8%8C%E6%9C%9B%E6%94%AF%E6%8C%81%EF%BC%9A%EF%BC%88%E6%9C%9F%E5%88%8A%E5%90%8D%E7%A7%B0%EF%BC%89&body=%E4%BD%A0%E5%A5%BD%EF%BC%8C%E6%88%91%E5%B8%8C%E6%9C%9B%20mituan%20%E6%8A%95%E7%A8%BF%E8%BF%BD%E8%B8%AA%E6%94%AF%E6%8C%81%E4%B8%8B%E9%9D%A2%E7%9A%84%E6%9C%9F%E5%88%8A%E3%80%82%0A%0A%E6%9C%9F%E5%88%8A%E5%90%8D%E7%A7%B0%EF%BC%9A%0A%E5%87%BA%E7%89%88%E7%A4%BE%EF%BC%9A%0A%E6%8A%95%E7%A8%BF%E7%BD%91%E7%AB%99%E7%BD%91%E5%9D%80%EF%BC%88%E7%99%BB%E5%BD%95%E9%A1%B5%E6%88%96%E9%A6%96%E9%A1%B5%E5%8D%B3%E5%8F%AF%EF%BC%8C%E4%B8%8D%E7%94%A8%E8%B4%B4%E7%A8%BF%E4%BB%B6%E9%A1%B5%EF%BC%89%EF%BC%9A%0A%0A%E6%88%91%E7%9A%84%E7%A8%BF%E4%BB%B6%E5%9C%A8%E8%BF%99%E4%B8%AA%E7%BD%91%E7%AB%99%E4%B8%8A%E7%9A%84%E6%83%85%E5%86%B5%EF%BC%88%E6%9C%89%E5%87%A0%E7%AF%87%E3%80%81%E5%9C%A8%E5%93%AA%E4%B8%AA%E6%A0%8F%E7%9B%AE%E3%80%81%E7%8E%B0%E5%9C%A8%E6%98%AF%E4%BB%80%E4%B9%88%E7%8A%B6%E6%80%81%EF%BC%89%EF%BC%9A%0A%0A%E5%9C%A8%E7%A8%BF%E4%BB%B6%E5%88%97%E8%A1%A8%E9%A1%B5%E7%82%B9%E5%B7%A5%E5%85%B7%E6%A0%8F%E4%B8%8A%E7%9A%84%20mituan%20%E5%9B%BE%E6%A0%87%E5%90%8E%EF%BC%8C%E5%BC%B9%E7%AA%97%E9%87%8C%E5%86%99%E4%BA%86%E4%BB%80%E4%B9%88%EF%BC%9A%0A%0A%E7%A8%BF%E4%BB%B6%E5%88%97%E8%A1%A8%E9%A1%B5%E7%9A%84%E6%88%AA%E5%9B%BE%EF%BC%88%E8%AF%B7%E9%81%AE%E4%BD%8F%E7%A8%BF%E4%BB%B6%E6%A0%87%E9%A2%98%E3%80%81%E5%A7%93%E5%90%8D%E5%92%8C%E7%A8%BF%E4%BB%B6%E7%BC%96%E5%8F%B7%EF%BC%89%EF%BC%9A%0A)告诉我们。
 
 ## 安装
 
@@ -75,24 +75,24 @@ Sage、Oxford、Cambridge、The BMJ、SciELO 和 Duke UP 仅支持使用 Scholar
 - **Chrome**：打开 [Chrome 应用商店](https://chromewebstore.google.com/detail/cgegoafnapldoacegnnapjbhpfnmjijo)，点「添加至 Chrome」→「添加扩展程序」。打不开的话（例如在中国大陆），可以改用 Edge 浏览器安装。
 - **Brave、Vivaldi、Opera**：一般可以直接从 Chrome 应用商店安装。
 
-装好后浏览器会自动打开写着「安装成功」的页面，在那里选择期刊类型、连接账号。
+装好后浏览器会自动打开写着「安装成功」的页面，在那里选择出版社、「会议」或「更多平台」，按提示连接。
 
 ## 使用
 
 点击工具栏上的 mituan 图标，打开「追踪面板」。在[支持范围](#支持范围)中找到投稿系统，按表中的方式连接。
 
-- 在「账号」页选择平台，**填写账号**后点「保存并验证」。
+- 在「账号 → 添加平台」中按出版社、会议或中文期刊选择平台。需要**填写账号**时，填好后点「保存」或「保存并验证」。
 - 将投稿确认邮件里的 **Elsevier 追踪链接**粘贴到「账号」页，或打开链接，点扩展图标，选择「追踪这篇稿件」。
 - 打开 Editorial Manager 的作者主菜单或其他网站的**稿件列表**，点扩展图标。识别到稿件后，选择「追踪这些稿件」。浏览器可能会询问是否允许访问该网站。
 
-默认每 4 小时查一次，可在「设置」里改成每 1 小时或每 12 小时。点工具栏图标可查看进行中的稿件和未读结果。在追踪面板里点「不再追踪」不会删除稿件，可在「设置」最下方展开「已移除 · 恢复」，逐篇恢复。
+默认每 4 小时查一次，可在「设置」里改成每 1 小时或每 12 小时。点工具栏图标可查看进行中的稿件和未读结果。在追踪面板里点「不再追踪」不会删除稿件，可在「设置」最下方展开已移除的稿件列表，逐篇点「恢复」。
 
-你在投稿网站登录时，扩展会记下账号（可在设置里关闭）。ScholarOne 可以保存多个账号并轮流查询；其他平台只查当前登录的账号，其他账号的稿件保留上次结果。通过通用识别添加的网站（Editorial Manager、OJS 和玛格泰克经典版除外）不保存密码，登录过期后需重新登录。未授权后台访问的网站，打开稿件列表、点扩展图标即可更新。
+扩展可在你登录时记下账号（可在设置里关闭）。ScholarOne、IEEE Author Portal 和 Editorial Manager（含 Elsevier 新版投稿）可以保存多个账号。只有 ScholarOne 会轮流查询，其他平台只查当前账号，保留其他账号的上次结果。通过通用识别添加的网站（Editorial Manager、OJS 和玛格泰克经典版除外）不保存密码，登录过期后需重新登录。对直接列出稿件的网站，未授权后台访问时也可打开列表、点扩展图标更新。
 
 ## 账号与隐私
 
 - **加密存储**：账号密码用 AES-GCM 加密后存在浏览器的扩展存储里。密钥由浏览器生成，不可导出，只存在本机。
-- **只发往所属平台**：代码里有域名白名单（`lib/http.js` 的 `CREDENTIAL_ORIGINS`），每个账号只发往它所属平台的登录地址。自动登录时，密码只填进它所属网站的登录表单。
+- **只发往所属平台**：账号只发往所属平台的登录地址（见 `lib/http.js` 的 `credentialOriginOk`）。IEICE 的查询密码只发往 `review.ieice.org`。
 - **只读**：只打开查看状态需要的页面，不会提交、修改或撤回任何稿件。
 - **本机查询**：浏览器直接访问投稿平台。只有你提交反馈时，扩展才把说明和诊断信息发给 mituan，诊断可预览或取消，详见[隐私说明](https://tracker.eonmaze.com/privacy.html)。
 - **不反复试密码**：密码被平台拒绝一次后，扩展会停止自动重试，等你更新密码，以免账号被锁定或触发验证码。
@@ -139,7 +139,7 @@ Sage、Oxford、Cambridge、The BMJ、SciELO 和 Duke UP 仅支持使用 Scholar
 <details>
 <summary><b>遇到问题怎么反馈？</b></summary>
 
-在追踪面板「设置 → 反馈问题」中提交。查不到稿件时，打开投稿网站的稿件列表，点扩展图标反馈。
+在追踪面板「设置 → 反馈问题」中提交。查不到稿件时，打开投稿网站的稿件列表，点扩展图标反馈。如有回复，可在「查看进度」里点「已处理」阅读。
 
 mituan@eonmaze.com
 

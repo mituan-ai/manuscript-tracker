@@ -31,7 +31,7 @@
 
 ## Features
 
-- **Automatic sign-in, background checks**: Connect each type of journal once, either by entering your account or by signing in normally on the submission site. After that, sign-in and checks run in the background. You don't need to keep any submission site open.
+- **Automatic sign-in, background checks**: Follow the prompts to enter your credentials or sign in on the submission site. Checks run in the background, so you can close the site. Where supported, the extension uses saved credentials to sign in again when a session expires.
 - **Organized by journal**: Each journal gets its own card showing the stage of every manuscript: submitted, with editor, under review, awaiting decision, revision, accepted or rejected. Each manuscript has a status timeline. You can export the records as Markdown.
 - **Notified on change**: When a status changes, you get a desktop alert and can also receive notifications via WeChat or on your phone. The toolbar icon shows the unread count.
 - **Add other sites in one click**: On another submission site's manuscript list, click the extension icon. If manuscripts are found, choose "Track these manuscripts".
@@ -58,14 +58,14 @@ For Sage, Oxford, Cambridge, The BMJ, SciELO and Duke UP, only journals using Sc
 | IEEE EDS/IES conferences | Sign in and click the extension icon, or enter your credentials under Accounts |
 | IOP, APS | Enter your manuscript ID. APS also needs the surname of one of the first three authors |
 | IEICE | Enter the manuscript ID and password from your “Receipt of Manuscript” email |
-| Elsevier tracking links, AMS | Open the link in your submission email and click the extension icon |
+| Elsevier tracking links, AMS | Open the link in your submission email and click the extension icon. After acceptance, you can also enter your AMS ID and Article ID for AMS journals |
 | Ivyspring | Sign in to each journal site and click the extension icon on the manuscript status page |
-| Magtech | Click the extension icon on the dashboard, in an author folder or on the author home page |
+| Magtech | Click the extension icon on the dashboard or in an author folder (new version), or on the author home page (classic). Allow background updates to read the folders |
 | Science Press SciCloud | Click the extension icon on each journal’s author page |
-| OJS and other sites that list manuscripts in a table | Click the extension icon on the manuscript list page |
-| Other platforms | Click the extension icon on the author page |
+| CNKI, OJS and other sites that list manuscripts in a table | Click the extension icon on the manuscript list page |
+| SPIE AuthorHub, PeerJ, Optica Prism, JCI and other platforms | Click the extension icon on the author page |
 
-Don't see your journal? Tell us on [GitHub](https://github.com/mituan-ai/manuscript-tracker/issues/new?template=journal.yml) or by [email](mailto:mituan@eonmaze.com?subject=Support%20request%3A%20%28journal%20name%29&body=Hi%2C%20I%20would%20like%20mituan%20Manuscript%20Tracker%20to%20support%20this%20journal.%0A%0AJournal%3A%0APublisher%3A%0ASubmission%20site%20URL%20%28the%20sign-in%20or%20home%20page%3B%20not%20a%20manuscript%20page%29%3A%0A%0AMy%20manuscripts%20on%20this%20site%20%28how%20many%2C%20under%20which%20tab%2C%20current%20status%29%3A%0A%0AWhat%20the%20popup%20said%20when%20I%20clicked%20the%20mituan%20icon%20on%20the%20manuscript%20list%3A%0A%0AA%20screenshot%20of%20the%20manuscript%20list%20%28please%20cover%20titles%2C%20names%20and%20manuscript%20IDs%29%3A%0A).
+Don't see your journal? Choose “Request a site” under Settings → Report a problem, or tell us on [GitHub](https://github.com/mituan-ai/manuscript-tracker/issues/new?template=journal.yml) or by [email](mailto:mituan@eonmaze.com?subject=Support%20request%3A%20%28journal%20name%29&body=Hi%2C%20I%20would%20like%20mituan%20Manuscript%20Tracker%20to%20support%20this%20journal.%0A%0AJournal%3A%0APublisher%3A%0ASubmission%20site%20URL%20%28the%20sign-in%20or%20home%20page%3B%20not%20a%20manuscript%20page%29%3A%0A%0AMy%20manuscripts%20on%20this%20site%20%28how%20many%2C%20under%20which%20tab%2C%20current%20status%29%3A%0A%0AWhat%20the%20popup%20said%20when%20I%20clicked%20the%20mituan%20icon%20on%20the%20manuscript%20list%3A%0A%0AA%20screenshot%20of%20the%20manuscript%20list%20%28please%20cover%20titles%2C%20names%20and%20manuscript%20IDs%29%3A%0A).
 
 ## Install
 
@@ -75,24 +75,24 @@ Install from your browser's extension store. Updates are automatic.
 - **Chrome**: open the [Chrome Web Store](https://chromewebstore.google.com/detail/cgegoafnapldoacegnnapjbhpfnmjijo), click "Add to Chrome", then "Add extension". If it doesn't open (as is usual in mainland China), install with Edge instead.
 - **Brave, Vivaldi, Opera**: can usually install straight from the Chrome Web Store.
 
-When the extension is installed, the browser opens a page that says it was installed successfully. Choose your journal types and connect your accounts there.
+When the extension is installed, the browser opens the “Installed” page. Select a publisher, “Conferences” or “More platforms” and follow the prompts to connect.
 
 ## Usage
 
 Click the mituan icon on the toolbar and open "Dashboard". Find your submission system under [Supported platforms](#supported-platforms) and follow the connection instructions.
 
-- Choose the platform under **Accounts**. After entering your account, click "Save and verify".
+- Under **Accounts → Add a platform**, choose a platform from Publishers, Conferences or Chinese journals. If prompted for credentials, enter them and click “Save” or “Save and verify”.
 - Paste the **Elsevier tracking link** from the confirmation email under "Accounts", or open the link, click the extension icon and choose "Track this manuscript".
 - Open the Author Main Menu in Editorial Manager or the **manuscript list** on another site. Click the extension icon and choose "Track these manuscripts" if manuscripts are found. The browser may ask for access to the site.
 
-Checks run every 4 hours by default. You can change this to every hour or every 12 hours in Settings. Click the toolbar icon to see active manuscripts and unread decisions. Choosing “Stop tracking” on the dashboard keeps the manuscript and its history. Expand “Removed · Restore” at the bottom of Settings to restore individual manuscripts.
+Checks run every 4 hours by default. You can change this to every hour or every 12 hours in Settings. Click the toolbar icon to see active manuscripts and unread decisions. Choosing “Stop tracking” on the dashboard keeps the manuscript and its history. Expand the list of removed manuscripts at the bottom of Settings and click “Restore” next to a manuscript.
 
-When you sign in on a submission site, the extension saves the account (you can turn this off in Settings). ScholarOne can save several accounts and check them in turn; other platforms check only the account you are signed in with and keep the last results of your other accounts. For sites added through generic detection (except Editorial Manager, OJS and classic Magtech), the extension saves no password. Sign in again when your session expires. If you haven’t granted background access, open your manuscript list and click the extension icon to refresh it.
+The extension can remember your sign-ins (you can turn this off in Settings). You can save multiple accounts for ScholarOne, IEEE Author Portal and Editorial Manager (including the new Elsevier submission system). Only ScholarOne checks them in turn. Other platforms check the current account and keep the last results for the others. For sites added through generic detection (except Editorial Manager, OJS and classic Magtech), the extension saves no password. Sign in again when your session expires. On sites that list manuscripts directly, you can still refresh the list without background access by opening it and clicking the extension icon.
 
 ## Accounts and privacy
 
 - **Encrypted storage**: Passwords are encrypted with AES-GCM and kept in the browser's extension storage. The key is generated by the browser, cannot be exported, and stays on your computer.
-- **Sent only to their own platform**: The code has a domain allowlist (`CREDENTIAL_ORIGINS` in `lib/http.js`), so each account goes only to the sign-in address of its platform. For automatic sign-in, a password is filled in only on its own site's sign-in form.
+- **Sent only to their own platform**: Credentials go only to the sign-in address of their platform (see `credentialOriginOk` in `lib/http.js`). Your IEICE manuscript password goes only to `review.ieice.org`.
 - **Read-only**: The extension opens only the pages needed to read status. It never submits, edits or withdraws a manuscript.
 - **Local checks**: Your browser contacts the submission platforms directly. mituan receives your note and diagnostics only when you submit feedback; you can preview or leave out diagnostics. See the [privacy policy](https://tracker.eonmaze.com/privacy.html).
 - **No repeated password attempts**: If a platform rejects a password once, the extension stops retrying automatically until you update it, so your account doesn't get locked or hit a CAPTCHA.
@@ -139,7 +139,7 @@ No. A userscript runs only while you have the matching page open, so it can't ch
 <details>
 <summary><b>How do I report a problem?</b></summary>
 
-Use Settings → Report a problem in the dashboard. If manuscripts are missing, open the site's manuscript list and report from the extension icon.
+Use Settings → Report a problem in the dashboard. If manuscripts are missing, open the site's manuscript list and report from the extension icon. Under “Track feedback”, click “Resolved” to read a reply when one is available.
 
 mituan@eonmaze.com
 
