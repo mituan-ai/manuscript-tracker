@@ -41,6 +41,7 @@
 | AIP Publishing（Peer X-Press） | JAP、APL 等，每刊一个站（jap.peerx-press.org…） | 登录一次投稿的期刊网站即自动加入 | ⚠️ 主页、草稿详情、登录页已核实；「Live Manuscripts」按 APL 作者说明处理 |
 | IOP Publishing | 全部 IOP 期刊 | 填稿件号（如 JPCM-123456），不用登录 | 🔶 接口和 19 个阶段名已核实 |
 | IEICE（测试中） | IEICE 期刊（review.ieice.org） | 填「Receipt of Manuscript」邮件里的稿件号和密码 | ⚠️ 表单和错误页已核实，结果页依据用户诊断结构，仅离线验证（#147） |
+| cmsworkshops（测试中） | ICASSP 等会议 | 填会议代码或 Paper Status 网址、稿件号和确认邮件里的查询密码。也可在结果页点扩展图标后填查询密码 | ⚠️ 公开表单和错误页已核实，结果页按 ICASSP 2020 打印件模拟，未用真实稿件验证（#145） |
 | AMS | 美国数学会期刊 | 打开 EditFlow 确认邮件链接或生产进度页，点扩展图标。录用后也可填 AMS ID 和 Article ID | ⚠️ 无实样 |
 | APS | Physical Review 系列 | 填稿件号（可带修改稿后缀，如 `R1`、`A`）和前三位作者之一的姓，顺序不限；也可粘贴查询网址 | ⚠️ 查询表单和「查不到」页已核实，查到时的结果页没有样本 |
 | SIAM（eJournalPress） | SIAM 各刊（simax.siam.org…） | 在期刊网站点扩展图标连接 | ⚠️ 主页、草稿详情、登录页已核实；投出稿件只有 status_details 链接（依据用户截图） |
@@ -62,9 +63,7 @@
 
 还支持 The BMJ、Wolters Kluwer、AMS、SIAM、AGU、ASM、GSA、A&A、Inderscience、Editorial System、Dove Medical Press、Ivyspring（IJMS、Theranostics 等）、PeerJ、Optica、JCI（含 JCI Insight）、玛格泰克（地理学报、机械工程学报等）、TCCT（中国控制会议）、EasyChair、IEEE EDS/IES 会议、SciELO 和 Duke UP。
 
-**测试中**　知网采编平台、科学出版社 SciCloud、IEICE、SPIE
-
-**适配中**　cmsworkshops（ICASSP 等）
+**测试中**　知网采编平台、科学出版社 SciCloud、IEICE、SPIE、cmsworkshops（ICASSP 等）
 
 Sage、Oxford、Cambridge、The BMJ、SciELO 和 Duke UP 限使用 ScholarOne 的期刊。PLOS、Cell Press 和 Wolters Kluwer 限使用 Editorial Manager 的期刊。
 
@@ -82,7 +81,6 @@ Sage、Oxford、Cambridge、The BMJ、SciELO 和 Duke UP 限使用 ScholarOne �
 | 平台 | 覆盖范围 | 对用户怎么说 | 进展与要点（自用） |
 | --- | --- | --- | --- |
 | 勤云 | 中文期刊 | 适配中 | 待确认代表站，尚未列入对外清单 |
-| cmsworkshops | cmsworkshops.com | 适配中 | 网站要求稿件号和 AccessCode，待补结果页样本（#145） |
 | HotCRP | 各类会议 | 不对外提 | 通用识别够用 |
 | 微信小程序查询、Hindawi | — | 不对外提 | 扩展接不了；Hindawi 已并入 Wiley |
 
@@ -92,7 +90,7 @@ Sage、Oxford、Cambridge、The BMJ、SciELO 和 Duke UP 限使用 ScholarOne �
 
 改了这份清单，同步改这几处：
 
-- 官网 `site/index.html` 的 `#support`：19 张出版社和平台卡（带代表期刊）和 1 张「中文期刊」卡（玛格泰克；知网采编平台、科学出版社 SciCloud 标测试中），4 列正好排满；下方 21 个「还支持」标识（PNAS 及其余还支持的平台，会议系统排最后，每行 7 个、窄屏 3 个）；末尾一行测试中（IEICE、SPIE）和适配中，一句怎么申请新网站。卡片或标识增减时保持各断点排满。
+- 官网 `site/index.html` 的 `#support`：19 张出版社和平台卡（带代表期刊）和 1 张「中文期刊」卡（玛格泰克；知网采编平台、科学出版社 SciCloud 标测试中），4 列正好排满；下方 21 个「还支持」标识（PNAS 及其余还支持的平台，会议系统排最后，每行 7 个、窄屏 3 个）；末尾一行测试中（IEICE、SPIE、cmsworkshops），一句怎么申请新网站。卡片或标识增减时保持各断点排满。
 - 扩展首次引导、账号页「添加平台」和反馈下拉框共用 `lib/view.js` 的 12 家主要出版社：IEEE、Elsevier、Springer Nature、Science、Frontiers、Wiley、MDPI、Taylor & Francis、ACS、PNAS、AIP、APS。「添加平台」按 `ADD_GROUPS` 分「出版社」「会议」「中文期刊」三组全部显示，Sage、Oxford、Cambridge、PLOS、Cell Press、Wolters Kluwer、The BMJ、知网采编、玛格泰克是只给添加步骤的格子（`ADD_GUIDES`）。悬停时标「测试中」的平台由 `ui/options.js` 的 `TESTING` 指定。反馈下拉框其余按「会议」和「更多平台」分组。
 - `README.md`、`README.en.md`（官网分组、连接方法、期刊限制）。
 - 商店介绍 `dist/chrome-store/listing.md`、`dist/edge-store/listing.md`（含权限说明，适配中清单与网站一致）。
@@ -125,6 +123,7 @@ Sage、Oxford、Cambridge、The BMJ、SciELO 和 Duke UP 限使用 ScholarOne �
 - **OpenReview**（`adapters/openreview.js`）：须在网站页面内带会话查 `api2` 的 `/notes`，按 `openreview.user` 的 `profile.id` 筛作者，`invitations` 含 `/-/Submission` 结尾项的才是投稿；状态取 `content.venue.value`，「会议名 + Submission」算已投稿。
 - **OJS**（`adapters/ojs.js`、`lib/ojs.js`）：3.5 用 `_submissions/assigned?assignedWithRoles[]=作者`；3.4 的 `_submissions` 是混合队列，要从本刊看板取本人编号再逐篇核角色。3.5 对无作者身份的已登录读者返回 401 `user.authorization.roleBasedAccessDenied`，按零篇处理，不当登录过期。日期不带时区，按期刊日历日显示。
 - **APS**（`adapters/aps.js`）：公开表单 `authors.aps.org/Submissions/status/?accode=…&author=…`。
+- **cmsworkshops**（`adapters/cmsworkshops.js`）：[ICASSP](https://cmsworkshops.com/ICASSP2027/Papers/FindPaperStatus.asp) 和 [FOCAPO-CPC](https://cmsworkshops.com/FOCAPOCPC2027/Papers/FindPaperStatus.asp) 的表单均向本页 POST，按钮值分别为 Find Paper 和 Find Submission。[ICASSP 2020 公开打印件第 1 页](https://www.omicas.co/sites/default/files/2022-07/Anexo%20P4_O2_A5%20Ponencia.pdf#page=1)显示结果地址为同目录的 `PaperStatus.asp`，Paper Status 为 PENDING 时 Technical Committee Review 可已在进行。录用、拒稿、撤稿的含义见[作者指南](https://cmsworkshops.com/ICASSP2027/papers/paper_kit.php)。当前成功页的 HTML、跳转方式和终态原文仍待核实。
 
 ## 五、跨平台规则
 

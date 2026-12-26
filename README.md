@@ -42,9 +42,7 @@
 
 还支持 The BMJ、Wolters Kluwer、AMS、SIAM、AGU、ASM、GSA、A&A、Inderscience、Editorial System、Dove Medical Press、Ivyspring（IJMS、Theranostics 等）、PeerJ、Optica、JCI（含 JCI Insight）、玛格泰克（地理学报、机械工程学报等）、TCCT（中国控制会议）、EasyChair、IEEE EDS/IES 会议、SciELO 和 Duke UP。
 
-**测试中**　知网采编平台（`*.cbpt.cnki.net`）、科学出版社 SciCloud、IEICE、SPIE
-
-**适配中**　cmsworkshops（ICASSP 等）
+**测试中**　知网采编平台（`*.cbpt.cnki.net`）、科学出版社 SciCloud、IEICE、SPIE、cmsworkshops（ICASSP 等）
 
 ### 连接方式
 
@@ -58,6 +56,7 @@ Sage、Oxford、Cambridge、The BMJ、SciELO 和 Duke UP 仅支持使用 Scholar
 | IEEE EDS/IES 会议 | 登录后点扩展图标，或在「账号」页填写账号 |
 | IOP、APS | 填稿件号，APS 还需前三位作者之一的姓 |
 | IEICE | 填写「Receipt of Manuscript」邮件里的稿件号和密码 |
+| cmsworkshops | 填会议代码（如 ICASSP2027）或 Paper Status 网址、稿件号和确认邮件里的查询密码。也可在结果页点扩展图标，只填查询密码 |
 | Elsevier 追踪链接、AMS | 打开投稿邮件中的链接，点扩展图标。AMS 录用后也可填写 AMS ID 和 Article ID |
 | Ivyspring | 登录各刊网站，在稿件状态页点扩展图标 |
 | 玛格泰克 | 新版打开工作桌面或作者文件夹，经典版打开作者首页。点扩展图标，允许后台更新以读取各文件夹 |
@@ -92,7 +91,7 @@ Sage、Oxford、Cambridge、The BMJ、SciELO 和 Duke UP 仅支持使用 Scholar
 ## 账号与隐私
 
 - **加密存储**：账号密码用 AES-GCM 加密后存在浏览器的扩展存储里。密钥由浏览器生成，不可导出，只存在本机。
-- **只发往所属平台**：账号只发往所属平台的登录地址（见 `lib/http.js` 的 `credentialOriginOk`）。IEICE 的查询密码只发往 `review.ieice.org`。
+- **只发往所属平台**：账号只发往所属平台的登录地址（见 `lib/http.js` 的 `credentialOriginOk`）。IEICE 的查询密码只发往 `review.ieice.org`。cmsworkshops 的查询密码只发往 `cmsworkshops.com` 上对应会议的查询页。
 - **只读**：只打开查看状态需要的页面，不会提交、修改或撤回任何稿件。
 - **本机查询**：浏览器直接访问投稿平台。只有你提交反馈时，扩展才把说明和诊断信息发给 mituan，诊断可预览或取消，详见[隐私说明](https://tracker.eonmaze.com/privacy.html)。
 - **不反复试密码**：密码被平台拒绝一次后，扩展会停止自动重试，等你更新密码，以免账号被锁定或触发验证码。

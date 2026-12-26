@@ -8,6 +8,7 @@ import tcct from './adapters/tcct.js';
 import emsubmit, { emSignedIn } from './adapters/emsubmit.js';
 import elsevier, { trackRef } from './adapters/elsevier.js';
 import ieice from './adapters/ieice.js';
+import cmsworkshops, { cmsId, cmsItem } from './adapters/cmsworkshops.js';
 import iop from './adapters/iop.js';
 import ams from './adapters/ams.js';
 import aps, { parseApsEntries } from './adapters/aps.js';
@@ -60,7 +61,7 @@ import { L, B, loc, pair, mapB, setLang, resolveLang } from './lib/i18n.js';
 import { hasPush, pushTitle, readSendKey, removeWeChatNotice, sendPushes, sendWeChatTest } from './lib/push.js';
 
 // 顺序有意义：ReX 先跑，ScholarOne 才知道要查哪些站点
-const ADAPTERS = [rex, scholarone, paperplaza, css, ras, tcct, elsevier, emsubmit, iop, aps, ams, ieice, mdpi, wiley, aip, snapp, tandf, acs, openreview, nestor, frontiers, easychair, eds, ies, inderscience, editorialsystem, scicloud, peerj, dove, optica, jci, science, spie, web];
+const ADAPTERS = [rex, scholarone, paperplaza, css, ras, tcct, elsevier, emsubmit, iop, aps, ams, ieice, cmsworkshops, mdpi, wiley, aip, snapp, tandf, acs, openreview, nestor, frontiers, easychair, eds, ies, inderscience, editorialsystem, scicloud, peerj, dove, optica, jci, science, spie, web];
 const byId = Object.fromEntries(ADAPTERS.map((a) => [a.id, a]));
 const TICK_MINUTES = 10;
 
@@ -1993,7 +1994,11 @@ async function onUiMessage(msg) {
     case 'ui:setElsevier':
     case 'ui:setIds': {
       const kind = msg.type === 'ui:setElsevier' ? 'elsevier' : msg.kind;
+      const gen = generation[kind];
       const result = await saveTracking(kind, msg, { alive, invalidate });
+      // 结果页没有可重放的私人链接。先保存弹窗已读到的这篇，后台查询失败也能看到本次状态。
+      if (result.ok && kind === 'cmsworkshops' && msg.append && msg.row)
+        await applyResults([cmsItem(cmsId(msg.text), msg.row)], { firstRun: true, alive: () => alive() && generation[kind] === gen });
       if (alive() && result.ok) enqueue(kind, { reason: '更新追踪列表' });
       return result;
     }

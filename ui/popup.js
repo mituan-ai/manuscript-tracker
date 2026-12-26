@@ -262,6 +262,7 @@ async function detectHere(s) {
   if (!frames.length) return;
   const scans = frames.map((f) => ({ ...parse(f.html, f.url), url: f.url }));
   const scan = scans.find((x) => x.url === tab.url) || scans[0]; // 最外层页面：期刊名取它的
+  if (scan.cms) return cmsHere(s, scan);
   if (scan.notAuthor) return slim(L('这里只追踪自己的投稿', 'Only your own submissions are tracked'), L('请打开作者稿件列表。', 'Open your author dashboard.'), 'i');
   if (scan.ojs || scan.journalX) return offerWeb(s, tab, scan.journal, scan.rows, scan.truncated, [], frames, scan);
   let rows = uniqueRows(scans.flatMap((x) => x.rows));
@@ -291,6 +292,32 @@ async function detectHere(s) {
   }
 
   return offerWeb(s, tab, scan.journal, rows, truncated, folderList.map((f) => f.url), frames);
+}
+
+// 同一会议的所有稿件共用一个结果网址。只从当前页取会议和稿号，查询密码由用户填写。
+function cmsHere(s, { cms, rows, url }) {
+  const [row] = rows;
+  if (!row) {
+    if (/\/PaperStatus\.asp(?:[?#]|$)/i.test(url)) return slim(L('没能读出稿件状态', 'Could not read the paper status'), reportLink(), '!');
+    return here(`<button class="primary" data-panel="#accounts/cmsworkshops">${L('添加 cmsworkshops 稿件', 'Add a cmsworkshops paper')}</button>`);
+  }
+  const id = cms + '|' + row.id;
+  if (s.items['cmsworkshops:' + id]) return slim(L('这篇稿件已在追踪', 'This paper is being tracked'));
+  const password = L('确认邮件里的查询密码', 'Access password from the confirmation email');
+  here(`<form class="card here" id="cmsPaper">
+    <b>${esc(cms)} #${esc(row.id)}</b>
+    <input name="password" type="password" aria-label="${password}" placeholder="${password}" autocomplete="new-password" required>
+    <button class="primary" type="submit">${L('追踪这篇稿件', 'Track this paper')}</button>
+  </form>`);
+  $('#cmsPaper').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const form = e.currentTarget;
+    const granted = await chrome.permissions.request({ origins: platformOrigins('cmsworkshops') }).catch(() => false);
+    if (!granted) return slim(L('没有允许访问，没有保存', 'Access not allowed. Nothing saved.'), '', '!');
+    const saved = await send('ui:setIds', { kind: 'cmsworkshops', text: id, password: form.elements.password.value, append: true, row });
+    if (!saved?.ok) return saveFailed();
+    slim(L('已开始追踪这篇稿件', 'Now tracking this paper'));
+  });
 }
 
 async function offerWeb(s, tab, journalName, rows, truncated, folders = [], frames = [], { ojs, journalX } = {}) {

@@ -80,6 +80,7 @@ const PLATFORM_LABEL = {
   get emsubmit() { return PLATFORM_NAME.emsubmit; },
   iop: 'IOP Publishing',
   ieice: 'IEICE',
+  cmsworkshops: 'cmsworkshops',
   aps: 'APS',
   ams: 'AMS',
   mdpi: 'MDPI',

@@ -194,7 +194,7 @@ function platformOptions(adapters, selected) {
   for (const family of FAMILIES) {
     const group = family.main ? main : more;
     for (const id of family.adapters) {
-      if (['css', 'ras', 'openreview', 'aip'].includes(id)) continue;
+      if (['css', 'ras', 'openreview', 'cmsworkshops', 'aip'].includes(id)) continue;
       group.push([id, PLATFORM_NAME[id]]);
     }
     if (family.blocks.includes('session:aip')) {
@@ -206,6 +206,7 @@ function platformOptions(adapters, selected) {
     ['openreview', L('ICLR、NeurIPS、ICML（OpenReview）', 'ICLR, NeurIPS, ICML (OpenReview)')],
     ['ras', L('ICRA、IROS（IEEE RAS）', 'ICRA, IROS (IEEE RAS)')],
     ['css', L('CDC、ACC（IEEE CSS）', 'CDC, ACC (IEEE CSS)')],
+    ['cmsworkshops', L('ICASSP 等（cmsworkshops）', 'ICASSP and others (cmsworkshops)')],
   ];
   const group = (label, entries) => {
     const options = entries.filter(([value]) => available.has(value.split(':')[0])).map(([value, name]) =>

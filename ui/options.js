@@ -15,7 +15,7 @@ import { DEFAULT_SETTINGS, INTERVALS } from '../lib/store.js';
 import { PHONE_NAMES, barkKey, ntfyTopic, pushPermission, sendPushResult, sendWeChatTest } from '../lib/push.js';
 import { qrSvg } from '../lib/qrcode.js';
 import { MIN_PASSWORD } from '../lib/backup.js';
-import { parseIds, trackingKeys } from '../lib/tracking.js';
+import { parseIds, passwordKinds, trackingKeys } from '../lib/tracking.js';
 import { classicPageCode, emAccount, emOrigins } from '../lib/em-login.js';
 import { originPattern } from '../lib/scan.js';
 import { classicJournalX, journalXAccount } from '../lib/journalx.js';
@@ -353,6 +353,11 @@ const ID_SLOTS = {
     none: L('请核对稿件号，如 2025EAP1234', 'Check the manuscript ID, e.g. 2025EAP1234'),
     count: (n) => L(`已添加 <b>${n}</b> 篇稿件`, `<b>${n}</b> manuscript${n === 1 ? '' : 's'} added`),
   },
+  cmsworkshops: {
+    label: L('会议、稿件号和确认邮件里的查询密码', 'Conference, paper ID and access password from the confirmation email'),
+    none: L('请核对会议和稿件号，如 ICASSP2027 1234', 'Check the conference and paper ID, e.g. ICASSP2027 1234'),
+    count: (n) => L(`已添加 <b>${n}</b> 篇稿件`, `<b>${n}</b> paper${n === 1 ? '' : 's'} added`),
+  },
   ams: {
     label: L('AMS 期刊', 'AMS journals'),
     none: L('请核对 AMS 链接或编号', 'Check the AMS link or IDs'),
@@ -372,12 +377,15 @@ const ID_SLOTS = {
 const idCount = (fam) => (fam === 'elsevier' ? state.creds.elsevierCount : state.creds.trackCounts?.[fam]) || 0;
 
 function idSlotHtml(fam) {
+  const conference = L('会议（如 ICASSP2027）或 Paper Status 网址', 'Conference (e.g. ICASSP2027) or Paper Status URL');
+  const password = fam === 'cmsworkshops' ? L('查询密码', 'Access password') : L('密码', 'Password');
   return `<div class="slot" data-ids-slot>
     <div class="slot-head"><span class="label">${esc(ID_SLOTS[fam].label)}</span><span class="grow"></span><span class="row" data-acts></span></div>
     <div class="who" data-who></div>
     <form data-ids="${fam}">
-      ${fam === 'ieice' ? `<div class="two"><input name="manuscriptId" aria-label="${L('稿件号', 'Manuscript ID')}" placeholder="2025EAP1234" autocomplete="off" required>
-        <input name="password" type="password" aria-label="${L('密码', 'Password')}" placeholder="${L('密码', 'Password')}" autocomplete="new-password" required></div>` : ''}
+      ${fam === 'cmsworkshops' ? `<input name="conference" aria-label="${conference}" placeholder="${conference}" autocomplete="off" spellcheck="false" required>` : ''}
+      ${passwordKinds.includes(fam) ? `<div class="two"><input name="manuscriptId" aria-label="${L('稿件号', 'Manuscript ID')}" placeholder="${fam === 'ieice' ? '2025EAP1234' : L('稿件号', 'Paper ID')}" autocomplete="off" required>
+        <input name="password" type="password" aria-label="${password}" placeholder="${password}" autocomplete="new-password" required></div>` : ''}
       <textarea name="links" aria-label="${esc(ID_SLOTS[fam].label)}" rows="2" spellcheck="false"></textarea>
       <div class="row"><button class="primary sm" type="submit" data-submit></button><button class="sm ghost" type="button" data-cancel-ids>${L('取消', 'Cancel')}</button></div>
     </form>
@@ -388,7 +396,9 @@ function idSlotHtml(fam) {
 function idMode(form, mode, cancellable) {
   const c = ID_SLOTS[form.dataset.ids];
   form.dataset.mode = mode;
-  if (form.dataset.ids === 'ieice') {
+  if (passwordKinds.includes(form.dataset.ids)) {
+    const conference = form.elements.conference;
+    if (conference) conference.hidden = conference.disabled = mode === 'edit';
     $('.two', form).hidden = form.elements.manuscriptId.disabled = form.elements.password.disabled = mode === 'edit';
     form.elements.links.hidden = mode !== 'edit';
   } else form.elements.links.placeholder = mode === 'edit' ? '' : c.placeholder;
@@ -571,7 +581,7 @@ const chevron = '<svg class="chevron" viewBox="0 0 16 16" fill="none" stroke="cu
 const conferenceNames = (names) => names.join(' · ');
 /** 格子上写会议名时，悬停显示投稿系统名；OpenReview 悬停列出常见会议。 */
 /** 对外「测试中」的平台：格子上不加字，悬停写全称和「测试中」。 */
-const TESTING = new Set(['scicloud', 'ieice', 'spie', 'cnki']);
+const TESTING = new Set(['scicloud', 'ieice', 'spie', 'cnki', 'cmsworkshops']);
 const tileTitle = (id, name) => id === 'openreview' ? 'ICLR · NeurIPS · ICML · TMLR' : TESTING.has(id) ? `${name} · ${L('测试中', 'in testing')}` : name;
 
 /** 只说怎么添加的格子（ADD_GUIDES）：点开是一句添加方法。 */
@@ -1169,8 +1179,10 @@ async function saveIds(form) {
   const fam = form.dataset.ids;
   const cfg = ID_SLOTS[fam];
   const append = form.dataset.mode !== 'edit';
-  const paper = fam === 'ieice' && append;
-  const text = paper ? form.elements.manuscriptId.value : form.elements.links.value;
+  const withPassword = passwordKinds.includes(fam);
+  const paper = withPassword && append;
+  const conference = paper && form.elements.conference;
+  const text = paper ? (conference ? conference.value.trim() + ' ' : '') + form.elements.manuscriptId.value.trim() : form.elements.links.value;
   const password = paper ? form.elements.password.value : undefined;
   if (paper && !parseIds(fam, text).length) return toast(cfg.none);
   const before = append ? undefined : JSON.parse(form.dataset.before || '[]');
@@ -1180,7 +1192,7 @@ async function saveIds(form) {
     const now = trackingKeys(fam, parseIds(fam, text));
     const old = trackingKeys(fam, parseIds(fam, before.join('\n')));
     adding = [...now].some((id) => !old.has(id));
-    if (fam === 'ieice' && adding) return toast(L('新增或改密码请点「添加」', 'Use Add to enter a new ID or change a password.'));
+    if (withPassword && adding) return toast(L('新增或改密码请点「添加」', 'Use Add to enter a new ID or change a password.'));
     const gone = [...old].filter((id) => !now.has(id)).length;
     if (text.trim() && !now.size) {
       // 全部没认出的编辑也走后台校验，记录 APS 错行形状，不会改列表。
@@ -1192,14 +1204,14 @@ async function saveIds(form) {
       : L('清空后，这里的稿件都不再追踪，记录也会删除。继续？', 'Clearing stops tracking all of these manuscripts and deletes their records. Continue?'))) return;
   }
   // 单纯删除时即使撤销了网站权限，也能清掉本机的链接。
-  const allowed = await askAccess((fam === 'ams' || fam === 'ieice') && adding ? platformOrigins(fam) : cfg.perm ? [cfg.perm] : []);
+  const allowed = await askAccess((fam === 'ams' || withPassword) && adding ? platformOrigins(fam) : cfg.perm ? [cfg.perm] : []);
   if (!allowed) return toast(L('没有允许访问，没有保存', 'Access not allowed; nothing was saved'));
   const res = await send(fam === 'elsevier' ? 'ui:setElsevier' : 'ui:setIds', { kind: fam, text, password, append, before });
   if (res?.code === 'stale') return toast(L('列表已有更新，请重新打开管理后再修改。', 'List changed. Reopen Manage to edit it.'));
   if (res?.error) return toast(L('保存失败，请查看设置', 'Save failed. Check Settings.'));
   // 有认不出的行、或一条都没认出来时什么都不改
   if (!res?.ok)
-    return toast(fam !== 'ams' && fam !== 'ieice' && res?.bad?.length
+    return toast(fam !== 'ams' && !withPassword && res?.bad?.length
       ? L(`这几行没有认出来，什么都没改：${res.bad.slice(0, 3).join('、')}`, `These lines weren't recognised, so nothing was changed: ${res.bad.slice(0, 3).join(', ')}`)
       : cfg.none);
   closeIds(form);
@@ -1302,7 +1314,7 @@ async function onAccountClick(e) {
     idMode(form, edit ? 'edit' : 'add', true);
     form.dataset.open = '1';
     form.hidden = false;
-    (form.elements.links.hidden ? form.elements.manuscriptId : form.elements.links).focus({ preventScroll: true });
+    (edit ? form.elements.links : $('input, textarea', form)).focus({ preventScroll: true });
   } else if (t.matches('[data-cancel-ids]')) {
     closeIds(t.closest('form'));
     render(false);
