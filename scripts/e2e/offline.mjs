@@ -1177,9 +1177,21 @@ try {
   await p.keyboard.press('Escape');
   assert.equal(await freq.getAttribute('aria-expanded'), 'false');
   assert.ok(await freq.evaluate((b) => document.activeElement === b));
+  const originalSize = p.viewportSize();
+  await p.setViewportSize({ width: 320, height: 760 });
   await freq.click();
-  await p.locator('#freq + .sel [data-v="60"]').click();
-  assert.equal(await p.inputValue('#freq'), '60');
+  const choices = p.locator('#freq + .sel [role=menuitemradio]');
+  const freqLabels = await p.locator('html').getAttribute('data-lang') === 'zh'
+    ? ['每 10 分钟', '每 30 分钟', '每 1 小时', '每 4 小时', '每 12 小时']
+    : ['Every 10 minutes', 'Every 30 minutes', 'Every hour', 'Every 4 hours', 'Every 12 hours'];
+  assert.deepEqual(await choices.allInnerTexts(), freqLabels);
+  assert.ok(await choices.evaluateAll((buttons) => buttons.every((b) =>
+    b.getBoundingClientRect().left >= 0 && b.getBoundingClientRect().right <= innerWidth && b.scrollWidth <= b.clientWidth)));
+  await p.locator('#freq + .sel [data-v="10"]').click();
+  assert.equal(await p.inputValue('#freq'), '10');
+  assert.equal(await freq.innerText(), freqLabels[0]);
+  assert.ok(await freq.locator('.sel-val').evaluate((el) => el.scrollWidth <= el.clientWidth), '窄屏分钟档文字完整');
+  await p.setViewportSize(originalSize);
   await p.waitForFunction(() => /^(已保存|Saved)$/.test(document.querySelector('#toast')?.innerText));
   await freq.click();
   await p.mouse.click(5, 5);
@@ -1191,6 +1203,9 @@ try {
   await freq.click();
   await p.locator('#freq + .sel [data-v="240"]').click();
   assert.equal(await p.inputValue('#freq'), '240');
+  // 切回小时档后移除重建的闹钟，和测试开头一样，后续场景只做手动查询。
+  await waitUntil(async () => (await sw.evaluate(() => chrome.alarms.get('tick')))?.periodInMinutes === 10, () => '未恢复小时档闹钟');
+  await sw.evaluate(() => chrome.alarms.clear('tick'));
   await p.press('#sendReport', 'Enter');
   const platform = p.locator('dialog [name=platform]');
   await platform.waitFor();

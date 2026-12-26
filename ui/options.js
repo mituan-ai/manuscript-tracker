@@ -1358,7 +1358,8 @@ async function onAccountClick(e) {
 
 // ───────── 设置 ─────────
 
-const freqLabel = (m) => L(`每 ${m / 60} 小时`, m === 60 ? 'Every hour' : `Every ${m / 60} hours`);
+const freqLabel = (m) => m < 60 ? L(`每 ${m} 分钟`, `Every ${m} minutes`)
+  : L(`每 ${m / 60} 小时`, m === 60 ? 'Every hour' : `Every ${m / 60} hours`);
 const IS_EDGE = /Edg\//.test(navigator.userAgent);
 
 function confirmRemoval(id, cred) {

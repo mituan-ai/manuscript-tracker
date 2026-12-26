@@ -230,7 +230,11 @@ export default {
         ctx.log(prefixB(page.journal, e.message), 'error');
       }
     }
-    for (const page of pages) await read(page);
+    for (const page of pages) {
+      // 同组还有网站查成功时，整组会按分钟档再查。上次过期的站点单独等一小时，避免反复开窗续登。
+      if (ctx.scheduled && ctx.settings.interval < 60 && page.status === 'expired' && Date.now() - page.lastRunAt < 3600000) continue;
+      await read(page);
+    }
     for (const { page, previous } of expired) {
       if (ctx.alive && !ctx.alive()) break;
       try {
@@ -251,7 +255,7 @@ export default {
     await ctx.updateState((st) => {
       const next = { ...(st.pages || {}) };
       for (const [site, { family, ...s }] of Object.entries(status))
-        if (next[site]) next[site] = { ...next[site], message: null, ...s, ...(family && !next[site].family && { family }) };
+        if (next[site]) next[site] = { ...next[site], message: null, lastRunAt: Date.now(), ...s, ...(family && !next[site].family && { family }) };
       return { ...st, pages: next };
     });
     return { items, warnings, checked: Object.values(status).some((s) => s.status === 'ok'), note: pages.length ? B(`${pages.length} 个网站`, `${pages.length} site${pages.length > 1 ? 's' : ''}`) : B('还没有添加网站', 'No sites added yet') };
