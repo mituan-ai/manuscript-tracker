@@ -20,7 +20,7 @@ export function bindRate(box) {
     box.hidden = !url;
     if (!url) return;
     const label = url === STORE_REVIEW.edge ? L('在 Edge 加载项商店评分', 'Rate on Edge Add-ons') : L('在 Chrome 应用商店评分', 'Rate on the Chrome Web Store');
-    setHtml(box, `<a href="${esc(url)}" target="_blank" rel="noopener" data-rate>${label}</a><button type="button" class="link" data-rate>${L('不再提示', 'Don’t ask again')}</button>`);
+    setHtml(box, `${L('评分能帮更多同行找到它，', 'Ratings help other researchers find it. ')}<a href="${esc(url)}" target="_blank" rel="noopener" data-rate>${label}</a><button type="button" class="link" data-rate>${L('不再提示', 'Don’t ask again')}</button>`);
     const day = new Date(now).toDateString();
     const days = state.rate?.days || [];
     if (!days.includes(day)) {
