@@ -66,6 +66,8 @@ p:last-child { margin-bottom: 0; }
 .hero { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 72px; align-items: center; padding-top: 88px; margin-bottom: 144px; }
 h1 { font: 600 clamp(44px, 5.4vw, 66px)/1.16 var(--display); letter-spacing: .01em; margin: 0 0 26px; }
 html[data-lang="en"] h1 { font-size: clamp(38px, 4.5vw, 56px); line-height: 1.1; letter-spacing: -.022em; }
+/* 中文标题两行各 9 字，按左栏宽度定字号，保证每行不折。 */
+@media (min-width: 981px) { html[data-lang="zh"] h1 { font-size: min(50px, calc((100vw - 136px) * .048)); } }
 .lead { font-size: 17.5px; color: var(--muted); max-width: 30em; }
 .lead b { color: var(--text); font-weight: 600; }
 .cta { display: flex; align-items: center; gap: 28px; flex-wrap: wrap; margin: 36px 0 22px; }
@@ -157,7 +159,6 @@ html[data-lang="en"] .mock-top .brand .product { font-size: 14px; }
 .pub-logo--mdpi svg { height: 48px; }
 .pub-logo--taylor-francis svg { height: 34px; }
 .pub-logo--acs svg { height: 32px; }
-.pub-logo--pnas svg { height: 36px; }
 .pub-logo--iop svg { height: 26px; }
 .pub-logo--aip svg { height: 38px; --logo-ink: var(--text); } /* 原图为白色 */
 .pub-logo--aps svg { height: 48px; }
@@ -165,9 +166,12 @@ html[data-lang="en"] .mock-top .brand .product { font-size: 14px; }
 .pub-logo--oxford svg { height: 40px; }
 .pub-logo--cambridge svg { height: 33px; }
 .pub-logo--ifac svg { height: 48px; }
-.pub--cnki { grid-column: 1 / -1; }
-.pub--cnki .pub-logo { gap: 12px; font-size: 22px; }
-.pub--cnki small { font: 600 13.5px/1.4 var(--sans); color: var(--muted); }
+.pub--zh .pub-logo { font-size: 22px; }
+.zlist { margin: 0; }
+.zlist dt { display: flex; align-items: baseline; gap: 8px; font: 600 15.5px/1.55 var(--display); }
+.zlist dt + dd { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.5; }
+.zlist dd + dt { margin-top: 7px; }
+.zlist small { font: 500 12.5px/1 var(--sans); color: var(--muted); }
 :root[data-theme="dark"] #support { --logo-ink: var(--text); --logo-paper: var(--bg); --logo-filter: invert(1) hue-rotate(180deg) brightness(1.5); --duke-overlay: ""; --duke-crop: inset(0 0 50%); }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) #support { --logo-ink: var(--text); --logo-paper: var(--bg); --logo-filter: invert(1) hue-rotate(180deg) brightness(1.5); --duke-overlay: ""; --duke-crop: inset(0 0 50%); }
@@ -175,18 +179,8 @@ html[data-lang="en"] .mock-top .brand .product { font-size: 14px; }
 .jlist { list-style: none; margin: 0; padding: 0; font: 600 15.5px/1.55 var(--serif); overflow-wrap: anywhere; text-wrap: balance; }
 .jlist li { padding-left: .8em; text-indent: -.8em; }
 .jlist li + li { margin-top: 5px; }
-.pub--cnki .jlist { display: grid; row-gap: 5px; }
-.pub--cnki li + li { margin-top: 0; }
-/* 最后一张卡单独占一行，宽屏时标题和三本期刊对齐上方四列。 */
-@media (min-width: 1161px) {
-  .pub--cnki { display: grid; grid-template-columns: subgrid; align-items: center; }
-  .pub--cnki .pub-logo { margin: 0; }
-  .pub--cnki .jlist { grid-template-columns: subgrid; grid-column: span 3; align-items: center; }
-  .pub--cnki li { margin-inline-start: 16px; }
-}
-/* 每格占两列，末行少一格时留出左右各半格。 */
-.pub-marks { display: grid; grid-template-columns: repeat(14, minmax(0, 1fr)); list-style: none; margin: 0; padding: 0; border-bottom: 1px solid var(--line-strong); }
-.pub-marks li { grid-column: span 2; height: 72px; display: flex; align-items: center; justify-content: center; font: 600 22px/1 var(--display); }
+.pub-marks { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); list-style: none; margin: 0; padding: 0; border-bottom: 1px solid var(--line-strong); }
+.pub-marks li { height: 72px; display: flex; align-items: center; justify-content: center; text-align: center; font: 600 22px/1 var(--display); }
 .pub-marks svg, .pub-marks img { width: auto; max-width: 86%; object-fit: contain; }
 .pub-marks svg { height: 30px; }
 .pub-marks svg[aria-label="AMS"] { height: 45px; }
@@ -194,20 +188,22 @@ html[data-lang="en"] .mock-top .brand .product { font-size: 14px; }
 .pub-marks svg[aria-label="ASM"], .pub-marks svg[aria-label="A&A"] { height: 34px; }
 .pub-marks .gsa { gap: 6px; font-size: 25px; }
 .pub-marks .gsa svg { height: 32px; }
-.pub-marks img[alt="EasyChair"], .pub-marks img[alt="SciELO"] { filter: var(--logo-filter, none); }
+.pub-marks svg[aria-label="PNAS"] { height: 28px; }
+.pub-marks svg[aria-label="Optica"] { height: 22px; }
+.pub-marks .ieee-cc { font-size: 17px; }
+.pub-marks img[alt="EasyChair"], .pub-marks img[alt="SciELO"], .pub-marks img[alt="JCI"], .pub-marks img[alt="Dove Medical Press"],
+.pub-marks img[alt="Editorial System"] { filter: var(--logo-filter, none); }
 /* Duke 上半部为黑底白字，深色主题只反相下半部的白底黑字。 */
 .duke { position: relative; width: min(86%, 90px); }
 .duke img { display: block; width: 100%; max-width: none; clip-path: var(--duke-crop, none); }
 .duke::after { content: var(--duke-overlay, none); position: absolute; inset: 0; background: url("img/publishers/duke.png") center / contain no-repeat; clip-path: inset(55% 3% 5% 27%); filter: invert(1); mix-blend-mode: screen; }
-@media (min-width: 981px) {
-  .pub-marks li:nth-child(8) { grid-column: 2 / span 2; }
+@media (max-width: 760px) {
+  .pub-marks { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
-@media (min-width: 641px) and (max-width: 980px) {
-  .pub-marks { grid-template-columns: repeat(10, minmax(0, 1fr)); }
-  .pub-marks li:nth-child(11) { grid-column: 3 / span 2; }
-}
-.ask-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; margin-top: 24px; }
-.ask-row p { margin: 0 auto 0 0; }
+.support-note { margin-top: 20px; color: var(--muted); font-size: 15px; }
+.support-note p { margin: 0; }
+.support-note p + p { margin-top: 4px; }
+.tiers span span { display: inline-block; margin-right: 2em; }
 
 /* 每组两侧各留半个间距，移动一组的宽度后与起点重合。 */
 .logoband { margin-top: -88px; margin-bottom: 132px; overflow: hidden;
@@ -239,6 +235,8 @@ html[data-lang="en"] .mock-top .brand .product { font-size: 14px; }
 .logos img[src$="inderscience.svg"] { height: .65em; }
 .logos img[src$="easychair.png"], .logos img[src$="duke.png"] { height: 1.85em; }
 .logos img[src$="scielo.png"] { height: 1.9em; }
+.logos img[src$="optica.svg"] { height: .8em; }
+.logos img[src$="jci.png"], .logos img[src$="dove.png"], .logos img[src$="editorial-system.png"] { height: 1.3em; }
 :root[data-theme="dark"] .logoband { --invert: 1; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .logoband { --invert: 1; } }
 .addr { font-size: 14px; color: var(--text); user-select: all; }
@@ -393,10 +391,6 @@ footer { display: block; border-top: 1px solid var(--line); padding: 28px 0 40px
   .links { display: none; }
   .navin .tools { margin-left: auto; }
 }
-@media (max-width: 760px) {
-  .ask-row { column-gap: 12px; font-size: 14px; }
-  .ask-row .btn { padding-inline: 10px; }
-}
 @media (max-width: 640px) {
   .wrap { padding-left: 16px; padding-right: 16px; }
   .hero { padding-top: 32px; gap: 40px; margin-bottom: 88px; }
@@ -404,11 +398,10 @@ footer { display: block; border-top: 1px solid var(--line); padding: 28px 0 40px
   .pubs { grid-template-columns: minmax(0, 1fr); }
   .pub { padding: 18px 0; }
   .pub-logo { margin-bottom: 8px; }
-  .pub-marks { grid-template-columns: repeat(6, minmax(0, 1fr)); }
   .pub-marks li { height: 64px; }
-  .pub-marks li:nth-child(10), .pub-marks li:nth-child(12) { grid-column: 2 / span 2; }
-  .ask-row p { width: 100%; }
+  .support-note { font-size: 14px; }
   h1, html[data-lang="en"] h1 { font-size: 38px; }
+  html[data-lang="zh"] h1 { font-size: min(38px, calc((100vw - 32px) / 9.3)); }
   h2 { font-size: 27px; }
   .lead { font-size: 16.5px; }
   .sec { margin-bottom: 72px; }

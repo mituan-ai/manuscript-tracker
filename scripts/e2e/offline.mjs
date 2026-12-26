@@ -2903,18 +2903,26 @@ try {
   await home.goto('https://site.test/index.html');
   await home.evaluate(() => document.fonts.ready);
   const band = home.locator('.logos');
-  assert.equal(await home.locator('.pubs .pub:not(.pub--cnki)').count(), 20);
-  const cnki = home.locator('.pubs .pub--cnki');
-  assert.equal(await cnki.count(), 1);
+  // 19 张出版社卡加 1 张「中文期刊」卡，4 列、2 列都正好排满；知网和 SciCloud 标测试中，玛格泰克不标
+  assert.equal(await home.locator('.pubs .pub:not(.pub--zh)').count(), 19);
+  const zh = home.locator('.pubs .pub--zh');
+  assert.equal(await zh.count(), 1);
   for (const [lang, label] of [['zh', '测试中'], ['en', 'In testing']]) {
     await home.evaluate((lang) => { document.documentElement.dataset.lang = lang; }, lang);
-    assert.ok((await cnki.locator('h3').innerText()).includes(label));
-    assert.equal(await cnki.locator('li:visible').count(), 3);
-    assert.doesNotMatch(await home.locator('.ask-row').innerText(), /知网|CNKI/);
+    const platforms = await zh.locator('dt').evaluateAll((dts) => dts.map((dt) => dt.innerText));
+    assert.equal(platforms.length, 3);
+    assert.deepEqual(platforms.map((t) => t.includes(label)), [false, true, true]);
+    assert.equal(await zh.locator('dd').count(), 3);
+    const note = await home.locator('.support-note').innerText();
+    assert.match(note, /IEICE/);
+    assert.match(note, /mituan@eonmaze\.com/);
+    assert.doesNotMatch(note, /知网|CNKI|玛格泰克|Magtech/);
   }
+  assert.equal(await home.locator('#support a.btn, #support a[href="#feedback"]').count(), 0);
+  assert.equal(await home.locator('.pub-marks > li').count(), 21);
   const sources = await home.locator('#support img, #support use').evaluateAll((els) =>
     els.map((el) => el.getAttribute('src') || el.getAttribute('href').split('#')[0]).sort());
-  assert.equal(sources.length, 32);
+  assert.equal(sources.length, 36);
   assert.equal(await band.locator('.logo-set').count(), 2);
   assert.equal(await band.locator('.logo-set').last().getAttribute('aria-hidden'), 'true');
   for (const group of await band.locator('.logo-set').all()) {
@@ -2929,15 +2937,16 @@ try {
         range.selectNodeContents(li);
         return range.getClientRects().length;
       });
-      // 知网卡片宽屏时三刊横排，按最高的一列算行数；单独占一行时不影响同行卡片的高度，不限行数。
-      const card = ul.closest('.pub');
-      const cnki = card.matches('.pub--cnki');
-      const row = cnki && new Set([...ul.children].filter((li) => li.offsetParent).map((li) => li.offsetLeft)).size > 1;
-      const alone = cnki && ![...document.querySelectorAll('.pubs .pub')].some((p) => p !== card && p.offsetTop === card.offsetTop);
-      const lines = row ? Math.max(...counts) : counts.reduce((a, b) => a + b, 0);
-      return { lines, max: alone && !row ? Infinity : 4, titles: ul.innerText };
+      return { lines: counts.reduce((a, b) => a + b, 0), max: 4, titles: ul.innerText };
     }));
-    assert.equal(lists.length, 21);
+    // 卡片网格和标识格都排满，末行没有空位
+    const grid = await home.evaluate(() => [...document.querySelectorAll('.pubs, .pub-marks')].map((g) => {
+      const tops = [...g.children].map((c) => c.offsetTop);
+      const perRow = tops.filter((t) => t === tops[0]).length;
+      return { cls: g.className, n: g.children.length, perRow };
+    }));
+    for (const { cls, n, perRow } of grid) assert.equal(n % perRow, 0, `${width}px 下 ${cls} 每行 ${perRow} 个，共 ${n} 个`);
+    assert.equal(lists.length, 19);
     for (const { lines, max, titles } of lists) assert.ok(lines > 0 && lines <= max, `${width}px 下共 ${lines} 行：\n${titles}`);
     assert.ok(await home.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth));
     assert.ok(await band.evaluate((el) => [...el.querySelectorAll('img')].every((img) => img.offsetHeight <= el.offsetHeight &&
@@ -2949,7 +2958,7 @@ try {
   await home.emulateMedia({ reducedMotion: 'reduce' });
   assert.equal(await band.evaluate((el) => el.getAnimations().length), 0);
   await home.close();
-  console.log('✓ 官网标识带单行滚动、悬停暂停和减少动效，21 格刊名不超过四行，知网卡片双语各显示 3 刊并标注测试中');
+  console.log('✓ 官网标识带单行滚动、悬停暂停和减少动效，19 张卡刊名不超过四行，卡片和标识各断点排满，中文期刊卡双语标注测试中，申请新网站不再是按钮');
 } finally {
   await ctx?.close();
   rmSync(extension, { recursive: true, force: true });
