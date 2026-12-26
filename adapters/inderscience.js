@@ -1,4 +1,4 @@
-// 正式投稿在独立的作者列表中。后台会话失效时，改用登录窗口里的同源请求。
+// 正式投稿在独立的作者列表中。后台会话失效时，改用登录标签页里的同源请求。
 import { INDERSCIENCE, SESSION_SITES, requireAccess } from '../lib/hosts.js';
 import { authRejected, needHuman, parseError } from '../lib/errors.js';
 import { throwIfDown } from '../lib/http.js';
@@ -8,7 +8,7 @@ import { B } from '../lib/i18n.js';
 const LIST = INDERSCIENCE + '/track/index.php?mode=c';
 const verify = () => needHuman(B('请在 Inderscience 完成人机验证', 'Complete verification on Inderscience'));
 
-async function inWindow(tabId, url) {
+async function inTab(tabId, url) {
   let timer;
   const timeout = new Promise((_, reject) => {
     timer = setTimeout(() => reject(new Error(B('读取 Inderscience 页面超时', 'Inderscience page timed out'))), 25000);
@@ -30,7 +30,7 @@ async function rememberFailure(ctx, text, reason) {
 }
 
 async function read(ctx, get, origin, detail) {
-  // 列表和补读的详情都要与登录窗口同源，入库链接仍用 www。
+  // 列表和补读的详情都要与登录标签页同源，入库链接仍用 www。
   const url = (detail || LIST).replace(INDERSCIENCE, origin);
   const res = await get(url).catch((e) => {
     if (e.code === 'blocked') throw verify();
@@ -109,7 +109,7 @@ export default {
             return result;
           }
           const origin = new URL(w.page.url).origin;
-          return await submissions(ctx, (url) => ctx.request(() => inWindow(w.tabId, url)), origin) || SIGN_IN_FAILED;
+          return await submissions(ctx, (url) => ctx.request(() => inTab(w.tabId, url)), origin) || SIGN_IN_FAILED;
         } catch (e) {
           if (e.code === 'need-human') e.keep = true;
           throw e;

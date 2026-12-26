@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 
-// 一次性浏览器的网络已禁用。窗口、框架、消息来源、账号库和页面注入走正式路径。
+// 一次性浏览器的网络已禁用。标签页、框架、消息来源、账号库和页面注入走正式路径。
 export async function classicEm({ ctx, sw, p, open, send, waitUntil, idle }) {
   const origin = 'https://www.editorialmanager.com/';
   const login = origin + 'local/login.asp';
@@ -12,7 +12,7 @@ export async function classicEm({ ctx, sw, p, open, send, waitUntil, idle }) {
     '<input type="button" name="authorLogin" value="Author Login"></form>';
   await sw.evaluate(({ origin, form, menu }) => {
     const old = globalThis.fetch;
-    globalThis.classic = { windows: [], old, active: false };
+    globalThis.classic = { tabs: [], old, active: false };
     globalThis.fetch = async (url, opts) => {
       if (!url.startsWith(origin)) return old(url, opts);
       const text = url.endsWith('login.asp') ? form.replace('False', url.includes('/shared/') ? 'True' : 'False') :
@@ -21,9 +21,9 @@ export async function classicEm({ ctx, sw, p, open, send, waitUntil, idle }) {
         '<iframe id="content"></iframe>';
       return Object.defineProperty(new Response(text), 'url', { value: url });
     };
-    classic.create = chrome.windows.create.bind(chrome.windows);
-    chrome.windows.create = (opts) => {
-      classic.windows.push(opts.state);
+    classic.create = chrome.tabs.create.bind(chrome.tabs);
+    chrome.tabs.create = (opts) => {
+      classic.tabs.push(opts.active);
       return classic.create(opts);
     };
   }, { origin, form, menu });
@@ -100,7 +100,7 @@ export async function classicEm({ ctx, sw, p, open, send, waitUntil, idle }) {
   await refresh('wrong');
   await refresh('wrong');
   assert.deepEqual(attempts, ['success', 'wrong']);
-  assert.deepEqual(await sw.evaluate(() => classic.windows), Array(3).fill('minimized'));
+  assert.deepEqual(await sw.evaluate(() => classic.tabs), Array(3).fill(false));
   assert.doesNotMatch(JSON.stringify(await sw.evaluate(() => chrome.storage.local.get(null))), /private-pass|sample@example.invalid/);
   assert.ok(!ctx.pages().some((page) => page.url().startsWith(origin)));
   await open('accounts/other-publishers');
@@ -159,7 +159,7 @@ export async function classicEm({ ctx, sw, p, open, send, waitUntil, idle }) {
   await send('webRemove', { site: 'editorialmanager.com/local' });
   assert.equal(await account(), undefined);
 
-  // 统一登录时未保存密码也先借登录，确实看到表单就关窗。
+  // 统一登录时未保存密码也先借登录，确实看到表单就关闭标签页。
   const shared = origin + 'shared/AuthorMainMenu.aspx';
   const id = 'https://id.editorialmanager.com/**';
   let useForm = false;
@@ -181,7 +181,7 @@ export async function classicEm({ ctx, sw, p, open, send, waitUntil, idle }) {
   assert.equal(state.items['web:editorialmanager.com/shared:E-5'].owners[0].shortName, 'sample');
   assert.equal(state.sessions.emsubmit, null);
   assert.deepEqual(Object.keys(state.creds.creds), ['emsubmit']);
-  // 新填账号排第一，但页面只接受上次登录的账号。过期后必须把后者送进真实的登录窗口。
+  // 新填账号排第一，但页面只接受上次登录的账号。过期后必须把后者送进真实的登录标签页。
   await send('saveCred', { id: 'emsubmit', emSite: 'editorialmanager.com/shared', username: 'other@example.invalid', password: 'other-offline' });
   await idle(13000);
   const added = (await send('state')).creds.creds.emsubmit;
@@ -192,7 +192,7 @@ export async function classicEm({ ctx, sw, p, open, send, waitUntil, idle }) {
   assert.deepEqual(renewed.items['web:editorialmanager.com/shared:E-5'].owners.map((o) => o.shortName), ['sample']);
   await send('deleteCred', { id: 'emsubmit', accountId: added.accountId, savedAt: added.savedAt });
   await idle();
-  console.log('✓ 经典 EM 统一登录保存两个账号，只读当前登录，过期后窗口仍用上次登录的账号');
+  console.log('✓ 经典 EM 统一登录保存两个账号，只读当前登录，过期后标签页仍用上次登录的账号');
   await send('webRemove', { site: 'editorialmanager.com/shared' });
   assert.ok((await send('state')).creds.creds.emsubmit);
   await send('deleteCred', { id: 'emsubmit' });
@@ -201,7 +201,7 @@ export async function classicEm({ ctx, sw, p, open, send, waitUntil, idle }) {
   await ctx.unroute(origin + '**', routePage);
   await sw.evaluate(async () => {
     globalThis.fetch = classic.old;
-    chrome.windows.create = classic.create;
+    chrome.tabs.create = classic.create;
     await chrome.alarms.clear('soon:web');
   });
   await open('settings');

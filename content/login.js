@@ -1,10 +1,10 @@
 // mituan 投稿追踪 · 页面脚本（运行在各平台的网页里）
-// 1. 工作窗口（扩展自己打开的最小化窗口）：自动填表登录，上报页面，代发同源请求。
+// 1. 工作标签页（扩展在后台打开）：自动填表登录，上报页面，代发同源请求。
 //    Wiley（wiley.scienceconnect.io）、MDPI（auth.mdpi.com，允许访问后动态注入）、Springer Nature（idp*.springernature.com）只填登录表单；
 //    eJournalPress 期刊网站还要上报页面、代发请求（SIAM 被 Cloudflare 拦后台请求时用）。
 //    用 ORCID 登录时（SIAM、MDPI、Springer Nature、Wiley、T&F）：在平台登录页点「用 ORCID 登录」，在 orcid.org（允许访问后动态注入）填 ORCID 账号。
 // 2. 你自己的标签页：你手动登录时记下账号（可在追踪面板的设置页关闭）；ScholarOne 页面上顺手记下表单令牌。
-// 账号密码只有在后台确认"这是扩展开的工作窗口、域名匹配"之后才会下发到这里。
+// 账号密码只有在后台确认"这是扩展开的工作标签页、域名匹配"之后才会下发到这里。
 
 (() => {
   // 安装或更新扩展时会补注入到已打开的标签页：已有一份还活着就不重复运行。
@@ -36,7 +36,7 @@
   // 统一登录的期刊和回跳地址由后台从消息来源再次核对。
   const emIdentityPage = pageUrl.origin === 'https://id.editorialmanager.com' &&
     pageUrl.searchParams.get('redirectUrl')?.startsWith(emOrigin + '/');
-  // 与 lib/hosts.js 的 ejpConnectHost 保持一致。CONNECT 只在 eJP 工作窗口中按需注入。
+  // 与 lib/hosts.js 的 ejpConnectHost 保持一致。CONNECT 只在 eJP 工作标签页中按需注入。
   const isConnect = pageUrl.protocol === 'https:' && !pageUrl.port && !pageUrl.username && !pageUrl.password &&
     /^(?!(?:wiley|ieee-rex)\.)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.scienceconnect\.io$/.test(host) && /^\/login(?:\/|$)/.test(pageUrl.pathname);
   const isEjp = pageUrl.protocol === 'https:' && !pageUrl.port && !pageUrl.username && !pageUrl.password &&
@@ -81,10 +81,10 @@
   let role = 'normal';
   let capture = false;
 
-  // ───────── 代发同源请求（仅工作窗口） ─────────
+  // ───────── 代发同源请求（仅工作标签页） ─────────
   chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     if (msg?.type === 'tracker:captureSetting') capture = msg.enabled;
-    // 工作窗口：交回这个页面（SIAM 读稿件时，窗口逐页打开，见 lib/worker.js 的 readViaTab）
+    // 工作标签页：交回当前页面（SIAM 读稿件时，标签页逐页打开，见 lib/worker.js 的 readViaTab）
     if (msg?.type === 'tracker:html' && sender.id === chrome.runtime.id && role === 'worker') {
       sendResponse({ url: location.href, html: document.documentElement.outerHTML });
       return false;
@@ -133,7 +133,7 @@
     return { kind, roleId };
   }
 
-  // ───────── 工作窗口：自动登录 ─────────
+  // ───────── 工作标签页：自动登录 ─────────
   async function workerScholarOne(info) {
     const s1 = s1Info();
     if (s1.kind === 'menu' || s1.kind === 'dashboard') {
@@ -160,7 +160,7 @@
       const report = (kind) => send({ type: 'tracker:page', page: { kind, url: location.href } });
       const challenge = 'input[name*=captcha i], iframe[src*=captcha i], #captcha-container, #challenge-form, .cf-turnstile, input[autocomplete=one-time-code]';
       for (let i = 0; i < 60 && alive(); i++) {
-        // 注册页和登录表单常带 reCAPTCHA：先认登录页，没登录就不留窗口
+        // 注册页和登录表单常带 reCAPTCHA：先认登录页，没登录就不留标签页
         if ($('a.ca-signin-link') || (shown($(IEEE_USER)) && shown($(IEEE_PASS)))) return report('login');
         if ([...document.querySelectorAll(challenge)].some(shown)) return report('verification');
         if (platform === 'rex') return report('other');
@@ -196,7 +196,7 @@
   }
 
   // ───────── 登录表单：Wiley、MDPI、AIP、Springer Nature ─────────
-  // 工作窗口里自动填，你自己的标签页里记下你填的。Wiley、Springer Nature 是两步：先填邮箱点「继续」，再出现密码框
+  // 工作标签页里自动填，你自己的标签页里记下你填的。Wiley、Springer Nature 是两步：先填邮箱点「继续」，再出现密码框
   // （Wiley 是单页应用，同一页面里变；Springer Nature 跳到下一页）。spa：表单可能稍后才出现，要轮询。
   // orcid：登录页上「用 ORCID 登录」的入口（2026-12 实测；SIAM 的在期刊登录页上）。ORCID 自己的登录页（orcid.org）也是单页应用。
   const connectForm = { user: '#email-input, input[name=email]', pass: 'input[type=password]', submit: '#sign-in-btn, button[type=submit]', spa: true };
@@ -556,7 +556,7 @@
         setValue(user, info.username);
         setValue(pass, info.password);
         // Turnstile 可能延迟渲染，也可能显示后自动放行。以表单字段为准，
-        // 用实际时间限制等待，避免最小化窗口中的定时器被降频后等得过久。
+        // 用实际时间限制等待，避免后台标签页中的定时器被降频后等得过久。
         const deadline = Date.now() + 10000;
         await wait(400);
         while (alive() && Date.now() < deadline) {
@@ -594,7 +594,7 @@
     if (ejpChallenge) return report('between');
     if (f.worker) return f.worker(info, f);
     if (f.beforeLogin && !f.beforeLogin(info, report)) return;
-    // 这次用 ORCID 登录：点一次「用 ORCID 登录」（每个窗口只点一次，绕回来时不再点，免得来回跳）
+    // 这次用 ORCID 登录：点一次「用 ORCID 登录」（每个标签页只点一次，绕回来时不再点，免得来回跳）
     if (info.via === 'orcid' && f.orcid && !sessionStorage.getItem('tracker-orcid-entry')) {
       // 单页应用（Wiley、T&F）的入口稍后才出现，要等；普通页面看一次（已登录的页面上没有入口，马上往下报告）
       for (let i = 0; i < (f.spa ? 30 : 1) && alive(); i++) {
@@ -690,8 +690,8 @@
     }
   }
 
-  // ───────── 工作窗口：orcid.org ─────────
-  // 登录页填 ORCID 账号。T&F、Frontiers 和 NESTOR 的授权由用户确认，其他平台只在这个窗口里是扩展刚用你的 ORCID 账号登上的时候点：
+  // ───────── 工作标签页：orcid.org ─────────
+  // 登录页填 ORCID 账号。T&F、Frontiers 和 NESTOR 的授权由用户确认，其他平台只在这个标签页里是扩展刚用你的 ORCID 账号登上的时候点：
   // 借浏览器里现成的登录时，登着的可能是别人的 ORCID，留给你。要两步验证、要你授权时报告后停下，由后台处理。
   async function workerOrcid(info) {
     const f = FORMS.orcid;
@@ -706,7 +706,7 @@
       await send({ type: 'tracker:page', page: { kind, url: location.href } });
       if (kind === 'two-factor' || kind === 'consent') return;
       if (allow) {
-        // 只点一次：点过还停在这里就等超时，窗口留给你
+        // 只点一次：点过还停在这里就等超时，标签页留给你
         if (!sessionStorage.getItem(AUTHORIZED)) {
           sessionStorage.setItem(AUTHORIZED, '1');
           await wait(400);

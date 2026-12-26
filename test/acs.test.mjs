@@ -3,14 +3,14 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { parseHTML } from 'linkedom';
-import './fake.mjs';
+import { mockWorkerTab } from './fake.mjs';
 import acs, { readAcsDashboard } from '../adapters/acs.js';
 import { connectionOrigins, platformOrigins, SESSION_SITES, sessionSiteOf, s1SiteOf, UNSUPPORTED_SITES } from '../lib/hosts.js';
 import { NATIVE_HOSTS } from '../lib/scan.js';
 import { credentialOriginOk } from '../lib/http.js';
 import { cleanVault } from '../lib/backup.js';
 import { stageOf } from '../lib/normalize.js';
-import { onWorkerAttempt, onWorkerPage, signInWindow, isWorkerTab } from '../lib/worker.js';
+import { onWorkerAttempt, onWorkerPage, signInTab, isWorkerTab } from '../lib/worker.js';
 
 const dashboard = 'https://publish.acs.org/app/dashboard';
 const login = 'https://login.acs.org/u/login?state=demo';
@@ -239,7 +239,23 @@ test('ACS 只在用户接口确认成功后记住账号，缺会话号及过期�
   assert.equal(calls.length, 1);
 });
 
-test('ACS 区分登录页、会话失效、超时和接口失败，同一窗口只发起一次续登', async (t) => {
+test('ACS 看板每秒只检查一次，截止前补齐的会话仍能确认', async () => {
+  const document = { cookie: '' };
+  let now = 0;
+  const result = await runInNewContext('(' + readAcsDashboard + ')(true)', {
+    document, location: new URL(dashboard), URLSearchParams, AbortSignal,
+    Date: { now: () => now }, fetch: async () => Response.json({ value: 'demo-user' }),
+    setTimeout(fn, ms) {
+      now += Math.max(1000, ms);
+      if (now >= 14900) document.cookie = cookie;
+      fn();
+    },
+  });
+  assert.equal(result.kind, 'signed-in');
+  assert.equal(now, 15000);
+});
+
+test('ACS 区分登录页、会话失效、超时和接口失败，同一标签页只发起一次续登', async (t) => {
   const ctx = { alive: () => true, log() {}, signIn: async (opts) => {
     assert.equal(opts.credId, 'acs');
     assert.ok(opts.atLogin({ url: login }));
@@ -274,7 +290,7 @@ test('ACS 区分登录页、会话失效、超时和接口失败，同一窗口�
 });
 
 const loginScript = readFileSync(new URL('../content/login.js', import.meta.url), 'utf8');
-async function form(info, extra = '', afterClick = '', attempt = () => true) {
+async function form(info, extra = '', afterClick = '', attempt = () => true, tick) {
   const { document, Event } = parseHTML('<html><body><form><input id="username"><input id="password" type="password">' +
     extra + '<button type="submit" name="action" id="signin" value="default">Sign in</button></form></body></html>');
   const window = {};
@@ -302,7 +318,11 @@ async function form(info, extra = '', afterClick = '', attempt = () => true) {
   });
   let now = 0;
   runInNewContext(loginScript, { chrome: { runtime }, window, document, location: new URL(login), URL, Event,
-    Date: { now: () => now }, setTimeout: (fn, ms) => { now += ms; fn(); } });
+    Date: { now: () => now }, setTimeout: (fn, ms) => {
+      now += tick ? Math.max(ms, 1000) : ms;
+      tick?.(now, document);
+      fn();
+    } });
   await new Promise(setImmediate);
   return { document, messages };
 }
@@ -321,6 +341,19 @@ test('ACS ID 可记住手动提交', async () => {
 const worker = { role: 'worker', platform: 'acs', ...account };
 const risk = '<div data-captcha-provider="auth0_v2"><input name="captcha" type="hidden"><div class="cf-turnstile"></div></div>';
 const decoy = '<button type="submit" name="action" value="default" aria-hidden="true" tabindex="-1" id="decoy"></button>';
+
+test('ACS 验证每秒只检查一次，10 秒内自动放行则提交，否则按时交接', async () => {
+  for (const passed of [false, true]) {
+    let elapsed;
+    const { messages } = await form(worker, risk + '<div class="cf-turnstile"><iframe></iframe></div>', '', undefined, (now, doc) => {
+      elapsed = now;
+      if (passed && now >= 9000) doc.querySelector('[name=captcha]').value = 'passed';
+    });
+    assert.equal(messages.filter((m) => m.type === 'click').length, passed ? 1 : 0);
+    assert.equal(messages.some((m) => m.page?.kind === 'verification'), !passed);
+    if (!passed) assert.equal(elapsed, 10000);
+  }
+});
 
 test('ACS ID 的 auth0_v2 隐藏字段不阻止提交，跳过第一个诱饵按钮', async () => {
   const { document, messages } = await form(worker, risk + decoy);
@@ -362,29 +395,25 @@ test('ACS ID 填表时已有可见的 Auth0 验证控件，填好后直接交给
 
 test('ACS ID 提交后页面提示账号密码不正确，走密码被拒流程且不重复提交', async (t) => {
   let closed = false;
-  chrome.windows = { create: async () => ({ id: 12, tabs: [{ id: 13 }] }), remove: async () => { closed = true; } };
-  chrome.tabs = { get: async () => {
+  mockWorkerTab(t, 13, { remove: async () => { closed = true; }, get: async () => {
     const { messages } = await form(worker, risk + decoy, '<p>Incorrect user name or password</p>', (msg) => onWorkerAttempt(13, msg));
     assert.equal(messages.filter((m) => m.type === 'click').length, 1);
     return { url: login, status: 'complete' };
-  } };
-  t.after(() => { delete chrome.windows; delete chrome.tabs; });
+  } });
   const ctx = { platform: 'acs', getCred: async () => account, log() {} };
-  await assert.rejects(acs.run({ ...ctx, signIn: (opts) => signInWindow(ctx, opts) }), { code: 'auth-rejected', message: /Incorrect user name or password/ });
+  await assert.rejects(acs.run({ ...ctx, signIn: (opts) => signInTab(ctx, opts) }), { code: 'auth-rejected', message: /Incorrect user name or password/ });
   assert.ok(closed);
   assert.ok(!isWorkerTab(13));
 });
 
-test('ACS 人机验证把窗口留给用户，不重复提交', async (t) => {
-  chrome.windows = { create: async () => ({ id: 10, tabs: [{ id: 11 }] }), remove: () => assert.fail('验证窗口不应关闭') };
-  chrome.tabs = { get: async () => {
+test('ACS 人机验证把标签页留给用户，不重复提交', async (t) => {
+  mockWorkerTab(t, 11, { remove: () => assert.fail('验证标签页不应关闭'), get: async () => {
     assert.ok(onWorkerAttempt(11));
     assert.ok(!onWorkerAttempt(11));
     onWorkerPage(11, { kind: 'verification' });
     return { url: login, status: 'complete' };
-  } };
-  t.after(() => { delete chrome.windows; delete chrome.tabs; });
+  } });
   const ctx = { platform: 'acs', getCred: async () => account, log() {} };
-  await assert.rejects(acs.run({ ...ctx, signIn: (opts) => signInWindow(ctx, opts) }), { code: 'need-human', windowId: 10, keep: true, message: /完成验证/ });
+  await assert.rejects(acs.run({ ...ctx, signIn: (opts) => signInTab(ctx, opts) }), { code: 'need-human', tabId: 11, keep: true, message: /完成验证/ });
   assert.ok(!isWorkerTab(11));
 });

@@ -1,5 +1,5 @@
 // IEEE Author Portal（ReX）。按作者分页读取 IEEE 稿件的粗粒度状态，并用来自动发现 ScholarOne 站点。
-// 会话靠 Cookie（"记住我" 30 天）；失效时在最小化窗口里走 ieee.org 统一登录（有 AWS WAF，只能用真实页面）。
+// 会话靠 Cookie（"记住我" 30 天）；失效时在后台标签页里走 ieee.org 统一登录（有 AWS WAF，只能用真实页面）。
 
 import { loginOwner, rexOwner } from '../lib/accounts.js';
 import { renewalCredential, confirmedLogin } from '../lib/rotation.js';
@@ -37,10 +37,10 @@ const DRAFT = /draft|awaiting[ _-]*submission|not[ _-]*(yet[ _-]*)?submitted|inc
 async function readPage(fetcher, page) {
   const r = await fetcher(searchUrl(page), { headers: { Accept: 'application/json' } });
   if (r.status === 401 || r.status === 403) return null;
-  // 服务器出错或维护时不是"没登录"，不要因此打开登录窗口
+  // 服务器出错或维护时不是"没登录"，不要因此打开登录标签页
   throwIfDown(r, 'IEEE Author Portal');
   if (!/json/i.test(r.contentType || '')) return null; // 被重定向到登录页
-  // 返回了 JSON 却不是稿件列表：接口变了，不是没登录（不要因此开登录窗口、记成未配置）
+  // 返回了 JSON 却不是稿件列表：接口变了，不是没登录（不要因此开登录标签页、记成未配置）
   let j = null;
   try {
     j = JSON.parse(r.text);
@@ -66,7 +66,7 @@ export async function currentOwner(fetcher, login) {
   }
 }
 
-// 在同一个会话里翻完页，前后核对账号，避免翻页时换了登录。经登录窗口代发时，返回后窗口就会关闭。
+// 在同一个会话里翻完页，前后核对账号，避免翻页时换了登录。经登录标签页代发时，返回后标签页就会关闭。
 async function search(fetcher) {
   const owner = await currentOwner(fetcher);
   const data = await searchPages(fetcher);

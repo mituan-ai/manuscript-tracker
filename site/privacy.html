@@ -85,8 +85,8 @@
   <ul>
     <li data-l="zh">安装时申请常用投稿系统的网站权限。其他网站的 HTTP 和 HTTPS 访问权限是可选的。连接平台、保存账号或添加稿件时，扩展只申请访问所需的投稿、登录和查询网站。例如，SPIE 需要访问 authorhub.spie.org 和 oauth.spie.org，IEICE 需要访问 review.ieice.org。通过通用识别添加的网站，允许访问后才能后台更新。已断开的平台不会自动重连。</li>
     <li data-l="en">The extension requests access to common submission systems at installation. HTTP and HTTPS access to other sites is optional. When you connect a platform, save an account or add a manuscript, the extension requests access only to the submission, sign-in and status sites it needs. For example, SPIE requires access to authorhub.spie.org and oauth.spie.org, and IEICE requires access to review.ieice.org. Sites added through generic detection need permission for background updates. Disconnected platforms stay disconnected.</li>
-    <li data-l="zh">登录过期时，扩展可用已保存的账号重新登录。需要打开网页时，扩展会使用最小化窗口，完成后关闭。</li>
-    <li data-l="en">When a session expires, the extension can sign in again with saved credentials. If it needs to open a web page, it uses a minimized window and closes it when done.</li>
+    <li data-l="zh">登录过期时，扩展可用已保存的账号重新登录。需要打开网页时，扩展会使用后台标签页，用完后关闭。没有普通窗口时才新开最小化窗口。</li>
+    <li data-l="en">When a session expires, the extension can sign in again with saved credentials. It opens pages in background tabs and closes them when done. It opens a minimized window only if no regular window is available.</li>
     <li data-l="zh">只读：不会提交、修改或撤回任何稿件。密码被平台拒绝一次后就不再自动重试，以免账号被锁。</li>
     <li data-l="en">Read-only: it never submits, edits or withdraws a manuscript. After a platform rejects a password once, it stops retrying so your account is not locked.</li>
     <li data-l="zh">扩展不含统计、广告或追踪代码，也不加载远程代码。主动反馈的联网方式见下文。</li>

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { parseHTML } from 'linkedom';
-import './fake.mjs';
+import { mockWorkerTab } from './fake.mjs';
 import nestor from '../adapters/nestor.js';
 import { EXTRACTORS } from '../lib/extract.js';
 import { connectionOrigins, nestorJournal, orcidKeyOf, orcidReturnOf, platformOrigins, sessionSiteOf } from '../lib/hosts.js';
@@ -11,7 +11,7 @@ import { credentialOriginOk } from '../lib/http.js';
 import { resolveItems } from '../lib/normalize.js';
 import { cleanVault, newItems } from '../lib/backup.js';
 import { pageSummary } from '../lib/report.js';
-import { signInWindow } from '../lib/worker.js';
+import { signInTab } from '../lib/worker.js';
 
 const origin = 'https://nestor.aanda.org';
 const dashboard = origin + '/demo/dashboard';
@@ -151,7 +151,7 @@ test('NESTOR 只申请本站可选权限，从登录和稿件地址取期刊代�
   await assert.rejects(nestor.run({}), { code: 'need-credential' });
 });
 
-test('NESTOR 登录页转到最小化窗口，直接读窗口里的看板，不在后台重发', async () => {
+test('NESTOR 登录页转到后台标签页，直接读标签页里的看板，不在后台重发', async () => {
   const ctx = context(form);
   assert.equal(EXTRACTORS.nestorPage(doc(form), dashboard).kind, 'login');
   let reads = 0;
@@ -179,11 +179,10 @@ test('NESTOR 登录页转到最小化窗口，直接读窗口里的看板，不�
 
 test('NESTOR 未登录、等待超时和 DataDome 拦截分别提示，人机验证不重试', async (t) => {
   await assert.rejects(nestor.run({ ...context(form, login), signIn: async () => null }), { code: 'need-human', message: /未登录/ });
-  chrome.windows = { create: async () => ({ id: 4, tabs: [{ id: 7 }] }) };
-  t.after(() => { delete chrome.windows; });
+  mockWorkerTab(t, 7);
   const ctx = { ...context(form, login), getCred: async () => account };
-  ctx.signIn = (opts) => signInWindow(ctx, { ...opts, timeoutMs: 0 });
-  await assert.rejects(nestor.run(ctx), { code: 'need-human', message: /超时/, windowId: 4 });
+  ctx.signIn = (opts) => signInTab(ctx, { ...opts, timeoutMs: 0 });
+  await assert.rejects(nestor.run(ctx), { code: 'need-human', message: /超时/, tabId: 7 });
   await assert.rejects(nestor.run(context('<script src="https://geo.captcha-delivery.com/captcha/"></script>', login, 403)), { code: 'need-human', message: /人机验证/ });
 });
 

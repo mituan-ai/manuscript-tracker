@@ -14,10 +14,10 @@ export async function dove({ ctx, sw, base, p, open, send, waitUntil, idle }) {
     '<h3>Example</h3><p>Status: 2c</p><a class="btn-withdraw_submission" data-submission_id="801" href="script_status.php?pa=withdraw&submission_id=801">Withdraw</a></div>';
   await sw.evaluate(({ login, list, expired, form, rows, origin }) => {
     const fetch = globalThis.fetch;
-    const create = chrome.windows.create.bind(chrome.windows);
-    globalThis.doveTest = { fetch, create, windows: [], requests: [] };
-    chrome.windows.create = (opts) => {
-      if (opts.url === login) doveTest.windows.push(opts.state);
+    const create = chrome.tabs.create.bind(chrome.tabs);
+    globalThis.doveTest = { fetch, create, tabs: [], requests: [] };
+    chrome.tabs.create = (opts) => {
+      if (opts.url === login) doveTest.tabs.push(opts.active);
       return create(opts);
     };
     globalThis.fetch = async (url, opts) => {
@@ -104,7 +104,7 @@ export async function dove({ ctx, sw, base, p, open, send, waitUntil, idle }) {
       assert.equal(state.items['dove:801'].url, list);
     } else if (mode === 'captcha') {
       assert.equal(platform.status, 'need-human');
-      assert.ok(platform.windowId);
+      assert.ok(platform.tabId);
       const tab = ctx.pages().find((t) => t.url() === login);
       assert.equal(await tab.inputValue('[name=password]'), '');
       await tab.close();
@@ -112,12 +112,12 @@ export async function dove({ ctx, sw, base, p, open, send, waitUntil, idle }) {
   }
   assert.deepEqual(unexpected, []);
   assert.deepEqual(attempts, [['login', 'Login', false], ['login', 'Login', true], ['login', 'Login', true]]);
-  assert.deepEqual(await sw.evaluate(() => doveTest.windows), Array(6).fill('minimized'));
+  assert.deepEqual(await sw.evaluate(() => doveTest.tabs), Array(6).fill(false));
   assert.deepEqual(await sw.evaluate(() => doveTest.requests), Array(7).fill([list, 'GET']));
   assert.ok((await send('session', { id, connect: false })).ok);
   assert.ok(!(await send('state')).creds.creds.dove);
-  await sw.evaluate(() => { globalThis.fetch = doveTest.fetch; chrome.windows.create = doveTest.create; delete globalThis.doveTest; });
+  await sw.evaluate(() => { globalThis.fetch = doveTest.fetch; chrome.tabs.create = doveTest.create; delete globalThis.doveTest; });
   await ctx.unroute(origin + '/**');
   await open('settings');
-  console.log('✓ Dove 单站授权、手动登录确认后记账号、最小化续登、错密停试、拒绝跨站和撤稿表单、验证码交本人，撤稿请求 0 次');
+  console.log('✓ Dove 单站授权、手动登录确认后记账号、后台标签页续登、错密停试、拒绝跨站和撤稿表单、验证码交本人，撤稿请求 0 次');
 }

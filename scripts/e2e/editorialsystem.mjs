@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 
-// 后台每次都遇到过期会话。只在窗口里提供自造的登录表单、看板和作者列表。
+// 后台每次都遇到过期会话。只在标签页里提供自造的登录表单、看板和作者列表。
 export async function editorialSystem({ ctx, sw, base, p, open, send, waitUntil, idle }) {
   const id = 'editorialsystem';
   const origin = 'https://www.editorialsystem.com';
@@ -15,10 +15,10 @@ export async function editorialSystem({ ctx, sw, base, p, open, send, waitUntil,
     '<div><span class="bold"><span>Sent to editors (in reviewing process)</span></span><div>Submitted</div><div>2026-03-12</div></div></div>';
   await sw.evaluate(({ home, form }) => {
     const fetch = globalThis.fetch;
-    const create = chrome.windows.create.bind(chrome.windows);
-    globalThis.es = { fetch, create, windows: [] };
-    chrome.windows.create = (opts) => {
-      if (opts.url === home) es.windows.push(opts.state);
+    const create = chrome.tabs.create.bind(chrome.tabs);
+    globalThis.es = { fetch, create, tabs: [] };
+    chrome.tabs.create = (opts) => {
+      if (opts.url === home) es.tabs.push(opts.active);
       return create(opts);
     };
     globalThis.fetch = async (url, opts) => url.startsWith(home)
@@ -84,18 +84,18 @@ export async function editorialSystem({ ctx, sw, base, p, open, send, waitUntil,
     } else if (mode === 'foreign') assert.equal(platform.status, 'parse-error');
     else {
       assert.equal(platform.status, 'need-human');
-      assert.ok(platform.windowId);
-      const window = ctx.pages().find((tab) => tab.url() === home);
-      assert.equal(await window.inputValue('[name=password]'), '');
-      await window.close();
+      assert.ok(platform.tabId);
+      const tab = ctx.pages().find((page) => page.url() === home);
+      assert.equal(await tab.inputValue('[name=password]'), '');
+      await tab.close();
     }
   }
   assert.deepEqual(attempts, [false, true, true]);
-  assert.deepEqual(await sw.evaluate(() => es.windows), Array(5).fill('minimized'));
+  assert.deepEqual(await sw.evaluate(() => es.tabs), Array(5).fill(false));
   assert.ok((await send('session', { id, connect: false })).ok);
   assert.ok(!(await send('state')).creds.creds[id]);
-  await sw.evaluate(() => { globalThis.fetch = es.fetch; chrome.windows.create = es.create; delete globalThis.es; });
+  await sw.evaluate(() => { globalThis.fetch = es.fetch; chrome.tabs.create = es.create; delete globalThis.es; });
   await ctx.unroute(origin + '/**');
   await open('settings');
-  console.log('✓ Editorial System 仅授权本站、错密停试、手动记账号、最小化续登、拒绝跨站表单、验证码交本人');
+  console.log('✓ Editorial System 仅授权本站、错密停试、手动记账号、后台标签页续登、拒绝跨站表单、验证码交本人');
 }

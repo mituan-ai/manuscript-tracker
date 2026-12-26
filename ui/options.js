@@ -712,7 +712,7 @@ function closeForm(form) {
 }
 
 function issueText(p) {
-  if (p.windowId) return L('等待验证', 'Verify sign-in');
+  if (p.tabId) return L('等待验证', 'Verify sign-in');
   if (p.fix === 'password') return L('密码被拒绝', 'Password rejected');
   if (p.status === 'link-expired') return L('链接过期', 'Link expired');
   if (p.own) return L('登录过期', 'Sign-in expired');
@@ -1534,8 +1534,8 @@ document.body.addEventListener('click', async (e) => {
     if (location.hash === g.dataset.goto) route();
     else location.hash = g.dataset.goto;
   }
-  const w = e.target.closest('[data-window]');
-  if (w) send('ui:focusWindow', { windowId: Number(w.dataset.window) });
+  const w = e.target.closest('[data-focus-tab]');
+  if (w) send('ui:focusTab', { tabId: Number(w.dataset.focusTab) });
   const track = e.target.closest('[data-tracked]');
   const item = e.target.closest('[data-report-item]');
   if (item) openReport({ state, context: { from: 'item', focus: item.dataset.reportItem } });
@@ -1859,7 +1859,7 @@ $('#clearAll').addEventListener('click', async () => {
   if (!confirm(L('确定删除本机保存的全部账号、稿件记录和日志？此操作不能撤销。', 'Delete all accounts, manuscript records and logs stored on this device? This cannot be undone.'))) return;
   $('#clearAll').disabled = true;
   try {
-    // 正常时让后台中止查询、关闭窗口、收回权限。读失败时绕过消息和可能已挂起的写队列。
+    // 正常时让后台中止查询、关闭标签页、收回权限。读失败时绕过消息和可能已挂起的写队列。
     if (state && !state.storageErrors?.length && !state.vaultError && (await send('ui:clearAll'))?.ok) return;
     await withTimeout(Promise.all([
       chrome.storage.local.clear(), chrome.storage.session.clear(), deleteVaultDatabase(),

@@ -7,7 +7,7 @@ import { parseHTML } from 'linkedom';
 import { loginOwner } from '../lib/accounts.js';
 import { applyResults } from '../lib/store.js';
 import { s1Page } from '../lib/extract.js';
-import './fake.mjs';
+import { mockWorkerTab } from './fake.mjs';
 import { ROTATION } from '../lib/rotation.js';
 import { onWorkerAttempt, onWorkerPage } from '../lib/worker.js';
 import scholarone, * as adapter from '../adapters/scholarone.js';
@@ -122,46 +122,41 @@ test('单刊账号不依赖 IEEE 发现，mc 访问受限时不请求，获准�
   assert.deepEqual((await scholarone.run(ctx)).items.map((i) => i.site), ['ttrb']);
 });
 
-test('Sage 后台被拦截时，最小化窗口在登录页填表，读到看板后关闭', async (t) => {
+test('Sage 后台被拦截时，后台标签页在登录页填表，读到看板后关闭', async (t) => {
   const ctx = siteContext({ account: true });
   ctx.request = async () => { throw Object.assign(new Error('test'), { code: 'blocked' }); };
   const script = readFileSync(new URL('../content/login.js', import.meta.url), 'utf8');
   const events = [];
   t.mock.method(globalThis, 'setTimeout', (fn) => setImmediate(fn));
-  chrome.windows = {
-    create: async ({ state }) => { events.push(state); return { id: 30, tabs: [{ id: 31 }] }; },
+  mockWorkerTab(t, 31, {
+    onCreate: ({ active }) => events.push(active),
     remove: async () => events.push('close'),
-  };
-  chrome.tabs = { async get(id) {
-    const html = events.length === 1 ? login() + '<input name="PAGE_NAME" value="SAGE_LOGIN"><button id="logInButton"></button>' : dashboard;
-    const { document, Event } = parseHTML('<html><body>' + html + '</body></html>');
-    for (const el of document.querySelectorAll('*')) el.getClientRects = () => [{}];
-    document.addEventListener('click', () => events.push(document.querySelector('[name=PASSWORD]').value));
-    const runtime = { id: 'demo', onMessage: { addListener() {} }, async sendMessage(m) {
-      if (m.type === 'tracker:hello') return { role: 'worker', ...await ctx.getCred('scholarone:demo') };
-      if (m.type === 'tracker:page') onWorkerPage(id, m.page);
-      if (m.type === 'tracker:attempt') return { ok: onWorkerAttempt(id, m) };
-    } };
-    const window = {};
-    window.top = window;
-    runInNewContext(script, { chrome: { runtime }, window, document, location: new URL('https://mc.manuscriptcentral.com/demo'), URL, Event, setTimeout: (fn) => fn() });
-    await new Promise(setImmediate);
-    return {};
-  } };
-  t.after(() => { delete chrome.windows; delete chrome.tabs; });
+    async get(id) {
+      const html = events.length === 1 ? login() + '<input name="PAGE_NAME" value="SAGE_LOGIN"><button id="logInButton"></button>' : dashboard;
+      const { document, Event } = parseHTML('<html><body>' + html + '</body></html>');
+      for (const el of document.querySelectorAll('*')) el.getClientRects = () => [{}];
+      document.addEventListener('click', () => events.push(document.querySelector('[name=PASSWORD]').value));
+      const runtime = { id: 'demo', onMessage: { addListener() {} }, async sendMessage(m) {
+        if (m.type === 'tracker:hello') return { role: 'worker', ...await ctx.getCred('scholarone:demo') };
+        if (m.type === 'tracker:page') onWorkerPage(id, m.page);
+        if (m.type === 'tracker:attempt') return { ok: onWorkerAttempt(id, m) };
+      } };
+      const window = {};
+      window.top = window;
+      runInNewContext(script, { chrome: { runtime }, window, document, location: new URL('https://mc.manuscriptcentral.com/demo'), URL, Event, setTimeout: (fn) => fn() });
+      await new Promise(setImmediate);
+      return {};
+    },
+  });
   assert.equal((await scholarone.run(ctx)).items[0].manuscriptId, 'EX-1');
-  assert.deepEqual(events, ['minimized', 'fake', 'close']);
+  assert.deepEqual(events, [false, 'fake', 'close']);
 });
 
-test('ScholarOne 窗口读到稿件，另一期刊缺账号，保留成功项并提示部分失败', async () => {
-  chrome.windows = {
-    create: async ({ url }) => {
-      setTimeout(() => onWorkerPage(10, { kind: 'dashboard', url, html: '' }), 1);
-      return { id: 20, tabs: [{ id: 10 }] };
-    },
-    remove: async () => {},
-  };
-  chrome.tabs = { get: async () => ({}) };
+test('ScholarOne 标签页读到稿件，另一期刊缺账号，保留成功项并提示部分失败', async (t) => {
+  mockWorkerTab(t, 10, {
+    onCreate: ({ url }) => setTimeout(() => onWorkerPage(10, { kind: 'dashboard', url, html: '' }), 1),
+    get: async () => ({}),
+  });
   const ctx = {
     settings: { scholaroneSites: ['a', 'b'] }, getState: async () => ({}),
     getCred: async (id) => id === 'scholarone:a' ? { id, savedAt: 1 } : null,

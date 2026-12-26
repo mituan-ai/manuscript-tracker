@@ -68,13 +68,13 @@ export default {
     let retried = false;
     const result = await ctx.signIn({
       credId: 'spie', url: dashboard, label: 'SPIE AuthorHub', maxAttempts: 2, // 用户名、密码各提交一次
-      opening: B('在最小化窗口打开 SPIE 作者看板', 'Opening SPIE AuthorHub in a minimized window'),
+      opening: B('在后台标签页打开 SPIE 作者看板', 'Opening SPIE AuthorHub in a background tab'),
       atLogin: (tab) => spieLogin(tab.url),
       ready: (w, tab) => {
         if (w.page?.kind === 'missing-form') throw parseError(B('未认出 SPIE 登录表单', 'Unrecognised SPIE sign-in form'));
         return SESSION_SITES.spie.pages.test(tab.url);
       },
-      timeoutError: (w) => needHuman(B('等待 SPIE 登录超时，请在窗口中登录', 'SPIE sign-in timed out. Sign in in the window.'), { keep: !!w.credId }),
+      timeoutError: (w) => needHuman(B('等待 SPIE 登录超时，请在标签页中登录', 'SPIE sign-in timed out. Sign in on the open tab.'), { keep: !!w.credId }),
       check: async (w) => {
         const page = await ctx.request(() => readDashboardTab(w.tabId, read, SESSION_SITES.spie.pages, invalid));
         if (!page || page.kind === 'waiting') return null;

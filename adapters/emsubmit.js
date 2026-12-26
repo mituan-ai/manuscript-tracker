@@ -149,7 +149,7 @@ export default {
     const page = await ctx.signIn({
       credId: 'emsubmit', url, label: 'Elsevier', maxAttempts: 1,
       ready: (_, tab) => {
-        // 会话过期时，看板可能自行跳回本刊首页。只在续登窗口中检查这个落点。
+        // 会话过期时，看板可能自行跳回本刊首页。只在续登标签页中检查这个落点。
         const address = tab.url?.split(/[?#]/, 1)[0];
         return SESSION_SITES.emsubmit.pages.test(tab.url) || address === home || address === home + '/';
       },

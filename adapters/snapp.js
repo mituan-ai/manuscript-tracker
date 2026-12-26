@@ -2,7 +2,7 @@
 // 2026-12 用真实账号核实：「Your submissions」列表页 /your-submissions 由服务器渲染（只靠 Cookie），没登录时跳到
 // idp-personal-authenticator.springernature.com 的登录页（先填邮箱，下一页填密码）；没有稿件时列表里是「No records found」；
 // 草稿不在列表里，也没有详情页。登录状态在会话 Cookie（idp_session）里：后台的请求续不上，真实页面里统一登录还记得你时
-// 会自动续上，所以过期时用 signInWindow 在最小化窗口里打开列表页，停在登录页时用保存的账号填表。
+// 会自动续上，所以过期时用 signInTab 在后台标签页打开列表页，停在登录页时用保存的账号填表。
 // 稿件详情页 /submission-details/<uuid> 的结构来自用户截图和第三方扩展，列表页有稿件时的样子还没见过：
 // 所以列表页既不是「No records found」、又找不到详情页链接时报「可能改版了」，不当成 0 篇。
 // 只读：只打开列表页和稿件详情页。
@@ -66,7 +66,7 @@ export default {
   },
 };
 
-// 串行读取，续登期间不发后台请求。两个列表共用账号，每轮最多开一次窗口。
+// 串行读取，续登期间不发后台请求。两个列表共用账号，每轮最多打开一个标签页。
 async function readSubmissions(ctx, open) {
   let attempted = false;
   const listPage = (url = LIST) => open(url).catch((e) => (e.code === 'need-human' ? null : Promise.reject(e)));
@@ -118,7 +118,7 @@ async function readSubmissions(ctx, open) {
     if (gone) warnings.push(B(`有 ${gone} 篇进行中的稿件没找到，请用投稿账号重新登录 Springer Nature`, `${gone} in-progress manuscript${gone === 1 ? ' is' : 's are'} missing; sign in to Springer Nature with the account you submitted from`));
   }
   ctx.log(B(`${items.length} 篇`, `${items.length} manuscripts`));
-  return { items, warnings, ...(failure?.windowId && { attention: failure }) };
+  return { items, warnings, ...(failure?.tabId && { attention: failure }) };
 }
 
 async function snappDetails(ctx, list, open, warnings) {

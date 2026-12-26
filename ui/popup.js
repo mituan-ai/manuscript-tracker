@@ -453,8 +453,8 @@ document.body.addEventListener('click', (e) => {
     const opening = hash === '#feedback' && !displayed ? openIssue() : openPanel(hash);
     return opening.then(() => window.close());
   }
-  const w = e.target.closest('[data-window]');
-  if (w) return send('ui:focusWindow', { windowId: Number(w.dataset.window) }).then(() => window.close());
+  const w = e.target.closest('[data-focus-tab]');
+  if (w) return send('ui:focusTab', { tabId: Number(w.dataset.focusTab) }).then(() => window.close());
   const row = e.target.closest('.ms[data-key]');
   if (row) {
     e.preventDefault();

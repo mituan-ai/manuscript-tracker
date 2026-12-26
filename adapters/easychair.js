@@ -11,7 +11,7 @@ const verify = () => needHuman(B('请在 EasyChair 完成人机验证', 'Complet
 const timedOut = () => parseError(B('读取 EasyChair 页面超时', 'Timed out reading EasyChair'));
 const limit = () => parseError(B('EasyChair 会议或稿件过多，未能全部读取', 'Too many EasyChair conferences or submissions to read in one check'));
 
-// 首次遇到登录页时整次改由顶层窗口读取，以便使用浏览器已有的登录。中途再次过期就停止。
+// 首次遇到登录页时整次改由顶层标签页读取，以便使用浏览器已有的登录。中途再次过期就停止。
 async function read(ctx, url, tabId) {
   let res, timer;
   try {

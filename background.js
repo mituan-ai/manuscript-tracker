@@ -54,7 +54,7 @@ import { sealBackup, openBackup, mergeVault, cleanVault, cleanSettings, strArr, 
 import { withTimeout } from './lib/timeout.js';
 import { openPanel } from './ui/common.js';
 import { serial, DEFAULT_SETTINGS, getSettings, saveSettings, recordRateDay, getPlatformState, patchPlatformState, updatePlatformState, setPlatformStatus, snapshot, applyResults, trackItem, markSeen, setManualEnd, deleteItems, updateItems, clearLocal, log } from './lib/store.js';
-import { getWorker, isWorkerTab, onWorkerPage, onWorkerAttempt, closeAllWorkers, closeHandedWindow, handedTab, forgetHanded, signInWindow } from './lib/worker.js';
+import { getWorker, isWorkerTab, onWorkerPage, onWorkerAttempt, closeAllWorkers, closeHandedTab, handedTab, forgetHanded, signInTab } from './lib/worker.js';
 import { stageOf, STAGES, resolveItems, withWebFamilies, workId, sameSubmission, duplicatePairs, canNotify } from './lib/normalize.js';
 import { familyOf, familyOfS1, s1ProblemFamily, makeS1Clues, FAMILY_CHOICES, ACCOUNT_LABEL, PLATFORM_NAME, needsYou, problems } from './lib/view.js';
 import { L, B, loc, pair, mapB, setLang, resolveLang } from './lib/i18n.js';
@@ -159,7 +159,7 @@ async function makeCtx(adapter, { signal, alive = () => true } = {}) {
     setState: (patch) => updatePlatformState(adapter.id, (cur) => (alive() ? { ...cur, ...patch } : cur)),
     updateState: (fn) => updatePlatformState(adapter.id, (cur) => (alive() ? fn(cur) : cur)),
     extract,
-    signIn: (opts) => signInWindow(ctx, opts),
+    signIn: (opts) => signInTab(ctx, opts),
   };
   return ctx;
 }
@@ -192,9 +192,9 @@ async function runPlatform(id, { reason = '定时', families, scheduled, scopes 
   const before = id === 'aip' && await ctx.getState();
   if (!(await adapter.enabled(ctx))) {
     if (!ctx.alive()) return;
-    if (prev.status === 'disabled' && !prev.running && !prev.windowId) return;
-    await setPlatformStatus(id, { status: 'disabled', message: B('未配置', 'Not set up'), running: false, windowId: null });
-    if (prev.windowId) closeHandedWindow(prev.windowId);
+    if (prev.status === 'disabled' && !prev.running && !prev.tabId) return;
+    await setPlatformStatus(id, { status: 'disabled', message: B('未配置', 'Not set up'), running: false, tabId: null });
+    if (prev.tabId) closeHandedTab(prev.tabId);
     return;
   }
   if (before) {
@@ -217,11 +217,11 @@ async function runPlatform(id, { reason = '定时', families, scheduled, scopes 
   await setPlatformStatus(id, { running: true });
   await ctx.log(B(`开始查询（${reason}）`, `Starting check (${reason})`));
   const started = Date.now();
-  let attentionWindow;
+  let attentionTab;
   try {
     if (!ctx.alive()) return;
     const res = await adapter.run(ctx);
-    attentionWindow = res.attention?.windowId;
+    attentionTab = res.attention?.tabId;
     if (!ctx.alive()) return; // 运行期间你断开了平台、改了稿件号或全部清除
     if (res.skipped) {
       await setPlatformStatus(id, { status: prev.status === 'ok' ? 'ok' : 'skipped', message: res.note, running: false, retryAt: Date.now() + 15 * 60000 });
@@ -239,13 +239,13 @@ async function runPlatform(id, { reason = '定时', families, scheduled, scopes 
       checked: res.checked !== false && !res.warnings?.length,
     });
     if (!ctx.alive()) return; // 写入期间作废：刚写的稿件会被随后排队的删除清掉，不再记状态、发通知
-    if (!before && prev.windowId && prev.windowId !== res.attention?.windowId) {
-      await closeHandedWindow(prev.windowId);
+    if (!before && prev.tabId && prev.tabId !== res.attention?.tabId) {
+      await closeHandedTab(prev.tabId);
       if (!ctx.alive()) return;
     }
     const warn = res.warnings?.length ? B(res.warnings.map((w) => pair(w)[0]).join('；'), res.warnings.map((w) => pair(w)[1]).join('; ')) : '';
     await setPlatformStatus(id, {
-      windowId: res.attention?.windowId || null,
+      tabId: res.attention?.tabId || null,
       rejectedStamp: null,
       status: res.checked === false ? 'error' : warn ? 'partial' : 'ok',
       message: warn || res.note || B(`${res.items.length} 篇`, `${res.items.length} manuscript${res.items.length === 1 ? '' : 's'}`),
@@ -259,11 +259,11 @@ async function runPlatform(id, { reason = '定时', families, scheduled, scopes 
     await ctx.log(B(`本次查到 ${res.items.length} 篇，${changes.length} 处变化`, `Found ${res.items.length} manuscripts, ${changes.length} changes`));
     if (!ctx.alive()) return;
     await notifyChanges(changes);
-    // 部分站点留了窗口给你处理（例如人机验证）
-    if (!before && res.attention && prev.windowId !== res.attention.windowId && ctx.alive()) await notifyAttention(adapter, res.attention);
+    // 部分站点留了标签页给你处理（例如人机验证）
+    if (!before && res.attention && prev.tabId !== res.attention.tabId && ctx.alive()) await notifyAttention(adapter, res.attention);
   } catch (e) {
     if (!ctx.alive()) return;
-    attentionWindow = e.windowId;
+    attentionTab = e.tabId;
     const code = e.code || 'error';
     // 各期刊分开记被拒的（ScholarOne、AIP）：一本期刊的密码被拒，不停掉整个平台，其他期刊照查
     const rejectedStamp = code === 'auth-rejected' && !adapter.rejectsPerSite ? credStamp(adapter, (await credentialSummary()).creds) : null;
@@ -274,31 +274,31 @@ async function runPlatform(id, { reason = '定时', families, scheduled, scopes 
       await Promise.all([patchPlatformState(id, { noSession: true }), setPlatformStatus(id, { status: 'disabled', message: B('未配置', 'Not set up'), running: false, lastRunAt: Date.now() })]);
       return;
     }
-    const now = await setPlatformStatus(id, { ms: Date.now() - started, requests: ctx.requests, status: code, message: e.message, running: false, retryAt: e.retryLater ? Date.now() + 15 * 60000 : null, lastRunAt: Date.now(), windowId: e.windowId || null, rejectedStamp });
+    const now = await setPlatformStatus(id, { ms: Date.now() - started, requests: ctx.requests, status: code, message: e.message, running: false, retryAt: e.retryLater ? Date.now() + 15 * 60000 : null, lastRunAt: Date.now(), tabId: e.tabId || null, rejectedStamp });
     // 程序异常（不是平台返回的已知情况）带上调用栈，诊断报告里能定位到代码
     await ctx.log(mapB(e.message, (t, l) => (l === 'zh' ? `失败（${code}）：${t}` : `Failed (${code}): ${t}`)), 'error', code === 'error' ? e.stack : undefined);
-    // 要你处理时通知：刚变成要处理的时候、或又开了一个等你验证的窗口（同样的问题不每轮都通知）
+    // 刚变成要处理，或新开了等你验证的标签页时通知（同样的问题不每轮都通知）
     const stored = await chrome.storage.local.get(['items', 'state:web']);
     const items = withWebFamilies(stored.items, stored['state:web']?.pages);
-    if (!before && ctx.alive() && needsYou(id, now, items) && ((e.windowId && e.windowId !== prev.windowId) || !needsYou(id, prev, items) || prev.status !== code)) await notifyAttention(adapter, e);
+    if (!before && ctx.alive() && needsYou(id, now, items) && ((e.tabId && e.tabId !== prev.tabId) || !needsYou(id, prev, items) || prev.status !== code)) await notifyAttention(adapter, e);
     if (code === 'error') console.error(e);
   } finally {
     // 作废的查询只收起「查询中」；全部清除后不再写（存储已经清空）
     if (myEpoch === epoch && myGen !== generation[id]) await setPlatformStatus(id, { running: false });
-    if (ctx.alive() && (attentionWindow || prev.windowId)) await forgetWindows();
+    if (ctx.alive() && (attentionTab || prev.tabId)) await forgetTabs();
     if (before && ctx.alive()) {
       const { items } = await chrome.storage.local.get('items');
       const after = await ctx.getState();
       for (const site of ctx.ejpSites) {
-        const win = before.sites[site].check?.windowId;
-        if (win && win !== after.sites?.[site]?.check?.windowId) await closeHandedWindow(win);
+        const tabId = before.sites[site].check?.tabId;
+        if (tabId && tabId !== after.sites?.[site]?.check?.tabId) await closeHandedTab(tabId);
       }
       const previous = await journalActions(before, items);
       for (const action of await journalActions(after, items)) {
         if (!ctx.ejpSites.has(action.site)) continue;
         if (!ctx.alive()) break;
-        if (!previous.some((p) => p.site === action.site && p.fix === action.fix && p.windowId === action.windowId))
-          await notifyAttention(adapter, { windowId: action.windowId, action });
+        if (!previous.some((p) => p.site === action.site && p.fix === action.fix && p.tabId === action.tabId))
+          await notifyAttention(adapter, { tabId: action.tabId, action });
       }
     }
     await updateBadge();
@@ -432,24 +432,23 @@ async function notifyAttention(adapter, e) {
   if (clearing || started !== epoch) return;
   sendPushes(settings, title, detail + L('\n请到电脑上处理。', '\nPlease handle this on your computer.'));
   if (!notify) return;
-  const family = !e.windowId && adapter.id === 'scholarone' ? s1ProblemFamily(await uiState(), e.code).id : e.action?.family || familyOf(adapter.id).id;
-  const id = e.windowId ? `window:${e.windowId}` : `account:${family}:${Date.now()}`;
+  const family = !e.tabId && adapter.id === 'scholarone' ? s1ProblemFamily(await uiState(), e.code).id : e.action?.family || familyOf(adapter.id).id;
+  const id = e.tabId ? `tab:${e.tabId}` : `account:${family}:${Date.now()}`;
   if (clearing || started !== epoch) return;
   chrome.notifications.create(id, {
     type: 'basic',
     iconUrl: 'icons/128.png',
     title,
-    message: detail + (e.windowId ? L('\n点击打开该窗口。', '\nClick to open the window.') : L('\n点击打开追踪面板处理。', '\nClick to open the dashboard.')),
+    message: detail + (e.tabId ? L('\n点击切到该标签页。', '\nClick to switch to the tab.') : L('\n点击打开追踪面板处理。', '\nClick to open the dashboard.')),
     priority: 2,
-    requireInteraction: !!e.windowId,
+    requireInteraction: !!e.tabId,
   });
 }
 
 chrome.notifications.onClicked.addListener(async (nid) => {
   chrome.notifications.clear(nid);
-  if (nid.startsWith('window:')) {
-    const winId = Number(nid.split(':')[1]);
-    await focusHandedWindow(winId);
+  if (nid.startsWith('tab:')) {
+    await focusHandedTab(Number(nid.split(':')[1]));
   } else if (nid.startsWith('account:')) openPanel(`#accounts/${nid.split(':')[1]}`);
   else {
     const key = nid.split(':')[2];
@@ -565,19 +564,21 @@ chrome.runtime.onStartup.addListener(async () => {
   await setActionTitle();
   await ensureAlarms();
   await syncScriptsOnEvent();
-  await forgetWindows();
+  await forgetTabs();
   chrome.alarms.create('startup', { delayInMinutes: 0.5 });
 });
 
-/** 留给你验证的登录窗口不在了（你关掉了它，或浏览器重启过）：不再提示「登录窗口在等你」。 */
-async function forgetWindows(removed) {
-  if (removed) await forgetHanded(removed);
+/** 关闭验证标签页或重启浏览器后，清掉对应的验证提示。 */
+async function forgetTabs(removed) {
+  if (removed && !await forgetHanded(removed)) return;
   const changed = await serial(async () => {
     const { platforms = {}, 'state:aip': st } = await chrome.storage.local.get(['platforms', 'state:aip']);
     let dirty = false;
     async function clean(p, id, site) {
-      if (!p?.windowId || (removed && p.windowId !== removed) || await handedTab(p.windowId, id, site)) return;
-      p.windowId = null;
+      if (!p?.tabId && !p?.windowId) return;
+      if (removed ? p.tabId !== removed : await handedTab(p.tabId, id, site)) return;
+      delete p.windowId; // 升级前的窗口编号只能丢弃，不能当作标签页编号。
+      p.tabId = null;
       if (p.status === 'need-human') p.message = null;
       dirty = true;
     }
@@ -589,24 +590,25 @@ async function forgetWindows(removed) {
   if (changed) await updateBadge();
 }
 
-async function focusHandedWindow(id) {
-  const tab = await handedTab(id);
+async function focusHandedTab(tabId) {
+  const tab = await handedTab(tabId);
   if (!tab) {
-    await forgetWindows();
+    await forgetTabs();
     return openPanel();
   }
-  await chrome.tabs.update(tab.id, { active: true }).catch(() => {});
-  await chrome.windows.update(id, { state: 'normal', focused: true }).catch(() => openPanel());
+  try {
+    const { windowId } = await chrome.tabs.update(tabId, { active: true });
+    const { state } = await chrome.windows.get(windowId);
+    await chrome.windows.update(windowId, state === 'minimized' ? { state: 'normal', focused: true } : { focused: true });
+  } catch {
+    return openPanel();
+  }
 }
 
-chrome.windows.onRemoved.addListener(forgetWindows);
-chrome.tabs.onRemoved.addListener(async (tabId, info) => {
-  if (info.isWindowClosing) return;
-  const { handed = {} } = await chrome.storage.session.get('handed');
-  if (handed[info.windowId]?.tabId === tabId) await forgetWindows(info.windowId);
-});
-// 扩展更新、后台重启后也核对会话内的原标签，不能用持久化的旧编号操作窗口。
-forgetWindows();
+// 关闭整个窗口时，每个标签页也会分别触发 onRemoved。
+chrome.tabs.onRemoved.addListener(forgetTabs);
+// 扩展更新、后台重启后也核对会话内的原标签页，不能用持久化的旧编号操作标签页。
+forgetTabs();
 chrome.alarms.onAlarm.addListener((a) => {
   if (a.name === 'tick') runDue('定时');
   else if (a.name === 'startup') runDue('浏览器启动');
@@ -737,7 +739,7 @@ async function onContentMessage(msg, sender) {
       const w = getWorker(tabId);
       if (msg.platform === 'em') return emHello(msg, sender, w);
       if (w?.platform === 'web') return null;
-      // CONNECT 只在这本期刊发起的工作窗口里填表。不在普通标签页记账号，也不放宽通用凭据来源检查。
+      // CONNECT 只在这本期刊发起的工作标签页里填表。不在普通标签页记账号，也不放宽通用凭据来源检查。
       if (msg.platform === 'connect') {
         const host = ejpConnectHost(sender.url);
         if (!host || w?.platform !== 'aip' || (!isMsubmit(w.site) && !w.connectHost) || (w.connectHost && host !== w.connectHost)) return null;
@@ -791,7 +793,7 @@ async function onContentMessage(msg, sender) {
         if (!msg.loginForm && !msg.loginError) await noticeSession({ ...sender.tab, url: sender.url });
         return { role: 'normal', capture: (await getSettings()).captureLogins };
       }
-      // 账号只发给这个任务要登录的那本期刊（窗口途中跳到了别的期刊、别的平台，不给）
+      // 账号只发给这个任务要登录的那本期刊（标签页途中跳到了别的期刊、别的平台，不给）
       const credId = w.platform === 'scholarone' ? `scholarone:${w.site}` : w.credId || (w.platform === 'rex' ? 'ieee' : w.platform);
       const base = { role: 'worker', platform: w.platform, via: w.orcid ? 'orcid' : undefined };
       // ORCID 账号：还要这个 orcid.org 页面是在给本次登录的平台登录（redirect_uri 对得上）
@@ -1007,17 +1009,17 @@ async function disconnectJournals(family, alive) {
     const next = disconnectEjp(st, family, v.creds || {}, items);
     const prev = platforms.aip || {};
     const rest = Object.values(next.sites);
-    const windowId = rest.find((s) => s.check?.windowId)?.check.windowId;
+    const tabId = rest.find((s) => s.check?.tabId)?.check.tabId;
     for (const [site, s] of Object.entries(st.sites || {})) {
-      if (ejpFamily(site) === family && s.check?.windowId) close.push(s.check.windowId);
+      if (ejpFamily(site) === family && s.check?.tabId) close.push(s.check.tabId);
     }
     platforms.aip = { ...prev, running: false, status: rest.length ? 'ok' : 'disabled', message: null,
-      count: rest.reduce((n, s) => n + (s.count || 0), 0), windowId: windowId || null,
+      count: rest.reduce((n, s) => n + (s.count || 0), 0), tabId: tabId || null,
       lastOkAt: Math.max(0, ...rest.map((s) => s.okAt || 0)) || null, lastRunAt: null };
     Object.assign(patch, { 'state:aip': next, platforms, items });
   }, { alive });
   invalidate('aip');
-  for (const id of close) closeHandedWindow(id);
+  for (const id of close) closeHandedTab(id);
   for (const [key, c] of Object.entries(await chrome.storage.session.get(null))) {
     if (key.startsWith('capture:') && ((c?.platform === 'aip' && ejpFamily(c.site) === family) ||
         (c?.orcid && ejpCredFamily(c.orcid) === family))) await chrome.storage.session.remove(key);
@@ -1050,7 +1052,7 @@ async function noticeNatureSpd(tabId, manual = false) {
   return { origins };
 }
 
-// ACS 回跳时可能先显示看板，随后才换好会话。手动接管的窗口短暂重试 users/me，
+// ACS 回跳时可能先显示看板，随后才换好会话。手动接管的标签页短暂重试 users/me，
 // 成功才确认登录并直接排队。SPA 路由和加载完成事件可能指向同一次登录。
 const checkingAcs = new Set();
 async function noticeAcsDashboard(tabId, tab) {
@@ -1058,13 +1060,12 @@ async function noticeAcsDashboard(tabId, tab) {
   const handed = async () => {
     const { platforms } = await chrome.storage.local.get('platforms');
     const p = platforms?.acs;
-    if (p?.status !== 'need-human' || p.windowId !== tab.windowId) return false;
-    // ACS 从登录站回跳到看板会换域，仍须是原来的标签，不能认同一窗口中新开的标签。
+    if (p?.status !== 'need-human' || p.tabId !== tabId) return false;
+    // ACS 从登录站回跳到看板会换域，仍须是交接的原标签页。
     const { handed = {} } = await chrome.storage.session.get('handed');
-    const entry = handed[tab.windowId];
-    return entry?.platform === 'acs' && entry.tabId === tabId;
+    return handed[tabId]?.platform === 'acs';
   };
-  // 接管窗口只要路由已切到看板就可以开始确认，不依赖后续的 complete。
+  // 接管的标签页只要路由已切到看板就可以开始确认，不依赖后续的 complete。
   if (tab.status !== 'complete' && !(await handed())) return;
   if (checkingAcs.has(tabId) || isWorkerTab(tabId)) return;
   checkingAcs.add(tabId);
@@ -1080,7 +1081,7 @@ async function noticeAcsDashboard(tabId, tab) {
         await settleCapture(tabId, tab.url, false, false, 'acs');
         if (!(await handed())) return retrySoonIfStuck('acs', 1, tab);
         // 保存手动捕获的账号也可能设过一分钟后的重查，合并成一次。
-        await forgetHanded(tab.windowId);
+        await forgetHanded(tabId);
         await chrome.alarms.clear('soon:acs');
         if (!busy().includes('acs')) enqueue('acs', { reason: '完成登录验证' });
         return;
@@ -1097,7 +1098,7 @@ chrome.tabs.onUpdated.addListener(async (tabId, info, tab) => {
   if (clearing) return;
   const worker = getWorker(tabId);
   if (worker) {
-    // 没有可选权限时浏览器不提供 tab.url。已授权时也只注入当前工作窗口。
+    // 没有可选权限时浏览器不提供 tab.url。已授权时也只注入当前工作标签页。
     if (info.status === 'complete' && worker.platform === 'aip' && ejpConnectHost(tab.url)) await injectInto(tabId);
     return;
   }
@@ -1223,8 +1224,8 @@ async function sessionPage(id, tab) {
   if (id === 'aip') {
     if (aipWaiting(st, tab.url)) {
       const site = pxpSite(tab.url);
-      // 本人已经在交接的窗口完成登录。之后若后台仍被拦，允许重新由工作窗口读取。
-      if ((await handedTab(tab.windowId, id, site))?.id === tab.id) await forgetHanded(tab.windowId);
+      // 本人已经在交接的标签页完成登录。之后若后台仍被拦，允许重新由工作标签页读取。
+      if (await handedTab(tab.id, id, site)) await forgetHanded(tab.id);
       retrySoon('aip:' + site, 1);
     }
   } else await retrySoonIfStuck(id, 1, tab);
@@ -1244,7 +1245,7 @@ async function sessionStuck(id) {
 /** 你在网页上处理好了（登录、过了验证码），平台却还停在"需要处理"时，不等 12 小时，尽快再查一次。 */
 async function retrySoonIfStuck(id, minutes, tab) {
   if (!await sessionStuck(id)) return;
-  if (tab && (await handedTab(tab.windowId, id))?.id === tab.id) await forgetHanded(tab.windowId);
+  if (tab && await handedTab(tab.id, id)) await forgetHanded(tab.id);
   await retrySoon(id, minutes);
 }
 
@@ -2065,10 +2066,10 @@ async function onUiMessage(msg) {
       // 保存的账号一起删掉：断开就是不再用它
       for (const k of Object.keys((await credentialSummary()).creds)) if (k === id || k.startsWith(`${id}:`)) await removeCredential(k);
       // 稿件都删了：重新连接后的第一次查询按首次查询处理，不发新稿件通知
-      const { windowId } = await setPlatformStatus(id, { status: 'disabled', message: B('未配置', 'Not set up'), running: false, lastOkAt: null, lastRunAt: null });
-      if (windowId) {
-        closeHandedWindow(windowId);
-        await setPlatformStatus(id, { windowId: null });
+      const { tabId } = await setPlatformStatus(id, { status: 'disabled', message: B('未配置', 'Not set up'), running: false, lastOkAt: null, lastRunAt: null });
+      if (tabId) {
+        closeHandedTab(tabId);
+        await setPlatformStatus(id, { tabId: null });
       }
       await deleteItems((k) => k.startsWith(`${id}:`));
       await updateBadge();
@@ -2140,8 +2141,8 @@ async function onUiMessage(msg) {
       await markSeen(msg.versions || {});
       await updateBadge();
       return { ok: true };
-    case 'ui:focusWindow':
-      await focusHandedWindow(msg.windowId);
+    case 'ui:focusTab':
+      await focusHandedTab(msg.tabId);
       return { ok: true };
     case 'ui:exportBackup':
       return { ok: true, text: await sealBackup(await collectBackup(), String(msg.password || '')) };
@@ -2154,8 +2155,8 @@ async function onUiMessage(msg) {
       for (const c of controllers.values()) c.abort();
       await Promise.allSettled([...messages]);
       await closeAllWorkers();
-      const { platforms = {} } = await chrome.storage.local.get('platforms');
-      await Promise.all(Object.values(platforms).filter((p) => p.windowId).map((p) => closeHandedWindow(p.windowId)));
+      const { handed = {} } = await chrome.storage.session.get('handed');
+      await Promise.all(Object.keys(handed).map((id) => closeHandedTab(+id)));
       await Promise.all(Object.keys(await chrome.notifications.getAll()).map((id) => chrome.notifications.clear(id)));
       await clearVault();
       await clearLocal();

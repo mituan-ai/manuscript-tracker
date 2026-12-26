@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { abbrOf, journalKey, groupByJournal, prepareItems, changedAt, problems, FILTERS, ENDED_FILTERS, FAMILIES, ACCOUNT_LABEL, showInPopup, familyOf, familyOfItem, familyById, familyOfPage, familyOfS1, PLATFORM_NAME, FAMILY_CHOICES, makeS1Clues, needsYou, ADD_GROUPS, ADD_GUIDES, rateDays, rateUrl, STORE_REVIEW } from '../lib/view.js';
 import { STAGES } from '../lib/normalize.js';
 import { setLang, L, B, loc, pair, mapB, prefixB } from '../lib/i18n.js';
+import { problemHtml } from '../ui/common.js';
 
 const D = 86400000;
 const now = Date.now();
@@ -99,7 +100,7 @@ test('问题提示按账号描述，不出现投稿系统内部名称', () => {
     platforms: {
       rex: { status: 'ok' },
       scholarone: { status: 'auth-rejected' },
-      paperplaza: { status: 'need-human', windowId: 7 },
+      paperplaza: { status: 'need-human', tabId: 7 },
       tcct: { status: 'error', message: 'x' },
       elsevier: { status: 'error' },
     },
@@ -108,11 +109,13 @@ test('问题提示按账号描述，不出现投稿系统内部名称', () => {
   const p = problems(state);
   assert.deepEqual(p.map((x) => [x.id, x.level]), [['scholarone', 'action'], ['paperplaza', 'action'], ['tcct', 'warn']]);
   assert.equal(p[0].title, 'ScholarOne 账号的密码被拒绝了');
-  assert.equal(p[1].windowId, 7);
+  assert.equal(p[1].tabId, 7);
+  assert.match(problemHtml(p[1], state.adapters), /data-focus-tab="7">打开标签页</);
   for (const x of p) assert.doesNotMatch(x.title, /Author Portal|PaperPlaza CMS/);
   setLang('en');
   const en = problems({ ...state, platforms: { ...state.platforms, tcct: { status: 'error', message: B('超时', 'Timed out') } } });
   assert.equal(en[0].title, 'ScholarOne account: password rejected');
+  assert.match(problemHtml(en[1], state.adapters, 'inline'), /data-focus-tab="7">Open tab</);
   assert.equal(en[2].detail, 'Timed out');
   for (const x of en) assert.doesNotMatch(`${x.title} ${x.detail || ''}`, /[\u4e00-\u9fa5]/);
 });
@@ -260,7 +263,7 @@ test('网站、ScholarOne 期刊只能归到有对应接入块的卡；问题提
     s1Rejected: ['rnc'], discovered: { s1Families: { rnc: 'wiley' }, scholaroneSites: ['rnc'] },
   };
   assert.deepEqual(problems(state).map((p) => [p.id, p.family]), [['web', 'elsevier'], ['scholarone', 'wiley']]);
-  // 别的问题（验证窗口等）不按以前被拒的期刊分卡：期刊分在两张卡时算 IEEE
+  // 别的问题（验证标签页等）不按以前被拒的期刊分卡：期刊分在两张卡时算 IEEE
   const other = { ...state, platforms: { scholarone: { status: 'need-human', message: 'x' } }, discovered: { ...state.discovered, scholaroneSites: ['rnc', 'tii'] }, s1Rejected: ['rnc'] };
   assert.equal(problems(other).find((p) => p.id === 'scholarone').family, 'ieee');
 });
@@ -341,7 +344,7 @@ test('评分提示：正在查询、任何问题（包括 quiet）、读取故�
     { running: ['mdpi'] }, { storageErrors: ['items'] }, { vaultError: true },
     { items: { ...ready.items, b: { unseen: true } } },
     ...['need-human', 'need-credential', 'auth-rejected', 'error', 'partial'].map((status) => ({ platforms: { mdpi: { status } } })),
-    { platforms: { mdpi: { windowId: 1 } } },
+    { platforms: { mdpi: { tabId: 1 } } },
     { adapters: [{ id: 'web' }], web: [{ site: 'example.org', status: 'expired', journal: 'Demo' }] },
   ]) assert.equal(rateUrl({ ...ready, ...patch }, chromeUpdate), null, JSON.stringify(patch));
   assert.equal(rateUrl(ready, chromeUpdate), STORE_REVIEW.chrome);

@@ -7,7 +7,7 @@
 //   1. 先用令牌查所有站点；
 //   2. 有站点需要登录、且有能用的账号时，批量登录（已查完的站点也顺带登录，下一轮就都能用令牌）；
 //      没有能用的账号时什么都不做，免得把你已登录的站点登出；
-//   3. 后台请求被 Cloudflare 拦下时，在最小化窗口里由页面脚本填表登录，之后的请求也交给窗口代发。
+//   3. 后台请求被 Cloudflare 拦下时，在后台标签页由页面脚本填表登录，之后的请求也交给标签页代发。
 // 安全：只允许两种登录页、首页和作者看板。
 // 各站点的账号相互独立：某个站点拒绝了密码，只停这个站点，直到你更新它的密码。
 
@@ -85,7 +85,7 @@ export function migrateS1(items, removedItems, removedAccounts, s1, rex) {
 class Session {
   constructor(ctx) {
     this.ctx = ctx;
-    this.worker = null; // 第 2 层的最小化窗口
+    this.worker = null; // 第 2 层的后台标签页
     this.tabMode = false;
   }
 
@@ -95,13 +95,13 @@ class Session {
       const next = new URLSearchParams(form).get('NEXT_PAGE');
       if (next && !ALLOWED_NEXT.has(next)) throw new Error(`拒绝访问非查看类页面 ${next}`);
     }
-    // 窗口里代发的请求不经过 request()：服务器出错要自己判断
+    // 标签页里代发的请求不经过 request()：服务器出错要自己判断
     const r = this.tabMode ? throwIfDown(await fetchViaTab(this.worker.tabId, url, { form })) : await this.ctx.request(url, { form });
     return this.ctx.extract('s1Page', r.text, r.url);
   }
 
   async close() {
-    if (this.worker && isWorkerTab(this.worker.tabId)) await closeWorker(this.worker);
+    await closeWorker(this.worker);
     this.worker = null;
   }
 }
@@ -154,7 +154,7 @@ async function submitLogin(s, site, p, cred) {
   return r;
 }
 
-async function loginWindow(ctx, s, site, cred, temporary = false) {
+async function loginTab(ctx, s, site, cred, temporary = false) {
   const url = s1Url(site);
   if (!ctx.alive()) throw new Error('Cancelled');
   const label = `ScholarOne ${site}`;
@@ -246,7 +246,7 @@ async function collect(ctx, s, site, venue, start, warnings, temporary = false) 
     }));
 }
 
-// 轮换使用独立窗口和表单，不能让临时令牌覆盖用户的作者中心令牌。
+// 轮换使用独立标签页和表单，不能让临时令牌覆盖用户的作者中心令牌。
 async function rotateSite(ctx, site, venue, warnings) {
   const state = await ctx.getState();
   const token = state.tokens?.[site];
@@ -264,7 +264,7 @@ async function rotateSite(ctx, site, venue, warnings) {
           page = await submitLogin(s, site, await openLoginPage(s, site), cred);
         } catch (e) {
           if (e.code !== 'blocked') throw e;
-          page = await loginWindow(ctx, s, site, cred, true);
+          page = await loginTab(ctx, s, site, cred, true);
         }
         const rows = await collect(ctx, s, site, venue, page, warnings, true);
         // 空看板也能确认这份凭据在本刊可用。只记凭据版本，不覆盖原登录的令牌或成功时间。
@@ -334,7 +334,7 @@ export default {
     const items = [];
     const done = new Set();
     let firstError = null;
-    let attention = null; // 留给你处理的窗口
+    let attention = null; // 留给你处理的标签页
     let retryLater = false;
     const fail = (site, e) => {
       ctx.log(prefixB(site, e.message), 'error');
@@ -389,14 +389,14 @@ export default {
           const cred = await credFor(ctx, site).catch(() => null);
           if (cred) batch.push({ site, cred });
         }
-        const viaWindow = [];
+        const viaTab = [];
         for (const b of batch) {
           if (!ctx.alive()) return { items: [] };
           try {
             b.login = await openLoginPage(s, b.site);
           } catch (e) {
             if (e.code !== 'blocked') fail(b.site, e);
-            else if (!done.has(b.site)) viaWindow.push(b);
+            else if (!done.has(b.site)) viaTab.push(b);
           }
           await sleep(500);
         }
@@ -414,18 +414,18 @@ export default {
           await sleep(800);
         }
 
-        // 3. 后台请求被 Cloudflare 拦下的站点：在最小化窗口里由页面脚本登录
-        for (const b of viaWindow) {
+        // 3. 后台请求被 Cloudflare 拦下的站点：在后台标签页由页面脚本登录
+        for (const b of viaTab) {
           if (!ctx.alive()) return { items: [] };
           try {
-            ctx.log(B(`${b.site}：后台登录被 Cloudflare 拦截，改用最小化窗口`, `${b.site}: switching to a minimized window`));
-            const home = await loginWindow(ctx, s, b.site, b.cred);
+            ctx.log(B(`${b.site}：后台登录被 Cloudflare 拦截，改用后台标签页`, `${b.site}: switching to a background tab`));
+            const home = await loginTab(ctx, s, b.site, b.cred);
             await record(b.site, home);
           } catch (e) {
             if (e.code === 'auth-rejected') await markRejected(b.site, b.cred);
             fail(b.site, e);
             if (e.code === 'need-human') {
-              s.worker = null; // 窗口留给你处理
+              s.worker = null; // 标签页留给你处理
               attention = e;
               break;
             }
