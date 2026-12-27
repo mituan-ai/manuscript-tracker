@@ -16,14 +16,14 @@ import mdpi from './adapters/mdpi.js';
 import wiley from './adapters/wiley.js';
 import { EJP_FAMILIES, ejpFamily, ejpItemSite, ejpCredFamily, ejpJournal, ejpOff, peerConnected, connectEjp, disconnectEjp, ejpChecks } from './lib/ejp.js';
 import aip, { migrateEjp, pxpHome } from './adapters/aip.js';
-import { MSTRACK, ejpConnectHost, ejpConnectPermission, isMsubmit, esJournal } from './lib/hosts.js';
+import { MSTRACK, FRONTIERS, ejpConnectHost, ejpConnectPermission, isMsubmit, esJournal } from './lib/hosts.js';
 import { NATURE_SPD, isNatureSpd, readNatureSites } from './lib/nature.js';
 import snapp from './adapters/snapp.js';
 import acs, { acsInTab } from './adapters/acs.js';
 import tandf, { dashboardInTab } from './adapters/tandf.js';
 import openreview, { openreviewProfile } from './adapters/openreview.js';
 import science, { scienceSignedIn } from './adapters/science.js';
-import frontiers, { frontiersProjects } from './adapters/frontiers.js';
+import frontiers, { frontiersProjects, ssph } from './adapters/frontiers.js';
 import { eds, ies } from './adapters/confcomm.js';
 import easychair from './adapters/easychair.js';
 import peerj from './adapters/peerj.js';
@@ -62,7 +62,7 @@ import { L, B, loc, pair, mapB, setLang, resolveLang } from './lib/i18n.js';
 import { hasPush, pushTitle, readSendKey, removeWeChatNotice, sendPushes, sendWeChatTest } from './lib/push.js';
 
 // 顺序有意义：ReX 先跑，ScholarOne 才知道要查哪些站点
-const ADAPTERS = [rex, scholarone, paperplaza, css, ras, tcct, elsevier, emsubmit, iop, aps, ams, ieice, cmsworkshops, mdpi, wiley, aip, snapp, tandf, acs, openreview, nestor, frontiers, easychair, eds, ies, inderscience, editorialsystem, scicloud, peerj, dove, optica, jci, ame, science, spie, web];
+const ADAPTERS = [rex, scholarone, paperplaza, css, ras, tcct, elsevier, emsubmit, iop, aps, ams, ieice, cmsworkshops, mdpi, wiley, aip, snapp, tandf, acs, openreview, nestor, frontiers, ssph, easychair, eds, ies, inderscience, editorialsystem, scicloud, peerj, dove, optica, jci, ame, science, spie, web];
 const byId = Object.fromEntries(ADAPTERS.map((a) => [a.id, a]));
 
 // 后台生成的文字（通知、平台状态）跟随设置里的语言：auto = 浏览器界面语言
@@ -1165,17 +1165,9 @@ chrome.tabs.onUpdated.addListener(async (tabId, info, tab) => {
     }
     return;
   }
-  if ((info.status === 'complete' || (info.url && tab.status === 'complete')) && SESSION_SITES.frontiers.pages.test(tab.url)) {
-    if (!(await getPlatformState('frontiers')).connected) return;
-    // 官网也有普通文章页。只在本标签页有待确认的账号，或平台在等登录时查询。
-    const key = `capture:${tabId}`;
-    const pending = (await chrome.storage.session.get(key))[key];
-    if (pending?.platform !== 'frontiers' && pending?.orcid !== 'frontiers' && !await sessionStuck('frontiers')) return;
-    if (await frontiersProjects(request).catch(() => null)) {
-      await settleCapture(tabId, tab.url, false, false, 'frontiers');
-      await retrySoonIfStuck('frontiers', 1, tab);
-    }
-    return;
+  if (info.status === 'complete' || (info.url && tab.status === 'complete')) {
+    const id = Object.keys(FRONTIERS).find((k) => SESSION_SITES[k].pages.test(tab.url));
+    if (id) return sessionPage(id, tab);
   }
   if (info.status !== 'complete') return;
   if (isNatureSpd(tab.url)) return noticeNatureSpd(tabId);
@@ -1230,6 +1222,19 @@ async function sessionPage(id, tab) {
   const started = epoch;
   const st = await getPlatformState(id);
   if (st.off || (id === 'aip' && ejpOff(st).includes(ejpFamily(pxpSite(tab.url))))) return;
+  if (Object.hasOwn(FRONTIERS, id)) {
+    if (!st.connected) {
+      if (!SESSION_SITES[id].autoConnect || !await chrome.permissions.contains({ origins: platformOrigins(id) })) return;
+    } else {
+      // 官网也有普通文章页。只在本标签页有待确认的账号，或平台在等登录时查询。
+      const key = 'capture:' + tab.id;
+      const pending = (await chrome.storage.session.get(key))[key];
+      if (pending?.platform !== id && pending?.orcid !== id && !await sessionStuck(id)) return;
+    }
+    if (!await frontiersProjects(request, id).catch(() => null) || clearing || started !== epoch) return;
+    await settleCapture(tab.id, tab.url, false, false, id);
+    if (clearing || started !== epoch) return;
+  }
   if (id === 'emsubmit') {
     const journal = emJournal(tab.url);
     if (!journal || !await chrome.permissions.contains({ origins: platformOrigins(id) })) return;
@@ -1481,8 +1486,8 @@ async function syncLoginScripts(options) {
   // 只有登录页能看到密码被拒的响应，在网站保存 fetch 引用前开始监听。
   await syncScript({ id: 'science-response', matches: matches.includes(SITE_PERMISSION.science) ? [SITE_PERMISSION.science.slice(0, -1) + 'scc/*'] : [],
     js: [SESSION_SITES.science.loginObserver], world: 'MAIN', runAt: 'document_start' }, options);
-  const login = LOGIN_PERMISSION.frontiers;
-  await syncScript({ id: 'frontiers-response', matches: matches.includes(login) ? [login.slice(0, -1) + 'people/login*'] : [],
+  const logins = Object.keys(FRONTIERS).map((id) => LOGIN_PERMISSION[id]).filter((o) => matches.includes(o));
+  await syncScript({ id: 'frontiers-response', matches: logins.map((o) => o.slice(0, -1) + 'people/login*'),
     js: [SESSION_SITES.frontiers.loginObserver], world: 'MAIN', runAt: 'document_start' }, options);
 }
 

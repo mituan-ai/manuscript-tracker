@@ -6,6 +6,7 @@ import ame from '../adapters/ame.js';
 import { closeWorker, openWorker } from '../lib/worker.js';
 import { EM_CLASSIC } from '../lib/em-login.js';
 import { LOGIN_PERMISSION } from '../lib/hosts.js';
+import { getCredential } from '../lib/vault.js';
 import rex from '../adapters/rex.js';
 
 // 直接调用后台事件监听器，监听器返回的 Promise 若被拒绝，在扩展里就会报 unhandledrejection。
@@ -226,6 +227,81 @@ test('启动时清除旧版的验证窗口提示，不把旧窗口编号当作�
   assert.deepEqual(stored['state:aip'].sites['simax.siam.org'].check, cleared);
 });
 
+test('SSPH+ 只给已授权的登录站注册响应脚本，撤回权限后移除', async (t) => {
+  let granted = true;
+  t.mock.method(chrome.permissions, 'contains', async ({ origins }) => granted && origins[0] === LOGIN_PERMISSION.ssph);
+  await events.startup();
+  assert.deepEqual(scripts.get('login-extra').matches, ['https://www.ssph-journal.org/*']);
+  assert.deepEqual(scripts.get('frontiers-response').matches, ['https://www.ssph-journal.org/people/login*']);
+  granted = false;
+  await events.removed();
+  assert.ok(!scripts.has('frontiers-response'));
+});
+
+test('SSPH+ 授权后打开看板，401 不连接，204 自动连接查到零篇，断开后不再自动连回', async (t) => {
+  const board = 'https://myfrontiers.ssph-journal.org/overview';
+  const load = (url) => events.updated(7, { url }, { id: 7, status: 'complete', url });
+  const fetch = t.mock.method(globalThis, 'fetch', async () => new Response(null, { status: 204 }));
+  fetch.mock.mockImplementationOnce(async () => new Response(null, { status: 401 }));
+  const access = t.mock.method(chrome.permissions, 'contains', async () => true);
+  access.mock.mockImplementationOnce(async () => false);
+  chrome.storage.session = { get: async () => ({}) };
+  t.after(() => { delete chrome.storage.session; delete stored['state:ssph']; });
+  await load(board);
+  await load('https://www.ssph-journal.org/register/link-account');
+  assert.equal(fetch.mock.callCount(), 0);
+  await load(board);
+  assert.ok(!stored['state:ssph']?.connected);
+  await load('https://myfrontiers.ssph-journal.org/projects');
+  await tracker.enqueue('web');
+  assert.equal(stored['state:ssph'].connected, true);
+  assert.equal(stored.platforms.ssph.status, 'ok');
+  assert.equal(stored.platforms.ssph.count, 0);
+  stored['state:ssph'] = { connected: false, off: true };
+  await load(board);
+  assert.deepEqual(fetch.mock.calls.map((c) => c.arguments[0]), Array(3).fill('https://ebhub-api.ssph-journal.org/v2/projects'));
+});
+
+test('SSPH+ 手动登录等本站接口确认才保存，关联页、Frontiers 和 401 不能提前确认', async (t) => {
+  const pending = {};
+  chrome.storage.session = { get: async () => pending, set: async (patch) => Object.assign(pending, patch), remove: async (key) => delete pending[key] };
+  // 只模拟设备密钥存储，账号沿用实际凭据库。
+  globalThis.indexedDB = { open() {
+    const req = { result: { close() {}, transaction() {
+      const tx = { objectStore: () => ({ get: () => ({}), put: () => ({}) }) };
+      queueMicrotask(() => tx.oncomplete());
+      return tx;
+    } } };
+    queueMicrotask(() => req.onsuccess());
+    return req;
+  } };
+  t.after(() => {
+    delete chrome.storage.session;
+    delete globalThis.indexedDB;
+    delete stored.vault;
+    delete stored['state:ssph'];
+  });
+  stored['state:ssph'] = { connected: true };
+  const sender = { tab: { id: 7 }, url: 'https://www.ssph-journal.org/people/login' };
+  const msg = { type: 'tracker:capture', platform: 'ssph', username: 'test@example.invalid', password: 'offline' };
+  const capture = await new Promise((resolve) => events.message(msg, sender, resolve));
+  assert.ok(capture.pending);
+  const load = (url) => events.updated(7, { status: 'complete' }, { id: 7, url });
+  const fetch = t.mock.method(globalThis, 'fetch', async () => new Response(null, { status: 204 }));
+  fetch.mock.mockImplementationOnce(async () => new Response(null, { status: 401 }));
+  await load('https://www.ssph-journal.org/register/link-account');
+  await load('https://myfrontiers.frontiersin.org/overview');
+  assert.equal(fetch.mock.callCount(), 0);
+  await load('https://myfrontiers.ssph-journal.org/overview');
+  assert.ok(pending['capture:7']);
+  assert.equal(await getCredential('ssph'), null);
+  await load('https://myfrontiers.ssph-journal.org/projects');
+  assert.ok(!pending['capture:7']);
+  assert.equal((await getCredential('ssph')).username, msg.username);
+  assert.equal(await getCredential('frontiers'), null);
+  assert.ok(alarms.has('soon:ssph'));
+});
+
 test('启动时登录脚本暂时无法读取，重试注册并继续同步登录响应脚本和启动闹钟', async (t) => {
   const register = t.mock.method(chrome.scripting, 'registerContentScripts');
   register.mock.mockImplementationOnce(async () => { throw new Error('无法为脚本加载 JavaScript“content/login.js”。'); });
@@ -379,4 +455,17 @@ test('JournalX3 登录过期后本人在网页上回到工作桌面，一分钟�
   assert.deepEqual([...alarms], []);
   await load(home + '?version=2');
   assert.deepEqual([...alarms], ['soon:web']);
+});
+
+test('JournalX3 子路径不注入脚本，手动登录回到本目录的桌面才重查', async () => {
+  const site = 'journals.example/webm';
+  const url = 'https://' + site + '/userInfo/common/userMain';
+  stored['state:web'] = { pages: { [site]: { site, url, status: 'expired' } } };
+  await events.added({});
+  assert.ok(!scripts.has('web-capture') && !scripts.has('journalx-login'));
+  const load = (url) => events.updated(7, { status: 'complete' }, { id: 7, windowId: 1, status: 'complete', url });
+  await load(url.replace('/webm', '/other'));
+  assert.ok(!alarms.has('soon:web'));
+  await load(url + '?version=2');
+  assert.ok(alarms.has('soon:web'));
 });

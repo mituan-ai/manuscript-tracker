@@ -1,6 +1,6 @@
 // JournalX3 的修改和校样各有待办与历史两个列表。同稿先取明确的决定和待办，
 // 其次取当前处理阶段，已完成的修改记录不能盖掉新一轮外审。
-import { classicJournalX } from '../lib/journalx.js';
+import { classicJournalX, journalX3Page } from '../lib/journalx.js';
 import { needHuman } from '../lib/errors.js';
 import { B } from '../lib/i18n.js';
 
@@ -64,13 +64,14 @@ async function readClassic(ctx, page) {
 
 export async function readJournalX(ctx, page) {
   if (classicJournalX(page)) return readClassic(ctx, page);
-  const base = new URL(page.url).origin + '/userInfo/author/';
+  const { root } = journalX3Page(new URL(page.url));
+  const base = root + '/userInfo/author/';
   const rows = new Map();
   for (const [name, status, sort] of folders) {
     let offset = 0;
     for (;;) {
       const r = await ctx.request(base + name + '?' + new URLSearchParams({ ...sort && { sort }, order: 'asc', offset, limit: 10 }));
-      if (/text\/html/i.test(r.contentType) || new URL(r.url).pathname === '/login') return { rows: null };
+      if (/text\/html/i.test(r.contentType) || r.url.split(/[?#]/)[0] === root + '/login') return { rows: null };
       let data;
       try { data = JSON.parse(r.text); } catch { throw invalid(); }
       if (!r.ok || data?.code !== 200 || !Array.isArray(data.rows) || !Number.isInteger(data.total) ||

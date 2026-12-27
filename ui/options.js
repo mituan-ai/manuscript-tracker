@@ -443,6 +443,7 @@ const SESSION_CRED = {
   ame: L('邮箱', 'Email'),
   science: L('邮箱', 'Email'),
   frontiers: L('邮箱', 'Email'),
+  ssph: L('邮箱', 'Email'),
   easychair: L('邮箱或用户名', 'Email or username'),
   eds: L('邮箱', 'Email'),
   ies: L('邮箱', 'Email'),
@@ -823,7 +824,7 @@ function renderAccounts() {
     $('[data-run]', card).hidden = !connected || !adapters.size;
     const open = $('a[data-open]', card);
     if (open) {
-      const current = fam.conferences && fam.adapters.find((id) => active['session:' + id]);
+      const current = (fam.conferences || fam.id === 'frontiers') && fam.adapters.find((id) => active['session:' + id]);
       const url = adapterUrl(current || fam.open);
       open.href = url;
       open.hidden = url === '#';

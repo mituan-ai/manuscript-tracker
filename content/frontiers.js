@@ -1,6 +1,7 @@
 // 运行在登录页的主环境，早于网站脚本。只读本次登录被拒的错误码，不接触请求正文。
 (() => {
-  if (location.origin !== 'https://www.frontiersin.org' || !/^\/people\/login\/?$/.test(location.pathname) || window.__trackerFrontiers) return;
+  const ssph = location.origin === 'https://www.ssph-journal.org';
+  if ((!ssph && location.origin !== 'https://www.frontiersin.org') || !/^\/people\/login\/?$/.test(location.pathname) || window.__trackerFrontiers) return;
   window.__trackerFrontiers = true;
   const endpoint = '/api/onboarding-ui/v1/session/login';
   function login(method, url) {
@@ -10,6 +11,7 @@
   }
   function rejected(data) {
     if (data?.Code === 6) document.dispatchEvent(new Event('tracker:frontiers-rejected'));
+    if (ssph && data?.Code === 66) document.dispatchEvent(new Event('tracker:ssph-link-account'));
   }
 
   const fetch = window.fetch;
