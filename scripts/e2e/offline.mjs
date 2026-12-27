@@ -3019,7 +3019,9 @@ try {
     assert.deepEqual(platforms.map((t) => t.includes(label)), [false, true, true]);
     assert.equal(await zh.locator('dd').count(), 3);
     const note = await home.locator('.support-note').innerText();
-    assert.match(note, lang === 'zh' ? /测试中：IEICE、SPIE、SSPH\+、AME、cmsworkshops（ICASSP 等）/ : /In testing: IEICE, SPIE, SSPH\+, AME and cmsworkshops \(including ICASSP\)/);
+    assert.match(note, lang === 'zh'
+      ? /测试中：中华系列杂志、IEICE、SPIE、OAE Publishing、SSPH\+、AME、OJS 2\.x（Journal of Environmental Informatics 等）、Tech Science Press IJS（CMC 等）、cmsworkshops（ICASSP 等）、HotCRP/
+      : /In testing: Chinese Medical Association journals, IEICE, SPIE, OAE Publishing, SSPH\+, AME, OJS 2\.x \(including Journal of Environmental Informatics\), Tech Science Press IJS \(including CMC\), cmsworkshops \(including ICASSP\) and HotCRP/);
     assert.doesNotMatch(note, /适配中|In progress/);
     assert.match(note, /mituan@eonmaze\.com/);
     assert.doesNotMatch(note, /知网|CNKI|玛格泰克|Magtech/);
