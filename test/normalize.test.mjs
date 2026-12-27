@@ -144,6 +144,7 @@ test('区分单独结束、明确决定、分派审稿人和建议转投', () =>
     'Awaiting Referee Selection': 'editor',
     'Awaiting Referee Reports': 'reviewing',
     'Recommended for transfer: The corresponding author needs to choose another journal.': 'rejected',
+    'Recommended for transfer: You need to choose another journal.': 'rejected',
     'Recommended for transfer': 'unknown',
     'Transfer completed': 'transferred',
   };
