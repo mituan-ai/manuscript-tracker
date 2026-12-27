@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { parseHTML } from 'linkedom';
 import { response } from './fake.mjs';
 import { request } from '../lib/http.js';
-import { scanPage, siteOf } from '../lib/scan.js';
+import { isJournalX, scanPage, siteOf } from '../lib/scan.js';
 import { parseDate, resolveItems, stageOf } from '../lib/normalize.js';
 import web from '../adapters/web.js';
 
@@ -13,6 +13,19 @@ const home = '/userInfo/common/userMain';
 const author = '/userInfo/author/';
 const menu = '<p class="head_p">示例学报</p><li onclick="menuSwitch(\'userInfo/author/handlingManus\')">正处理稿件</li>';
 const scan = (url, html = menu) => scanPage(parseHTML('<html><body>' + html + '</body></html>').document, url);
+
+test('JournalX3 详情页须有作者菜单，只记工作桌面，不把稿件参数带入连接', () => {
+  const path = author + 'manuscriptDetailsView?statusflag=blank&returnbackType=blank&entrance=handlingManuList&manuId=6&version=1&handlingManu=true';
+  const detail = '<input type="hidden" id="manuId" value="6"><b>稿件状态:</b><span>编辑部初审中</span>';
+  const result = scan(base + path, menu + detail);
+  assert.equal(result.journalX, base + home);
+  assert.ok(isJournalX(result.journalX));
+  assert.equal(result.journal, '示例学报');
+  assert.equal(result.menu, true);
+  assert.deepEqual(result.rows, []);
+  assert.ok(!scan('https://other.example' + path, detail).journalX);
+  assert.ok(!scan(base + path.replace('/author/', '/reviewer/'), menu + detail).journalX);
+});
 
 test('JournalX3 云版和自建站识别工作桌面和七个作者文件夹，不凭域名、路径或经典版连接', () => {
   for (const origin of [base, 'https://betaauthor.manuscriptcloud.com']) {
