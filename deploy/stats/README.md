@@ -1,6 +1,10 @@
 # 投稿追踪私人看板
 
-[stats.eonmaze.com](https://stats.eonmaze.com/) 由 DMIT 每 6 小时生成一次，同日覆盖。两店合计为 Chrome 每周用户加 Edge 活跃安装。GA4 按小时转为北京时间，图中显示截至昨天的 30 至 90 天 Chrome 新装。搜索数据逐项沿用最近一次观测，谷歌收录按官网 sitemap 逐页检查，必应取最新 InIndex，百度沿用 CSV。
+[stats.eonmaze.com](https://stats.eonmaze.com/) 由 DMIT 每 6 小时生成一次，同日覆盖。在用人数为 Chrome 每周用户加 Edge 活跃安装。累计安装取 GA4 商店属性的全部 install_success 和 Partner Center 的全部成功安装。搜索数据逐项沿用最近一次观测。
+
+本机运行 `node deploy/stats/edge-daily.mjs`，复用专用 Chrome（127.0.0.1:9222）的 Partner Center 登录态。脚本核对扩展身份及逐日和月度汇总，向 DMIT 原子写入 `/var/lib/mt-stats/edge-daily.json`，由下一次定时更新读取。正常运行成功退出 0、失败退出 1。Orca 预检加 `--precheck`，成功静默退出 1、失败输出一行原因并退出 0。
+
+GA4 按小时转为北京时间。近 7 天新装、30 至 90 天趋势和 Chrome 来源均截至 Edge 最新日期与昨天中较早的一天。缺少 Edge 数据或比昨天落后超过 7 天时，这三项只展示截至昨天的 Chrome 数据。
 
 - 系统用户 `mt-stats` 运行 `/srv/mt-stats/stats.py`，只用 Python 3 标准库。快照目录 `/var/lib/mt-stats` 为 700，页面目录 `/var/www/mt-stats` 为 `mt-stats:www-data`、750。
 - `/etc/mt-stats/` 归该用户，目录 700、文件 600。放 `ga4.store.json`、`github-feedback-token`、`gsc.tracker.json`（仅 webmasters.readonly）、`bing-webmaster.default.json` 和可选的 `cloudflare.mt-stats.json`（仅 Account Analytics Read）。缺少只读令牌时隐藏官网访问量。

@@ -142,20 +142,53 @@ def google_token(config):
                data={**config, "grant_type": "refresh_token"})["access_token"]
 
 
-def ga4(today):
+def edge_history(today):
+    path = HISTORY / "edge-daily.json"
+    if not path.exists():
+        return {}
+    report = json.loads(path.read_bytes())
+    total = count(report["total"])
+    daily = {date.fromisoformat(day): count(n) for day, n in report["daily"].items()}
+    if not daily or max(daily) > today or sum(daily.values()) > total:
+        raise ValueError("Edge 安装数据异常")
+    end = min(max(daily), today - DAY)
+    result = {"edge_total": total}
+    # Partner Center 通常晚几天。若落后超过一周，趋势和来源回到 Chrome 的最新完整日。
+    if today - DAY - end <= 7 * DAY:
+        result["install_end"] = end.isoformat()
+        result["edge_installs"] = [daily.get(end - i * DAY, 0) for i in range(89, -1, -1)]
+    return result
+
+
+def ga4(until):
     config = json.loads((CONFIG / "ga4.store.json").read_text())
     prop = config.pop("property_id")
-    # 属性按当地时间分桶。多取边界各一天，小时转为北京时间后只保留昨天为止的完整日。
-    start = today - 90 * DAY
-    report = api(f"https://analyticsdata.googleapis.com/v1beta/properties/{prop}:runReport",
-                 token=google_token(config), data={
-                     "dateRanges": [{"startDate": str(start - DAY), "endDate": str(today)}],
-                     "dimensions": [{"name": k} for k in ("date", "hour", "sessionSource")],
-                     "metrics": [{"name": "eventCount"}],
-                     "dimensionFilter": {"filter": {"fieldName": "eventName", "stringFilter": {
-                         "matchType": "EXACT", "value": "install_success"}}},
-                     "limit": 100000,
-                 })
+    token = google_token(config)
+
+    def query(start, end, dimensions=()):
+        return api(f"https://analyticsdata.googleapis.com/v1beta/properties/{prop}:runReport", token=token, data={
+            "dateRanges": [{"startDate": str(start), "endDate": str(end)}],
+            "dimensions": [{"name": k} for k in dimensions],
+            "metrics": [{"name": "eventCount"}],
+            "dimensionFilter": {"filter": {"fieldName": "eventName", "stringFilter": {
+                "matchType": "EXACT", "value": "install_success"}}},
+            "limit": 100000,
+        })
+
+    def lifetime():
+        # 单独查完整历史，包含今天已上报的事件，不受 Edge 截止日影响。
+        row, = query("2015-08-14", "today")["rows"]
+        return count(int(row["metricValues"][0]["value"]))
+
+    data = attempt("Chrome 新装", lambda: chrome_window(until, query)) or {}
+    data["chrome_total"] = attempt("Chrome 累计", lifetime)
+    return data
+
+
+def chrome_window(until, query):
+    # 属性按当地时间分桶。多取边界各一天，按北京时间截取 [start, until)。
+    start = until - 90 * DAY
+    report = query(start - DAY, until, ("date", "hour", "sessionSource"))
     zone = ZoneInfo(report["metadata"]["timeZone"])
     rows = report.get("rows", [])
     if len(rows) != report.get("rowCount", 0):
@@ -165,10 +198,10 @@ def ga4(today):
         day, hour, source = (d["value"] for d in row["dimensionValues"])
         local = datetime.strptime(day + hour, "%Y%m%d%H").replace(tzinfo=zone)
         bj = local.astimezone(BEIJING).date()
-        if start <= bj < today:
+        if start <= bj < until:
             n = count(int(row["metricValues"][0]["value"]))
             daily[(bj - start).days] += n
-            if bj >= today - 7 * DAY:
+            if bj >= until - 7 * DAY:
                 sources[source_name(source)] += n
     other = sources.pop("其他", 0)
     top = dict(sources.most_common(5))
@@ -289,11 +322,13 @@ def attempt(name, load):
 
 
 def collect(today):
-    data = {}
+    data = attempt("Edge 安装", lambda: edge_history(today)) or {}
+    data.setdefault("install_end", (today - DAY).isoformat())
+    until = date.fromisoformat(data["install_end"]) + DAY
     for name, load in [
         ("Chrome", chrome), ("Edge", edge),
         ("Edge 评分人数", lambda: edge_rating(today, data)),
-        ("GA4", lambda: ga4(today)),
+        ("GA4", lambda: ga4(until)),
         ("GitHub", lambda: {"github_stars": count(api(REPO)["stargazers_count"])}),
         ("Release", lambda: {"release": version(api(REPO + "/releases/latest")["tag_name"])}),
         ("反馈", lambda: {"feedback": feedback()}),
@@ -387,6 +422,11 @@ def combined_users(today, data):
     return number(current), f"较上周 {delta:+,}" if delta else "较上周持平"
 
 
+def install_series(data):
+    series = {name: data[k] for name, k in (("Chrome", "installs"), ("Edge", "edge_installs")) if data.get(k)}
+    return series, [sum(pair) for pair in zip(*series.values(), strict=True)]
+
+
 def headline(daily):
     if not daily:
         return "—", ""
@@ -411,24 +451,32 @@ def trend(daily):
     return daily[-days:]
 
 
-def chart(daily, today):
+def chart(daily, series, end):
     if not daily:
         return '<div class="empty">—</div>'
     days = len(daily)
-    start = today - days * DAY
+    start = end - (days - 1) * DAY
     step = 348 / days
     peak = max(daily)
     scale = max(1, peak)
-    parts = [f'<svg viewBox="0 0 350 108" role="img" aria-label="近 {days} 天 Chrome 每日新装">']
+    parts = [f'<svg viewBox="0 0 350 108" role="img" aria-label="近 {days} 天每日新装">']
     for y in (16, 51, 86):
         parts.append(f'<path class="grid" d="M1 {y}H349"/>')
     for i, value in enumerate(daily):
-        if value:
-            h = max(1, value * 70 / scale)
-            d = start + i * DAY
-            parts.append(f'<rect x="{1 + (i + .125) * step:.1f}" y="{86 - h:.1f}" width="{step * .75:.1f}" '
-                         f'height="{h:.1f}" rx="1" class="{"recent" if i >= days - 7 else "bar"}">'
-                         f'<title>{d.month}/{d.day} 新装 {number(value)}</title></rect>')
+        if not value:
+            continue
+        d = start + i * DAY
+        counts = [(name, values[i - days]) for name, values in series.items()]
+        detail = " · ".join(f"{name} {number(n)}" for name, n in counts)
+        parts.append(f'<g><title>{d.month}/{d.day} 新装 {number(value)}（{detail}）</title>')
+        y = 86
+        for name, n in counts:
+            if n:
+                h = max(1, n * 70 / scale)
+                y -= h
+                parts.append(f'<rect x="{1 + (i + .125) * step:.1f}" y="{y:.1f}" width="{step * .75:.1f}" '
+                             f'height="{h:.1f}" class="{name}"/>')
+        parts.append('</g>')
     if peak:
         i = daily.index(peak)
         d = start + i * DAY
@@ -469,9 +517,12 @@ def store(data, today, name, metric, title):
     score = f'<span class="star">★</span> {f"{stars:.1f}" if stars else "—"} · {number(reviews)} 人评分'
     if key == "edge" and stars is None and reviews is not None:
         score = f"{number(reviews)} 人评分" if reviews else "暂无评分"
+    total = data.get(key + "_total")
+    cumulative = f'<div class="meta">累计安装 {number(total)}</div>' if total is not None else ""
     return f"""<section>
 <h2>{name} {title}</h2>
 <div class="current"><b>{number(value)}</b> <span>{change(today, metric, value)}</span></div>
+{cumulative}
 <div class="meta">{score}</div>
 <div class="meta">版本 {html.escape(public or "—")} {pending}</div>
 </section>"""
@@ -504,38 +555,43 @@ def site_summary(today, data):
 
 STYLE = """
 :root{color-scheme:light dark;--bg:#fff;--ink:#152c32;--sub:#526970;--line:#e1eaeb;
- --accent:#00796f;--past:#80b9b5;--tint:#eff7f6;--gold:#ac620c;--notice:#fff2db}
+ --accent:#00796f;--edge:#6d79d6;--tint:#eff7f6;--gold:#ac620c;--notice:#fff2db}
 @media(prefers-color-scheme:dark){
  :root{--bg:#101b1f;--ink:#ecf5f5;--sub:#a7bbbf;--line:#2c4046;--accent:#64dfc6;
- --past:#467f7e;--tint:#1a2d32;--gold:#ffca7b;--notice:#432f18}}
+ --edge:#969fff;--tint:#1a2d32;--gold:#ffca7b;--notice:#432f18}}
 *{box-sizing:border-box}
 body{margin:0 auto;max-width:580px;padding:20px;background:var(--bg);color:var(--ink);
  font:14px/1.45 system-ui,"Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
-header,h2,.summary,.social{display:flex;align-items:center;justify-content:space-between;gap:6px}
-header{margin-bottom:18px;font-size:16px}
+header,h2,.installs,.breakdown,.social{display:flex;align-items:center;justify-content:space-between;gap:6px}
+header{margin-bottom:13px;font-size:16px}
 header b{display:flex;align-items:center;gap:8px}
 header b:before{content:"";background:var(--accent);width:15px;height:16px;
  clip-path:polygon(0 100%,0 65%,24% 65%,24% 100%,38% 100%,38% 34%,62% 34%,62% 100%,76% 100%,76% 0,100% 0,100% 100%)}
-time,h2 span,.current span,.meta,.social,.site{font-size:12px;color:var(--sub);font-weight:400}
+time,h2 span,.current span,.meta,.social,.site,.summary span,.installs span{font-size:12px;color:var(--sub);font-weight:400}
 h1,h2{margin:0;font-size:15px;font-weight:650}
-.summary{justify-content:start;gap:14px;margin:1px 0 14px;color:var(--accent);font-weight:600}
-.summary b{font-size:44px;letter-spacing:-.04em;line-height:1.15;color:var(--ink)}
-.installs{display:flex;align-items:baseline;gap:7px;flex-wrap:wrap;margin-top:16px}
+.summary{display:grid;grid-template-columns:1fr 1fr;margin:0 0 12px;font-size:15px;font-weight:650}
+.summary span{margin-left:5px}
+.summary b{display:block;font-size:38px;letter-spacing:-.035em;line-height:1.18}
+.summary>div{padding-left:15px}
+.installs{margin-top:13px;font-weight:650}
 .installs b{font-size:21px}
-.installs span{color:var(--accent);font-size:13px}
-.stores{display:grid;grid-template-columns:1fr 1fr;background:var(--tint);border-radius:15px;padding:13px 0}
+.breakdown{flex-wrap:wrap;font-size:13px;color:var(--sub)}
+.breakdown b{color:var(--accent);font-weight:600}
+.stores{display:grid;grid-template-columns:1fr 1fr;background:var(--tint);border-radius:15px;padding:10px 0}
 .stores section{padding-left:15px}
 .stores section+section{border-left:1px solid var(--line)}
 .stores h2{font-size:14px}
 .current{display:flex;align-items:baseline;gap:8px;margin:3px 0 4px;flex-wrap:wrap}
 .current b{font-size:25px;line-height:1.25}
-.meta{line-height:1.7}
+.meta{line-height:1.6}
 .star,small{color:var(--gold)}
 small{background:var(--notice);padding:2px 5px;margin-left:3px;border-radius:5px;font-size:11px;font-weight:600}
-.trend,.sources{margin:16px 0}
-.trend{margin-top:8px}
+.trend,.sources{margin:13px 0}
+.legend{display:flex;gap:12px;align-items:center}
+.legend i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:4px}
+.Chrome{fill:var(--accent);background:var(--accent)}.Edge{fill:var(--edge);background:var(--edge)}
 svg{display:block;width:100%;margin-top:5px}
-.grid{stroke:var(--line)}.bar{fill:var(--past)}.recent{fill:var(--accent)}
+.grid{stroke:var(--line)}
 text{font-size:11px;fill:var(--sub)}.peak{font-weight:650;fill:var(--ink)}
 .sources h2{margin-bottom:6px}
 .source{display:grid;align-items:center;grid-template-columns:6.2em 1fr 3em;gap:9px;line-height:1.85}
@@ -550,16 +606,24 @@ meter::-moz-meter-bar{background:var(--accent);border-radius:8px}
 .site{padding-bottom:0;text-align:center;font-size:clamp(11px,3.4vw,14px);line-height:1.8}
 .site b{color:var(--ink)}
 .empty{text-align:center;color:var(--sub);padding:16px}
-@media(max-width:370px){body{padding:14px}.stores section{padding-left:9px}.current{gap:4px}.summary{gap:8px;font-size:13px}
- .installs{gap:5px;font-size:13px}.installs b{font-size:19px}.installs span{font-size:12px}}
+@media(max-width:370px){body{padding:14px}.stores section,.summary>div{padding-left:9px}.current{gap:4px}
+ .breakdown,.legend{font-size:12px;gap:4px}.installs b{font-size:19px}.summary b{font-size:34px}}
 """
 
 
 def render(now, data):
     today = now.date()
-    daily = data.get("installs")
+    end = date.fromisoformat(data["install_end"])
+    series, daily = install_series(data)
     active, delta = combined_users(today, data)
+    cumulative = None
+    if data.get("chrome_total") is not None and data.get("edge_total") is not None:
+        cumulative = data["chrome_total"] + data["edge_total"]
     total, comparison = headline(daily)
+    prefix = next(iter(series)) + " " if len(series) == 1 else ""
+    detail = "" if prefix else " · ".join(f"{name} {number(sum(values[-7:]))}" for name, values in series.items())
+    cutoff = f"截至 {end.month}/{end.day}" if end < today - DAY else ""
+    legend = "".join(f'<span><i class="{name}"></i>{name}</span>' for name in series)
     shown = trend(daily)
     period = f"近 {len(shown)} 天" if shown else ""
     return f"""<!doctype html>
@@ -569,15 +633,18 @@ def render(now, data):
 <body>
 <header><b>投稿追踪</b><time>{now:%m 月 %d 日 %H:%M} 更新</time></header>
 <main>
-<h1>两店用户合计</h1>
-<div class="summary"><b>{active}</b> {delta}</div>
+<div class="summary">
+<h1>在用 <span>{delta}</span><b>{active}</b></h1>
+<div>累计安装<b>{number(cumulative)}</b></div>
+</div>
 <div class="stores">
 {store(data, today, "Chrome", "chrome_users", "每周用户")}
 {store(data, today, "Edge", "edge_active_installs", "活跃安装")}
 </div>
-<div class="installs">Chrome 近 7 天新装 <b>{total}</b> <span>{comparison}</span></div>
-<section class="trend"><h2>Chrome 每日新装 <span>{period}</span></h2>
-{chart(shown, today)}</section>
+<div class="installs"><div>{prefix}近 7 天新装 <b>{total}</b></div><span>{cutoff}</span></div>
+<div class="breakdown">{detail}<b>{comparison}</b></div>
+<section class="trend"><h2>每日新装 <span class="legend">{legend}<span>{period}</span></span></h2>
+{chart(shown, series, end)}</section>
 <section class="sources"><h2>Chrome 新装来源 <span>近 7 天</span></h2>
 {source_rows(data.get("sources"))}</section>
 <div class="social"><span>GitHub 星标 <b>{number(data.get('github_stars'))}</b></span>
@@ -614,6 +681,20 @@ def offline_check():
         assert latest_values(today, {}, SEARCH) == {"google_indexed": 0, "bing_indexed": 2}
         data = collect(now.date())
         page = render(now, data)
+        assert "Chrome 近 7 天新装" in page and "截至" not in page
+        for lag in (-1, 0, 2, 7, 8):
+            end = today - (lag + 1) * DAY
+            days = {str(end - DAY): 4, str(end): 2}
+            (HISTORY / "edge-daily.json").write_text(json.dumps({"daily": days, "total": 6}))
+            sample = data | edge_history(today)
+            markup = render(now, sample)
+            if lag > 7:
+                assert "edge_installs" not in sample and "Chrome 近 7 天新装" in markup
+            else:
+                assert sample["install_end"] == str(min(today - DAY, end))
+                assert sum(sample["edge_installs"]) == (4 if lag < 0 else 6)
+                assert 'class="Edge"' in markup
+            assert ("截至" in markup) == (0 < lag <= 7)
     assert headline([37] + [0] * 12 + [1243])[1] == "是前 7 天的 34 倍"
     assert headline([10] + [0] * 12 + [20])[1] == "比前 7 天多 100%"
     assert "近 30 天" in page and "点击" not in page and "7 天访问" not in page
@@ -646,7 +727,7 @@ def main():
     page = render(now, data)
     save(today, data)
     atomic_write(PAGE, page, 0o644)
-    print(f"{now:%Y-%m-%d %H:%M} 已更新，趋势 {len(trend(data.get('installs')))} 天")
+    print(f"{now:%Y-%m-%d %H:%M} 已更新，趋势 {len(trend(install_series(data)[1]))} 天")
 
 
 if __name__ == "__main__":
