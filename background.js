@@ -268,8 +268,8 @@ async function runPlatform(id, { reason = '定时', families, scheduled, scopes 
     // 各期刊分开记被拒的（ScholarOne、AIP）：一本期刊的密码被拒，不停掉整个平台，其他期刊照查
     const rejectedStamp = code === 'auth-rejected' && !adapter.rejectsPerSite ? credStamp(adapter, (await credentialSummary()).creds) : null;
     if (!ctx.alive()) return; // 紧挨着写入检查：中间再 await，全部清除后会把状态写回去
-    // 借用浏览器登录的平台（IEEE、TCCT）缺账号、又从没查成功过：你没在用它，记为「未配置」，等你打开它的页面再试
-    if (code === 'need-credential' && adapter.borrowsSession && !prev.lastOkAt) {
+    // 借用浏览器登录的平台（IEEE、TCCT）缺账号，且从未查成功或上次查到 0 篇：记为「未配置」，等你打开它的页面再试
+    if (code === 'need-credential' && adapter.borrowsSession && (!prev.lastOkAt || !prev.count)) {
       // 两次写入一起排队，中间不 await（理由同上）
       await Promise.all([patchPlatformState(id, { noSession: true }), setPlatformStatus(id, { status: 'disabled', message: B('未配置', 'Not set up'), running: false, lastRunAt: Date.now() })]);
       return;

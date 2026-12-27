@@ -129,6 +129,46 @@ test('查询频率：上一轮还没结束时，定时闹钟不再给同一平�
   assert.equal(enabled.mock.callCount(), 1);
 });
 
+function expiredRex(t, count) {
+  stored.platforms = { rex: { status: 'need-credential', lastOkAt: 1, count } };
+  stored['state:rex'] = { noSession: false };
+  t.after(() => { delete stored['state:rex']; delete chrome.storage.session; });
+  const signIn = t.mock.fn(async () => null);
+  const run = rex.run;
+  t.mock.method(rex, 'run', (ctx) => run({ ...ctx, signIn }));
+  const fetch = t.mock.method(globalThis, 'fetch', async () => new Response(null, { status: 401 }));
+  return { signIn, fetch };
+}
+
+test('ReX 无账号且上次成功为 0 篇，续登失败后暂停，用户再打开已登录的看板才恢复', async (t) => {
+  const { signIn, fetch } = expiredRex(t, 0);
+  await tracker.runPlatform('rex');
+  assert.equal(stored.platforms.rex.status, 'disabled');
+  assert.match(stored.platforms.rex.message, /未配置/);
+  assert.equal(stored['state:rex'].noSession, true);
+  await tracker.runPlatform('rex');
+  assert.equal(signIn.mock.callCount(), 1);
+
+  chrome.storage.session = { get: async () => ({}) };
+  const open = () => new Promise((resolve) => events.message({ type: 'tracker:hello', platform: 'rex' }, { tab: { id: 7 }, url: rex.openUrl }, resolve));
+  await open();
+  assert.equal(stored['state:rex'].noSession, true);
+  fetch.mock.mockImplementationOnce(async () => Response.json({ userId: 'demo' }));
+  await open();
+  assert.equal(stored['state:rex'].noSession, false);
+  assert.ok(alarms.has('soon:rex'));
+  await tracker.runPlatform('rex');
+  assert.equal(signIn.mock.callCount(), 2);
+});
+
+test('ReX 无账号但上次查到过稿件，下一轮仍尝试续登', async (t) => {
+  const { signIn } = expiredRex(t, 1);
+  await tracker.runPlatform('rex');
+  assert.equal(stored.platforms.rex.status, 'need-credential');
+  await tracker.runPlatform('rex');
+  assert.equal(signIn.mock.callCount(), 2);
+});
+
 test('通知和面板按验证标签页聚焦当前所在窗口，只还原最小化窗口', async (t) => {
   const calls = [];
   const tab = { id: 7, windowId: 20 };
