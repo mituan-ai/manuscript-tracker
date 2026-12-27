@@ -47,6 +47,13 @@ const queueLink = (n, name) => `<a href="javascript:setDataAndNextPage('MS_LIST_
 const navigation = (queues = '') => authorMenu + '<div id="navigationDIV">' + queues +
   queueLink(7, '最近 5 封电子邮件') + queueLink(8, '开始新投稿') + '</div>';
 
+test('ScholarOne 首屏跳过 draft 占位行，保留空状态的真实稿号', async () => {
+  const ctx = siteContext({ tokens: { demo: { pairs: [], roleId: 'r' } } });
+  ctx.respond = () => dashboard.replace('<tr>', '<tr><td data-label="id">draft</td><td data-label="status"></td><td data-label="submitted"></td></tr><tr>');
+  const { items } = await scholarone.run(ctx);
+  assert.deepEqual(items.map((it) => it.manuscriptId), ['EX-1']);
+});
+
 test('ScholarOne 中文看板只打开已提交和需要修改的稿件队列，跳过邮件和开始新投稿', async (t) => {
   t.mock.method(globalThis, 'setTimeout', (fn) => setImmediate(fn));
   const ctx = siteContext({ tokens: { demo: { pairs: [], roleId: 'r' } } });
