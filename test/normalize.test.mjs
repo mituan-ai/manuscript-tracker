@@ -46,6 +46,7 @@ test('状态归类：各平台真实出现过的状态', () => {
     "We've sent your submission to production": 'accepted',
     // MDPI
     'English correction done': 'accepted',
+    'Pending English': 'accepted',
     'English correction pending': 'unknown',
     'Author proofreading': 'accepted',
     'Website online': 'accepted',
