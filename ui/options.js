@@ -8,7 +8,7 @@ import {
   workId, familyOfItem, familyOfPage, familyOfS1, familyById, s1Clues, FAMILY_CHOICES,
 } from './common.js';
 import { ejpHome, ejpFamily } from '../lib/ejp.js';
-import { ejpSession, ADD_GROUPS, ADD_GUIDES } from '../lib/view.js';
+import { accountName, ejpSession, ADD_GROUPS, ADD_GUIDES } from '../lib/view.js';
 import { dressSelect } from './select.js';
 import { deleteVaultDatabase, s1CredentialIds } from '../lib/vault.js';
 import { withTimeout } from '../lib/timeout.js';
@@ -725,19 +725,6 @@ function issueText(p) {
   return p.status === 'partial' ? L('部分没查到', 'Partly checked') : L('查询失败', 'Check failed');
 }
 
-function accountName(fam, ejp) {
-  const credentials = state.creds.creds;
-  const ids = fam === orcid ? ['orcid'] : [];
-  for (const block of fam.blocks) {
-    const [kind, key] = block.split(':');
-    if (block === 'session:aip') ids.push(...(ejp?.accounts || []));
-    else if (kind === 'cred' || kind === 'session') ids.push(key);
-    else if (kind === 'papercept') ids.push('css', 'ras');
-    else if (kind === 's1') ids.push(...s1SitesOf(fam).flatMap((site) => s1CredentialIds(credentials, site)));
-  }
-  return ids.map((id) => credentials[id]?.username).find(Boolean) || '';
-}
-
 function place(box, rows) {
   rows.forEach((row, i) => {
     const ref = box.children[i] || null;
@@ -780,8 +767,8 @@ function renderAccounts() {
   const mine = [], parked = [];
   const tiles = new Map(Object.keys(ADD_GUIDES).map((id) => [id, $(`.guide[data-family="${id}"]`)]));
   const papercept = $('#view-accounts .shortcut[data-papercept]');
-  const { css, ras } = state.creds.creds;
-  if (!css && !ras) tiles.set('papercept', papercept);
+  const { creds } = state.creds;
+  if (!creds.css && !creds.ras) tiles.set('papercept', papercept);
   else parked.push(papercept);
   renderOrcid();
   for (const fam of accountRows) {
@@ -856,7 +843,8 @@ function renderAccounts() {
     $('[data-more-ways]', card).hidden = !$('.blk.unused:not([hidden])', card) || card.classList.contains('all');
     renderCredSlots(card, fam);
     const user = $('[data-user]', card);
-    user.title = user.textContent = $('.account-row + .account-row', card) ? '' : accountName(fam, ejp);
+    const s1 = active.s1 ? s1SitesOf(fam).flatMap((site) => s1CredentialIds(creds, site)) : [];
+    user.title = user.textContent = $('.account-row + .account-row', card) ? '' : accountName(fam, creds, ejp?.accounts, s1);
   }
 
   mine.sort((a, b) => a.priority - b.priority);

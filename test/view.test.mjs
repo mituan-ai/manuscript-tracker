@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { abbrOf, journalKey, groupByJournal, prepareItems, changedAt, problems, FILTERS, ENDED_FILTERS, FAMILIES, ACCOUNT_LABEL, showInPopup, familyOf, familyOfItem, familyById, familyOfPage, familyOfS1, PLATFORM_NAME, FAMILY_CHOICES, makeS1Clues, needsYou, ADD_GROUPS, ADD_GUIDES, rateDays, rateUrl, STORE_REVIEW } from '../lib/view.js';
+import { abbrOf, journalKey, groupByJournal, prepareItems, changedAt, problems, FILTERS, ENDED_FILTERS, FAMILIES, ACCOUNT_LABEL, accountName, showInPopup, familyOf, familyOfItem, familyById, familyOfPage, familyOfS1, PLATFORM_NAME, FAMILY_CHOICES, makeS1Clues, needsYou, ADD_GROUPS, ADD_GUIDES, rateDays, rateUrl, STORE_REVIEW } from '../lib/view.js';
 import { STAGES } from '../lib/normalize.js';
 import { setLang, L, B, loc, pair, mapB, prefixB } from '../lib/i18n.js';
 import { problemHtml } from '../ui/common.js';
@@ -196,6 +196,18 @@ test('添加平台：出版社、会议、中文期刊三组，每个平台和�
   setLang('zh');
   assert.deepEqual(familyById('tcct').conferences, ['CCC', 'CCDC']);
   assert.equal(familyById('openreview').conferences, undefined);
+});
+
+test('Frontiers 卡片标题只显示本站账号，其他卡仍可显示单刊账号或 EM 账号', () => {
+  const fam = familyOf('ssph');
+  const creds = { ssph: { username: 'ssph@example.invalid' } };
+  assert.equal(accountName(fam, creds), '');
+  creds.frontiers = { username: 'frontiers@example.invalid' };
+  assert.equal(accountName(fam, creds), creds.frontiers.username);
+  const journal = 'aip:jap.peerx-press.org';
+  assert.equal(accountName(familyOf('aip'), { [journal]: { username: 'jap' } }, [journal]), 'jap');
+  assert.equal(accountName(familyOf('emsubmit'), { emsubmit: { username: 'em' } }), 'em');
+  assert.equal(accountName(familyOf('wiley'), { 'scholarone:demo': { username: 'demo' } }, [], ['scholarone:demo']), 'demo');
 });
 
 test('账号分组：按出版社，网站和 ScholarOne 期刊按归属分卡', () => {
