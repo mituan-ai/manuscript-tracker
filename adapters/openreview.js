@@ -2,7 +2,7 @@
 import { openreviewLogin, requireAccess, SESSION_SITES } from '../lib/hosts.js';
 import { needHuman, parseError } from '../lib/errors.js';
 import { B, prefixB } from '../lib/i18n.js';
-import { parseDate } from '../lib/normalize.js';
+import { parseDate, stageOf } from '../lib/normalize.js';
 
 const HOME = 'https://openreview.net/';
 const LOGIN = HOME + 'login';
@@ -30,7 +30,7 @@ export async function readNotes({ profile, offset, limit }) {
       /^Just a moment/i.test(document.title)) return { kind: 'verification' };
   if (!profile || /^\/login\/?$/.test(location.pathname) || document.querySelector('#password-input')) return { kind: 'login' };
   const url = new URL('https://api2.openreview.net/notes');
-  url.search = new URLSearchParams({ 'content.authorids': profile, limit, offset });
+  url.search = new URLSearchParams({ 'content.authorids': profile, details: 'directReplies', limit, offset });
   try {
     const r = await fetch(url, { credentials: 'include', cache: 'no-store', signal: AbortSignal.timeout(20000) });
     const text = await r.text();
@@ -46,6 +46,7 @@ export async function readNotes({ profile, offset, limit }) {
     const notes = data.notes.map((n) => ({
       id: n?.id, forum: n?.forum, invitations: n?.invitations, number: n?.number, cdate: n?.cdate, tmdate: n?.tmdate,
       title: n?.content?.title?.value, venue: n?.content?.venue?.value, venueid: n?.content?.venueid?.value,
+      hasReview: n?.details?.directReplies?.some((r) => r.invitations?.some((id) => id.endsWith('/-/Official_Review'))),
     }));
     return { kind: 'notes', status, notes, count: data.count };
   } catch (e) {
@@ -84,7 +85,9 @@ function submission(n) {
   if (!submittedAt || !updatedAt) throw missing(!submittedAt ? 'cdate' : 'tmdate');
   return {
     platform: 'openreview', key: 'openreview:' + n.id, manuscriptId: venue + ' #' + n.number,
-    title, venue, status, submittedAt, updatedAt, url: HOME + 'forum?id=' + encodeURIComponent(clean(n.forum) || n.id),
+    // 审稿时 venue 仍可能是投稿标签。只依据可见的正式评审更新已投稿状态。
+    status: n.hasReview && stageOf(status, null, 'openreview') === 'submitted' ? 'Under Review' : status,
+    title, venue, submittedAt, updatedAt, url: HOME + 'forum?id=' + encodeURIComponent(clean(n.forum) || n.id),
   };
 }
 

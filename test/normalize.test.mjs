@@ -23,6 +23,9 @@ test('状态归类：各平台真实出现过的状态', () => {
     'Awaiting EIC Decision': 'deciding',
     'Required Reviews Completed': 'deciding',
     'Awaiting AE Assignment': 'editor',
+    'Awaiting DE Assignment': 'editor',
+    'Awaiting SE Assignment': 'editor',
+    'Awaiting DE Recommendation': 'deciding',
     'ADE Assignment': 'editor',
     'Awaiting Reviewer Selection': 'reviewing',
     'Awaiting Reviewer Scores': 'reviewing',
@@ -43,6 +46,7 @@ test('状态归类：各平台真实出现过的状态', () => {
     "We've sent your submission to production": 'accepted',
     // MDPI
     'English correction done': 'accepted',
+    'Pending English': 'accepted',
     'English correction pending': 'unknown',
     'Author proofreading': 'accepted',
     'Website online': 'accepted',
