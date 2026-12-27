@@ -101,7 +101,7 @@ test('PNAS 详情：缺少状态仍报错，失败记录和同一行日志只带
   const logs = [];
   ctx.log = (msg) => logs.push(msg);
   await assert.rejects(readSite(ctx, PNAS), { code: 'parse-error' });
-  const failure = state().sites[PNAS].failure;
+  const { at, ...failure } = state().sites[PNAS].failure;
   assert.equal(failure.reason, 'missing-detail-status');
   assert.match(failure.outline, /section/);
   assert.equal(failure.labels.length, 40);

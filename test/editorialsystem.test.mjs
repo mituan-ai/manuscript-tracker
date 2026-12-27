@@ -177,7 +177,7 @@ test('Editorial System 作者链接限定同刊同栏目，官网首页不触发
 test('Editorial System 缺字段上报标签，不泄漏属性、标题或稿号', async () => {
   const ctx = context({ demo: {} }, { [board]: dashboard({ sent: 1 }), [sent]: list(row('')) });
   await assert.rejects(adapter.run(ctx), { code: 'parse-error', message: /status/ });
-  const failure = (await ctx.getState()).failure;
+  const { at, ...failure } = (await ctx.getState()).failure;
   assert.equal(failure.reason, 'fields');
   assert.doesNotMatch(JSON.stringify(failure), /Private|XX-200|Submitted|href|888/);
 });
