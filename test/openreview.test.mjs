@@ -115,6 +115,29 @@ test('OpenReview 会议名加 Submission 归为已投稿，保留会议名、稿
   assert.deepEqual(shown.map((it) => it.stage), ['submitted', 'submitted', 'submitted']);
 });
 
+test('OpenReview 只有已投稿且可见正式评审才转为审稿中，保留决定和撤稿', async (t) => {
+  const submission = 'Example 2027 Conference Submission';
+  const cases = [
+    [submission, 'Official_Review', 'reviewing'],
+    ['Submitted to Example 2027', 'Official_Review', 'reviewing'],
+    [submission, 'Official_Comment', 'submitted'],
+    [submission, 'Meta_Review', 'submitted'],
+    ['Example 2027 Poster', 'Official_Review', 'accepted'],
+    ['Rejected Submission', 'Official_Review', 'rejected'],
+    ['Withdrawn Submission', 'Official_Review', 'withdrawn'],
+  ];
+  const notes = cases.map(([venue, reply], i) => ({
+    ...note, id: 'demo' + i, content: { ...note.content, venue: { value: venue } },
+    details: { directReplies: [{ invitations: ['Example/Submission27/-/' + reply], content: { review: { value: 'private' } } }] },
+  }));
+  const { ctx, calls } = mock(t, [{ notes }]);
+  const { items } = await openreview.run(ctx);
+  assert.deepEqual(items.map((it) => stageOf(it.status, it.section, it.platform)), cases.map((c) => c[2]));
+  assert.deepEqual(items.slice(2).map((it) => it.status), cases.slice(2).map((c) => c[0]));
+  assert.deepEqual(calls.map((u) => u.searchParams.get('details')), ['directReplies']);
+  assert.doesNotMatch(JSON.stringify(items), /private/);
+});
+
 test('OpenReview 保留决定、盲审和其他状态，会议投稿规则不影响通用网站', () => {
   for (const [status, stage] of Object.entries({
     'Withdrawn Submission': 'withdrawn', 'Desk Rejected Submission': 'rejected', 'Example 2027 Rejected Submission': 'rejected',
