@@ -44,7 +44,7 @@
 
 还支持 The BMJ、Wolters Kluwer、AMS、SIAM、AGU、ASM、GSA、A&A、Inderscience、Editorial System、Dove Medical Press、Ivyspring（IJMS、Theranostics 等）、PeerJ、Optica、JCI（含 JCI Insight）、玛格泰克（地理学报、机械工程学报等）、TCCT（中国控制会议）、EasyChair、IEEE EDS/IES 会议、SciELO 和 Duke UP。
 
-**测试中**　知网采编平台（`*.cbpt.cnki.net`）、科学出版社 SciCloud、IEICE、SPIE、cmsworkshops（ICASSP 等）
+**测试中**　知网采编平台（`*.cbpt.cnki.net`）、科学出版社 SciCloud、IEICE、SPIE、AME、cmsworkshops（ICASSP 等）
 
 ### 连接方式
 
@@ -63,6 +63,7 @@ Sage、Oxford、Cambridge、The BMJ、SciELO 和 Duke UP 仅支持使用 Scholar
 | Ivyspring | 登录各刊网站，在稿件状态页点扩展图标 |
 | 玛格泰克 | 新版打开工作桌面或作者文件夹，经典版打开作者首页。点扩展图标，允许后台更新以读取各文件夹 |
 | 科学出版社 SciCloud | 在各刊作者页点扩展图标 |
+| AME | 在期刊的作者列表页点扩展图标，授权后打开其他刊的作者列表即可添加 |
 | 知网采编平台、OJS 等以表格列出稿件的网站 | 在稿件列表页点扩展图标 |
 | SPIE AuthorHub、PeerJ、Optica Prism、JCI 等平台 | 在投稿网站的作者页点扩展图标 |
 

@@ -44,7 +44,7 @@ If it saves you time, [a star on GitHub](https://github.com/mituan-ai/manuscript
 
 Also supported are The BMJ, Wolters Kluwer, AMS, SIAM, AGU, ASM, GSA, A&A, Inderscience, Editorial System, Dove Medical Press, Ivyspring (including IJMS and Theranostics), PeerJ, Optica, JCI (including JCI Insight), Magtech (including Acta Geographica Sinica and Journal of Mechanical Engineering), TCCT (Chinese Control Conference), EasyChair, IEEE EDS/IES conferences, SciELO and Duke UP.
 
-**In testing** CNKI submission system (`*.cbpt.cnki.net`), Science Press SciCloud, IEICE, SPIE and cmsworkshops (including ICASSP)
+**In testing** CNKI submission system (`*.cbpt.cnki.net`), Science Press SciCloud, IEICE, SPIE, AME and cmsworkshops (including ICASSP)
 
 ### How to connect
 
@@ -63,6 +63,7 @@ For Sage, Oxford, Cambridge, The BMJ, SciELO and Duke UP, only journals using Sc
 | Ivyspring | Sign in to each journal site and click the extension icon on the manuscript status page |
 | Magtech | Click the extension icon on the dashboard or in an author folder (new version), or on the author home page (classic). Allow background updates to read the folders |
 | Science Press SciCloud | Click the extension icon on each journal’s author page |
+| AME | Click the extension icon on a journal’s author list. Once access is granted, open another journal’s author list to add it. |
 | CNKI, OJS and other sites that list manuscripts in a table | Click the extension icon on the manuscript list page |
 | SPIE AuthorHub, PeerJ, Optica Prism, JCI and other platforms | Click the extension icon on the author page |
 

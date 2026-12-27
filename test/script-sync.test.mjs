@@ -1,5 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { runInNewContext } from 'node:vm';
+import { parseHTML } from 'linkedom';
+import ame from '../adapters/ame.js';
+import { closeWorker, openWorker } from '../lib/worker.js';
 import { EM_CLASSIC } from '../lib/em-login.js';
 import { LOGIN_PERMISSION } from '../lib/hosts.js';
 import rex from '../adapters/rex.js';
@@ -291,6 +295,61 @@ for (const method of ['getRegisteredContentScripts', 'unregisterContentScripts']
     assert.ok(alarms.has('startup'));
   });
 }
+
+test('AME 授权后按作者列表自动加刊并立即查询，未授权、无列表或断开时不自动连接', async (t) => {
+  const load = (code) => events.updated(7, { status: 'complete' }, { id: 7, url: 'https://' + code + '.amegroups.org/author' });
+  const queries = [];
+  t.mock.method(ame, 'run', async (ctx) => {
+    queries.push(Object.keys((await ctx.getState()).sites));
+    return { items: [] };
+  });
+  let html = '<p>Loading</p>';
+  chrome.scripting.executeScript = async ({ func, args }) => {
+    const { document } = parseHTML('<html><body>' + html + '</body></html>');
+    return [{ result: await runInNewContext('(' + func + ')', { document, location: new URL(args[1]) })(...args) }];
+  };
+  chrome.storage.session = { get: async () => ({}) };
+  t.after(() => { delete chrome.scripting.executeScript; delete chrome.storage.session; delete stored['state:ame']; });
+  await load('tlcr');
+  html = '<table class="listing"><tr><td class="nodata">Error</td></tr></table>';
+  await load('tlcr');
+  html = '<table class="listing"><tr><td class="nodata">No Submissions</td></tr></table>';
+  const access = t.mock.method(chrome.permissions, 'contains', async () => false);
+  await load('tlcr');
+  assert.ok(!stored['state:ame']?.connected);
+  access.mock.restore();
+  for (const code of ['tlcr', 'tlcr', 'qims']) {
+    await load(code);
+    await tracker.enqueue('web');
+  }
+  assert.deepEqual(queries, [['tlcr'], ['tlcr', 'qims']]);
+  stored['state:ame'] = { off: true, connected: false };
+  await load('jtd');
+  assert.equal(stored['state:ame'].connected, false);
+});
+
+test('AME 续登只给工作标签页内回跳本刊的顶层登录页填密码', async (t) => {
+  chrome.windows = { getLastFocused: async () => ({ id: 1, type: 'normal' }) };
+  chrome.tabs.create = async () => ({ id: 7 });
+  chrome.tabs.remove = async () => {};
+  const worker = await openWorker({ platform: 'ame', credId: 'ame', site: 'tlcr', url: 'https://tlcr.amegroups.org/author' });
+  worker.credential = { username: 'demo@example.invalid', password: 'offline' };
+  t.after(async () => {
+    await closeWorker(worker);
+    delete chrome.windows;
+    delete chrome.tabs.create;
+    delete chrome.tabs.remove;
+  });
+  const hello = (code, frameId = 0) => {
+    const service = 'https://' + code + '.amegroups.org/login?source=%2Fauthor';
+    const url = 'https://auth.amegroups.cn/sign-in?service=' + encodeURIComponent(service);
+    return new Promise((resolve) => events.message({ type: 'tracker:hello', platform: 'ame', loginForm: true },
+      { tab: { id: worker.tabId }, url, frameId }, resolve));
+  };
+  assert.equal((await hello('tlcr')).password, 'offline');
+  assert.ok(!(await hello('qims')).password);
+  assert.ok(!(await hello('tlcr', 1)).password);
+});
 
 test('JournalX 经典版小写目录只注册本刊三条登录脚本路径，回到作者桌面可重查', async (t) => {
   const site = 'journals.example/journalx_demo';

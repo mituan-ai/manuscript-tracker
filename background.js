@@ -31,6 +31,7 @@ import dove from './adapters/dove.js';
 import spie, { spieSignedIn } from './adapters/spie.js';
 import optica from './adapters/optica.js';
 import jci from './adapters/jci.js';
+import ame from './adapters/ame.js';
 import inderscience from './adapters/inderscience.js';
 import editorialsystem from './adapters/editorialsystem.js';
 import scicloud from './adapters/scicloud.js';
@@ -42,7 +43,7 @@ import { siteOf, listUrl, isJournalX, NATIVE_HOSTS } from './lib/scan.js';
 import { EM_CLASSIC, classicCode, classicPageCode, classicIdentityCode, emAccount, emOrigins, readEmIdentity } from './lib/em-login.js';
 import { isSubmitUrl, manuscriptIdOf } from './lib/em-match.js';
 import { emSite, migrateEm } from './lib/em.js';
-import { s1Sites, s1SiteOf, parseS1Site, S1_SITE, s1Ungranted, PERMISSION, SITE_PERMISSION, SESSION_SITES, LOGIN_PERMISSION, platformOrigins, queryOrigins, connectionOrigins, pxpSite, PXP_SITE, pxpNeedsGrant, pxpPattern, ORCID_PERMISSION, SIAM_PERMISSION, MSUBMIT_PERMISSION, orcidKeyOf, orcidReturnOf, nestorJournal, emJournal, emJournalCode, ivyspringJournal } from './lib/hosts.js';
+import { s1Sites, s1SiteOf, parseS1Site, S1_SITE, s1Ungranted, PERMISSION, SITE_PERMISSION, SESSION_SITES, LOGIN_PERMISSION, platformOrigins, queryOrigins, connectionOrigins, pxpSite, PXP_SITE, pxpNeedsGrant, pxpPattern, ORCID_PERMISSION, SIAM_PERMISSION, MSUBMIT_PERMISSION, orcidKeyOf, orcidReturnOf, nestorJournal, emJournal, emJournalCode, ameJournal, ameLoginJournal, ivyspringJournal } from './lib/hosts.js';
 import { noteOrcidUse, orcidInfo } from './lib/orcid.js';
 import { extract } from './lib/dom.js';
 import { credentialOriginOk, sleep, request, trackedRequest, formWith } from './lib/http.js';
@@ -61,7 +62,7 @@ import { L, B, loc, pair, mapB, setLang, resolveLang } from './lib/i18n.js';
 import { hasPush, pushTitle, readSendKey, removeWeChatNotice, sendPushes, sendWeChatTest } from './lib/push.js';
 
 // 顺序有意义：ReX 先跑，ScholarOne 才知道要查哪些站点
-const ADAPTERS = [rex, scholarone, paperplaza, css, ras, tcct, elsevier, emsubmit, iop, aps, ams, ieice, cmsworkshops, mdpi, wiley, aip, snapp, tandf, acs, openreview, nestor, frontiers, easychair, eds, ies, inderscience, editorialsystem, scicloud, peerj, dove, optica, jci, science, spie, web];
+const ADAPTERS = [rex, scholarone, paperplaza, css, ras, tcct, elsevier, emsubmit, iop, aps, ams, ieice, cmsworkshops, mdpi, wiley, aip, snapp, tandf, acs, openreview, nestor, frontiers, easychair, eds, ies, inderscience, editorialsystem, scicloud, peerj, dove, optica, jci, ame, science, spie, web];
 const byId = Object.fromEntries(ADAPTERS.map((a) => [a.id, a]));
 
 // 后台生成的文字（通知、平台状态）跟随设置里的语言：auto = 浏览器界面语言
@@ -815,6 +816,7 @@ async function onContentMessage(msg, sender) {
       // ORCID 账号：还要这个 orcid.org 页面是在给本次登录的平台登录（redirect_uri 对得上）
       if (w.platform === 'dove' && (msg.platform !== 'dove' || sender.frameId || !msg.loginForm || msg.loginError)) return base;
       if (w.platform === 'editorialsystem' && (msg.platform !== w.platform || sender.frameId || !msg.loginForm || w.site !== esJournal(sender.url))) return base;
+      if (w.platform === 'ame' && (msg.platform !== 'ame' || sender.frameId || w.site !== ameLoginJournal(sender.url))) return base;
       const allowed = (credId !== 'inderscience' || msg.loginForm) && credentialOriginOk(credId, sender.url) && (credId !== 'orcid' || (!!w.orcid && orcidReturnOf(sender.url) === w.orcid));
       if ((w.alive && !w.alive()) || !allowed) return base;
       const cred = w.credId ? w.credential || await getCredential(w.credId) : null;
@@ -913,6 +915,7 @@ async function captureCredential(msg, sender) {
   if (msg.platform === 'orcid' && (!orcid || await ejpCredOff(orcid))) return { ok: false };
   if (SESSION_SITES[orcid]?.connectFirst && !(await getPlatformState(orcid)).connected) return { ok: false };
   const site = msg.platform === 'scholarone' ? s1SiteOf(sender.url) : msg.platform === 'aip' ? pxpSite(sender.url)
+    : msg.platform === 'ame' ? ameLoginJournal(sender.url)
     : msg.platform === 'editorialsystem' ? esJournal(sender.url) : undefined;
   if (site === null) return { ok: false };
   // 已移除的账号连临时密码也不保留。仍需等作者页确认，以便拦住这个会话的稿件。
@@ -933,6 +936,7 @@ async function settleCapture(tabId, url, loginForm, loginError, platform, author
   // ORCID：登录后同一个标签页到了授权页（还是 orcid.org），或回到了它在给登录的平台
   const same = c.platform === platform || (c.platform === 'ieee' && platform === 'rex') || (c.platform === 'orcid' && c.orcid?.split(':')[0] === platform);
   if (!same || (c.platform === 'aip' && new URL(url).host !== c.host)) return;
+  if (platform === 'ame' && !loginError && ameJournal(url) !== c.site) return;
   if (platform === 'editorialsystem' && (esJournal(url) !== c.site || (!loginError && !loginForm && !authorPage))) return;
   if (platform === 'em') {
     const code = classicCode(url) || classicIdentityCode(url);
@@ -976,19 +980,23 @@ async function noticeSession(tab) {
  * 连接使用网站会话的平台（在账号页点「连接」，或你打开了登录后的稿件页）。
  * tabs：AIP 要加进来的期刊页面。还没连接、加了新期刊或你手动连接时马上查询；返回是否开始查询（AIP 还没有期刊时不查）。
  */
-async function connectSession(id, tabs, reason, { manual = false } = {}) {
+async function connectSession(id, tabs, reason, { manual = false, code } = {}) {
   const family = id === 'aip' && (tabs.length ? ejpFamily(pxpSite(tabs[0].url)) : 'aip');
   let was = false;
   let skipped = false;
+  let added = false;
   // 你断开过的（off）只有你手动连接才连回去；判断和写入在同一次更新里
   await updatePlatformState(id, (st) => {
     was = !!st.connected;
     skipped = !manual && (st.off || (family && ejpOff(st).includes(family)));
     if (family && !skipped) return connectEjp(st, family);
+    if (code && !skipped && !st.sites?.[code]) {
+      added = true;
+      st = { ...st, sites: { ...st.sites, [code]: { journal: code.toUpperCase() } } };
+    }
     return skipped ? st : { ...st, connected: true, off: false };
   });
   if (skipped) return false;
-  let added = false;
   if (id === 'aip') for (const t of tabs) if (await addAipSite(t.url || '', t.title, manual)) added = true;
   const checking = (await byId[id].enabled(await makeCtx(byId[id]))) && (!was || added || manual);
   if (checking && reason) enqueue(id, { reason, family, sites: family && tabs.length ? tabs.map((t) => pxpSite(t.url)) : undefined });
@@ -1207,6 +1215,8 @@ async function signedDashboard(id, expected) {
     [...document.scripts].some((s) => /susy_csrf_token:\s*'[^']+'/.test(s.textContent));
   if (id === 'snapp') return !!document.querySelector('.c-submissions-list, ul.c-research-content-card-list, [data-test="empty-state-message-heading"], a[href*="/logout"]') ||
     /current status/i.test(document.body.innerText);
+  if (id === 'ame') return !!document.querySelector('table.listing td.submission-id') ||
+    /^No Submissions$/i.test(document.querySelector('table.listing td.nodata')?.textContent.trim());
   if (id === 'wiley' && location.origin === 'https://authors.wiley.com') {
     const r = await fetch('/dashboard/api/v1/auth/session', { redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(8000) });
     return r.ok && (await r.json()).isAuthenticated === true;
@@ -1228,15 +1238,18 @@ async function sessionPage(id, tab) {
     if (clearing || started !== epoch) return;
     await updatePlatformState(id, (cur) => cur.off ? cur : { ...cur, journal });
   }
-  if (['mdpi', 'snapp', 'wiley'].includes(id)) {
+  const code = SESSION_SITES[id].journalFromPage?.(tab.url);
+  if (code && !await chrome.permissions.contains({ origins: platformOrigins(id) })) return;
+  if (['mdpi', 'snapp', 'wiley', 'ame'].includes(id)) {
     const [frame] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: signedDashboard, args: [id, tab.url] }).catch(() => []);
     if (!frame?.result || clearing || started !== epoch) return;
     await settleCapture(tab.id, tab.url, false, false, id);
   }
-  if (!st.connected || (id === 'aip' && !st.sites?.[pxpSite(tab.url)])) {
-    await connectSession(id, [tab], `打开了 ${SESSION_SITES[id].name} 的页面`);
+  if (!st.connected || (code && !st.sites?.[code]) || (id === 'aip' && !st.sites?.[pxpSite(tab.url)])) {
+    await connectSession(id, [tab], `打开了 ${SESSION_SITES[id].name} 的页面`, { code });
     return;
   }
+  if (code && st.expired?.includes(code)) return retrySoon(id, 1);
   if (id === 'aip') {
     if (aipWaiting(st, tab.url)) {
       const site = pxpSite(tab.url);
@@ -2075,7 +2088,7 @@ async function onUiMessage(msg) {
         ...(id === 'easychair' && { failure: null }),
         ...(['inderscience', 'dove'].includes(id) && { failure: null }),
         ...(id === 'editorialsystem' && { sites: {}, failure: null }),
-        ...(id === 'scicloud' && { sites: {}, expired: [] }),
+        ...(['scicloud', 'ame'].includes(id) && { sites: {}, expired: [] }),
         ...(id === 'science' && { failure: null }),
         ...(id === 'snapp' && { dashboardFailure: null }) });
       invalidate(id);

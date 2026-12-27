@@ -62,6 +62,7 @@
     : pageUrl.origin === 'https://www.frontiersin.org' && /^\/people\/login\/?$/.test(pageUrl.pathname) ? 'frontiers'
     : /^https:\/\/www\.editorialsystem\.com\/[a-z0-9][\w-]{0,63}\//.test(pageUrl.href) ? 'editorialsystem'
     : pageUrl.origin === 'https://peerj.com' ? 'peerj'
+    : pageUrl.origin === 'https://auth.amegroups.cn' && /^\/sign-in\/?$/.test(pageUrl.pathname) ? 'ame'
     : pageUrl.origin === 'https://easychair.org' ? 'easychair'
     : /^https:\/\/www\.dovepress\.com\//.test(pageUrl.href) ? 'dove'
     : /^https:\/\/(?:www\.)?indersciencesubmissions\.com\//.test(pageUrl.href) ? 'inderscience'
@@ -244,6 +245,16 @@
       user: '#pw-login input[name="_username"]', pass: '#pw-login input[type=password][name="_password"]',
       submit: '#pw-login button[type=submit][name="_submit"]', formSelector: 'form#pw-login',
       valid: () => /^\/login\/?$/.test(location.pathname) && !!$('form#pw-login[method=post][action="/login_check"] input[name="_csrf_token"]')?.value,
+    },
+    ame: {
+      user: 'form input.account[type=text]', pass: 'form input.password[type=password]', submit: 'form .row.btn_login > div.btn_login',
+      spa: true, once: true, reactInput: true, requirePassword: true, formWaitMs: 15000, verify: formChallenge,
+      valid() {
+        // 由本站 React 按钮提交到 ssoLogin。后台已核对 service 所属期刊。
+        const form = $(this.pass)?.form;
+        return location.href === pageUrl.href && !!form && form === $(this.user)?.form && form.contains($(this.submit)) &&
+          form.action.startsWith(pageUrl.origin + '/');
+      },
     },
     optica: {
       user: '#tabs-1 form input[name=UserName]', pass: '#tabs-1 form input[name=Password][type=password]',
@@ -515,6 +526,8 @@
   const loginErrorText = () =>
     platform === 'em' ? /(?:incorrect|invalid|wrong|unrecognized) (?:user ?name|password|credentials|login)|(?:user ?name|password|credentials|login information).{0,70}(?:incorrect|invalid|not (?:correct|match|recognized)|do not match)|(?:login|authentication|sign.in) failed|密码错误|用户名或密码不正确/i.test(document.body?.innerText || '') ? 'Sign-in failed' : '' :
     platform === 'spie' && textOf($('#LoginForm .danger')) ? 'SPIE sign-in failed' :
+    platform === 'ame' && ($('[data-error*="account or password is incorrect" i]') ||
+      /the account or password is incorrect/i.test(document.body?.innerText || '')) ? 'The account or password is incorrect.' :
     platform === 'science' ? /the email or password entered is incorrect/i.exec(document.body?.innerText || '')?.[0] || '' :
     platform === 'nestor' && /Email could not be found/i.test(textOf(document.body)) ? 'Email could not be found.' : textOf(
       [...document.querySelectorAll('[role=alert], .alert, .error, [class*=error], font[color=red], app-alert-message, #passwordError, #invalidMailError')].find(

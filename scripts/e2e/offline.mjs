@@ -11,6 +11,7 @@ import { readDashboard } from '../../adapters/tandf.js';
 import { naturePage } from '../../test/nature-page.mjs';
 import { authorPage, revision, site as cbptSite, submitted } from '../../test/cbpt-page.mjs';
 import { peerj } from './peerj.mjs';
+import { ame } from './ame.mjs';
 import { dove } from './dove.mjs';
 import { spie } from './spie.mjs';
 import { editorialSystem } from './editorialsystem.mjs';
@@ -50,6 +51,7 @@ try {
   manifest.host_permissions.push('https://cts.sciencemag.org/*', 'https://www.editorialsystem.com/*');
   manifest.host_permissions.push('https://journals.example/*', 'https://www.dovepress.com/*', 'https://peerj.com/*');
   manifest.host_permissions.push('https://authorhub.spie.org/*', 'https://oauth.spie.org/*');
+  manifest.host_permissions.push('https://*.amegroups.org/*', 'https://auth.amegroups.cn/*');
   manifest.host_permissions.push('https://' + cbptSite + '/*');
   writeFileSync(join(extension, 'manifest.json'), JSON.stringify(manifest));
   const launch = () => chromium.launchPersistentContext('', {
@@ -908,6 +910,7 @@ try {
   await editorialSystem({ ctx, sw, base, p, open, send, waitUntil, idle });
   await sciCloud({ sw, base, p, open, send, waitUntil, idle });
   await peerj({ ctx, sw, open, send, waitUntil, idle });
+  await ame({ ctx, sw, send, idle, waitUntil });
   await dove({ ctx, sw, base, p, open, send, waitUntil, idle });
   await spie({ ctx, sw, p, open, send, idle });
 
@@ -2720,7 +2723,7 @@ try {
     // 添加平台直接分三组显示，没有「更多」展开；「其他出版社」「其他投稿网站」不作为格子出现
     assert.deepEqual(await p.locator('#publishers .fam').evaluateAll((rows) => rows.map((r) => r.dataset.family)), [...publishers,
       'sage', 'oxford', 'cambridge', 'plos', 'cell-press', 'iop', 'optica', 'spie', 'wolters-kluwer', 'the-bmj', 'siam', 'agu', 'ams', 'asm',
-      'gsa', 'nestor', 'peerj', 'jci', 'dove', 'inderscience', 'ieice', 'editorialsystem']);
+      'gsa', 'nestor', 'peerj', 'jci', 'ame', 'dove', 'inderscience', 'ieice', 'editorialsystem']);
     assert.deepEqual(await p.locator('#conferences .platform-row:visible').allInnerTexts(),
       ['OpenReview', 'ICRA · IROS · CDC · ACC', 'IEEE EDS · IEEE IES', 'EasyChair', 'IFAC PaperPlaza', 'CCC · CCDC', 'cmsworkshops']);
     assert.equal(await toggle('cmsworkshops').getAttribute('title'), conferenceLabel === '会议' ? 'cmsworkshops · 测试中' : 'cmsworkshops · in testing');
@@ -3016,7 +3019,7 @@ try {
     assert.deepEqual(platforms.map((t) => t.includes(label)), [false, true, true]);
     assert.equal(await zh.locator('dd').count(), 3);
     const note = await home.locator('.support-note').innerText();
-    assert.match(note, lang === 'zh' ? /测试中：IEICE、SPIE、cmsworkshops（ICASSP 等）/ : /In testing: IEICE, SPIE and cmsworkshops \(including ICASSP\)/);
+    assert.match(note, lang === 'zh' ? /测试中：IEICE、SPIE、AME、cmsworkshops（ICASSP 等）/ : /In testing: IEICE, SPIE, AME and cmsworkshops \(including ICASSP\)/);
     assert.doesNotMatch(note, /适配中|In progress/);
     assert.match(note, /mituan@eonmaze\.com/);
     assert.doesNotMatch(note, /知网|CNKI|玛格泰克|Magtech/);
