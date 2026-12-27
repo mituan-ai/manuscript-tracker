@@ -200,3 +200,86 @@ test('OJS 验证码和未授权网站不提交表单，遭拒后不反复尝试'
   assert.equal(f.status(), 'expired');
   assert.equal(f.calls.filter(([, opts]) => opts.method === 'POST').length, 1);
 });
+
+const query = 'https://journals.example/index.php?journal=alpha&page=';
+const generator = '<meta name="generator" content="Open Journal Systems 2.4.3.0">';
+const noPapers = '<tr><td colspan="6" class="nodata">No Submissions</td></tr>';
+const listing = (rows = noPapers) => '<html><head>' + generator + '</head><body><div id="headerTitle">Example Journal</div>' +
+  '<table class="listing"><tr><td class="headseparator" colspan="6">&nbsp;</td></tr>' +
+  '<tr class="heading"><td>ID</td><td>MM-DD<br>Submit</td><td>Sec</td><td>Authors</td><td>Title</td><td>Status</td></tr>' +
+  '<tr><td colspan="6">&nbsp;</td></tr>' + rows + '<tr><td class="endseparator" colspan="6">&nbsp;</td></tr></table></body></html>';
+const entry = (id, status) => '<tr><td>' + id + '</td><td>12-31</td><td>A</td><td>B</td><td>Example</td>' +
+  '<td><a>' + status + '</a><br><a>Delete</a></td></tr>';
+const formal = entry('X-2018-42', 'In Review');
+const incomplete = entry('D', 'Incomplete');
+const signIn2 = (action) => generator + '<form id="signinForm" method="post" action="' + action +
+  '"><input name="username"><input type="password" name="password"><input name="source"><input name="remember"></form>';
+
+test('OJS 2 按刊识别两种作者列表，月日不从稿号取年，跳过草稿和操作', (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: +new Date(2026, 0, 5, 8) });
+  for (const u of [query + 'author', query + 'author&op=index&path%5B%5D=completed', base + '/author/index/active']) {
+    const scan = extract('webPage', listing(formal + incomplete + '<tr><td>1 - 2 of 2 Items</td><td></td></tr>'), u);
+    assert.equal(scan.ojs, site);
+    assert.equal(scan.journal, 'Example Journal');
+    assert.deepEqual(scan.rows, [{ id: 'X-2018-42', title: 'Example', status: 'In Review', submitted: '31-Dec-2025' }]);
+    assert.equal(extract('webPage', listing(), u).ojs, site);
+    assert.equal(extract('webPage', listing(incomplete), u.replace('alpha', 'Beta')).ojs, site.replace('alpha', 'Beta'));
+  }
+  assert.equal(stageOf('In Editing', null, 'ojs'), 'accepted');
+  assert.equal(stageOf('In Review', null, 'ojs'), 'reviewing');
+});
+
+test('OJS 2 排除其他站点、角色、缺列和未读全的列表', () => {
+  for (const u of [query + 'editor', query + 'author&journal=beta', query + 'author&op=submit', base + '/author/submission/1',
+    query.replace('https:', 'http:') + 'author', query.replace('alpha', '..') + 'author'])
+    assert.deepEqual(extract('webPage', listing(formal), u).rows, []);
+  for (const source of [listing().replace(generator, ''), listing().replace('2.4.', '3.4.'), listing(''),
+    listing().replace('Status', 'Other'), listing().replace('No Submissions', 'Error'), listing(formal + noPapers),
+    listing(formal + '<tr><td>1 - 1 of 5 Items</td><td></td></tr>'), listing(entry('A', ''))])
+    assert.equal(extract('ojs2Page', source), null);
+});
+
+test('OJS 2 路径式读取两栏，归档损坏或跨刊时不报零篇', async (t) => {
+  let archive = response(base + '/author/index/completed', 200, listing(formal));
+  const f = fixture(t, base + '/author', (u) => u.endsWith('/author') ? response(u, 200, listing(incomplete)) : archive);
+  const { items } = await f.run();
+  assert.equal(items.length, 1);
+  assert.equal(items[0].url, base + '/author/index/completed');
+  for (archive of [response(items[0].url, 200, 'Error'), response(items[0].url.replace('alpha', 'beta'), 200, listing())]) {
+    assert.equal((await f.run()).checked, false);
+    assert.equal(f.status(), 'error');
+  }
+});
+
+test('OJS 2 查询式归档过期，向本刊续登后重读两栏', async (t) => {
+  let active = false;
+  const author = query + 'author', archive = author + '&op=index&path%5B%5D=completed';
+  const login = query + 'login', post = login + '&op=signIn';
+  const f = fixture(t, author, (u) => {
+    if (u === login) return response(u, 200, signIn2(post));
+    if (u === post) { active = true; return response(u, 0); }
+    if (u === archive && !active) return response(login + '&source=old', 200, signIn2(post));
+    return response(u, 200, u === archive ? listing() : listing(active ? formal : entry('old', 'In Review')));
+  }, cred);
+  assert.deepEqual((await f.run()).items.map((it) => it.manuscriptId), ['X-2018-42']);
+  assert.deepEqual(f.calls.map(([u]) => u), [author, archive, login, post, author, archive]);
+  assert.equal(f.calls[3][1].redirect, 'manual');
+  assert.deepEqual(Object.fromEntries(f.calls[3][1].body), { username: 'demo', password: 'offline',
+    source: '/index.php?journal=alpha&page=author', remember: '1' });
+});
+
+test('OJS 2 跨刊、验证码不发密码，续登未恢复时不报零且不反复提交', async (t) => {
+  const login = base + '/login', form = signIn2(login + '/signIn');
+  let source;
+  const f = fixture(t, base + '/author', (u) => u === login ? response(u, 200, source) : response(u, 401), cred);
+  for (source of [form.replace('alpha', 'beta'), form.replace('</form>', '<input name="captcha"></form>'), form.replace(generator, '')]) {
+    await f.run();
+    assert.equal(f.status(), 'expired');
+    assert.ok(f.calls.every(([, o]) => o.method === 'GET'));
+  }
+  source = form;
+  await f.run();
+  await f.run();
+  assert.equal(f.status(), 'expired');
+  assert.equal(f.calls.filter(([, o]) => o.method === 'POST').length, 1);
+});

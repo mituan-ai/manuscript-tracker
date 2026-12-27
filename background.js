@@ -41,7 +41,7 @@ import scicloud from './adapters/scicloud.js';
 import nestor from './adapters/nestor.js';
 import web, { toItems, originPattern, rekeyLegacy } from './adapters/web.js';
 import { classicJournalX, journalXSite, journalXAccount } from './lib/journalx.js';
-import { ojsPage, ojsSite } from './lib/ojs.js';
+import { ojs2Route, ojsPage, ojsSite } from './lib/ojs.js';
 import { siteOf, listUrl, isJournalX, NATIVE_HOSTS } from './lib/scan.js';
 import { EM_CLASSIC, classicCode, classicPageCode, classicIdentityCode, emAccount, emOrigins, readEmIdentity } from './lib/em-login.js';
 import { isSubmitUrl, manuscriptIdOf } from './lib/em-match.js';
@@ -729,11 +729,16 @@ async function ojsMessage(msg, sender) {
   const u = new URL(sender.url);
   const path = msg.signedIn ? /\/(?:dashboard(?:\/(?:mySubmissions|reviewAssignments|editorial))?|submissions(?:\/index)?)\/?$/
     : /\/login(?:\/signIn)?\/?$/;
-  if (!path.test(u.pathname)) return;
-  const site = u.host + u.pathname.replace(path, '');
+  const route = msg.ojs2 && ojs2Route(u);
+  if (msg.ojs2) {
+    if (!route || (msg.signedIn ? !['author', 'user'].includes(route.page) :
+        route.page !== 'login' || msg.action !== route.signIn)) return;
+  } else if (!path.test(u.pathname)) return;
+  const site = route ? route.site : u.host + u.pathname.replace(path, '');
   const page = (await getPlatformState('web')).pages?.[site];
   if (!ojsPage(page) || u.origin !== new URL(page.url).origin ||
       !await chrome.permissions.contains({ origins: [originPattern(page.url)] })) return;
+  if (route?.author !== ojs2Route(new URL(page.url))?.author) return;
   const platform = 'ojs:' + site;
   if (msg.signedIn) {
     await settleCapture(tabId, sender.url, false, false, platform);
@@ -1498,8 +1503,9 @@ async function syncWebScripts(options) {
     .flatMap((p) => ['authorLogOn.action', 'Login.action', 'author/Author.action'].map((path) => 'https://' + p.site + '/' + path + '*'));
   await syncScript({ id: 'journalx-login', matches: journalX, js: ['content/login.js'], runAt: 'document_idle' }, options);
   const ojs = Object.values(pages).filter((p) => ojsPage(p) && matches.includes(originPattern(p.url)))
-    .flatMap((p) => ['login', 'dashboard', 'submissions'].map((path) => 'https://' + p.site + '/' + path + '*'));
-  await syncScript({ id: 'ojs-login', matches: ojs, js: ['content/ojs.js'], runAt: 'document_idle' }, options);
+    .flatMap((p) => ojs2Route(new URL(p.url))?.match ||
+      ['login', 'dashboard', 'submissions'].map((path) => 'https://' + p.site + '/' + path + '*'));
+  await syncScript({ id: 'ojs-login', matches: [...new Set(ojs)], js: ['content/ojs.js'], runAt: 'document_idle' }, options);
 }
 
 // eJournalPress 只给已授权的期刊注入。SIAM 和 msubmit 的通配权限来自清单，其他站点逐个申请。
@@ -2156,7 +2162,11 @@ async function onUiMessage(msg) {
       const ojs = msg.ojs && msg.ojs === ojsSite(u.href);
       const hotcrp = msg.hotcrp && hotcrpSite(u.href);
       const site = hotcrp || (ojs ? msg.ojs : siteOf(u.href));
-      if (ojs) u.search = '';
+      if (ojs) {
+        const route = ojs2Route(u);
+        if (route) u.href = route.author;
+        else u.search = '';
+      }
       const first = !(await getPlatformState('web')).pages?.[site];
       // HotCRP 和 JournalX 的稿件数以后台读到的列表为准，连接时不把桌面空表记为查询成功。
       if (hotcrp || (msg.journalX && isJournalX(u.href))) {

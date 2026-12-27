@@ -38,6 +38,33 @@ export async function ojs({ ctx, sw, send, waitUntil, idle }) {
   await tab.close();
   await send('webRemove', { site });
   assert.equal(await account(), undefined);
+  // OJS 2 查询式各刊共用 index.php，只有同刊作者页才确认暂存的账号。
+  const classic = 'journals.example/index.php/demo';
+  const prefix = 'https://journals.example/index.php?journal=demo&page=';
+  const meta = '<meta name="generator" content="Open Journal Systems 2.4.3.0">';
+  const empty = meta + '<div id="submissions"><table class="listing"><tr class="heading"><td>ID</td><td>MM-DD<br>Submit</td>' +
+    '<td>Title</td><td>Status</td></tr><tr><td class="nodata">No Submissions</td></tr></table></div>';
+  await sw.evaluate((html) => {
+    globalThis.fetch = async (url) => Object.defineProperty(new Response(html), 'url', { value: url });
+  }, empty);
+  await send('webAdd', { url: prefix + 'author&op=index&path%5B%5D=completed', journal: 'Demo 2', rows: [], ojs: classic });
+  await idle();
+  const saved = async () => (await send('state')).creds.creds['ojs:' + classic];
+  const page = await ctx.newPage();
+  await page.route('https://journals.example/**', (route) => route.fulfill({ contentType: 'text/html',
+    body: route.request().url() === prefix + 'login' ? meta + '<form method="post" id="signinForm" action="' +
+      prefix + 'login&op=signIn" onsubmit="return false"><input name="username" value="demo">' +
+      '<input type="password" name="password" value="offline"><button>Sign in</button></form>' : empty }));
+  await page.goto(prefix + 'login');
+  await page.click('button');
+  await waitUntil(pending, () => 'OJS 2 登录未暂存');
+  await page.goto(prefix.replace('demo', 'other') + 'author');
+  assert.equal(await saved(), undefined);
+  await page.goto(prefix + 'author');
+  await waitUntil(saved, () => 'OJS 2 本刊作者列表没有确认登录');
+  await page.close();
+  await send('webRemove', { site: classic });
+  assert.equal(await saved(), undefined);
   await sw.evaluate(async () => {
     globalThis.fetch = globalThis.beforeOjs;
     delete globalThis.beforeOjs;
