@@ -2,7 +2,7 @@
 (() => {
   // 英文入口按偏好跳转中文时，只统计最终显示的页面。
   if (document.documentElement.hidden) return;
-  const baidu = 'BAIDU_TONGJI_ID';
+  const baidu = '0234a8707ce4b3c111a1e3c6df5f670a';
   const ga4 = 'G-5M7LTPN3J5';
   const clarity = 'zzhy6ff3wc';
 
