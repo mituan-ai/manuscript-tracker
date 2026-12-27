@@ -27,6 +27,7 @@ import science, { scienceSignedIn } from './adapters/science.js';
 import frontiers, { frontiersProjects, ssph } from './adapters/frontiers.js';
 import { eds, ies } from './adapters/confcomm.js';
 import easychair from './adapters/easychair.js';
+import yiigle, { yiigleSignedIn } from './adapters/yiigle.js';
 import peerj from './adapters/peerj.js';
 import dove from './adapters/dove.js';
 import oae from './adapters/oae.js';
@@ -65,7 +66,7 @@ import { L, B, loc, pair, mapB, setLang, resolveLang } from './lib/i18n.js';
 import { hasPush, pushTitle, readSendKey, removeWeChatNotice, sendPushes, sendWeChatTest } from './lib/push.js';
 
 // 顺序有意义：ReX 先跑，ScholarOne 才知道要查哪些站点
-const ADAPTERS = [rex, scholarone, paperplaza, css, ras, tcct, elsevier, emsubmit, iop, aps, ams, ieice, cmsworkshops, mdpi, wiley, aip, snapp, tandf, acs, openreview, nestor, frontiers, ssph, easychair, eds, ies, inderscience, editorialsystem, scicloud, peerj, dove, optica, jci, ijs, ame, science, spie, oae, web];
+const ADAPTERS = [rex, scholarone, paperplaza, css, ras, tcct, elsevier, emsubmit, iop, aps, ams, ieice, cmsworkshops, mdpi, wiley, aip, snapp, tandf, acs, openreview, nestor, frontiers, ssph, easychair, eds, ies, inderscience, editorialsystem, scicloud, yiigle, peerj, dove, optica, jci, ijs, ame, science, spie, oae, web];
 const byId = Object.fromEntries(ADAPTERS.map((a) => [a.id, a]));
 
 // 后台生成的文字（通知、平台状态）跟随设置里的语言：auto = 浏览器界面语言
@@ -1141,6 +1142,8 @@ chrome.tabs.onUpdated.addListener(async (tabId, info, tab) => {
     return;
   }
   if ((info.status === 'complete' || info.url) && SESSION_SITES.ijs.pages.test(tab.url)) return sessionPage('ijs', tab);
+  if (info.url && tab.status === 'complete' && SESSION_SITES.yiigle.pages.test(tab.url))
+    return sessionPage('yiigle', tab);
   if ((info.status === 'complete' || (info.url && tab.status === 'complete')) && SESSION_SITES.emsubmit.pages.test(tab.url))
     return sessionPage('emsubmit', tab);
   if ((info.status === 'complete' || info.url) && SESSION_SITES.acs.pages.test(tab.url || '')) return noticeAcsDashboard(tabId, tab);
@@ -1264,6 +1267,12 @@ async function sessionPage(id, tab) {
       if (pending?.platform !== id && pending?.orcid !== id && !await sessionStuck(id)) return;
     }
     if (!await frontiersProjects(request, id).catch(() => null)) return;
+  }
+  if (id === 'yiigle') {
+    if (!await chrome.permissions.contains({ origins: platformOrigins(id) })) return;
+    if (!await yiigleSignedIn(tab) || clearing || started !== epoch) return;
+    const journal = SESSION_SITES[id].journalOf(tab.url);
+    await updatePlatformState(id, cur => cur.off ? cur : { ...cur, journal });
   }
   if (id === 'emsubmit') {
     const journal = emJournal(tab.url);
@@ -1663,6 +1672,7 @@ async function collectBackup() {
       };
     } else if (st.off) sessions[k] = { off: true };
     else if (st.connected && SESSION_SITES[k].journalFromPage) sessions[k] = { connected: true, journals: Object.keys(st.sites || {}) };
+    else if (st.connected && k === 'yiigle') sessions[k] = { connected: true, journal: st.journal };
     else if (st.connected && k === 'emsubmit') sessions[k] = { connected: true, journal: emJournalCode(st.journal) };
     else if (st.connected) sessions[k] = { connected: true, sites: Object.fromEntries(Object.entries(st.sites || {}).filter(([, v]) => v.okAt).map(([site, v]) => [site, { journal: v.journal }])) };
   }
@@ -1742,6 +1752,10 @@ async function restoreBackup(b, alive, replace) {
           if (!Object.hasOwn(sites, code)) sites[code] = { journal: id === 'scicloud' ? code : code.toUpperCase() };
         if (!Object.keys(sites).length) continue;
         st.sites = sites;
+      }
+      if (id === 'yiigle' && !st.journal) {
+        if (typeof src.journal !== 'string' || !/^[\w-]{1,64}$/.test(src.journal)) continue;
+        st.journal = src.journal;
       }
       if (!st.connected) result.platforms.push(def.name);
       patch[`state:${id}`] = { ...st, connected: true, off: false,
@@ -2108,6 +2122,7 @@ async function onUiMessage(msg) {
         }
         if (journalOf) {
           const code = journalOf(msg.url) || (await chrome.tabs.query({ url: SITE_PERMISSION[id] })).map((t) => journalOf(t.url)).find(Boolean);
+          if (!code && id === 'yiigle') return { ok: false, noJournal: true };
           if (code) await patchPlatformState(id, { journal: code });
         }
         // AIP 按期刊加：在期刊网站上点的「连接」带着那个网址；在账号页点的，加上已经打开的 AIP 期刊
