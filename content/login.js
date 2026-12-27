@@ -60,6 +60,7 @@
     : pageUrl.origin === 'https://id.editorialmanager.com' && pageUrl.pathname === '/' ? 'emsubmit'
     : location.origin === 'https://login.acs.org' && /^\/u\/login\/?$/.test(location.pathname) ? 'acs'
     : pageUrl.origin === 'https://www.frontiersin.org' && /^\/people\/login\/?$/.test(pageUrl.pathname) ? 'frontiers'
+    : pageUrl.origin === 'https://www.ssph-journal.org' && /^\/people\/login\/?$/.test(pageUrl.pathname) ? 'ssph'
     : /^https:\/\/www\.editorialsystem\.com\/[a-z0-9][\w-]{0,63}\//.test(pageUrl.href) ? 'editorialsystem'
     : pageUrl.origin === 'https://peerj.com' ? 'peerj'
     : pageUrl.origin === 'https://easychair.org' ? 'easychair'
@@ -277,6 +278,7 @@
     snapp: { twoStep: true, user: '#login-email, input[type=email]', pass: 'input[type=password]', submit: 'button[type=submit], input[type=submit]', orcid: '#login-via-orcid-url' },
     orcid: { user: '#username-input', pass: '#password', submit: '#signin-button', spa: true },
   };
+  FORMS.ssph = { ...FORMS.frontiers, orcid: null };
   if (platform === 'em') FORMS.em = emIdentityPage
     ? { ...FORMS.emsubmit, verify: emChallenge }
     : { user: '#username', pass: '#passwordTextbox[type=password]', submit: '[name=authorLogin], #authorLogin',
@@ -459,7 +461,7 @@
     return !action || (URL.canParse(action) && new URL(action).origin === pageUrl.origin);
   }
   function frontiersForm() {
-    const f = FORMS.frontiers;
+    const f = FORMS[platform];
     const submit = $(f.submit);
     if (!f.guardPath.test(location.pathname) || !submit || !$(f.user) || !$(f.pass)) return false;
     const action = submit.hasAttribute('formaction') ? submit.formAction : submit.form?.action;
@@ -589,8 +591,14 @@
   async function workerForm(info) {
     const f = FORMS[platform];
     const report = (kind) => send({ type: 'tracker:page', page: { kind, url: location.href } });
+    // SSPH+ 的账号关联需要本人同意，停止轮询，避免下一次报告覆盖关联提示。
+    let linking = false;
+    if (platform === 'ssph') document.addEventListener('tracker:ssph-link-account', () => {
+      linking = true;
+      report('link-account');
+    }, { once: true });
     // CONNECT 同一页面也可能从登录变成授权。每次填表、点击前重看路径，绝不代点 Confirm。
-    const leftLogin = () => (f.guardPath && !f.guardPath.test(location.pathname)) || (f.guardHash && !f.guardHash.test(location.hash));
+    const leftLogin = () => linking || (f.guardPath && !f.guardPath.test(location.pathname)) || (f.guardHash && !f.guardHash.test(location.hash));
     if (ejpChallenge) return report('between');
     if (f.worker) return f.worker(info, f);
     if (f.beforeLogin && !f.beforeLogin(info, report)) return;
