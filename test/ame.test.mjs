@@ -83,6 +83,13 @@ test('AME 月日在本地零点取稿号年份，只有流水号时取不晚于�
   ]) assert.equal(ameSubmittedAt(value, number), parseDate(want), value + ' ' + number);
 });
 
+test('AME 等待分配归为编辑处理，月日采用稿号年份', async (t) => {
+  const ctx = context(t, [list(row('TEST-2026-0003', '12-24', 'Awaiting assignment')), list(empty, true)]);
+  const { items: [item] } = await ame.run(ctx);
+  assert.equal(item.submittedAt, +new Date(2026, 11, 24));
+  assert.equal(stageOf(item.status, item.section, item.platform), 'editor');
+});
+
 test('AME 逐刊合并两栏，保留完整状态，跳过草稿和操作链接，同号不同刊各自追踪', async (t) => {
   const ctx = context(t, [list(draft + paper), list(row('TEST-2025-03', '04-13', 'Accepted<br><a>View</a>'), true),
     list(paper, false, 'Second Journal'), list(empty, true, 'Second Journal')], ['tlcr', 'jtd']);
