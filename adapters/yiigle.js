@@ -26,6 +26,16 @@ async function readPage(journal, probe) {
     if (optional && [400, 404, 405].includes(res.status)) return unavailable;
     const json = res.ok && await res.json();
     if (json?.status === 401 || json?.status === 403) throw login;
+    // 空账号的五栏菜单没有「我参与的」，请求第 7 栏却会返回 HTTP 200、业务码 -1。
+    // 只在菜单各栏均为零且统计也为空时确认该栏不适用。
+    if (optional && json?.status === -1 && !rows.length && !location.pathname.endsWith('/a7')) {
+      const emptyMenu = [...document.querySelectorAll('.el-menu--inline')].some(menu =>
+        menu.innerText.replace(/\s/g, '') === '已提交(0)待修改(0)草稿(0)已发表(0)已退稿(0)');
+      if (emptyMenu) {
+        const counts = await api('nodes');
+        if (Array.isArray(counts) && !counts.length) return unavailable;
+      }
+    }
     if (json?.status !== 0) throw new Error('Invalid response');
     return json.data;
   }

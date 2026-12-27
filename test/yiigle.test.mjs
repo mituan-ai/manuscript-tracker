@@ -17,7 +17,7 @@ const row = { id: 'demo-paper', submittedJournalId: 'abc', submittedJournalName:
 const stage = it => stageOf(it.status, it.section, it.platform);
 
 // 单独执行注入函数，模拟页面与接口，不把 ids 传给后台。
-function mock(t, respond, { open = true, ids = 'demo' } = {}) {
+function mock(t, respond, { open = true, ids = 'demo', menu = '' } = {}) {
   const calls = [];
   mockWorkerTab(t, 7, { query: async () => open ? [tab] : [], get: async () => tab });
   const fetch = async (path, opts) => {
@@ -25,11 +25,11 @@ function mock(t, respond, { open = true, ids = 'demo' } = {}) {
     const call = { path: u.pathname, node: Number(u.searchParams.get('nodeType')), page: Number(u.searchParams.get('page')), opts };
     calls.push(call);
     const data = respond(call);
-    return data?.http ? { status: data.http, type: data.type } : { ok: true, status: 200, json: async () => structuredClone({ status: 0, data }) };
+    return data?.http ? { status: data.http, type: data.type } : { ok: true, status: 200, json: async () => structuredClone(data?.error ? { status: data.error } : { status: 0, data }) };
   };
   chrome.scripting = { executeScript: async ({ func, args }) => {
     const result = await runInNewContext('(' + func + ')(...args)', { args, fetch, location: new URL(url), AbortSignal,
-      sessionStorage: { getItem: k => k === 'ids' && ids } });
+      document: { querySelectorAll: () => [{ innerText: menu }] }, sessionStorage: { getItem: k => k === 'ids' && ids } });
     return [{ result: structuredClone(result) }];
   } };
   t.after(() => { delete chrome.scripting; });
@@ -124,4 +124,19 @@ test('中华系列杂志参与栏异常或补状态期间过期不能报成功',
   await assert.rejects(run, { code: 'parse-error' });
   editing = true;
   await assert.rejects(run, { code: 'need-human' });
+});
+
+test('中华系列杂志五栏空菜单下参与栏返回业务错误，须有空统计佐证', async t => {
+  const menu = '已提交(0)\n待修改(0)\n草稿(0)\n已发表(0)\n已退稿(0)';
+  let counts = [];
+  const respond = ({ path, node }) => path.endsWith('/nodes') ? counts : node === 7 ? { error: -1 } : list();
+  const { run } = mock(t, respond, { menu });
+  assert.deepEqual(await run(), { items: [] });
+  counts = [{ type: 7, count: 1 }];
+  await assert.rejects(run, { code: 'parse-error' });
+  counts = [];
+  for (const text of ['', menu + '\n我参与的(0)', menu.replace('草稿(0)', '草稿(1)')]) {
+    const other = mock(t, respond, { menu: text });
+    await assert.rejects(other.run, { code: 'parse-error' });
+  }
 });
