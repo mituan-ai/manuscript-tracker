@@ -16,14 +16,12 @@ async function readPage(journal, probe) {
   if (!ids) return { kind: 'waiting' };
   const headers = { ids, 'j-id': journal, 'j-ids': '', 'X-Requested-With': 'XMLHttpRequest' };
   const login = { kind: 'login' };
-  const unavailable = Symbol();
-  async function api(path, body, optional = false) {
+  async function api(path, body) {
     const res = await fetch(location.origin + '/we-api/contributing-article/article/' + path, {
       redirect: 'manual', signal: AbortSignal.timeout(15000), headers,
       ...(body && { method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
     });
     if (res.type === 'opaqueredirect' || [307, 401, 403].includes(res.status)) throw login;
-    if (optional && [400, 404, 405].includes(res.status)) return unavailable;
     const json = res.ok && await res.json();
     if (json?.status === 401 || json?.status === 403) throw login;
     if (json?.status !== 0) throw new Error('Invalid response');
@@ -39,7 +37,7 @@ async function readPage(journal, probe) {
       return [];
     }
   }
-  async function addStatus(rows, node) {
+  async function addStatus(rows) {
     const journals = [...new Set(rows.map(r => r.submittedJournalId).filter(v => v != null))];
     const config = await names('status/detail', journals);
     const editing = [];
@@ -47,7 +45,7 @@ async function readPage(journal, probe) {
       const cfg = config.find(c => String(c?.journalId) === String(row.submittedJournalId));
       const group = cfg?.statusDetailList?.find(g => g.statusDetailList?.some(s => s.status === row.status));
       if (group?.name) row.statusName = group.name;
-      if (node !== 7 && cfg?.useEditorStatus) editing.push(row);
+      if (cfg?.useEditorStatus) editing.push(row);
     }
     const states = await names('editing/status', editing.map(r => r.id));
     for (const row of editing) {
@@ -59,12 +57,10 @@ async function readPage(journal, probe) {
   const rows = [];
   const failed = { kind: 'failed' };
   try {
-    for (const node of probe ? [2] : [0, 2, 3, 4, 5, 7]) {
+    for (const node of probe ? [2] : [0, 2, 3, 4, 5]) {
       let count = 0;
       for (let page = 1; ; page++) {
-        const optional = node === 7 && page === 1;
-        const data = await api('list/new?nodeType=' + node + '&title=&page=' + page + '&size=20', null, optional);
-        if (data === unavailable) break;
+        const data = await api('list/new?nodeType=' + node + '&title=&page=' + page + '&size=20');
         if (!Array.isArray(data?.content) || !Number.isSafeInteger(data.totalElements) ||
             data.number !== page - 1 || typeof data.last !== 'boolean') return failed;
         count += data.content.length;
@@ -72,7 +68,7 @@ async function readPage(journal, probe) {
         if (probe) return { kind: 'list' };
         if (node !== 0) {
           if (data.content.some(r => !r?.id || !['string', 'number'].includes(typeof r.id))) return failed;
-          await addStatus(data.content, node);
+          await addStatus(data.content);
           for (const { id, articleNo, submittedJournalName, titleCn, titleEn, editorStatusName, statusName, submittedTime, modifyTime } of data.content)
             rows.push({ node, id, articleNo, submittedJournalName, titleCn, titleEn, status: editorStatusName || statusName, submittedTime, modifyTime });
         }
@@ -95,7 +91,7 @@ export async function yiigleSignedIn(tab) {
   return (await read(tab.id, journal, true).catch(() => null))?.kind === 'list';
 }
 
-const sections = { 2: '已提交', 3: '待修改', 4: '已发表', 5: '已退稿', 7: '我参与的' };
+const sections = { 2: '已提交', 3: '待修改', 4: '已发表', 5: '已退稿' };
 function submissions(page, journal) {
   if (page.kind === 'login') throw expired();
   if (page.kind !== 'list') throw parseError(invalid);
