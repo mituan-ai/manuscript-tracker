@@ -240,3 +240,27 @@ test('EasyChair 登录页、401 和同网址登录表单仅尝试续登一次，
     assert.equal(windows, 1);
   }
 });
+
+test('EasyChair 会议入口直接跳到作者总览，按 View 读取两篇，忽略上传链接', async () => {
+  const html = `<table class="header"><tr><td class="rolecell">DEMO 2030 (author)</td></tr></table>
+    <div id="content"><div class="subcontent"><div class="ct_tbl"><table class="ct_table">
+    <thead><tr><th>#</th><th>Authors</th><th>Title</th><th>View</th><th><div class="vertical">Files</div></th></tr></thead>
+    <tbody>${[123, 124].map(n => `<tr class="green"><td class="right">${n}</td><td>Demo</td><td>Example ${n}</td>
+      <td class="center"><a href="/conferences/submission?a=demo&amp;submission=${n}"></a></td>
+      <td class="center"><a href="/conferences/upload?a=demo&amp;submission=${n}&amp;upload=1"></a></td></tr>`).join('')}
+    </tbody></table></div></div></div>`;
+  const second = detail.replace('123', '124');
+  const ctx = context({ [home]: { url: board, text: html },
+    [detail]: '<dl><dt>Title</dt><dd>Example 123</dd></dl>',
+    [second]: '<dl><dt>Decision</dt><dd>Accept</dd></dl>' });
+  const { items } = await easychair.run(ctx);
+  assert.deepEqual(ctx.calls, [home, detail, second]);
+  assert.deepEqual(items.map(it => [it.manuscriptId, it.title, it.status]), [
+    ['DEMO 2030#123', 'Example 123', 'Submitted'], ['DEMO 2030#124', 'Example 124', 'Accept'],
+  ]);
+  for (const name of ['reviewer', 'PC member']) {
+    const other = context({ [home]: { url: board, text: html.replace('(author)', '(' + name + ')') } });
+    await assert.rejects(easychair.run(other), { code: 'need-human' });
+    assert.deepEqual(other.calls, [home]);
+  }
+});
