@@ -201,22 +201,40 @@ def site(today):
     return count(groups[0]["sum"]["visits"]) if groups else 0
 
 
-def google_traffic(today, token):
+def google_rows(today, token, **options):
     url = f"https://www.googleapis.com/webmasters/v3/sites/{quote(PROPERTY, safe='')}/searchAnalytics/query"
     result = api(url, token=token, data={
         "startDate": str(today - 28 * DAY), "endDate": str(today - DAY), "dataState": "all",
         "dimensionFilterGroups": [{"filters": [{
             "dimension": "page", "operator": "includingRegex", "expression": "^" + re.escape(SITE)
         }]}],
+        **options,
     })
+    return result.get("rows", [])
+
+
+def google_traffic(today, token):
+    rows = google_rows(today, token)
     # 站点无报表时保留最近一次观测。明确返回的 0 仍是有效值。
-    if not result.get("rows"):
+    if not rows:
         return {}
-    row, = result["rows"]
+    row, = rows
     return {"google_28d_impressions": count(row["impressions"]), "google_28d_clicks": count(row["clicks"])}
 
 
-def google_index(token):
+def google_impression_pages(today, token):
+    pages = set()
+    limit = 25000
+    offset = 0
+    while True:
+        rows = google_rows(today, token, dimensions=["page"], rowLimit=limit, startRow=offset)
+        pages.update(row["keys"][0] for row in rows if row["impressions"] > 0)
+        if len(rows) < limit:
+            return len(pages)
+        offset += len(rows)
+
+
+def google_index(today, token):
     sitemap = ET.fromstring(fetch(SITE + "sitemap.xml"))
     urls = {node.text.strip() for node in sitemap.findall("{*}url/{*}loc")}
     if not urls or not all(url.startswith(SITE) for url in urls):
@@ -229,13 +247,14 @@ def google_index(token):
         if verdict not in {"PASS", "NEUTRAL", "FAIL"}:
             raise ValueError("未知收录状态")
         indexed += verdict == "PASS"
-    return {"google_indexed": indexed}
+    # 近 28 天有展示的网址可能已不在当前索引中。两项取较大值，不相加。
+    return {"google_indexed": max(indexed, google_impression_pages(today, token))}
 
 
 def google_search(today):
     token = google_token(json.loads((CONFIG / "gsc.tracker.json").read_text()))
     traffic = attempt("谷歌流量", lambda: google_traffic(today, token))
-    indexed = attempt("谷歌收录", lambda: google_index(token))
+    indexed = attempt("谷歌收录", lambda: google_index(today, token))
     return (traffic or {}) | (indexed or {})
 
 
