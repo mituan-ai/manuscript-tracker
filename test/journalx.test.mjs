@@ -42,21 +42,68 @@ test('JournalX3 云版和自建站识别工作桌面和七个作者文件夹，�
   }
 });
 
+test('JournalX3 子路径的工作桌面、作者列表和详情页共用本刊桌面和站点键', () => {
+  for (const prefix of ['/webm', '/Portal_2/jx-3']) {
+    for (const path of [home, author + 'handlingManus', author + 'manuscriptDetailsView']) {
+      const url = base + prefix + path + '?manuId=6&version=1#top';
+      const { journalX } = scan(url);
+      assert.equal(journalX, base + prefix + home);
+      assert.ok(isJournalX(journalX));
+      assert.equal(siteOf(url), host + prefix);
+      assert.equal(siteOf(journalX), host + prefix);
+    }
+  }
+  assert.equal(siteOf(base + home), host);
+  assert.equal(siteOf('https://www.' + host + home), host);
+});
+
+test('JournalX3 子路径仍须是 HTTPS、普通目录、已知作者页且有作者菜单', () => {
+  for (const url of ['http://' + host + '/webm' + home, base + '//webm' + home, base + '/webm//x' + home,
+    base + '/web%2Fm' + home, base + '/webm;sid=x' + home, base + '/webm' + home + '/other',
+    base + '/webm/userInfo/reviewer/handlingManus', base + '/webm' + author + 'other']) {
+    assert.ok(!scan(url).journalX, url);
+    assert.ok(!isJournalX(url), url);
+    assert.equal(siteOf(url), host);
+  }
+  assert.ok(!scan(base + '/webm' + home, '<h1>工作桌面</h1>').journalX);
+});
+
 const paper = (manuId, extra) => ({ manuId, manuNumber: 'T-' + manuId, titleCnDisplay: '样稿' + manuId,
   titleEnDisplay: 'Paper ' + manuId, submissionTime: '2026-08-01', phaseName: '外审', ...extra });
 const json = (url, rows, total = rows.length) => response(url, 200, JSON.stringify({ rows, total, code: 200 }), 'application/json');
-async function run(t, reply, hosts = [host]) {
-  const pages = Object.fromEntries(hosts.map((site) => [site, { site, url: 'https://' + site + home, journal: '示例学报' }]));
+async function run(t, reply, sites = [host]) {
+  const pages = Object.fromEntries(sites.map((site) => [site, { site, url: 'https://' + site + home, journal: '示例学报' }]));
   let state = { pages };
   const calls = [];
   t.mock.method(globalThis, 'fetch', async (url, opts) => {
-    const path = new URL(url).pathname.slice(author.length);
+    const path = new URL(url).pathname.split(author).at(-1);
     calls.push([opts.method, url, opts.body?.toString(), opts.credentials]);
     return reply(url, path, opts.method);
   });
   const result = await web.run({ request, extract: (_, html, url) => scan(url, html), getState: async () => state, updateState: async (fn) => { state = fn(state); }, log() {} });
   return { ...result, pages: state.pages, calls };
 }
+
+test('JournalX3 同域不同目录各查八个列表，详情链接和同编号稿件键保留各自目录', async (t) => {
+  const sites = [host, host + '/webm', host + '/Portal_2/jx-3'];
+  const { items, calls } = await run(t, (url, path) => json(url, path === 'handlingManuList' ? [paper(6)] : []), sites);
+  for (const site of sites) {
+    const folder = 'https://' + site + author;
+    assert.equal(calls.filter(([, url]) => url.startsWith(folder)).length, 8, site);
+    const item = items.find((it) => it.site === site);
+    assert.equal(item.key, 'web:' + site + ':6');
+    assert.equal(item.url.split('?')[0], folder + 'manuscriptDetailsView');
+  }
+});
+
+test('JournalX3 跳回本目录的登录页，即使没有 HTML 类型也记过期并丢弃半次结果', async (t) => {
+  const site = host + '/webm';
+  const { items, pages, calls } = await run(t, (url, path) => path === 'newManuRejectList' ? json(url, [paper(6)])
+    : response(base + '/webm/login?callback=/webm/sso/loginCb/kx', 200, '', 'text/plain'), [site]);
+  assert.equal(calls.length, 2);
+  assert.equal(pages[site].status, 'expired');
+  assert.deepEqual(items, []);
+});
 
 test('JournalX3 八个列表按文件夹或正处理阶段归类，未编号稿只用内部编号，跨文件夹保留当前状态', async (t) => {
   const lists = {

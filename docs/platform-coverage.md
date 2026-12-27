@@ -52,6 +52,7 @@
 | OJS 3.4 / 3.5 | Information & Culture 等自建站期刊 | 在作者看板点扩展图标 →「追踪这些稿件」，按刊记住登录 | 🔶 Edge 实测 3.5.0.6 空列表 200、仅读者身份返回 401 按零篇处理；正式稿件和续登仅离线 |
 | 知网腾云采编系统（测试中） | `*.cbpt.cnki.net`，如《清华大学学报（哲学社会科学版）》《中国矿业大学学报》《中国电化教育》 | 在作者工作中心打开稿件列表，点扩展图标 →「追踪这些稿件」 | ⚠️ 依据脱敏页面结构和离线测试，未经真实在审稿验证 |
 | 玛格泰克 JournalX3（2021 期刊群版） | 地理学报（自建域名）、机械工程学报、运筹与管理等（`*.manuscriptcloud.com`） | 每次登录都要验证码，请在网页上登录后，在工作桌面或作者文件夹点扩展图标，允许后台更新以读取各文件夹 | 🔶 地理学报真实账号核实登录、作者文件夹空列表和过期跳转；机械工程学报、运筹与管理真实账号在扩展里核实连接、8 个作者列表空列表、过期判断和网页重新登录后一分钟内恢复；云版拒绝扩展 POST，列表统一用 GET；非空列表仅离线验证（#41 #173 #178 #180） |
+| 玛格泰克 JournalX3 子路径部署（测试中） | 电工技术学报（`dgjsauthor.cast.org.cn/webm`） | 在网页上登录后，在工作桌面、作者文件夹或稿件详情页点扩展图标，允许后台更新 | ⚠️ 已核实登录页和未登录时的跳转，注册需要手机号，登录后的页面识别和列表读取仅离线验证（#195） |
 | 玛格泰克 JournalX 经典版（本地部署） | 《煤炭转化》等自建站期刊（`/Journalx_<刊>/`） | 在作者首页点扩展图标 →「追踪这些稿件」，允许后台更新，按刊记账号并续登 | 🔶 真实账号核实登录、13 个文件夹（12 个空列表、1 个草稿列表）、过期跳转和自动续登，正式稿件仅离线验证（#134） |
 | 其他用表格列出稿件的网站 | 部分中文期刊采编系统 | 在稿件列表页点扩展图标 →「追踪这些稿件」 | ⚠️ 通用识别，未逐一核对；识别不到时不显示 |
 
@@ -63,7 +64,7 @@
 
 还支持 The BMJ、Wolters Kluwer、AMS、SIAM、AGU、ASM、GSA、A&A、Inderscience、Editorial System、Dove Medical Press、Ivyspring（IJMS、Theranostics 等）、PeerJ、Optica、JCI（含 JCI Insight）、玛格泰克（地理学报、机械工程学报等）、TCCT（中国控制会议）、EasyChair、IEEE EDS/IES 会议、SciELO 和 Duke UP。
 
-**测试中**　知网采编平台、科学出版社 SciCloud、IEICE、SPIE、cmsworkshops（ICASSP 等）
+**测试中**　知网采编平台、科学出版社 SciCloud、电工技术学报（玛格泰克 JournalX3）、IEICE、SPIE、cmsworkshops（ICASSP 等）
 
 Sage、Oxford、Cambridge、The BMJ、SciELO 和 Duke UP 限使用 ScholarOne 的期刊。PLOS、Cell Press 和 Wolters Kluwer 限使用 Editorial Manager 的期刊。
 
@@ -90,7 +91,7 @@ Sage、Oxford、Cambridge、The BMJ、SciELO 和 Duke UP 限使用 ScholarOne �
 
 改了这份清单，同步改这几处：
 
-- 官网 `site/index.html` 的 `#support`：19 张出版社和平台卡（带代表期刊）和 1 张「中文期刊」卡（玛格泰克；知网采编平台、科学出版社 SciCloud 标测试中），4 列正好排满；下方 21 个「还支持」标识（PNAS 及其余还支持的平台，会议系统排最后，每行 7 个、窄屏 3 个）；末尾一行测试中（IEICE、SPIE、cmsworkshops），一句怎么申请新网站。卡片或标识增减时保持各断点排满。
+- 官网 `site/index.html` 的 `#support`：19 张出版社和平台卡（带代表期刊）和 1 张「中文期刊」卡（玛格泰克下的电工技术学报、知网采编平台、科学出版社 SciCloud 标测试中），4 列正好排满；下方 21 个「还支持」标识（PNAS 及其余还支持的平台，会议系统排最后，每行 7 个、窄屏 3 个）；末尾一行测试中（IEICE、SPIE、cmsworkshops），一句怎么申请新网站。卡片或标识增减时保持各断点排满。
 - 扩展首次引导、账号页「添加平台」和反馈下拉框共用 `lib/view.js` 的 12 家主要出版社：IEEE、Elsevier、Springer Nature、Science、Frontiers、Wiley、MDPI、Taylor & Francis、ACS、PNAS、AIP、APS。「添加平台」按 `ADD_GROUPS` 分「出版社」「会议」「中文期刊」三组全部显示，Sage、Oxford、Cambridge、PLOS、Cell Press、Wolters Kluwer、The BMJ、知网采编、玛格泰克是只给添加步骤的格子（`ADD_GUIDES`）。悬停时标「测试中」的平台由 `ui/options.js` 的 `TESTING` 指定。反馈下拉框其余按「会议」和「更多平台」分组。
 - `README.md`、`README.en.md`（官网分组、连接方法、期刊限制）。
 - 商店介绍 `dist/chrome-store/listing.md`、`dist/edge-store/listing.md`（含权限说明，适配中清单与网站一致）。

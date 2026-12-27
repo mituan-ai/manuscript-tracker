@@ -321,3 +321,16 @@ test('JournalX3 登录过期后本人在网页上回到工作桌面，一分钟�
   await load(home + '?version=2');
   assert.deepEqual([...alarms], ['soon:web']);
 });
+
+test('JournalX3 子路径不注入脚本，手动登录回到本目录的桌面才重查', async () => {
+  const site = 'journals.example/webm';
+  const url = 'https://' + site + '/userInfo/common/userMain';
+  stored['state:web'] = { pages: { [site]: { site, url, status: 'expired' } } };
+  await events.added({});
+  assert.ok(!scripts.has('web-capture') && !scripts.has('journalx-login'));
+  const load = (url) => events.updated(7, { status: 'complete' }, { id: 7, windowId: 1, status: 'complete', url });
+  await load(url.replace('/webm', '/other'));
+  assert.ok(!alarms.has('soon:web'));
+  await load(url + '?version=2');
+  assert.ok(alarms.has('soon:web'));
+});
