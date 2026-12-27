@@ -1,6 +1,6 @@
 // PKP stable-3_5_0 的 _submissions/assigned 接受 assignedWithRoles[]。
 // 3.4 的 _submissions 仍是混合队列，必须从本刊看板取本人编号，再逐篇核实角色。
-import { AUTHOR } from '../lib/ojs.js';
+import { AUTHOR, ojs2Route } from '../lib/ojs.js';
 import { B } from '../lib/i18n.js';
 
 function statusOf(s) {
@@ -77,21 +77,38 @@ async function list(ctx, page, base) {
   }
 }
 
+async function list2(ctx, route) {
+  const rows = [];
+  for (const url of [route.author, route.archive]) {
+    const r = await ctx.request(url);
+    const dest = r.url && ojs2Route(new URL(r.url));
+    if ([401, 403].includes(r.status) || (dest?.page === 'login' && dest.login === route.login)) return null;
+    if (!r.ok || r.url !== url) throw invalid();
+    const list = await ctx.extract('ojs2Page', r.text, url);
+    if (!list) throw invalid();
+    for (const row of list) rows.push({ ...row, url });
+  }
+  return rows;
+}
+
 export async function readOjs(ctx, page) {
   const base = 'https://' + page.site;
-  let rows = await list(ctx, page, base);
+  const route = ojs2Route(new URL(page.url));
+  const read = () => route ? list2(ctx, route) : list(ctx, page, base);
+  let rows = await read();
   if (rows) return { rows };
   const cred = await ctx.getCred('ojs:' + page.site);
   if (!cred || page.failedLoginAt === cred.savedAt) return { rows: null };
-  const login = base + '/login';
+  const login = route?.login || base + '/login';
   const r = await ctx.request(login);
   if (!r.ok || r.url !== login) return { rows: null };
-  const csrfToken = await ctx.extract('ojsToken', r.text, login);
-  if (!csrfToken || (ctx.alive && !ctx.alive())) return { rows: null };
+  const token = await ctx.extract(route ? 'ojs2Login' : 'ojsToken', r.text, login);
+  if (!token || (ctx.alive && !ctx.alive())) return { rows: null };
+  const fields = route ? { source: route.author.slice(new URL(login).origin.length), remember: '1' } : { csrfToken: token };
   // 不跟随重定向，避免 307/308 把密码转发到另一站。是否登录成功以重读列表为准。
-  await ctx.request(login + '/signIn', {
-    redirect: 'manual', form: { username: cred.username, password: cred.password, csrfToken },
+  await ctx.request(route?.signIn || login + '/signIn', {
+    redirect: 'manual', form: { username: cred.username, password: cred.password, ...fields },
   });
-  rows = await list(ctx, page, base);
+  rows = await read();
   return { rows, failedLoginAt: rows ? null : cred.savedAt };
 }

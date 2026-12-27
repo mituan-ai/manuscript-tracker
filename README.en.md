@@ -44,7 +44,7 @@ If it saves you time, [a star on GitHub](https://github.com/mituan-ai/manuscript
 
 Also supported are The BMJ, Wolters Kluwer, AMS, SIAM, AGU, ASM, GSA, A&A, Inderscience, Editorial System, Dove Medical Press, Ivyspring (including IJMS and Theranostics), PeerJ, Optica, JCI (including JCI Insight), Magtech (including Acta Geographica Sinica and Journal of Mechanical Engineering), TCCT (Chinese Control Conference), EasyChair, IEEE EDS/IES conferences, SciELO and Duke UP.
 
-**In testing** CNKI submission system (`*.cbpt.cnki.net`), Science Press SciCloud, Transactions of China Electrotechnical Society (Magtech JournalX3), IEICE, SPIE, SSPH+ (including International Journal of Public Health), AME and cmsworkshops (including ICASSP)
+**In testing** CNKI submission system (`*.cbpt.cnki.net`), Science Press SciCloud, Transactions of China Electrotechnical Society (Magtech JournalX3), IEICE, SPIE, SSPH+ (including International Journal of Public Health), AME, OJS 2.x (including Journal of Environmental Informatics) and cmsworkshops (including ICASSP)
 
 ### How to connect
 
@@ -64,7 +64,8 @@ For Sage, Oxford, Cambridge, The BMJ, SciELO and Duke UP, only journals using Sc
 | Magtech | Click the extension icon on the dashboard or in an author folder (new version), or on the author home page (classic). Allow background updates to read the folders |
 | Science Press SciCloud | Click the extension icon on each journal’s author page |
 | AME | Click the extension icon on a journal’s author list. Once access is granted, open another journal’s author list to add it. |
-| CNKI, OJS and other sites that list manuscripts in a table | Click the extension icon on the manuscript list page |
+| OJS 2.x (in testing) | On the author submissions page, click the extension icon → “Track these manuscripts”. Sign-ins are saved per journal. |
+| CNKI, OJS 3 and other sites that list manuscripts in a table | Click the extension icon on the manuscript list page |
 | SPIE AuthorHub, PeerJ, Optica Prism, JCI and other platforms | Click the extension icon on the author page |
 
 Don't see your journal? Choose “Request a site” under Settings → Report a problem, or tell us on [GitHub](https://github.com/mituan-ai/manuscript-tracker/issues/new?template=journal.yml) or by [email](mailto:mituan@eonmaze.com?subject=Support%20request%3A%20%28journal%20name%29&body=Hi%2C%20I%20would%20like%20mituan%20Manuscript%20Tracker%20to%20support%20this%20journal.%0A%0AJournal%3A%0APublisher%3A%0ASubmission%20site%20URL%20%28the%20sign-in%20or%20home%20page%3B%20not%20a%20manuscript%20page%29%3A%0A%0AMy%20manuscripts%20on%20this%20site%20%28how%20many%2C%20under%20which%20tab%2C%20current%20status%29%3A%0A%0AWhat%20the%20popup%20said%20when%20I%20clicked%20the%20mituan%20icon%20on%20the%20manuscript%20list%3A%0A%0AA%20screenshot%20of%20the%20manuscript%20list%20%28please%20cover%20titles%2C%20names%20and%20manuscript%20IDs%29%3A%0A).
