@@ -68,6 +68,7 @@
     : /^https:\/\/www\.dovepress\.com\//.test(pageUrl.href) ? 'dove'
     : /^https:\/\/(?:www\.)?indersciencesubmissions\.com\//.test(pageUrl.href) ? 'inderscience'
     : pageUrl.origin === 'https://cts.sciencemag.org' && /^\/scc\/?$/.test(pageUrl.pathname) ? 'science'
+    : pageUrl.origin === 'https://ijs.tspsubmission.com' && pageUrl.pathname === '/page/index.html' && window === window.top ? 'ijs'
     : pageUrl.origin === 'https://prism.optica.org' ? 'optica'
     : pageUrl.origin === 'https://nestor.aanda.org' ? 'nestor'
     : host === 'auth.mdpi.com' ? 'mdpi'
@@ -255,6 +256,15 @@
         const form = $(this.pass)?.form;
         return location.href === pageUrl.href && !!form && form === $(this.user)?.form && form.contains($(this.submit)) &&
           form.action.startsWith(pageUrl.origin + '/');
+      },
+    },
+    ijs: {
+      user: 'form.card-form #email[type=email]', pass: 'form.card-form #password[type=password]',
+      submit: 'form.card-form button.sign-in-btn[type=submit]', formSelector: 'form.card-form',
+      spa: true, once: true, requirePassword: true, formWaitMs: 15000, guardHash: /^#\/c\/login\/?(?:\?|$)/,
+      valid() {
+        const form = $(this.user)?.form;
+        return this.guardHash.test(location.hash) && !!form && $(this.pass)?.form === form && $(this.submit)?.form === form;
       },
     },
     optica: {
@@ -877,7 +887,7 @@
   send({ type: 'tracker:hello', platform, loginForm, loginError, authorPage, signedIn,
     ...(platform === 'em' && { challenge, emIdentity: emMode() }) }).then((info) => {
     if (!info) {
-      if (esKind || doveKind || indPage || platform === 'peerj' || platform === 'optica' || platform === 'nestor' || platform === 'easychair' || platform === 'science') delete window.__submissionTracker; // 断开后在当前页重新连接时允许补注入
+      if (esKind || doveKind || indPage || platform === 'peerj' || platform === 'optica' || platform === 'nestor' || platform === 'easychair' || platform === 'science' || platform === 'ijs') delete window.__submissionTracker; // 断开后在当前页重新连接时允许补注入
       return;
     }
     role = info.role;

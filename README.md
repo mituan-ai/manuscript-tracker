@@ -44,7 +44,7 @@
 
 还支持 The BMJ、Wolters Kluwer、AMS、SIAM、AGU、ASM、GSA、A&A、Inderscience、Editorial System、Dove Medical Press、Ivyspring（IJMS、Theranostics 等）、PeerJ、Optica、JCI（含 JCI Insight）、玛格泰克（地理学报、机械工程学报等）、TCCT（中国控制会议）、EasyChair、IEEE EDS/IES 会议、SciELO 和 Duke UP。
 
-**测试中**　知网采编平台（`*.cbpt.cnki.net`）、科学出版社 SciCloud、电工技术学报（玛格泰克 JournalX3）、IEICE、SPIE、SSPH+（International Journal of Public Health 等）、AME、cmsworkshops（ICASSP 等）、HotCRP
+**测试中**　知网采编平台（`*.cbpt.cnki.net`）、科学出版社 SciCloud、电工技术学报（玛格泰克 JournalX3）、IEICE、SPIE、SSPH+（International Journal of Public Health 等）、AME、Tech Science Press IJS（CMC 等）、cmsworkshops（ICASSP 等）、HotCRP
 
 ### 连接方式
 

@@ -505,3 +505,28 @@ test('JournalX3 子路径不注入脚本，手动登录回到本目录的桌面�
   await load(url + '?version=2');
   assert.ok(alarms.has('soon:web'));
 });
+
+test('IJS 授权后打开 Submitted，只有接口确认会话才自动连接、保存账号并查询', async (t) => {
+  const app = 'https://ijs.tspsubmission.com/page/index.html#';
+  const load = (route) => events.updated(7, { url: app + route }, { id: 7, url: app + route, status: 'complete' });
+  const fetch = t.mock.method(globalThis, 'fetch', async (url) => Response.json({
+    code: 2000, data: url.endsWith('/drafts') ? [] : { list: [], total: 0, allowPage: true },
+  }));
+  fetch.mock.mockImplementationOnce(async () => Response.json({ code: 4004, data: null }));
+  const { capture, username } = await manualLogin(t, 'ijs', app + '/c/login');
+  assert.ok(capture.pending);
+  await load('/v2/home/co-authored');
+  assert.equal(fetch.mock.callCount(), 0);
+  await load('/v2/home/submitted');
+  assert.ok(!stored['state:ijs']?.connected);
+  assert.equal(await getCredential('ijs'), null);
+  await load('/v2/home/submitted');
+  await tracker.enqueue('web');
+  assert.equal(stored['state:ijs'].connected, true);
+  assert.equal((await getCredential('ijs')).username, username);
+  assert.equal(stored.platforms.ijs.status, 'ok');
+  assert.equal(stored.platforms.ijs.count, 0);
+  stored['state:ijs'] = { off: true };
+  await load('/v2/home/submitted');
+  assert.equal(fetch.mock.callCount(), 6);
+});
