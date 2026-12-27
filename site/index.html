@@ -1,15 +1,12 @@
 <!doctype html>
-<!-- 双语页面：语言相关的文字成对写成 data-l="zh" / data-l="en"，由 theme.js 设置 <html data-lang> 后只显示一种；
-     标题、meta、按钮文字、图片 alt 等由 site.js 按语言填写。默认英文（不运行脚本时）。 -->
-<html lang="en" data-lang="en">
+<!-- 构建时按 data-l 拆成单语页面，原网址用英文，/zh/ 用中文。 -->
+<html lang="en" data-lang="en" data-title-zh="mituan 投稿追踪 · 论文投稿状态查询"
+      data-description-zh="用 Edge 或 Chrome 自动查询 IEEE、Elsevier 等投稿系统，稿件状态变化时收到通知。">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>mituan Manuscript Tracker · Track journal submission status automatically</title>
-  <meta name="description" content="Browser extension for Edge and Chrome that checks IEEE, Elsevier and other submission systems in the background, groups manuscript status by journal, and sends desktop alerts on status changes, with optional alerts via WeChat or on your phone. No sign-up, credentials stay encrypted on your computer, source available.">
-  <meta property="og:title" content="mituan Manuscript Tracker · Track journal submission status automatically">
-  <meta property="og:description" content="Checks IEEE, Elsevier and other submission systems in the background, groups manuscript status by journal and notifies you when a status changes. No sign-up; credentials stay on your computer.">
-  <meta property="og:image" content="https://tracker.eonmaze.com/icon-128.png">
+  <title>mituan Manuscript Tracker · Track journal submission status</title>
+  <meta name="description" content="Track journal submissions in Edge or Chrome and get alerts when your manuscript status changes.">
   <link rel="icon" href="logo.svg">
   <script src="theme.js"></script>
   <link rel="stylesheet" href="base.css">
@@ -418,7 +415,7 @@
           <p class="cn-note" data-only="chrome chromium"><span data-l="zh">打不开 Chrome 官方商店（例如在中国大陆）？可以<a href="#install" data-pick="edge">改用 Edge 浏览器安装</a>。</span><span data-l="en">Chrome Web Store won’t open (common in mainland China)? <a href="#install" data-pick="edge">Install with Edge</a> instead.</span></p>
         </div>
         <figure class="ishot">
-          <img id="welcomeShot" src="img/install/welcome-edge.webp" width="1594" height="1606" loading="lazy" alt="">
+          <img id="welcomeShot" src="img/install/en/welcome-edge.webp" width="1594" height="1606" loading="lazy" alt="Welcome page for choosing a journal type and connecting your submission account">
           <figcaption><span data-l="zh">安装后的欢迎页</span><span data-l="en">The welcome page after installing</span></figcaption>
         </figure>
       </div>
