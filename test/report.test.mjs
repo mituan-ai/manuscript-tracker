@@ -41,7 +41,7 @@ test('完整报告：平台错误、日志（含调用栈）、稿件状态记�
   ] };
   globalThis.chrome = { runtime: { getManifest: () => ({ version: '9.9' }) }, storage: { local: { get: async () => store } }, alarms: { getAll: async () => [{ name: 'tick', scheduledTime: 5, periodInMinutes: 10 }] } };
   const item = { key: 'mdpi:jcm-4360823', platform: 'mdpi', venue: 'JCM', manuscriptId: 'jcm-4360823', title: 'Secret title', people: 'Jane Doe', url: 'https://susy.mdpi.com/x?token=1', status: 'Pending major revision', history: [{ at: 1, status: 'Under review', initial: true }, { at: 2, status: 'Pending major revision', from: 'Under review' }] };
-  const r = await buildReport({
+  const { at, ...r } = await buildReport({
     settings: { interval: 60, notify: true, scholaroneSites: ['mc.manuscriptcentral.com/tii'] },
     adapters: [{ id: 'mdpi' }, { id: 'iop' }],
     platforms: { mdpi: { status: 'error', message: 'HTTP 500 for jcm-4360823', lastRunAt: 3 }, iop: { status: 'disabled' } },

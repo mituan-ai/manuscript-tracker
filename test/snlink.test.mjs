@@ -125,7 +125,8 @@ test('统一后台：数量不符时日志只记录预期数和读取数，部�
   const [{ outline, ...fields }] = failure.samples;
   assert.deepEqual(fields, { article: true, title: true, journal: true, status: false, href: true, validUrl: true, time: true });
   assert.match(outline, /article[\s\S]*h2[\s\S]*time/);
-  assert.doesNotMatch(JSON.stringify(failure), /secret|Violet|Blue|nature\.com|Flight|Lanterns|12345678/i);
+  const { at, ...diagnostic } = failure;
+  assert.doesNotMatch(JSON.stringify(diagnostic), /secret|Violet|Blue|nature\.com|Flight|Lanterns|12345678/i);
 });
 
 test('统一后台：21 张完整卡片含 7 种非标准或缺失链接，旧 HTTPS 键不变', async () => {
@@ -142,7 +143,10 @@ test('统一后台：21 张完整卡片含 7 种非标准或缺失链接，旧 H
   assert.equal(items[0].key, 'snapp:link:' + createHash('sha256').update(legacy).digest('hex'));
   for (const i of [14, 17, 18, 19, 20]) assert.notEqual(items[i].site, 'submission.springernature.com');
   assert.ok(items.every((it) => it.url === dashboard));
-  assert.doesNotMatch(JSON.stringify(items), /private|bad link|12345678|relative/);
+  for (const { updatedAt, ...item } of items) {
+    assert.equal(updatedAt, parseDate('2026-09-15'));
+    assert.doesNotMatch(JSON.stringify(item), /private|bad link|12345678|relative/);
+  }
 });
 
 test('统一后台：相同链接或都没链接的同题稿各自保留，换状态不换键', async () => {

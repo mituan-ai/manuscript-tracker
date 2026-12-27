@@ -144,6 +144,7 @@ test('区分单独结束、明确决定、分派审稿人和建议转投', () =>
     'Awaiting Referee Selection': 'editor',
     'Awaiting Referee Reports': 'reviewing',
     'Recommended for transfer: The corresponding author needs to choose another journal.': 'rejected',
+    'Recommended for transfer: You need to choose another journal.': 'rejected',
     'Recommended for transfer': 'unknown',
     'Transfer completed': 'transferred',
   };
@@ -292,6 +293,20 @@ test('日期解析与格式化', () => {
   assert.equal(parseDate('not a date'), null);
   assert.equal(fmtDate(new Date(2026, 2, 3, 23, 30).getTime()), '03-Mar-2026');
   assert.equal(baseManuscriptId('tii-26-0002.R2'), 'TII-26-0002');
+});
+
+test('无年份的英文月日按本地日历补年，最多容许晚一天', (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: +new Date(2026, 11, 12, 9) });
+  for (const s of ['Dec 11', '11 Dec', 'Dec-11', '11-Dec', 'Thu Dec 11'])
+    assert.equal(fmtDate(parseDate(s)), '11-Dec-2026', s);
+  assert.equal(parseDate('Dec 11 10:30'), +new Date(2026, 11, 11, 10, 30));
+  assert.equal(parseDate('Dec 13 23:59'), +new Date(2026, 11, 13, 23, 59));
+  assert.equal(parseDate('Dec 14'), +new Date(2025, 11, 14));
+  for (const s of ['12/11', '12-11', '12-11 10:30', 'Feb 31']) assert.equal(parseDate(s), null, s);
+  for (const s of ['2026-12-11', '2026/12/11', '11 Dec 2026', 'Dec 11, 26', '11-Dec-26'])
+    assert.equal(parseDate(s), +new Date(2026, 11, 11), s);
+  assert.equal(parseDate('Dec 11, 24'), +new Date(2024, 11, 11));
+  assert.equal(parseDate('Dec 11, 2001'), +new Date(2001, 11, 11));
 });
 
 const DAY = 86400000;
