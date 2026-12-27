@@ -40,6 +40,36 @@ function siteContext({ manual = [], discovered = ['demo'], tokens = {}, account 
 const login = (action = '/demo', error = '') => `<form action="${action}"><input name="USERID"><input type="password" name="PASSWORD">
   <script>var loginAction = 'xik_test'; var homePage = 'HOME';</script><div class="alert-error">${error}</div></form>`;
 
+const authorMenu = `<form><input name="PAGE_NAME" value="AUTHOR_VIEW_MANUSCRIPTS">
+  <input name="XIK_CUR_USER_ID" value="demo"><input name="XIK_CUR_ROLE_ID" value="r"></form>
+  <a href="javascript:setDataAndNextPage('XIK_CUR_ROLE_ID','r','AUTHOR_VIEW_MANUSCRIPTS')">作者</a>`;
+const queueLink = (n, name) => `<a href="javascript:setDataAndNextPage('MS_LIST_TO_DISPLAY','${n}','AUTHOR_VIEW_MANUSCRIPTS')">${name}</a>`;
+const navigation = (queues = '') => authorMenu + '<div id="navigationDIV">' + queues +
+  queueLink(7, '最近 5 封电子邮件') + queueLink(8, '开始新投稿') + '</div>';
+
+test('ScholarOne 中文看板只打开已提交和需要修改的稿件队列，跳过邮件和开始新投稿', async (t) => {
+  t.mock.method(globalThis, 'setTimeout', (fn) => setImmediate(fn));
+  const ctx = siteContext({ tokens: { demo: { pairs: [], roleId: 'r' } } });
+  ctx.respond = (form) => {
+    const queue = form.get('MS_LIST_TO_DISPLAY');
+    if (!queue) return navigation(queueLink(1, '已提交的稿件') + queueLink(2, '需要修改的稿件')) + '<table id="authorDashboardQueue"></table>';
+    return ['1', '2'].includes(queue) ? dashboard.replace('EX-1', 'EX-' + queue) : authorMenu;
+  };
+  const { items, warnings } = await scholarone.run(ctx);
+  assert.deepEqual(ctx.forms.map((form) => form.get('MS_LIST_TO_DISPLAY')), [null, '1', '2']);
+  assert.deepEqual(items.map((it) => it.manuscriptId), ['EX-1', 'EX-2']);
+  assert.deepEqual(warnings, []);
+  assert.ok(!ctx.logs.some((l) => l.level === 'error'));
+});
+
+test('ScholarOne 中文作者看板只有邮件和开始新投稿才可按空看板处理', () => {
+  const { extract } = siteContext();
+  const empty = extract('s1Page', navigation());
+  assert.equal(empty.kind, 'dashboard');
+  assert.deepEqual(empty.rows, []);
+  assert.equal(extract('s1Page', navigation(queueLink(1, '已提交的稿件'))).kind, 'menu');
+});
+
 test('站点大小写混用只查询一次，升级保留最新令牌和门户缓存', async () => {
   const token = (at) => ({ at, pairs: [['X', String(at)]], roleId: 'r' });
   const ctx = siteContext({ manual: ['Demo'], discovered: ['DEMO'], tokens: { DEMO: token(2), demo: token(1) } });
