@@ -97,6 +97,7 @@ const PLATFORM_LABEL = {
   ies: 'IEEE IES',
   inderscience: 'Inderscience',
   editorialsystem: 'Editorial System',
+  get yiigle() { return L('中华系列杂志', 'CMA journals'); },
   scicloud: 'SciCloud',
   peerj: 'PeerJ',
   dove: 'Dove Medical Press',
