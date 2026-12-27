@@ -227,6 +227,21 @@ test('启动时清除旧版的验证窗口提示，不把旧窗口编号当作�
   assert.deepEqual(stored['state:aip'].sites['simax.siam.org'].check, cleared);
 });
 
+test('OAE 授权后只在两个列表路径注册响应脚本，撤权即移除', async (t) => {
+  const home = 'https://www.oaecenter.com';
+  let granted = true;
+  t.mock.method(chrome.permissions, 'contains', async ({ origins }) => granted && origins[0] === home + '/*');
+  await events.startup();
+  assert.deepEqual(scripts.get('oae-response'), {
+    id: 'oae-response', matches: [home + '/author_manuscript', home + '/co_authored_manscripts'],
+    js: ['content/oae.js'], world: 'MAIN', runAt: 'document_start',
+  });
+  assert.ok(!scripts.has('login-extra'));
+  granted = false;
+  await events.removed();
+  assert.ok(!scripts.has('oae-response'));
+});
+
 test('SSPH+ 只给已授权的登录站注册响应脚本，撤回权限后移除', async (t) => {
   let granted = true;
   t.mock.method(chrome.permissions, 'contains', async ({ origins }) => granted && origins[0] === LOGIN_PERMISSION.ssph);

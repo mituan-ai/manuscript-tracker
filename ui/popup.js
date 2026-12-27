@@ -215,7 +215,8 @@ async function detectHere(s) {
     const allowed = await chrome.permissions.contains({ origins: required });
     // 打开工具栏弹窗不等于登录成功。自动加刊和恢复由页面证据触发，仍可在面板主动刷新。
     const known = sid !== 'aip' || s.sessions.aip?.sites.some(([site]) => site === host);
-    if (!newJournal && known && s.sessions?.[sid] && allowed && !s.ejpOff?.includes(family)) {
+    const retryOae = sid === 'oae' && status(sid) === 'need-human';
+    if (!retryOae && !newJournal && known && s.sessions?.[sid] && allowed && !s.ejpOff?.includes(family)) {
       if (['need-human', 'blocked'].includes(status(sid)))
         return slim(L('请先在网站完成登录或验证', 'Finish signing in or verifying on the site'), '', 'i');
       return slim(L(`${name} 已在追踪`, `Tracking ${name}`));

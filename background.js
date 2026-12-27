@@ -28,6 +28,7 @@ import { eds, ies } from './adapters/confcomm.js';
 import easychair from './adapters/easychair.js';
 import peerj from './adapters/peerj.js';
 import dove from './adapters/dove.js';
+import oae from './adapters/oae.js';
 import spie, { spieSignedIn } from './adapters/spie.js';
 import optica from './adapters/optica.js';
 import jci from './adapters/jci.js';
@@ -62,7 +63,7 @@ import { L, B, loc, pair, mapB, setLang, resolveLang } from './lib/i18n.js';
 import { hasPush, pushTitle, readSendKey, removeWeChatNotice, sendPushes, sendWeChatTest } from './lib/push.js';
 
 // 顺序有意义：ReX 先跑，ScholarOne 才知道要查哪些站点
-const ADAPTERS = [rex, scholarone, paperplaza, css, ras, tcct, elsevier, emsubmit, iop, aps, ams, ieice, cmsworkshops, mdpi, wiley, aip, snapp, tandf, acs, openreview, nestor, frontiers, ssph, easychair, eds, ies, inderscience, editorialsystem, scicloud, peerj, dove, optica, jci, ame, science, spie, web];
+const ADAPTERS = [rex, scholarone, paperplaza, css, ras, tcct, elsevier, emsubmit, iop, aps, ams, ieice, cmsworkshops, mdpi, wiley, aip, snapp, tandf, acs, openreview, nestor, frontiers, ssph, easychair, eds, ies, inderscience, editorialsystem, scicloud, peerj, dove, optica, jci, ame, science, spie, oae, web];
 const byId = Object.fromEntries(ADAPTERS.map((a) => [a.id, a]));
 
 // 后台生成的文字（通知、平台状态）跟随设置里的语言：auto = 浏览器界面语言
@@ -1171,6 +1172,7 @@ chrome.tabs.onUpdated.addListener(async (tabId, info, tab) => {
     return;
   }
   if (info.status === 'complete' || (info.url && tab.status === 'complete')) {
+    if (SESSION_SITES.oae.pages.test(tab.url)) return sessionPage('oae', tab);
     const id = Object.keys(FRONTIERS).find((k) => SESSION_SITES[k].pages.test(tab.url));
     if (id) return sessionPage(id, tab);
   }
@@ -1208,6 +1210,14 @@ const sessionPageOf = (url = '') => Object.keys(SESSION_SITES).find((k) => {
 async function signedDashboard(id, expected) {
   if (location.href !== expected || /^Just a moment/i.test(document.title) ||
       document.querySelector('#challenge-form, .cf-turnstile, iframe[src*="challenges.cloudflare.com"], input[type=password]')) return false;
+  if (id === 'oae') {
+    // Vue 路由先切换，未登录也会短暂停在列表网址。等作者菜单和分页控件出现。
+    for (let i = 0; i < 20 && location.href === expected; i++) {
+      if (document.querySelector('a[href="/author_manuscript"]') && document.querySelector('.el-pagination')) return true;
+      await new Promise((resolve) => setTimeout(resolve, 400));
+    }
+    return false;
+  }
   if (id === 'mdpi') return !!document.querySelector('a[href*="/user/logout"]') ||
     [...document.scripts].some((s) => /susy_csrf_token:\s*'[^']+'/.test(s.textContent));
   if (id === 'snapp') return !!document.querySelector('.c-submissions-list, ul.c-research-content-card-list, [data-test="empty-state-message-heading"], a[href*="/logout"]') ||
@@ -1227,6 +1237,7 @@ async function sessionPage(id, tab) {
   const started = epoch;
   const st = await getPlatformState(id);
   if (st.off || (id === 'aip' && ejpOff(st).includes(ejpFamily(pxpSite(tab.url))))) return;
+  if (id === 'oae' && !await chrome.permissions.contains({ origins: platformOrigins(id) })) return;
   if (Object.hasOwn(FRONTIERS, id)) {
     if (!st.connected) {
       if (!SESSION_SITES[id].autoConnect || !await chrome.permissions.contains({ origins: platformOrigins(id) })) return;
@@ -1246,7 +1257,7 @@ async function sessionPage(id, tab) {
   }
   const code = SESSION_SITES[id].journalFromPage?.(tab.url);
   if (code && !await chrome.permissions.contains({ origins: platformOrigins(id) })) return;
-  if (['mdpi', 'snapp', 'wiley', 'ame'].includes(id)) {
+  if (['mdpi', 'snapp', 'wiley', 'ame', 'oae'].includes(id)) {
     const [frame] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: signedDashboard, args: [id, tab.url] }).catch(() => []);
     if (!frame?.result) return;
   }
@@ -1490,6 +1501,9 @@ async function syncLoginScripts(options) {
   // 只有登录页能看到密码被拒的响应，在网站保存 fetch 引用前开始监听。
   await syncScript({ id: 'science-response', matches: matches.includes(SITE_PERMISSION.science) ? [SITE_PERMISSION.science.slice(0, -1) + 'scc/*'] : [],
     js: [SESSION_SITES.science.loginObserver], world: 'MAIN', runAt: 'document_start' }, options);
+  const oaePages = await granted([SITE_PERMISSION.oae]);
+  await syncScript({ id: 'oae-response', matches: oaePages.flatMap((o) => ['author_manuscript', 'co_authored_manscripts'].map((path) => o.slice(0, -1) + path)),
+    js: ['content/oae.js'], world: 'MAIN', runAt: 'document_start' }, options);
   const logins = Object.keys(FRONTIERS).map((id) => LOGIN_PERMISSION[id]).filter((o) => matches.includes(o));
   await syncScript({ id: 'frontiers-response', matches: logins.map((o) => o.slice(0, -1) + 'people/login*'),
     js: [SESSION_SITES.frontiers.loginObserver], world: 'MAIN', runAt: 'document_start' }, options);

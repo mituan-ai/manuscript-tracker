@@ -573,7 +573,7 @@ const chevron = '<svg class="chevron" viewBox="0 0 16 16" fill="none" stroke="cu
 const conferenceNames = (names) => names.join(' · ');
 /** 格子上写会议名时，悬停显示投稿系统名；OpenReview 悬停列出常见会议。 */
 /** 对外「测试中」的平台：格子上不加字，悬停写全称和「测试中」。 */
-const TESTING = new Set(['scicloud', 'ieice', 'spie', 'ame', 'cnki', 'cmsworkshops']);
+const TESTING = new Set(['scicloud', 'ieice', 'spie', 'oae', 'ame', 'cnki', 'cmsworkshops']);
 const tileTitle = (id, name) => id === 'openreview' ? 'ICLR · NeurIPS · ICML · TMLR' : TESTING.has(id) ? `${name} · ${L('测试中', 'in testing')}` : name;
 
 /** 只说怎么添加的格子（ADD_GUIDES）：点开是一句添加方法。 */
@@ -978,7 +978,7 @@ function renderSession(blk, id, family) {
   const blockedLine = loginBlocked ? badText(id === 'aip'
     ? L('允许访问 CONNECT，才能自动登录', 'Allow access to CONNECT for automatic sign-in')
     : L(`允许访问 ${loginHost}，才能自动登录 ${name}`, `Allow access to ${loginHost} for automatic ${name} sign-in`)) : '';
-  setHtml($('[data-who]', blk), [conn, account, ownLine, blockedLine].filter(Boolean).join('<br>'));
+  setHtml($('[data-who]', blk), [conn, account, ownLine, blockedLine, id === 'oae' && L(...SESSION_SITES.oae.connectHint)].filter(Boolean).join('<br>'));
   const acts = [];
   if (loginBlocked && granted) acts.push(`<button class="sm primary" type="button" data-login-grant="${id}">${L('允许', 'Allow')}</button>`);
   const target = missing || (family === 'pnas' ? 'www.pnascentral.org' : '');

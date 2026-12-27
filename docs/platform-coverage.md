@@ -33,6 +33,7 @@
 | PeerJ | PeerJ 期刊 | 在 peerj.com 点扩展图标连接，记账号并续登 | 🔶 真实账号核实登录、空列表、草稿行、自动续登和删除账号后的过期判断，正式稿件仅离线验证（#142） |
 | Optica Prism | Optica 期刊 | 在 prism.optica.org 点扩展图标连接 | 🔶 真实账号核实登录、空列表、草稿行和自动续登，正式稿件仅离线验证（#162） |
 | Dove Medical Press | Dove 期刊 | 在稿件状态页点扩展图标连接 | 🔶 空列表、登录、过期跳转 Edge 实测；非空列表、续登仅离线 |
+| OAE Publishing MESAS（测试中） | OAE 旗下期刊 | 每次登录都要验证，在 www.oaecenter.com 登录后点扩展图标连接 | 🔶 仅离线验证主列表草稿、空合著列表和错误响应。正式稿字段、详情链接按草稿结构和反馈截图推断，分页、合著行、工作页监听及自然过期未实测 |
 | SPIE AuthorHub（测试中） | SPIE 期刊与会议 | 在 authorhub.spie.org 点扩展图标连接，可填写 SPIE 用户名和密码续登 | 🔶 真实账号核实登录、空列表、草稿行和两步密码续登，正式稿件仅离线验证（#167） |
 | AME（测试中） | Translational Lung Cancer Research 等（`*.amegroups.org`） | 在作者列表页点扩展图标，授权后打开其他刊的作者列表即可添加，记账号并续登 | 🔶 真实样本有空列表、草稿和登录页，正式稿、月日补年及自动续登仅离线验证（#201、#202） |
 | JCI / JCI Insight | The Journal of Clinical Investigation、JCI Insight | 在 www.the-jci.org 点扩展图标连接，可填写 JCI 用户名和密码续登 | 🔶 真实账号核实登录、空列表、草稿行和自动续登，正式稿件仅离线验证 |
@@ -66,7 +67,7 @@
 
 还支持 The BMJ、Wolters Kluwer、AMS、SIAM、AGU、ASM、GSA、A&A、Inderscience、Editorial System、Dove Medical Press、Ivyspring（IJMS、Theranostics 等）、PeerJ、Optica、JCI（含 JCI Insight）、玛格泰克（地理学报、机械工程学报等）、TCCT（中国控制会议）、EasyChair、IEEE EDS/IES 会议、SciELO 和 Duke UP。
 
-**测试中**　知网采编平台、科学出版社 SciCloud、电工技术学报（玛格泰克 JournalX3）、IEICE、SPIE、SSPH+（International Journal of Public Health 等）、AME、cmsworkshops（ICASSP 等）
+**测试中**　知网采编平台、科学出版社 SciCloud、电工技术学报（玛格泰克 JournalX3）、IEICE、SPIE、OAE Publishing、SSPH+（International Journal of Public Health 等）、AME、cmsworkshops（ICASSP 等）
 
 Sage、Oxford、Cambridge、The BMJ、SciELO 和 Duke UP 限使用 ScholarOne 的期刊。PLOS、Cell Press 和 Wolters Kluwer 限使用 Editorial Manager 的期刊。
 
@@ -93,7 +94,7 @@ Sage、Oxford、Cambridge、The BMJ、SciELO 和 Duke UP 限使用 ScholarOne �
 
 改了这份清单，同步改这几处：
 
-- 官网 `site/index.html` 的 `#support`：19 张出版社和平台卡（带代表期刊）和 1 张「中文期刊」卡（玛格泰克下的电工技术学报、知网采编平台、科学出版社 SciCloud 标测试中），4 列正好排满；下方 21 个「还支持」标识（PNAS 及其余还支持的平台，会议系统排最后，每行 7 个、窄屏 3 个）；末尾一行测试中（IEICE、SPIE、SSPH+、AME、cmsworkshops），一句怎么申请新网站。卡片或标识增减时保持各断点排满。
+- 官网 `site/index.html` 的 `#support`：19 张出版社和平台卡（带代表期刊）和 1 张「中文期刊」卡（玛格泰克下的电工技术学报、知网采编平台、科学出版社 SciCloud 标测试中），4 列正好排满；下方 21 个「还支持」标识（PNAS 及其余还支持的平台，会议系统排最后，每行 7 个、窄屏 3 个）；末尾一行测试中（IEICE、SPIE、OAE Publishing、SSPH+、AME、cmsworkshops），一句怎么申请新网站。卡片或标识增减时保持各断点排满。
 - 扩展首次引导、账号页「添加平台」和反馈下拉框共用 `lib/view.js` 的 12 家主要出版社：IEEE、Elsevier、Springer Nature、Science、Frontiers、Wiley、MDPI、Taylor & Francis、ACS、PNAS、AIP、APS。「添加平台」按 `ADD_GROUPS` 分「出版社」「会议」「中文期刊」三组全部显示，Sage、Oxford、Cambridge、PLOS、Cell Press、Wolters Kluwer、The BMJ、知网采编、玛格泰克是只给添加步骤的格子（`ADD_GUIDES`）。悬停时标「测试中」的平台由 `ui/options.js` 的 `TESTING` 指定。反馈下拉框其余按「会议」和「更多平台」分组。
 - `README.md`、`README.en.md`（官网分组、连接方法、期刊限制）。
 - 商店介绍 `dist/chrome-store/listing.md`、`dist/edge-store/listing.md`（含权限说明，适配中清单与网站一致）。
