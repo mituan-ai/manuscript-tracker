@@ -440,6 +440,7 @@ const SESSION_CRED = {
   dove: L('用户名或邮箱', 'Username or email'),
   optica: L('邮箱', 'Email'),
   jci: L('用户名', 'Username'),
+  ijs: L('邮箱', 'Email'),
   ame: L('邮箱', 'Email'),
   science: L('邮箱', 'Email'),
   frontiers: L('邮箱', 'Email'),

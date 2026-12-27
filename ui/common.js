@@ -102,6 +102,7 @@ const PLATFORM_LABEL = {
   dove: 'Dove Medical Press',
   optica: 'Optica Prism',
   jci: 'JCI / JCI Insight',
+  ijs: 'Tech Science Press IJS',
   ame: 'AME',
   science: 'Science',
   aip: PLATFORM_NAME.aip,
