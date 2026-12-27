@@ -59,7 +59,12 @@ export async function harden(ctx, waitUntil) {
     await popup.bringToFront();
     if (n === 2) await popup.locator('#panel').evaluate((button) => { button.click(); button.click(); });
     else await popup.click('#panel');
-    await popup.waitForFunction((n) => closes === n, n, { timeout: 4000 });
+    // 面板激活后，弹窗标签页可能不再出动画帧。让 Node 轮询，避免 waitForFunction 等不到下一帧。
+    let calls;
+    await waitUntil(async () => {
+      calls = await popup.evaluate(() => ({ closes, creates: opened.length }));
+      return calls.closes === n;
+    }, () => `点击面板 ${n} 次，window.close ${calls.closes} 次，tabs.create ${calls.creates} 次。${errors.join(' ')}`, 4000);
     // tabs.create 返回时页面可能还没加载。等面板文档出现，再用标签页编号核对是否激活。
     const panels = await panelTabs(base + 'options.html');
     const active = await popup.evaluate((ids) => Promise.all(ids.map(async (id) => (await chrome.tabs.get(id)).active)), panels);
