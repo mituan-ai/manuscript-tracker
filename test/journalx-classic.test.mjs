@@ -5,7 +5,7 @@ import { runInNewContext } from 'node:vm';
 import { parseHTML } from 'linkedom';
 import './fake.mjs';
 import { EXTRACTORS } from '../lib/extract.js';
-import { siteOf } from '../lib/scan.js';
+import { isJournalX, siteOf } from '../lib/scan.js';
 import { parseDate, resolveItems } from '../lib/normalize.js';
 import { CRED_ID } from '../lib/vault.js';
 import web from '../adapters/web.js';
@@ -15,6 +15,7 @@ const base = 'https://' + site;
 const home = base + '/author/Author.action';
 const login = base + '/authorLogOn.action';
 const folder = (name) => base + '/author/Author!' + name + '.action';
+const lowerInstall = (s) => s.replaceAll('Journalx_Ab', 'journalx_demo');
 const cred = { id: 'journalx:' + site, username: 'reader', password: 'offline', savedAt: 10 };
 const menu = (...names) => '<span class="txt_km">示例刊</span><a href="/Journalx_Ab/Logout.action">退出</a>' +
   '<strong>需要您进行操作的稿件</strong><strong>您可以进行操作的稿件</strong><strong>只需要您查看的稿件</strong>' +
@@ -53,6 +54,20 @@ test('经典版仅凭 HTTPS 作者桌面的三栏连接，同一域名按刊区�
   assert.ok(!extract('webPage', '作者中心', home).journalX);
   for (const url of [home.replace('https:', 'http:'), home.replace('/author/', '/editor/'), login])
     assert.ok(!extract('webPage', menu(), url).journalX);
+});
+
+test('经典版小写 journalx_ 保留安装目录，作者桌面、文件夹和账号都按刊识别', () => {
+  const url = lowerInstall(home);
+  assert.equal(siteOf(url), lowerInstall(site));
+  assert.ok(isJournalX(url));
+  assert.ok(CRED_ID.test(lowerInstall(cred.id)));
+  const found = extract('webPage', lowerInstall(menu('revise')), url);
+  assert.equal(found.journalX, url);
+  assert.deepEqual(found.folders, [lowerInstall(folder('revise'))]);
+  for (const prefix of ['JOURNALX_', 'other_']) {
+    assert.ok(!isJournalX(url.replace('journalx_', prefix)));
+    assert.ok(!CRED_ID.test(lowerInstall(cred.id).replace('journalx_', prefix)));
+  }
 });
 
 test('经典版跳过草稿和零计数，只查本刊非空文件夹，依据表头、文件夹和状态说明归类', async () => {
@@ -160,6 +175,14 @@ async function simulate(html, role, url = login, loading = false) {
   }
   return { $, messages, clicks };
 }
+
+test('经典版小写 journalx_ 的作者登录页能识别并点原按钮，登录路径仍区分大小写', async () => {
+  const url = lowerInstall(login);
+  const { messages, clicks } = await simulate(form, 'worker', url);
+  assert.equal(messages[0]?.platform, 'journalx');
+  assert.deepEqual(clicks, [['login()', cred.username, cred.password]]);
+  assert.deepEqual((await simulate(form, 'worker', url.replace('authorLogOn', 'authorlogon'))).clicks, []);
+});
 
 test('经典版等 load 后才填表，点击前两框被清空时重填并只提交一次', async () => {
   const { clicks } = await simulate(form, 'worker', login, true);

@@ -292,6 +292,20 @@ for (const method of ['getRegisteredContentScripts', 'unregisterContentScripts']
   });
 }
 
+test('JournalX 经典版小写目录只注册本刊三条登录脚本路径，回到作者桌面可重查', async (t) => {
+  const site = 'journals.example/journalx_demo';
+  const base = 'https://' + site + '/';
+  const url = base + 'author/Author.action';
+  stored['state:web'] = { pages: { [site]: { site, url, status: 'expired' } } };
+  await events.added({});
+  assert.deepEqual(scripts.get('journalx-login')?.matches, [base + 'authorLogOn.action*', base + 'Login.action*', url + '*']);
+  assert.ok(!scripts.has('web-capture'));
+  chrome.storage.session = { get: async () => ({}) };
+  t.after(() => { delete chrome.storage.session; });
+  await new Promise((resolve) => events.message({ type: 'tracker:hello', platform: 'journalx', authorPage: true }, { tab: { id: 7 }, url }, resolve));
+  assert.ok(alarms.has('soon:web'));
+});
+
 test('JournalX3 登录过期后本人在网页上回到工作桌面，一分钟后重查；经典版、别的路径和未过期都不触发', async () => {
   const home = 'https://alphaauthor.manuscriptcloud.com/userInfo/common/userMain';
   const classic = 'https://example.org/Journalx_demo/author/Author.action';

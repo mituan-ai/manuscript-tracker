@@ -55,7 +55,7 @@
     : /^https:\/\/oauth\.spie\.org\/Account\/Login(?:Options|WithPassword)?\/?(?:[?#]|$)/.test(pageUrl.href) ? 'spie'
     : pageUrl.origin === 'https://openreview.net' && /^\/login\/?$/.test(pageUrl.pathname) ? 'openreview'
     : host === 'accounts.taylorfrancis.com' && location.pathname === '/identity/' ? 'tandf'
-    : /^https:\/\/[a-z0-9.-]+\/Journalx_[\w-]+\/(?:authorLogOn|Login|author\/Author)\.action(?:[;?#]|$)/.test(pageUrl.href) ? 'journalx'
+    : /^https:\/\/[a-z0-9.-]+\/[Jj]ournalx_[\w-]+\/(?:authorLogOn|Login|author\/Author)\.action(?:[;?#]|$)/.test(pageUrl.href) ? 'journalx'
     : journal || emIdentityPage ? 'em'
     : pageUrl.origin === 'https://id.editorialmanager.com' && pageUrl.pathname === '/' ? 'emsubmit'
     : location.origin === 'https://login.acs.org' && /^\/u\/login\/?$/.test(location.pathname) ? 'acs'
@@ -252,7 +252,7 @@
     },
     journalx: {
       user: '#user_name', pass: '#password[type=password]', submit: 'input[onclick="login()"]', formSelector: '#login_form',
-      requirePassword: true, valid: journalXForm, guardPath: /^\/Journalx_[\w-]+\/authorLogOn\.action$/,
+      requirePassword: true, valid: journalXForm, guardPath: /^\/[Jj]ournalx_[\w-]+\/authorLogOn\.action$/,
     },
     dove: {
       user: 'form[name=login] input[name=email]', pass: 'form[name=login] input[name=password][type=password]',
