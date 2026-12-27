@@ -31,7 +31,7 @@ mkdir -p "$OUT"
 cp -r "$ROOT/site/." "$OUT/"
 rm "$OUT/font/chars.txt" # 只给 make-font-sc.py --check 用，不发布
 cp "$ROOT/ui/style.css" "$OUT/base.css"
-# 官网页面在共用的主题脚本之后、首屏绘制之前处理语言和标题。扩展仍只加载 ui/theme.js。
+# 官网页面在共用的主题脚本之后、首屏绘制之前选择语言网址。扩展仍只加载 ui/theme.js。
 cat "$ROOT/ui/theme.js" "$ROOT/site/page.js" > "$OUT/theme.js"
 rm "$OUT/page.js"
 

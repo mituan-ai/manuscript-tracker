@@ -1,8 +1,10 @@
 // 官网的三个公开统计标识。未填好时不向对应服务发请求。
 (() => {
+  // 英文入口按偏好跳转中文时，只统计最终显示的页面。
+  if (document.documentElement.hidden) return;
   const baidu = 'BAIDU_TONGJI_ID';
-  const ga4 = 'GA4_MEASUREMENT_ID';
-  const clarity = 'CLARITY_PROJECT_ID';
+  const ga4 = 'G-5M7LTPN3J5';
+  const clarity = 'zzhy6ff3wc';
 
   function load(src) {
     const script = document.createElement('script');

@@ -1,4 +1,4 @@
-// 由 build-site.sh 调用。三个原网址保留双语切换，/zh/ 的正文只保留中文。
+// 由 build-site.sh 调用。每个网址只输出一种语言，英文用原网址，中文用 /zh/。
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -11,7 +11,7 @@ const sitemap = [];
 mkdirSync(new URL('zh/', out), { recursive: true });
 
 for (const file of ['index.html', 'privacy.html', 'status.html']) {
-  const source = readFileSync(new URL(file, out), 'utf8');
+  const source = readFileSync(new URL(file, out), 'utf8').replace(/<!--[\s\S]*?-->/g, '');
   const lastmod = execFileSync('git', ['log', '-1', '--format=%cs', '--', 'site/' + file], { cwd: root, encoding: 'utf8' }).trim();
   if (!lastmod) throw new Error('没有找到源码提交日期：site/' + file);
   const path = file === 'index.html' ? '' : file;
@@ -32,11 +32,16 @@ for (const file of ['index.html', 'privacy.html', 'status.html']) {
       html.dataset.lang = 'zh';
       document.title = html.dataset.titleZh;
       desc.content = html.dataset.descriptionZh;
-      delete html.dataset.titleZh;
-      delete html.dataset.descriptionZh;
-      for (const el of document.querySelectorAll('[data-l="en"]')) el.remove();
       document.querySelector('.brand').setAttribute('aria-label', 'mituan 投稿追踪');
+      document.querySelector('.logos')?.setAttribute('aria-label', '支持的出版社与投稿平台');
+      document.querySelector('.browsers')?.setAttribute('aria-label', '选择浏览器');
     }
+    delete html.dataset.titleZh;
+    delete html.dataset.descriptionZh;
+    for (const el of document.querySelectorAll('[data-l]')) {
+      if (el.dataset.l !== html.dataset.lang) el.remove();
+    }
+    if (document.querySelectorAll('h1').length !== 1) throw new Error('页面应只有一个 h1：' + url);
     desc.insertAdjacentHTML('afterend', `
   <meta property="og:title" content="">
   <meta property="og:description" content="">
@@ -47,6 +52,11 @@ for (const file of ['index.html', 'privacy.html', 'status.html']) {
     document.querySelector('meta[property="og:title"]').content = document.title;
     document.querySelector('meta[property="og:description"]').content = desc.content;
     if (!path) {
+      const shot = document.getElementById('welcomeShot');
+      if (url === zh) {
+        shot.src = 'img/install/welcome-edge.webp';
+        shot.alt = '安装后的欢迎页，可选择期刊类型并连接投稿账号';
+      }
       const app = {
         '@context': 'https://schema.org',
         '@type': 'SoftwareApplication',
