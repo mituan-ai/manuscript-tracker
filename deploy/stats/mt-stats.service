@@ -1,0 +1,17 @@
+[Unit]
+Description=更新投稿追踪私人统计看板
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=mt-stats
+Group=mt-stats
+ExecStart=/usr/bin/python3 -I -B /srv/mt-stats/stats.py
+UMask=0077
+TimeoutStartSec=5min
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=/var/lib/mt-stats /var/www/mt-stats
