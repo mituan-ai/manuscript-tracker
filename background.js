@@ -896,7 +896,7 @@ async function captureCredential(msg, sender) {
   if (def) {
     const state = await getPlatformState(msg.platform);
     if (msg.platform === 'editorialsystem' && (sender.frameId || !Object.hasOwn(state.sites || {}, esJournal(sender.url)))) return { ok: false };
-    if (state.off || (msg.platform === 'aip' && ejpOff(state).includes(ejpCredFamily(credential))) || (def.connectFirst && !state.connected)) return { ok: false };
+    if (state.off || (msg.platform === 'aip' && ejpOff(state).includes(ejpCredFamily(credential))) || (def.connectFirst && !def.autoConnect && !state.connected)) return { ok: false };
   }
   const key = `capture:${sender.tab.id}`;
   if (def?.twoStep || (emSite && credential === 'emsubmit')) {
@@ -978,7 +978,7 @@ async function noticeSession(tab) {
 
 /**
  * 连接使用网站会话的平台（在账号页点「连接」，或你打开了登录后的稿件页）。
- * tabs：AIP 要加进来的期刊页面。还没连接、加了新期刊或你手动连接时马上查询；返回是否开始查询（AIP 还没有期刊时不查）。
+ * tabs：AIP 要加进来的期刊页面，或自动连接时已确认登录的作者页。还没连接、加了新期刊或你手动连接时马上查询；返回是否开始查询。
  */
 async function connectSession(id, tabs, reason, { manual = false, code } = {}) {
   const family = id === 'aip' && (tabs.length ? ejpFamily(pxpSite(tabs[0].url)) : 'aip');
@@ -997,7 +997,12 @@ async function connectSession(id, tabs, reason, { manual = false, code } = {}) {
     return skipped ? st : { ...st, connected: true, off: false };
   });
   if (skipped) return false;
-  if (id === 'aip') for (const t of tabs) if (await addAipSite(t.url || '', t.title, manual)) added = true;
+  if (id === 'aip') {
+    for (const t of tabs) if (await addAipSite(t.url || '', t.title, manual)) added = true;
+  } else if (!manual) {
+    // 连接成功后再记首次登录的账号。保存会作废在途查询，须在首次查询前完成。
+    await settleCapture(tabs[0].id, tabs[0].url, false, false, id);
+  }
   const checking = (await byId[id].enabled(await makeCtx(byId[id]))) && (!was || added || manual);
   if (checking && reason) enqueue(id, { reason, family, sites: family && tabs.length ? tabs.map((t) => pxpSite(t.url)) : undefined });
   return checking;
@@ -1231,30 +1236,25 @@ async function sessionPage(id, tab) {
       const pending = (await chrome.storage.session.get(key))[key];
       if (pending?.platform !== id && pending?.orcid !== id && !await sessionStuck(id)) return;
     }
-    if (!await frontiersProjects(request, id).catch(() => null) || clearing || started !== epoch) return;
-    await settleCapture(tab.id, tab.url, false, false, id);
-    if (clearing || started !== epoch) return;
+    if (!await frontiersProjects(request, id).catch(() => null)) return;
   }
   if (id === 'emsubmit') {
     const journal = emJournal(tab.url);
     if (!journal || !await chrome.permissions.contains({ origins: platformOrigins(id) })) return;
     if (!await emSignedIn(request, journal).catch(() => false) || clearing || started !== epoch) return;
-    await settleCapture(tab.id, tab.url, false, false, id);
-    if (clearing || started !== epoch) return;
     await updatePlatformState(id, (cur) => cur.off ? cur : { ...cur, journal });
   }
   const code = SESSION_SITES[id].journalFromPage?.(tab.url);
   if (code && !await chrome.permissions.contains({ origins: platformOrigins(id) })) return;
   if (['mdpi', 'snapp', 'wiley', 'ame'].includes(id)) {
     const [frame] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: signedDashboard, args: [id, tab.url] }).catch(() => []);
-    if (!frame?.result || clearing || started !== epoch) return;
-    await settleCapture(tab.id, tab.url, false, false, id);
+    if (!frame?.result) return;
   }
+  if (clearing || started !== epoch) return;
   if (!st.connected || (code && !st.sites?.[code]) || (id === 'aip' && !st.sites?.[pxpSite(tab.url)])) {
     await connectSession(id, [tab], `打开了 ${SESSION_SITES[id].name} 的页面`, { code });
     return;
   }
-  if (code && st.expired?.includes(code)) return retrySoon(id, 1);
   if (id === 'aip') {
     if (aipWaiting(st, tab.url)) {
       const site = pxpSite(tab.url);
@@ -1262,7 +1262,11 @@ async function sessionPage(id, tab) {
       if (await handedTab(tab.id, id, site)) await forgetHanded(tab.id);
       retrySoon('aip:' + site, 1);
     }
-  } else await retrySoonIfStuck(id, 1, tab);
+  } else {
+    await settleCapture(tab.id, tab.url, false, false, id);
+    if (code && st.expired?.includes(code)) return retrySoon(id, 1);
+    await retrySoonIfStuck(id, 1, tab);
+  }
 }
 
 /** 这本 AIP 期刊在等你：登录过期了、要过人机验证，或者加进来以后还没读成功过。 */

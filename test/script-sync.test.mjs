@@ -238,23 +238,27 @@ test('SSPH+ 只给已授权的登录站注册响应脚本，撤回权限后移�
   assert.ok(!scripts.has('frontiers-response'));
 });
 
-test('SSPH+ 授权后打开看板，401 不连接，204 自动连接查到零篇，断开后不再自动连回', async (t) => {
+const ssphLogin = 'https://www.ssph-journal.org/people/login';
+
+test('SSPH+ 首次登录，401 不连接，204 自动连接、保存账号并查到零篇，断开后不再自动连回', async (t) => {
   const board = 'https://myfrontiers.ssph-journal.org/overview';
   const load = (url) => events.updated(7, { url }, { id: 7, status: 'complete', url });
   const fetch = t.mock.method(globalThis, 'fetch', async () => new Response(null, { status: 204 }));
   fetch.mock.mockImplementationOnce(async () => new Response(null, { status: 401 }));
   const access = t.mock.method(chrome.permissions, 'contains', async () => true);
   access.mock.mockImplementationOnce(async () => false);
-  chrome.storage.session = { get: async () => ({}) };
-  t.after(() => { delete chrome.storage.session; delete stored['state:ssph']; });
+  const { capture, username } = await manualLogin(t, 'ssph', ssphLogin);
+  assert.ok(capture.pending);
   await load(board);
   await load('https://www.ssph-journal.org/register/link-account');
   assert.equal(fetch.mock.callCount(), 0);
   await load(board);
   assert.ok(!stored['state:ssph']?.connected);
+  assert.equal(await getCredential('ssph'), null);
   await load('https://myfrontiers.ssph-journal.org/projects');
   await tracker.enqueue('web');
   assert.equal(stored['state:ssph'].connected, true);
+  assert.equal((await getCredential('ssph')).username, username);
   assert.equal(stored.platforms.ssph.status, 'ok');
   assert.equal(stored.platforms.ssph.count, 0);
   stored['state:ssph'] = { connected: false, off: true };
@@ -262,7 +266,8 @@ test('SSPH+ 授权后打开看板，401 不连接，204 自动连接查到零篇
   assert.deepEqual(fetch.mock.calls.map((c) => c.arguments[0]), Array(3).fill('https://ebhub-api.ssph-journal.org/v2/projects'));
 });
 
-test('SSPH+ 手动登录等本站接口确认才保存，关联页、Frontiers 和 401 不能提前确认', async (t) => {
+async function manualLogin(t, platform, url) {
+  t.mock.method(console, 'log', () => {}); // 后台日志仍写入 stored.logs，不混入 node:test 的子进程输出
   const pending = {};
   chrome.storage.session = { get: async () => pending, set: async (patch) => Object.assign(pending, patch), remove: async (key) => delete pending[key] };
   // 只模拟设备密钥存储，账号沿用实际凭据库。
@@ -275,16 +280,25 @@ test('SSPH+ 手动登录等本站接口确认才保存，关联页、Frontiers �
     queueMicrotask(() => req.onsuccess());
     return req;
   } };
+  const set = chrome.storage.local.set;
+  t.mock.method(chrome.storage.local, 'set', (patch) => {
+    if (patch.vault) assert.equal(stored['state:' + platform]?.connected, true, '连接后才能保存账号');
+    return set(patch);
+  });
   t.after(() => {
     delete chrome.storage.session;
     delete globalThis.indexedDB;
     delete stored.vault;
-    delete stored['state:ssph'];
+    delete stored['state:' + platform];
   });
+  const msg = { type: 'tracker:capture', platform, username: 'test@example.invalid', password: 'offline' };
+  const capture = await new Promise((resolve) => events.message(msg, { tab: { id: 7 }, url }, resolve));
+  return { pending, capture, username: msg.username };
+}
+
+test('SSPH+ 手动登录等本站接口确认才保存，关联页、Frontiers 和 401 不能提前确认', async (t) => {
   stored['state:ssph'] = { connected: true };
-  const sender = { tab: { id: 7 }, url: 'https://www.ssph-journal.org/people/login' };
-  const msg = { type: 'tracker:capture', platform: 'ssph', username: 'test@example.invalid', password: 'offline' };
-  const capture = await new Promise((resolve) => events.message(msg, sender, resolve));
+  const { pending, capture, username } = await manualLogin(t, 'ssph', ssphLogin);
   assert.ok(capture.pending);
   const load = (url) => events.updated(7, { status: 'complete' }, { id: 7, url });
   const fetch = t.mock.method(globalThis, 'fetch', async () => new Response(null, { status: 204 }));
@@ -297,7 +311,7 @@ test('SSPH+ 手动登录等本站接口确认才保存，关联页、Frontiers �
   assert.equal(await getCredential('ssph'), null);
   await load('https://myfrontiers.ssph-journal.org/projects');
   assert.ok(!pending['capture:7']);
-  assert.equal((await getCredential('ssph')).username, msg.username);
+  assert.equal((await getCredential('ssph')).username, username);
   assert.equal(await getCredential('frontiers'), null);
   assert.ok(alarms.has('soon:ssph'));
 });
@@ -372,7 +386,9 @@ for (const method of ['getRegisteredContentScripts', 'unregisterContentScripts']
   });
 }
 
-test('AME 授权后按作者列表自动加刊并立即查询，未授权、无列表或断开时不自动连接', async (t) => {
+const ameLogin = 'https://auth.amegroups.cn/sign-in?service=' + encodeURIComponent('https://tlcr.amegroups.org/login?source=%2Fauthor');
+
+test('AME 首次登录等本刊作者列表确认后自动加刊、保存账号并立即查询', async (t) => {
   const load = (code) => events.updated(7, { status: 'complete' }, { id: 7, url: 'https://' + code + '.amegroups.org/author' });
   const queries = [];
   t.mock.method(ame, 'run', async (ctx) => {
@@ -384,8 +400,9 @@ test('AME 授权后按作者列表自动加刊并立即查询，未授权、无�
     const { document } = parseHTML('<html><body>' + html + '</body></html>');
     return [{ result: await runInNewContext('(' + func + ')', { document, location: new URL(args[1]) })(...args) }];
   };
-  chrome.storage.session = { get: async () => ({}) };
-  t.after(() => { delete chrome.scripting.executeScript; delete chrome.storage.session; delete stored['state:ame']; });
+  t.after(() => { delete chrome.scripting.executeScript; });
+  const { capture, username, pending } = await manualLogin(t, 'ame', ameLogin);
+  assert.ok(capture.pending);
   await load('tlcr');
   html = '<table class="listing"><tr><td class="nodata">Error</td></tr></table>';
   await load('tlcr');
@@ -393,8 +410,14 @@ test('AME 授权后按作者列表自动加刊并立即查询，未授权、无�
   const access = t.mock.method(chrome.permissions, 'contains', async () => false);
   await load('tlcr');
   assert.ok(!stored['state:ame']?.connected);
+  assert.equal(pending['capture:7'].site, 'tlcr');
+  assert.equal(await getCredential('ame'), null);
   access.mock.restore();
-  for (const code of ['tlcr', 'tlcr', 'qims']) {
+  await load('tlcr');
+  assert.ok(!pending['capture:7']);
+  assert.equal((await getCredential('ame')).username, username);
+  await tracker.enqueue('web');
+  for (const code of ['tlcr', 'qims']) {
     await load(code);
     await tracker.enqueue('web');
   }
@@ -403,6 +426,19 @@ test('AME 授权后按作者列表自动加刊并立即查询，未授权、无�
   await load('jtd');
   assert.equal(stored['state:ame'].connected, false);
 });
+
+for (const [name, id, url] of [
+  ['已断开的 AME', 'ame', ameLogin],
+  ['尚未手动连接的 Frontiers', 'frontiers', 'https://www.frontiersin.org/people/login'],
+]) {
+  test(name + ' 不暂存账号', async (t) => {
+    if (id === 'ame') stored['state:ame'] = { off: true, connected: false };
+    const { capture, pending } = await manualLogin(t, id, url);
+    assert.equal(capture.ok, false);
+    assert.deepEqual(pending, {});
+    assert.equal(await getCredential(id), null);
+  });
+}
 
 test('AME 续登只给工作标签页内回跳本刊的顶层登录页填密码', async (t) => {
   chrome.windows = { getLastFocused: async () => ({ id: 1, type: 'normal' }) };
