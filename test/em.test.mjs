@@ -135,6 +135,31 @@ for (const offset of [-1, 0, 1]) {
   });
 }
 
+test('经典 EM 状态日期更晚时只更新同稿的新版展示副本', () => {
+  const [submitted] = parseSubmissions([{ id: '00000000-0000-4000-8000-000000000001', journal: 'DEMO', journalTitle: 'Demo Journal',
+    status: 'SUBMITTED', emStatus: 'Submitted to Journal', metadata: { title: 'Example paper on demo signals' },
+    submittedTime: '2026-04-02T01:27:16Z', emUpdatedTime: '2026-04-02T01:34:09Z' }], assert.fail);
+  const web = { journal: submitted.venue, submitted: '2026-04-01', updated: '2026-04-03', status: 'With Editor' };
+  const [editor, other] = toItems(page, [
+    { ...web, id: 'DEMO-D-26-00012', title: submitted.title },
+    { ...web, id: 'DEMO-D-26-00013', title: 'Another paper on demo systems' },
+  ]);
+  const shown = resolveItems(records(submitted, editor, other));
+  assert.deepEqual(shown.map((it) => [it.key, it.manuscriptId]), [[submitted.key, editor.manuscriptId], [other.key, other.manuscriptId]]);
+  assert.equal(shown[0].status, 'With Editor');
+  assert.equal(shown[0].stage, 'editor');
+  assert.equal(shown[0].updatedAt, editor.updatedAt);
+  assert.equal(submitted.status, 'Submitted to Journal');
+
+  const unchanged = (a, b, stage = 'submitted') => assert.deepEqual(
+    resolveItems(records(a, b)).map((it) => [it.status, it.stage, it.updatedAt]), [[a.status, stage, a.updatedAt]]);
+  for (const hour of [-1, 23]) unchanged(submitted, { ...editor, updatedAt: new Date(submitted.updatedAt).setHours(hour) });
+  unchanged(submitted, { ...editor, status: submitted.status });
+  unchanged({ ...submitted, updatedAt: null }, editor);
+  unchanged(submitted, { ...track, title: submitted.title, submittedAt: submitted.submittedAt, updatedAt: editor.updatedAt });
+  unchanged({ ...submitted, manualEnd: { status: submitted.status, stage: 'expired' } }, editor, 'expired');
+});
+
 test('Track 隐藏后仍能在合并稿件时间线看见站点更新，不改新版 EM 的存储记录', () => {
   const event = { at: 5, from: track.status, status: track.status, review: '4/3/3', reviewFrom: '4/3/3' };
   const items = records(current, { ...track, history: [event], lastChangedAt: 5 });
