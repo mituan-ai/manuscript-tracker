@@ -91,6 +91,7 @@ const PLATFORM_LABEL = {
   spie: 'SPIE AuthorHub',
   nestor: 'A&A NESTOR',
   frontiers: 'Frontiers',
+  ssph: 'SSPH+',
   easychair: 'EasyChair',
   eds: 'IEEE EDS',
   ies: 'IEEE IES',

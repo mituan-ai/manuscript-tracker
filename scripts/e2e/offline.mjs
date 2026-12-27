@@ -1249,7 +1249,7 @@ try {
   assert.deepEqual(groups.map((g) => g.label), await p.evaluate(() => document.documentElement.dataset.lang === 'zh')
     ? ['主要出版社', '会议', '更多平台'] : ['Major publishers', 'Conferences', 'More platforms']);
   assert.deepEqual(groups[0].values, ['rex', 'scholarone', 'elsevier', 'emsubmit', 'snapp', 'aip:springer-nature',
-    'science', 'frontiers', 'wiley', 'mdpi', 'tandf', 'acs', 'aip:pnas', 'aip', 'aps']);
+    'science', 'frontiers', 'ssph', 'wiley', 'mdpi', 'tandf', 'acs', 'aip:pnas', 'aip', 'aps']);
   assert.deepEqual(groups[1].values, ['openreview', 'ras', 'css', 'cmsworkshops']);
   for (const id of ['siam', 'agu', 'asm', 'gsa', 'other-publishers']) assert.ok(groups[2].values.includes('aip:' + id));
   assert.match(await platform.locator('[value=rex]').innerText(), /^IEEE (期刊|journals)$/);
@@ -3016,7 +3016,7 @@ try {
     assert.deepEqual(platforms.map((t) => t.includes(label)), [false, true, true]);
     assert.equal(await zh.locator('dd').count(), 3);
     const note = await home.locator('.support-note').innerText();
-    assert.match(note, lang === 'zh' ? /测试中：IEICE、SPIE、cmsworkshops（ICASSP 等）/ : /In testing: IEICE, SPIE and cmsworkshops \(including ICASSP\)/);
+    assert.match(note, lang === 'zh' ? /测试中：IEICE、SPIE、SSPH\+、cmsworkshops（ICASSP 等）/ : /In testing: IEICE, SPIE, SSPH\+ and cmsworkshops \(including ICASSP\)/);
     assert.doesNotMatch(note, /适配中|In progress/);
     assert.match(note, /mituan@eonmaze\.com/);
     assert.doesNotMatch(note, /知网|CNKI|玛格泰克|Magtech/);
