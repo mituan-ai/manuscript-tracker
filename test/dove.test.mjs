@@ -336,3 +336,31 @@ test('Dove 跳回 login_required.php 或列表出现登录表单都触发一次�
     assert.equal(windows, 1);
   }
 });
+
+test('Dove 两列稿件表按 Sub ID 区分两篇，排除历史链接，读取投稿日和带编号状态', async () => {
+  const guide = '<p><a href="/guide">Guide to submission status indicators</a></p>';
+  const summary = (id, status) => table([
+    ['<h2><a href="?id=900">Manuscript:</a></h2>', 'Example ' + id],
+    ['<h2>Journal:</h2>', 'Demo Journal'],
+    ['<h2>Sub ID:</h2>', id + '<a href="/history">Click here for submission history</a>'],
+    ['<h2>Submit Date:</h2>', '12/Nov/2030'],
+    ['<h2>Status:</h2>', status],
+    ['<h2>Status Last Updated:</h2>', '18/Nov/2030'],
+    ['<h2>Actions:</h2>', ''],
+  ]);
+  const first = summary('100001', '1E - AWAITING EVALUATION');
+  const second = summary('100002', '2A - PEER REVIEW');
+  for (const wrap of [html => block('in_progress', html), html => '<div>' + html + '</div>',
+    html => html === first ? block('in_progress', html) : '<div>' + html + '</div>']) {
+    const ctx = context(board(2, guide + wrap(first) + wrap(second)));
+    const { items } = await dove.run(ctx);
+    assert.deepEqual(items.map(it => [it.manuscriptId, it.title, it.status, stageOf(it.status, it.section, it.platform)]), [
+      ['100001', 'Example 100001', '1E - AWAITING EVALUATION', 'editor'],
+      ['100002', 'Example 100002', '2A - PEER REVIEW', 'reviewing'],
+    ]);
+    assert.ok(items.every(it => it.venue === 'Demo Journal' && it.submittedAt === new Date(2030, 10, 12).getTime()));
+    assert.deepEqual(ctx.calls, [[list, 'GET', undefined]]);
+    for (const html of [wrap(first), wrap(first) + wrap(first)])
+      await assert.rejects(dove.run(context(board(2, guide + html))), /列表不完整/);
+  }
+});
