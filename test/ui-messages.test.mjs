@@ -29,12 +29,12 @@ test('评分行：仅渲染时记本地日期，点评分和不再提示都保�
   t.after(() => setLang(lang));
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: +new Date(2026, 0, 5, 23, 59, 59) });
   for (const [language, update_url, target, label, dismiss] of [
-    ['zh', 'https://clients2.google.com/service/update2/crx', 'a', '在 Chrome 应用商店评分', '不再提示'],
+    ['zh', 'https://clients2.google.com/service/update2/crx', 'a', '去 Chrome 商店好评', '不再提示'],
     ['en', 'https://edge.microsoft.com/extensionwebstorebase/v1/crx', 'button', 'Rate on Edge Add-ons', 'Don’t ask again'],
   ]) {
     setLang(language);
     const state = { items: {}, adapters: [], settings: {}, rate: { firstSuccessAt: Date.now() - 8 * 86400000 }, running: ['rex'] };
-    const { document } = parseHTML('<p id="rate" hidden></p>');
+    const { document } = parseHTML('<div id="rate" hidden></div>');
     const box = document.querySelector('#rate');
     const messages = [];
     globalThis.chrome = { runtime: { getManifest: () => ({ update_url }), sendMessage: async (m) => { messages.push(m); } } };
@@ -45,6 +45,7 @@ test('评分行：仅渲染时记本地日期，点评分和不再提示都保�
     render(state);
     assert.ok(!box.hidden);
     assert.equal(box.querySelector('a').textContent, label);
+    assert.equal(box.querySelectorAll('a')[1].getAttribute('href'), 'https://github.com/mituan-ai/manuscript-tracker');
     assert.equal(box.querySelector('button').textContent, dismiss);
     const day = new Date().toDateString();
     assert.deepEqual(messages, [{ type: 'ui:rateShown', day }]);
@@ -55,7 +56,7 @@ test('评分行：仅渲染时记本地日期，点评分和不再提示都保�
     assert.deepEqual(messages[1], { type: 'ui:saveSettings', patch: { ratePrompted: true } });
     render(state);
     assert.ok(box.hidden, '等待保存时不重新出现');
-    const reopened = document.createElement('p');
+    const reopened = document.createElement('div');
     bindRate(reopened)({ ...state, settings: messages[1].patch });
     assert.ok(reopened.hidden);
   }
@@ -68,7 +69,7 @@ test('评分行：第三天临近零点首次显示，后台还没回写也在�
     getManifest: () => ({ update_url: 'https://clients2.google.com/service/update2/crx' }),
     sendMessage: async (m) => { messages.push(m); },
   } };
-  const { document } = parseHTML('<p id="rate" hidden></p>');
+  const { document } = parseHTML('<div id="rate" hidden></div>');
   const box = document.querySelector('#rate');
   const rate = { firstSuccessAt: Date.now() - 8 * 86400000, days: [1, 3].map((d) => new Date(2026, 0, d).toDateString()) };
   bindRate(box)({ items: {}, adapters: [], running: [], settings: {}, rate });

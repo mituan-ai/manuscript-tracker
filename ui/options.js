@@ -1,6 +1,6 @@
 import { hotcrpPage, hotcrpAccount } from '../lib/hotcrp.js';
 import { openReport, showReceipts } from "./feedback.js";
-import { bindRate } from './rate.js';
+import { bindRate, renderAskRow } from './rate.js';
 // 追踪面板：稿件（按期刊）、账号（按期刊类型）、设置。
 import {
   watchUnread, send, showReadError, problemHtml, openIssue, readLocal, esc, ago, fmtDate, STAGES, stageOf, prepareItems, isActive, groupByJournal, FILTERS, ENDED_FILTERS, FAMILIES, problems, lastCheckedAt,
@@ -45,7 +45,6 @@ function route() {
   const tab = h.startsWith('accounts') ? 'accounts' : h === 'settings' || h === 'feedback' ? 'settings' : 'manuscripts';
   for (const t of ['manuscripts', 'accounts', 'settings']) $(`#view-${t}`).hidden = t !== tab;
   $$('#tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));
-  $(`#footer a[href="${BRAND.github}"]`).textContent = h === 'settings' ? L('在 GitHub 点 Star', 'Star on GitHub') : 'GitHub';
   if (h === 'all' || h.startsWith('ms=')) $('#search').value = '';
   if (h === 'all') filter = 'all';
   if (h.startsWith('ms=')) pendingFocus = { ms: h.slice(3) };
@@ -1475,6 +1474,7 @@ $$('.ki').forEach((el) => {
   el.setAttribute('aria-label', el.title);
 });
 $('#footer').innerHTML = footerHtml();
+renderAskRow($('#askRow'));
 $('#footer [data-panel="#feedback"]').addEventListener('click', (e) => {
   if (state) return;
   e.preventDefault();

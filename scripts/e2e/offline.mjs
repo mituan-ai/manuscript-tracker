@@ -122,7 +122,13 @@ try {
   {
     const github = p.locator('#footer ' + projectLink);
     const zh = await p.locator('html').getAttribute('data-lang') === 'zh';
-    assert.equal(await github.innerText(), zh ? '在 GitHub 点 Star' : 'Star on GitHub');
+    assert.equal(await github.innerText(), 'GitHub');
+    // 设置页第一行常驻：开发版按浏览器给商店好评链接，再加 GitHub Star
+    assert.deepEqual(await p.$$eval('#askRow a', (as) => as.map((a) => [a.getAttribute('href'), a.innerText.trim()])), [
+      ['https://chromewebstore.google.com/detail/cgegoafnapldoacegnnapjbhpfnmjijo/reviews', zh ? '去 Chrome 商店好评' : 'Rate on the Chrome Web Store'],
+      [project, zh ? 'GitHub 点 Star' : 'Star on GitHub'],
+    ]);
+    assert.equal(await p.$eval('#view-settings .card', (c) => c.contains(document.querySelector('#askRow'))), true);
     await open('feedback');
     await p.waitForSelector('#feedback.flash');
     assert.equal(await github.innerText(), 'GitHub');
@@ -138,8 +144,8 @@ try {
     assert.ok(await p.isHidden('#rate'), '开发版不提示评分');
     assert.equal(await github.innerText(), 'GitHub');
     for (const [updateUrl, href, label] of [
-      ['https://clients2.google.com/service/update2/crx', 'https://chromewebstore.google.com/detail/cgegoafnapldoacegnnapjbhpfnmjijo/reviews', zh ? '在 Chrome 应用商店评分' : 'Rate on the Chrome Web Store'],
-      ['https://edge.microsoft.com/extensionwebstorebase/v1/crx', 'https://microsoftedge.microsoft.com/addons/detail/hkljgniplahnifceaoaehfkefbcilmpd', zh ? '在 Edge 加载项商店评分' : 'Rate on Edge Add-ons'],
+      ['https://clients2.google.com/service/update2/crx', 'https://chromewebstore.google.com/detail/cgegoafnapldoacegnnapjbhpfnmjijo/reviews', zh ? '去 Chrome 商店好评' : 'Rate on the Chrome Web Store'],
+      ['https://edge.microsoft.com/extensionwebstorebase/v1/crx', 'https://microsoftedge.microsoft.com/addons/detail/hkljgniplahnifceaoaehfkefbcilmpd', zh ? '去 Edge 商店好评' : 'Rate on Edge Add-ons'],
     ]) {
       const panel = await ctx.newPage();
       await panel.addInitScript((update_url) => {
@@ -149,7 +155,11 @@ try {
       await panel.goto(base + 'options.html');
       await panel.waitForSelector('#rate a');
       assert.equal(await panel.getAttribute('#rate a', 'href'), href);
-      assert.equal(await panel.innerText('#rate a'), label);
+      assert.equal((await panel.innerText('#rate a')).trim(), label);
+      assert.equal(await panel.getAttribute('#rate a:nth-of-type(2)', 'href'), project);
+      // 在稿件列表上方，一眼能看到
+      const [rateBox, list] = await Promise.all(['#rate', '#journals'].map((s) => panel.locator(s).boundingBox()));
+      assert.ok(rateBox.y + rateBox.height <= list.y && rateBox.y < 260, JSON.stringify([rateBox, list]));
       assert.equal(await panel.innerText('#rate button'), zh ? '不再提示' : 'Don’t ask again');
       await waitUntil(async () => (await send('state')).rate.days?.length === 1, () => '同一天只记一次');
       if (updateUrl.includes('edge.microsoft.com')) {
@@ -168,7 +178,7 @@ try {
       await chrome.storage.local.set(saved);
     }, before);
     await open('settings');
-    console.log('✓ 评分只在商店版按天显示、永久关闭写入备份，Star 只在设置页脚');
+    console.log('✓ 评分邀请在稿件列表上方、只在商店版按天显示、永久关闭写入备份；设置页第一行常驻好评和 Star');
   }
   await scholarDiscovery({ ctx, sw, p, send, idle, waitUntil });
   await verification({ ctx, sw, send, waitUntil, idle });

@@ -26,8 +26,17 @@
     button.link { border: 0; background: none; box-shadow: none; padding: 0; border-radius: 0; color: var(--accent-text); font: inherit; font-weight: 500; }
     button.link:hover { background: none; text-decoration: underline; text-underline-offset: 3px; }
     button.link:active { transform: none; }
-    .rate { text-align: center; margin: 16px 0 0; }
-    .rate button.link { margin-left: 10px; color: var(--muted); font-weight: 400; }
+    .rate-ask { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin: 0 0 6px; padding: 14px 16px 14px 18px; border-radius: var(--radius);
+      background: var(--card); border: 1px solid var(--line-strong); box-shadow: var(--shadow); }
+    .rate-ask > .star { width: 28px; height: 28px; flex: none; color: var(--star); }
+    .rate-ask .txt { flex: 1 0 auto; white-space: nowrap; }
+    .rate-ask .acts { margin-left: auto; }
+    .rate-ask b { display: block; font-size: 15px; line-height: 1.4; }
+    .rate-ask .txt span { font-size: 13px; color: var(--muted); }
+    .rate-ask .acts, .ask-row .acts { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+    :is(.rate-ask, .ask-row) .button .star { color: var(--star); }
+    .ask-row .button.sm { min-width: 0; }
+    @media (max-width: 720px) { .rate-ask { flex-wrap: wrap; } .rate-ask .acts { justify-content: flex-start; width: 100%; padding-left: 42px; } }
 
     /* 稿件 */
     /* 筛选：一行写在纸上，像目录的一栏；数字用衬线，选中的那一项底下一道品牌蓝，压在细线上 */
@@ -398,6 +407,7 @@
   <!-- 稿件 -->
   <section class="view" id="view-manuscripts">
     <div class="alerts" id="alerts"></div>
+    <div class="rate-ask" id="rate" role="region" aria-label="评分" data-en-aria-label="Rate" hidden></div>
     <div class="onboard" id="onboard" hidden>
       <div class="installed" id="installed" hidden>
         <span class="ok">✓</span>
@@ -420,7 +430,6 @@
       <div id="endedFilters" role="group" aria-label="已结束" data-en-aria-label="Ended" hidden></div>
     </div>
     <div class="journals" id="journals"></div>
-    <p class="rate small muted" id="rate" hidden></p>
   </section>
 
   <!-- 账号 -->
@@ -445,6 +454,7 @@
   <!-- 设置 -->
   <section class="view" id="view-settings" hidden>
     <div id="vaultWarning" class="banner" hidden><span data-l="zh">账号读取失败，请重新加载或从备份恢复。</span><span data-l="en">Couldn’t read saved accounts. Reload or restore a backup.</span></div>
+    <div class="card setlist"><div class="set ask-row" id="askRow"></div></div>
     <div class="card setlist" id="pushList">
       <div class="set">
         <div class="txt"><b data-l="zh">桌面通知</b><b data-l="en">Desktop notifications</b></div>

@@ -1,6 +1,26 @@
-import { L, esc, rateUrl, send, setHtml, STORE_REVIEW } from './common.js';
+import { BRAND, L, esc, rateUrl, send, setHtml, STORE_REVIEW } from './common.js';
 
-/** 只在稿件页使用。点击后先收起，避免等待保存时被其他存储变化重新画出来。 */
+const STAR = '<svg class="star" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2.6l2.85 5.78 6.38.93-4.62 4.5 1.09 6.35L12 17.16l-5.7 3 1.09-6.35-4.62-4.5 6.38-.93z"/></svg>';
+
+const storeLabel = (url) => url === STORE_REVIEW.edge ? L('去 Edge 商店好评', 'Rate on Edge Add-ons') : L('去 Chrome 商店好评', 'Rate on the Chrome Web Store');
+
+/** 当前安装来自哪家商店的评分页；开发版按浏览器判断。 */
+export function storeReview(updateUrl, ua = globalThis.navigator?.userAgent || '') {
+  const edge = updateUrl ? /microsoft|edge/.test(updateUrl) : /Edg\//.test(ua);
+  return STORE_REVIEW[edge ? 'edge' : 'chrome'];
+}
+
+/** 商店好评和 GitHub Star 两个按钮。 */
+export const askButtons = (url, size = '') =>
+  `<a class="button primary ${size}" href="${esc(url)}" target="_blank" rel="noopener" data-rate>${STAR}${storeLabel(url)}</a>` +
+  `<a class="button ${size}" href="${esc(BRAND.github)}" target="_blank" rel="noopener" data-rate>${STAR}${L('GitHub 点 Star', 'Star on GitHub')}</a>`;
+
+/** 设置页常驻的一行。 */
+export function renderAskRow(box) {
+  setHtml(box, `<div class="txt"><b>${L('觉得好用？请给个好评或 Star', 'Like it? Rate it or star it')}</b></div><div class="acts">${askButtons(storeReview(chrome.runtime.getManifest().update_url), 'sm')}</div>`);
+}
+
+/** 稿件页顶部的邀请。点击后先收起，避免等待保存时被其他存储变化重新画出来。 */
 export function bindRate(box) {
   let dismissed = false;
   let midnight;
@@ -19,8 +39,8 @@ export function bindRate(box) {
     const url = !dismissed && rateUrl(state, chrome.runtime.getManifest().update_url, now, issues);
     box.hidden = !url;
     if (!url) return;
-    const label = url === STORE_REVIEW.edge ? L('在 Edge 加载项商店评分', 'Rate on Edge Add-ons') : L('在 Chrome 应用商店评分', 'Rate on the Chrome Web Store');
-    setHtml(box, `${L('评分能帮更多同行找到它，', 'Ratings help other researchers find it. ')}<a href="${esc(url)}" target="_blank" rel="noopener" data-rate>${label}</a><button type="button" class="link" data-rate>${L('不再提示', 'Don’t ask again')}</button>`);
+    setHtml(box, `${STAR}<div class="txt"><b>${L('觉得好用？请给个好评或 Star', 'Like it? Rate it or star it')}</b><span>${L('能帮更多同行找到它', 'Helps other researchers find it')}</span></div>` +
+      `<div class="acts">${askButtons(url)}<button type="button" class="ghost" data-rate>${L('不再提示', 'Don’t ask again')}</button></div>`);
     const day = new Date(now).toDateString();
     const days = state.rate?.days || [];
     if (!days.includes(day)) {
