@@ -32,12 +32,14 @@ async function read(ctx, url, tabId) {
   if (status >= 400 || !text?.trim()) throw parseError(B('无法读取 EasyChair 页面（HTTP ' + status + '）', 'Could not read EasyChair (HTTP ' + status + ')'));
   const expected = new URL(url);
   const actual = URL.canParse(res.url) && new URL(res.url);
-  // 登录后会议列表可能落到欢迎页，仍按原请求的会议列表解析。
+  // 登录后可能直接进入单个会议，欢迎页则仍按会议列表解析。
+  const direct = url === HOME && actual?.pathname === '/conferences/overview' && actual.searchParams.get('a')?.trim();
   const match = actual && actual.origin === EASYCHAIR && !actual.username && !actual.password &&
-    (actual.pathname === expected.pathname || (url === HOME && actual.pathname === '/my/welcome')) &&
+    (direct || actual.pathname === expected.pathname || (url === HOME && actual.pathname === '/my/welcome')) &&
     [...expected.searchParams].every(([k, v]) => actual.searchParams.get(k) === v);
-  const page = match ? await ctx.extract('easychairPage', text, url) : { kind: 'unknown' };
+  const page = match ? await ctx.extract('easychairPage', text, direct ? res.url : url) : { kind: 'unknown' };
   if (page.kind === 'login') return null;
+  if (direct && page.kind === 'overview') return { kind: 'conferences', ids: [direct], other: 0, board: page };
   if (['conferences', 'conference-list', 'overview', 'detail'].includes(page.kind)) return page;
   const name = expected.pathname.split('/').pop();
   const reason = page.field || page.kind;
@@ -67,7 +69,7 @@ async function collect(ctx, budget, tabId) {
   const items = [];
   let drafts = 0;
   for (const a of list.ids) {
-    const board = await next('/conferences/overview', { a });
+    const board = list.board || await next('/conferences/overview', { a });
     if (!board) return null;
     drafts += board.drafts;
     for (const row of board.rows) {
