@@ -31,17 +31,15 @@ mkdir -p "$OUT"
 cp -r "$ROOT/site/." "$OUT/"
 rm "$OUT/font/chars.txt" # 只给 make-font-sc.py --check 用，不发布
 cp "$ROOT/ui/style.css" "$OUT/base.css"
-cp "$ROOT/ui/theme.js" "$OUT/theme.js"
+# 官网页面在共用的主题脚本之后、首屏绘制之前处理语言和标题。扩展仍只加载 ui/theme.js。
+cat "$ROOT/ui/theme.js" "$ROOT/site/page.js" > "$OUT/theme.js"
+rm "$OUT/page.js"
 
 # base.css 里的 @font-face 用相对路径 fonts/，字体放在站点根目录的 fonts/ 下
 cp -r "$ROOT/ui/fonts" "$OUT/fonts"
 cp "$ROOT/ui/logo.svg" "$OUT/logo.svg"
 cp "$ROOT/icons/128.png" "$OUT/icon-128.png"
-# 样式和脚本带上内容指纹，改了以后浏览器立刻取新的，不会出现新页面配旧样式
-for f in site.css base.css theme.js site.js dropdown.js controls.js page.js; do
-  [ -f "$OUT/$f" ] || continue
-  v="$(md5sum "$OUT/$f" | cut -c1-8)"
-  sed -i -e "s|href=\"$f\"|href=\"$f?v=$v\"|g" -e "s|src=\"$f\"|src=\"$f?v=$v\"|g" "$OUT"/*.html
-done
 sed -i -e "s|__VERSION__|$VERSION|g" -e "s|__EDGE_URL__|$EDGE_URL|g" -e "s|__CHROME_URL__|$CHROME_URL|g" "$OUT/index.html"
+# 同一份正文生成原网址和 /zh/，同时输出两种语言的 sitemap。
+node "$ROOT/scripts/site-pages.mjs"
 echo "官网已生成：$OUT（扩展 v$VERSION）"

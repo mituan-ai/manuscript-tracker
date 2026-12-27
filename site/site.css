@@ -20,7 +20,8 @@ h2 { display: block; font: 600 32px/1.25 var(--display); letter-spacing: -.01em;
 h2::before { display: none; }
 h3 { font: 600 19px/1.4 var(--display); margin: 0; }
 p { margin: 0 0 8px; text-wrap: pretty; } /* 段落最后一行不只剩一两个字 */
-p:last-child { margin-bottom: 0; }
+/* /zh/ 构建时移除了中文段落后的英文段落，保留原来的段后间距。 */
+p:last-child:not([data-l="zh"]) { margin-bottom: 0; }
 
 /* 章节：左对齐的衬线标题，说明在下方 */
 .sec { margin: 0 auto 136px; }

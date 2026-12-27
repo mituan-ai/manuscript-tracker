@@ -1,15 +1,12 @@
 <!doctype html>
-<!-- 双语页面：语言相关的文字成对写成 data-l="zh" / data-l="en"，由 theme.js 设置 <html data-lang> 后只显示一种；
-     标题、meta、按钮文字、图片 alt 等由 site.js 按语言填写。默认英文（不运行脚本时）。 -->
-<html lang="en" data-lang="en">
+<!-- 原网址按偏好显示 data-l 对应的文字。构建时用同一份正文和下方中文标题、简介生成 /zh/。 -->
+<html lang="en" data-lang="en" data-title-zh="mituan 投稿追踪 · 自动查询论文投稿状态"
+      data-description-zh="在 Edge 或 Chrome 中自动查询 IEEE、Elsevier 等投稿系统，按期刊查看稿件进度，状态变化时收到桌面、微信或手机通知。">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>mituan Manuscript Tracker · Track journal submission status automatically</title>
-  <meta name="description" content="Browser extension for Edge and Chrome that checks IEEE, Elsevier and other submission systems in the background, groups manuscript status by journal, and sends desktop alerts on status changes, with optional alerts via WeChat or on your phone. No sign-up, credentials stay encrypted on your computer, source available.">
-  <meta property="og:title" content="mituan Manuscript Tracker · Track journal submission status automatically">
-  <meta property="og:description" content="Checks IEEE, Elsevier and other submission systems in the background, groups manuscript status by journal and notifies you when a status changes. No sign-up; credentials stay on your computer.">
-  <meta property="og:image" content="https://tracker.eonmaze.com/icon-128.png">
+  <title>mituan Manuscript Tracker · Journal submission alerts</title>
+  <meta name="description" content="Track submissions across IEEE, Elsevier and other journal systems in Edge or Chrome. Get notified when a manuscript’s status changes.">
   <link rel="icon" href="logo.svg">
   <script src="theme.js"></script>
   <link rel="stylesheet" href="base.css">

@@ -1,5 +1,5 @@
 // 官网首页交互：按访问者的浏览器选好扩展商店、首屏示意的状态变化。顶栏的主题和语言切换在 controls.js。
-// 静态的双语文字写在 index.html 里（data-l="zh" / data-l="en"），这里只处理标题、按钮、图片等需要脚本填写的部分。
+// 静态的双语文字写在 index.html 里（data-l="zh" / data-l="en"），这里只处理按钮、图片等需要脚本填写的部分。
 (() => {
   const $ = (s, el = document) => el.querySelector(s);
   const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -23,22 +23,6 @@
   const copy = $('.logo-set', logos).cloneNode(true);
   copy.setAttribute('aria-hidden', 'true');
   logos.append(copy);
-
-  // 页面标题和分享信息：英文就是 index.html 里写的，中文在这里
-  const META = {
-    en: {
-      title: document.title,
-      desc: $('meta[name="description"]').content,
-      ogTitle: $('meta[property="og:title"]').content,
-      ogDesc: $('meta[property="og:description"]').content,
-    },
-    zh: {
-      title: 'mituan 投稿追踪 · 自动查询期刊投稿状态的浏览器扩展',
-      desc: 'Edge / Chrome 浏览器扩展：后台定时查询 IEEE、Elsevier 等投稿系统，按期刊汇总稿件状态，状态变化时发桌面通知，也可推送到微信或手机。无需注册，账号加密保存在本机，源码公开。',
-      ogTitle: 'mituan 投稿追踪 · 自动查询期刊投稿状态',
-      ogDesc: '后台定时查询 IEEE、Elsevier 等投稿系统，按期刊汇总稿件状态，状态变化时通知。无需注册，账号只保存在本机。',
-    },
-  };
 
   // ===== 安装：只从扩展商店装 =====
   // 商店地址由 build-site.sh 写进按钮的 href，还没上架的留空。
@@ -92,7 +76,7 @@
     });
     // 示意图里的安装成功提示同样按浏览器画眼睛或图钉
     const shot = $('#welcomeShot');
-    const src = `img/install/${lang === 'en' ? 'en/' : ''}welcome${id === 'edge' ? '-edge' : ''}.webp`;
+    const src = `/img/install/${lang === 'en' ? 'en/' : ''}welcome${id === 'edge' ? '-edge' : ''}.webp`;
     if (shot.getAttribute('src') !== src) shot.src = src;
     shot.alt = ALT[lang];
   };
@@ -116,13 +100,6 @@
     ['.browsers', '选择浏览器', 'Choose your browser'],
   ];
   function applyLang() {
-    html.dataset.lang = lang;
-    html.lang = L('zh-CN', 'en');
-    const m = META[lang];
-    document.title = m.title;
-    $('meta[name="description"]').content = m.desc;
-    $('meta[property="og:title"]').content = m.ogTitle;
-    $('meta[property="og:description"]').content = m.ogDesc;
     for (const [sel, zh, en] of ARIA) $$(sel).forEach((el) => el.setAttribute('aria-label', L(zh, en)));
     pick(browser);
   }

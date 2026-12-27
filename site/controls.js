@@ -1,10 +1,15 @@
-// 官网两个页面共用的顶栏控件：主题菜单、语言菜单、滚动后顶栏的细底线。
+// 官网各页共用的顶栏控件：主题菜单、语言菜单、滚动后顶栏的细底线。
 // 主题与扩展共用 mt-theme（不存 = 跟随系统 / dark / light），语言共用 mt-lang（不存 = 跟随系统 / zh / en），初始值由 theme.js 在绘制前设好。
 // 切换语言后在 document 上派发 langchange 事件，页面脚本据此刷新需要脚本填写的文字。
 (() => {
   const html = document.documentElement;
   const store = (key, v) => {
-    try { v == null ? localStorage.removeItem(key) : localStorage.setItem(key, v); } catch {}
+    try {
+      v == null ? localStorage.removeItem(key) : localStorage.setItem(key, v);
+      return true;
+    } catch {
+      return false;
+    }
   };
   const svg = (body) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
   // 图标来自 Lucide（ISC 许可）
@@ -33,12 +38,14 @@
   });
 
   const LANGS = { auto: ['跟随系统', 'System'], zh: ['中文', '中文'], en: ['English', 'English'] };
+  const chinesePage = location.pathname.startsWith('/zh/');
   const langPref = () => {
+    if (chinesePage) return 'zh';
     try {
       const v = localStorage.getItem('mt-lang');
       return v === 'zh' || v === 'en' ? v : 'auto';
     } catch {
-      return 'auto';
+      return history.state?.mtLang || 'auto';
     }
   };
   // 系统语言的判断与 theme.js 相同：不是中文就用英文
@@ -50,7 +57,17 @@
     title: (v) => `${zh() ? '语言' : 'Language'}: ${t(LANGS[v])}`,
     label: () => (zh() ? '语言' : 'Language'),
     pick: (v) => {
-      store('mt-lang', v === 'auto' ? null : v);
+      const saved = store('mt-lang', v === 'auto' ? null : v);
+      // /zh/ 只有中文正文。主动选英文或跟随系统时才回原网址，保留查询参数和页内位置。
+      const url = new URL(location.href);
+      if (chinesePage) url.pathname = url.pathname.slice('/zh'.length);
+      // 禁用本地存储时，选择只随当前历史记录保留，重载原网址也能读到。
+      if (!saved) history.replaceState({ ...history.state, mtLang: v }, '', url);
+      if (chinesePage) {
+        if (saved) location.assign(url);
+        else location.reload();
+        return;
+      }
       const lang = v === 'auto' ? sysLang() : v;
       html.dataset.lang = lang;
       html.lang = lang === 'zh' ? 'zh-CN' : 'en';
