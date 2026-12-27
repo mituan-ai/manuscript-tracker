@@ -1,7 +1,8 @@
 // 其他期刊和会议：你在稿件列表页点扩展图标添加的网站（Editorial Manager 等），通用识别，未逐一实测。
-// 后台带着浏览器里的登录状态重新打开这些页面并识别稿件；经典 EM、JournalX 经典版和 OJS 支持按刊记账号和续登。
+// 后台带着浏览器里的登录状态重新打开这些页面并识别稿件；经典 EM、JournalX 经典版、OJS 和 HotCRP 支持按站点记账号和续登。
 // 需要你允许扩展访问该网站，否则只在你打开页面、点扩展图标时更新。
 
+import { hotcrpPage } from '../lib/hotcrp.js';
 import { emLogin, loginOwner, setEmLogin } from '../lib/accounts.js';
 import { renewalCredential, confirmedLogin } from '../lib/rotation.js';
 import { EM_CLASSIC, classicCode, classicPageCode, classicLogin, emAccount, emOrigins, readEmIdentity } from '../lib/em-login.js';
@@ -15,6 +16,7 @@ import { isEditorialManager } from '../lib/view.js';
 import { B, prefixB } from '../lib/i18n.js';
 import { ojsPage } from '../lib/ojs.js';
 import { readJournalX } from './journalx.js';
+import { readHotcrp } from './hotcrp.js';
 import { readOjs } from './ojs.js';
 
 export { originPattern };
@@ -135,7 +137,7 @@ const authorMenu = (page) => EM_CLASSIC + '/' + new URL(page.url).pathname.split
 export default {
   id: 'web',
   label: B('其他投稿网站', 'Other sites'),
-  credIds: ['em', 'ojs', 'journalx'],
+  credIds: ['em', 'ojs', 'journalx', 'hotcrp'],
   openUrl: null,
 
   async enabled(ctx) {
@@ -166,9 +168,9 @@ export default {
           } else throw new Error(B('没能读出稿件状态，请打开状态页反馈问题', 'Could not read the status. Open the status page to report this.'));
           return;
         }
-        const journalX = isJournalX(page.url);
-        if (journalX || ojsPage(page)) {
-          const { rows, failedLoginAt } = await (journalX ? readJournalX : readOjs)(ctx, page);
+        const reader = hotcrpPage(page) ? readHotcrp : isJournalX(page.url) ? readJournalX : ojsPage(page) && readOjs;
+        if (reader) {
+          const { rows, failedLoginAt } = await reader(ctx, page);
           status[page.site] = rows ? { status: 'ok', lastOkAt: Date.now(), count: rows.length, failedLoginAt: null }
             : { status: 'expired', failedLoginAt: failedLoginAt ?? page.failedLoginAt };
           if (rows) items.push(...toItems(page, rows));
