@@ -35,6 +35,7 @@ import spie, { spieSignedIn } from './adapters/spie.js';
 import optica from './adapters/optica.js';
 import jci from './adapters/jci.js';
 import ijs, { ijsSignedIn } from './adapters/ijs.js';
+import scholastica, { scholasticaUser } from './adapters/scholastica.js';
 import ame from './adapters/ame.js';
 import inderscience from './adapters/inderscience.js';
 import editorialsystem from './adapters/editorialsystem.js';
@@ -67,7 +68,7 @@ import { L, B, loc, pair, mapB, setLang, resolveLang } from './lib/i18n.js';
 import { hasPush, pushTitle, readSendKey, removeWeChatNotice, sendPushes, sendWeChatTest } from './lib/push.js';
 
 // 顺序有意义：ReX 先跑，ScholarOne 才知道要查哪些站点
-const ADAPTERS = [rex, scholarone, paperplaza, css, ras, tcct, elsevier, emsubmit, iop, aps, ams, ieice, cmsworkshops, mdpi, wiley, aip, snapp, tandf, acs, openreview, nestor, frontiers, ssph, easychair, eds, ies, inderscience, editorialsystem, scicloud, yiigle, peerj, dove, optica, jci, ijs, ame, science, spie, oae, web];
+const ADAPTERS = [rex, scholarone, paperplaza, css, ras, tcct, elsevier, emsubmit, iop, aps, ams, ieice, cmsworkshops, mdpi, wiley, aip, snapp, tandf, acs, openreview, nestor, frontiers, ssph, easychair, eds, ies, inderscience, editorialsystem, scicloud, yiigle, peerj, dove, optica, jci, ijs, ame, science, spie, oae, scholastica, web];
 const byId = Object.fromEntries(ADAPTERS.map((a) => [a.id, a]));
 
 // 后台生成的文字（通知、平台状态）跟随设置里的语言：auto = 浏览器界面语言
@@ -793,7 +794,7 @@ async function onContentMessage(msg, sender) {
           if (msg.authorPage) await retrySoonIfStuck(msg.platform, 1, sender.tab);
           else if (!msg.loginForm && !msg.loginError) return null;
         }
-        if (msg.platform === 'science' || msg.platform === 'ijs') {
+        if (msg.platform === 'science' || msg.platform === 'ijs' || msg.platform === 'scholastica') {
           const state = await getPlatformState(msg.platform);
           if (state.off || (!site.autoConnect && !state.connected)) return null;
           // 仅标签页切换路由后，由本站接口确认登录。
@@ -904,6 +905,9 @@ async function captureCredential(msg, sender) {
   } else if (msg.platform === 'dove') {
     // 两个登录入口都能记手动输入，自动填表只允许 login.php。
     if (sender.frameId || !/^https:\/\/www\.dovepress\.com\/login(?:_required)?\.php$/.test(sender.url)) return { ok: false };
+  } else if (msg.platform === 'scholastica') {
+    // 手动输入只认登录页，后台续登只向登录接口提交。
+    if (sender.frameId || !/^https:\/\/app\.scholasticahq\.com\/login\/?(?:[?#]|$)/.test(sender.url)) return { ok: false };
   } else if (!credentialOriginOk(credential, sender.url)) return { ok: false };
   const def = SESSION_SITES[msg.platform];
   if (def) {
@@ -1188,6 +1192,7 @@ chrome.tabs.onUpdated.addListener(async (tabId, info, tab) => {
   }
   if (info.status === 'complete' || (info.url && tab.status === 'complete')) {
     if (SESSION_SITES.oae.pages.test(tab.url)) return sessionPage('oae', tab);
+    if (SESSION_SITES.scholastica.pages.test(tab.url)) return sessionPage('scholastica', tab);
     const id = Object.keys(FRONTIERS).find((k) => SESSION_SITES[k].pages.test(tab.url));
     if (id) return sessionPage(id, tab);
   }
@@ -1253,12 +1258,16 @@ async function sessionPage(id, tab) {
   const started = epoch;
   const st = await getPlatformState(id);
   if (st.off || (id === 'aip' && ejpOff(st).includes(ejpFamily(pxpSite(tab.url))))) return;
-  if (id === 'ijs') {
-    if (!st.connected && (!/#\/v2\/home\/submitted\/?(?:\?|$)/.test(tab.url) || !await chrome.permissions.contains({ origins: platformOrigins(id) }))) return;
+  if (id === 'ijs' || id === 'scholastica') {
+    if (!st.connected && id === 'ijs' && !/#\/v2\/home\/submitted\/?(?:\?|$)/.test(tab.url)) return;
+    if ((!st.connected || id === 'scholastica') && !await chrome.permissions.contains({ origins: platformOrigins(id) })) return;
     const key = 'capture:' + tab.id;
     const pending = (await chrome.storage.session.get(key))[key];
-    if (st.connected && pending?.platform !== id && !await sessionStuck(id)) return;
-    if (!await ijsSignedIn(request).catch(() => false) || (await chrome.storage.session.get(key))[key]?.at !== pending?.at) return;
+    const capturing = pending?.platform === id;
+    if (st.connected && !capturing && !await sessionStuck(id)) return;
+    const signedIn = id === 'ijs' ? ijsSignedIn : scholasticaUser;
+    if (!await signedIn(request, capturing ? pending.username : undefined).catch(() => false)
+        || (await chrome.storage.session.get(key))[key]?.at !== pending?.at) return;
   }
   if (id === 'oae' && !await chrome.permissions.contains({ origins: platformOrigins(id) })) return;
   if (Object.hasOwn(FRONTIERS, id)) {
@@ -1526,7 +1535,7 @@ async function syncWebScripts(options) {
 async function syncLoginScripts(options) {
   const { sites } = await getPlatformState('aip');
   const journals = Object.keys(sites || {}).filter((site) => PXP_SITE.test(site) && pxpNeedsGrant(site)).map(pxpPattern);
-  const origins = [...Object.values(LOGIN_PERMISSION), SITE_PERMISSION.nestor, SITE_PERMISSION.easychair, SITE_PERMISSION.editorialsystem, SITE_PERMISSION.dove, SITE_PERMISSION.peerj, SITE_PERMISSION.optica, SITE_PERMISSION.ijs, ...platformOrigins('inderscience'), SITE_PERMISSION.science, ORCID_PERMISSION, SIAM_PERMISSION, MSUBMIT_PERMISSION, ...journals];
+  const origins = [...Object.values(LOGIN_PERMISSION), SITE_PERMISSION.nestor, SITE_PERMISSION.easychair, SITE_PERMISSION.editorialsystem, SITE_PERMISSION.dove, SITE_PERMISSION.peerj, SITE_PERMISSION.optica, SITE_PERMISSION.ijs, SITE_PERMISSION.scholastica, ...platformOrigins('inderscience'), SITE_PERMISSION.science, ORCID_PERMISSION, SIAM_PERMISSION, MSUBMIT_PERMISSION, ...journals];
   const matches = await granted([...new Set(origins)]);
   await syncScript({ id: LOGIN_SCRIPT, matches, js: ['content/login.js'], runAt: 'document_idle' }, options);
   // 只有登录页能看到密码被拒的响应，在网站保存 fetch 引用前开始监听。

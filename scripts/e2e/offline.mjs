@@ -2790,10 +2790,11 @@ try {
     // 添加平台直接分三组显示，没有「更多」展开；「其他出版社」「其他投稿网站」不作为格子出现
     assert.deepEqual(await p.locator('#publishers .fam').evaluateAll((rows) => rows.map((r) => r.dataset.family)), [...publishers,
       'sage', 'oxford', 'cambridge', 'plos', 'cell-press', 'iop', 'optica', 'spie', 'oae', 'wolters-kluwer', 'the-bmj', 'siam', 'agu', 'ams', 'asm',
-      'gsa', 'nestor', 'peerj', 'jci', 'ijs', 'ame', 'dove', 'inderscience', 'ieice', 'editorialsystem']);
+      'gsa', 'nestor', 'peerj', 'jci', 'ijs', 'ame', 'dove', 'inderscience', 'ieice', 'editorialsystem', 'scholastica']);
     assert.deepEqual(await p.locator('#conferences .platform-row:visible').allInnerTexts(),
       ['OpenReview', 'ICRA · IROS · CDC · ACC', 'IEEE EDS · IEEE IES', 'EasyChair', 'IFAC PaperPlaza', 'CCC · CCDC', 'cmsworkshops']);
     assert.equal(await toggle('cmsworkshops').getAttribute('title'), conferenceLabel === '会议' ? 'cmsworkshops · 测试中' : 'cmsworkshops · in testing');
+    assert.equal(await toggle('scholastica').getAttribute('title'), conferenceLabel === '会议' ? 'Scholastica · 测试中' : 'Scholastica · in testing');
     assert.deepEqual(await p.locator('#chinese .fam').evaluateAll((rows) => rows.map((r) => r.dataset.family)), ['scicloud', 'cnki', 'journalx', 'yiigle', 'qinyun']);
     assert.equal(await toggle('qinyun').getAttribute('title'), conferenceLabel === '会议' ? '勤云 · 测试中' : 'Qinyun · in testing');
     assert.equal(await toggle('qinyun').innerText(), conferenceLabel === '会议' ? '勤云' : 'Qinyun');
@@ -3089,8 +3090,8 @@ try {
     assert.equal(await zh.locator('dd').count(), 3);
     const note = await home.locator('.support-note').innerText();
     assert.match(note, lang === 'zh'
-      ? /测试中：中华系列杂志、勤云（中国软科学）、IEICE、SPIE、OAE Publishing、SSPH\+、AME、OJS 2\.x（Journal of Environmental Informatics 等）、Tech Science Press IJS（CMC 等）、cmsworkshops（ICASSP 等）、HotCRP/
-      : /In testing: Chinese Medical Association journals, Qinyun \(China Soft Science\), IEICE, SPIE, OAE Publishing, SSPH\+, AME, OJS 2\.x \(including Journal of Environmental Informatics\), Tech Science Press IJS \(including CMC\), cmsworkshops \(including ICASSP\) and HotCRP/);
+      ? /测试中：中华系列杂志、勤云（中国软科学）、IEICE、SPIE、OAE Publishing、SSPH\+、AME、Scholastica、OJS 2\.x（Journal of Environmental Informatics 等）、Tech Science Press IJS（CMC 等）、cmsworkshops（ICASSP 等）、HotCRP/
+      : /In testing: Chinese Medical Association journals, Qinyun \(China Soft Science\), IEICE, SPIE, OAE Publishing, SSPH\+, AME, Scholastica, OJS 2\.x \(including Journal of Environmental Informatics\), Tech Science Press IJS \(including CMC\), cmsworkshops \(including ICASSP\) and HotCRP/);
     assert.doesNotMatch(note, /适配中|In progress/);
     assert.match(note, /mituan@eonmaze\.com/);
     assert.doesNotMatch(note, /知网|CNKI|玛格泰克|Magtech/);

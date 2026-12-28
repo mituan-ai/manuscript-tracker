@@ -69,6 +69,7 @@
     : /^https:\/\/(?:www\.)?indersciencesubmissions\.com\//.test(pageUrl.href) ? 'inderscience'
     : pageUrl.origin === 'https://cts.sciencemag.org' && /^\/scc\/?$/.test(pageUrl.pathname) ? 'science'
     : pageUrl.origin === 'https://ijs.tspsubmission.com' && pageUrl.pathname === '/page/index.html' && window === window.top ? 'ijs'
+    : /^https:\/\/app\.scholasticahq\.com\/login\/?(?:[?#]|$)/.test(pageUrl.href) ? 'scholastica'
     : pageUrl.origin === 'https://prism.optica.org' ? 'optica'
     : pageUrl.origin === 'https://nestor.aanda.org' ? 'nestor'
     : host === 'auth.mdpi.com' ? 'mdpi'
@@ -266,6 +267,10 @@
         const form = $(this.user)?.form;
         return this.guardHash.test(location.hash) && !!form && $(this.pass)?.form === form && $(this.submit)?.form === form;
       },
+    },
+    scholastica: {
+      user: '#scholastica-login-form #username[name=user_email]', pass: '#scholastica-login-form #password[name=user_password][type=password]',
+      submit: '#scholastica-login-form #login[type=submit]', formSelector: 'form#scholastica-login-form', spa: true,
     },
     optica: {
       user: '#tabs-1 form input[name=UserName]', pass: '#tabs-1 form input[name=Password][type=password]',
@@ -541,6 +546,7 @@
     platform === 'ame' && ($('[data-error*="account or password is incorrect" i]') ||
       /the account or password is incorrect/i.test(document.body?.innerText || '')) ? 'The account or password is incorrect.' :
     platform === 'science' ? /the email or password entered is incorrect/i.exec(document.body?.innerText || '')?.[0] || '' :
+    platform === 'scholastica' ? /please check the email and password you entered/i.exec(textOf(document.body))?.[0] || '' :
     platform === 'nestor' && /Email could not be found/i.test(textOf(document.body)) ? 'Email could not be found.' : textOf(
       [...document.querySelectorAll('[role=alert], .alert, .error, [class*=error], font[color=red], app-alert-message, #passwordError, #invalidMailError')].find(
         (e) => shown(e) && /incorrect|invalid|wrong|not match|not recogni|failed|locked|错误|不正确/i.test(textOf(e)),
@@ -887,7 +893,7 @@
   send({ type: 'tracker:hello', platform, loginForm, loginError, authorPage, signedIn,
     ...(platform === 'em' && { challenge, emIdentity: emMode() }) }).then((info) => {
     if (!info) {
-      if (esKind || doveKind || indPage || platform === 'peerj' || platform === 'optica' || platform === 'nestor' || platform === 'easychair' || platform === 'science' || platform === 'ijs') delete window.__submissionTracker; // 断开后在当前页重新连接时允许补注入
+      if (esKind || doveKind || indPage || platform === 'peerj' || platform === 'optica' || platform === 'nestor' || platform === 'easychair' || platform === 'science' || platform === 'ijs' || platform === 'scholastica') delete window.__submissionTracker; // 断开后在当前页重新连接时允许补注入
       return;
     }
     role = info.role;

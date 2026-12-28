@@ -44,7 +44,7 @@ If it saves you time, [a star on GitHub](https://github.com/mituan-ai/manuscript
 
 Also supported are The BMJ, Wolters Kluwer, AMS, SIAM, AGU, ASM, GSA, A&A, Inderscience, Editorial System, Dove Medical Press, Ivyspring (including IJMS and Theranostics), PeerJ, Optica, JCI (including JCI Insight), Magtech (including Acta Geographica Sinica and Journal of Mechanical Engineering), TCCT (Chinese Control Conference), EasyChair, IEEE EDS/IES conferences, SciELO and Duke UP.
 
-**In testing** CNKI submission system (`*.cbpt.cnki.net`), Science Press SciCloud, Chinese Medical Association journals, Qinyun (China Soft Science), Transactions of China Electrotechnical Society (Magtech JournalX3), IEICE, SPIE, OAE Publishing, SSPH+ (including International Journal of Public Health), AME, OJS 2.x (including Journal of Environmental Informatics), Tech Science Press IJS (including CMC), cmsworkshops (including ICASSP) and HotCRP
+**In testing** CNKI submission system (`*.cbpt.cnki.net`), Science Press SciCloud, Chinese Medical Association journals, Qinyun (China Soft Science), Transactions of China Electrotechnical Society (Magtech JournalX3), IEICE, SPIE, OAE Publishing, SSPH+ (including International Journal of Public Health), AME, Scholastica, OJS 2.x (including Journal of Environmental Informatics), Tech Science Press IJS (including CMC), cmsworkshops (including ICASSP) and HotCRP
 
 ### How to connect
 
@@ -67,6 +67,7 @@ For Sage, Oxford, Cambridge, The BMJ, SciELO and Duke UP, only journals using Sc
 | AME | Click the extension icon on a journal’s author list. Once access is granted, open another journal’s author list to add it. |
 | OJS 2.x (in testing) | On the author submissions page, click the extension icon → “Track these manuscripts”. Sign-ins are saved per journal. |
 | OAE Publishing MESAS | Sign in at www.oaecenter.com, then click the extension icon to connect |
+| Scholastica | Sign in at app.scholasticahq.com, click the extension icon and choose “Track these manuscripts”. Once you grant access, the extension connects automatically when you open any page while signed in. |
 | CNKI, OJS 3 and other sites that list manuscripts in a table | Click the extension icon on the manuscript list page |
 | SPIE AuthorHub, PeerJ, Optica Prism, JCI and other platforms | Click the extension icon on the author page |
 
