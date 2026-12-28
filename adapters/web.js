@@ -16,6 +16,8 @@ import { isEditorialManager } from '../lib/view.js';
 import { B, prefixB } from '../lib/i18n.js';
 import { ojsPage } from '../lib/ojs.js';
 import { readJournalX } from './journalx.js';
+import { qinyunPage } from '../lib/qinyun.js';
+import { readQinyun } from './qinyun.js';
 import { readHotcrp } from './hotcrp.js';
 import { readOjs } from './ojs.js';
 
@@ -168,12 +170,14 @@ export default {
           } else throw new Error(B('没能读出稿件状态，请打开状态页反馈问题', 'Could not read the status. Open the status page to report this.'));
           return;
         }
-        const reader = hotcrpPage(page) ? readHotcrp : isJournalX(page.url) ? readJournalX : ojsPage(page) && readOjs;
+        const reader = hotcrpPage(page) ? readHotcrp : isJournalX(page.url) ? readJournalX
+          : qinyunPage(page.url) ? readQinyun : ojsPage(page) && readOjs;
         if (reader) {
           const { rows, failedLoginAt } = await reader(ctx, page);
           status[page.site] = rows ? { status: 'ok', lastOkAt: Date.now(), count: rows.length, failedLoginAt: null }
             : { status: 'expired', failedLoginAt: failedLoginAt ?? page.failedLoginAt };
           if (rows) items.push(...toItems(page, rows));
+          else ctx.log(prefixB(page.journal, B('登录已过期，请在网页上登录', 'Sign-in expired. Sign in on the website.')));
           return;
         }
         const rows = [];

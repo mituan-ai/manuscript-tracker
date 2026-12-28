@@ -42,6 +42,7 @@ import scicloud from './adapters/scicloud.js';
 import nestor from './adapters/nestor.js';
 import web, { toItems, originPattern, rekeyLegacy } from './adapters/web.js';
 import { classicJournalX, journalXSite, journalXAccount } from './lib/journalx.js';
+import { qinyunPage } from './lib/qinyun.js';
 import { ojs2Route, ojsPage, ojsSite } from './lib/ojs.js';
 import { siteOf, listUrl, isJournalX, NATIVE_HOSTS } from './lib/scan.js';
 import { EM_CLASSIC, classicCode, classicPageCode, classicIdentityCode, emAccount, emOrigins, readEmIdentity } from './lib/em-login.js';
@@ -260,7 +261,8 @@ async function runPlatform(id, { reason = '定时', families, scheduled, scopes 
       count: res.checked === false ? prev.count || 0 : res.items.length,
       ms: Date.now() - started, requests: ctx.requests,
     });
-    await ctx.log(B(`本次查到 ${res.items.length} 篇，${changes.length} 处变化`, `Found ${res.items.length} manuscripts, ${changes.length} changes`));
+    // 已添加的网站可能全都过期，没有读到列表时不能记成查询成功 0 篇。
+    if (id !== 'web' || res.checked) await ctx.log(B(`本次查到 ${res.items.length} 篇，${changes.length} 处变化`, `Found ${res.items.length} manuscripts, ${changes.length} changes`));
     if (!ctx.alive()) return;
     await notifyChanges(changes);
     // 部分站点留了标签页给你处理（例如人机验证）
@@ -1189,9 +1191,10 @@ chrome.tabs.onUpdated.addListener(async (tabId, info, tab) => {
   }
   if (info.status !== 'complete') return;
   if (isNatureSpd(tab.url)) return noticeNatureSpd(tabId);
-  // JournalX3 不注入页面脚本。本人重新登录回到工作桌面时，过期的这本刊尽快重查。
-  const desk = tab.url?.split(/[?#]/)[0];
-  if (desk?.endsWith('/userInfo/common/userMain')) {
+  // JournalX3 和勤云不注入页面脚本。本人重新登录回到作者中心时，过期的这本刊尽快重查。
+  const path = tab.url?.split(/[?#]/)[0];
+  const desk = path?.endsWith('/userInfo/common/userMain') ? path : qinyunPage(tab.url)?.home;
+  if (desk) {
     const page = (await getPlatformState('web')).pages?.[siteOf(desk)];
     if (page?.status === 'expired' && page.url === desk && await chrome.permissions.contains({ origins: [originPattern(desk)] })) retrySoon('web', 1);
   }
@@ -1501,7 +1504,8 @@ const granted = async (patterns) => (await Promise.all(patterns.map(async (o) =>
 async function syncWebScripts(options) {
   const { pages = {} } = await getPlatformState('web');
   // GEMS 同一页可能有多种身份，不能用只含表格的页面快照更新。
-  const matches = await granted([...new Set(Object.values(pages).filter((p) => !pxpSite(p.url) && !isSubmitUrl(p.url) && !ivyspringJournal(p.url) && !isJournalX(p.url) && !hotcrpPage(p)).map((p) => originPattern(p.url)))]);
+  const matches = await granted([...new Set(Object.values(pages).filter((p) => !pxpSite(p.url) && !isSubmitUrl(p.url) && !ivyspringJournal(p.url)
+    && !isJournalX(p.url) && !qinyunPage(p.url) && !hotcrpPage(p)).map((p) => originPattern(p.url)))]);
   await syncScript({ id: WEB_SCRIPT, matches, js: ['content/capture.js'], runAt: 'document_idle', allFrames: true }, options);
   const classic = matches.filter((o) => o === EM_CLASSIC + '/*');
   await syncScript({ id: 'em-login', matches: classic, js: ['content/login.js'], runAt: 'document_idle', allFrames: true }, options);
@@ -2171,24 +2175,25 @@ async function onUiMessage(msg) {
       if (!/^https?:$/.test(u.protocol) || NATIVE_HOSTS.test(u.hostname) || u.href.startsWith(MSTRACK) || emJournal(u.href) || pxpSite(u.href)) return { ok: false, error: L('这个网站不需要这样添加', 'This site does not need to be added this way') };
       const ojs = msg.ojs && msg.ojs === ojsSite(u.href);
       const hotcrp = msg.hotcrp && hotcrpSite(u.href);
-      const site = hotcrp || (ojs ? msg.ojs : siteOf(u.href));
+      const qinyun = qinyunPage(u.href);
+      const site = hotcrp || qinyun?.site || (ojs ? msg.ojs : siteOf(u.href));
       if (ojs) {
         const route = ojs2Route(u);
         if (route) u.href = route.author;
         else u.search = '';
       }
       const first = !(await getPlatformState('web')).pages?.[site];
-      // HotCRP 和 JournalX 的稿件数以后台读到的列表为准，连接时不把桌面空表记为查询成功。
-      if (hotcrp || (msg.journalX && isJournalX(u.href))) {
+      // 这几类网站的稿件数以后台读到的列表为准，连接时不把桌面空表记为查询成功。
+      if (hotcrp || qinyun || (msg.journalX && isJournalX(u.href))) {
         const journal = cut(msg.journal, 120) || site;
         await updatePlatformState('web', (cur) => {
           if (!alive()) return cur;
-          const page = { journal, addedAt: Date.now(), ...cur.pages?.[site], site, url: u.origin + u.pathname };
+          const page = { journal, addedAt: Date.now(), ...cur.pages?.[site], site, url: qinyun?.home || u.origin + u.pathname };
           return { ...cur, pages: { ...cur.pages, [site]: page } };
         });
         if (journalXSite(u.href)) await syncWebScripts();
         if (alive() && await chrome.permissions.contains({ origins: [originPattern(u.href)] }))
-          enqueue('web', { reason: hotcrp ? '打开 HotCRP 会议页' : '打开 JournalX 作者页' });
+          enqueue('web', { reason: hotcrp ? '打开 HotCRP 会议页' : qinyun ? '打开勤云作者页' : '打开 JournalX 作者页' });
         return { ok: alive(), first, journal };
       }
       const page = await mergeWebRows(site, Array.isArray(msg.rows) ? msg.rows : [], { url: u.href.split('#')[0], journal: cut(msg.journal, 120), family: msg.family, first, alive });
