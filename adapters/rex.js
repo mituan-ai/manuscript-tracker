@@ -181,13 +181,14 @@ async function readDashboard(ctx, data) {
   let drafts = 0, fallback = 0;
   for (const h of data.hits) {
     const d = h.actualStage?.data || {};
-    if ([d.workflowState, d.state, d.substate].some((s) => DRAFT.test(s))) {
+    const status = d.workflowState || d.state;
+    // ReX 管理员手册第 9–10 页：导入 ScholarOne 稿件尚待验证归属，验证后还要提交草稿。
+    if (/^Import Unverified$/i.test(status) || [d.workflowState, d.state, d.substate].some((s) => DRAFT.test(s))) {
       drafts++;
       continue;
     }
     const ref = identifier(d.editorialReferenceCode);
     const alt = fallbackId(h, d);
-    const status = d.workflowState || d.state;
     const submittedAt = parseDate(d.dateSubmitted);
     const decidedAt = parseDate(d.decisionDate);
     // 草稿也有 id。缺编辑部稿号时，还须有本轮的投稿、决定日期或明确的已投稿状态。
