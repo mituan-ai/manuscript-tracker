@@ -2,7 +2,7 @@ import { hotcrpSite } from '../lib/hotcrp.js';
 import { openReport } from "./feedback.js";
 import { mountAsk } from './rate.js';
 // 弹窗：一眼看到各期刊里进行中的稿件和未读结果。账号、全部稿件和设置在追踪面板里。
-import { watchUnread, send, showReadError, problemHtml, esc, ago, prepareItems, isActive, showInPopup, groupByJournal, problems, lastCheckedAt, msRow, journalHead, ICON, openPanel, openIssue, BRAND, footerHtml, L, localizeAttrs, setHtml, onlyLogs, hasConnection, isEditorialManager, familyById, ACCOUNT_LABEL } from './common.js';
+import { watchUnread, send, readLocal, reviewRows, showReadError, problemHtml, esc, ago, prepareItems, isActive, showInPopup, groupByJournal, problems, lastCheckedAt, msRow, journalHead, ICON, openPanel, openIssue, BRAND, footerHtml, L, localizeAttrs, setHtml, onlyLogs, hasConnection, isEditorialManager, familyById, ACCOUNT_LABEL } from './common.js';
 import { editFlowLink, parseAmsEntries } from '../adapters/ams.js';
 import { amsPage, ivyspringPage } from '../lib/extract.js';
 import { trackRef } from '../adapters/elsevier.js';
@@ -36,6 +36,7 @@ async function render() {
     here('');
     $('#summary').hidden = askBox.hidden = true;
     setHtml($('#alerts'), '');
+    setHtml($('#reviews'), '');
     showReadError($('#list'));
     return;
   }
@@ -64,6 +65,11 @@ async function render() {
     $('#sumWhen').textContent = running ? L('正在查询…', 'Checking…') : checked ? L(`${ago(checked)}查询`, `Checked ${ago(checked)}`) : '';
     renderAsk(s.settings);
   } else askBox.hidden = true;
+
+  const tasks = s.settings.reviews ? reviewRows((await readLocal('reviews').catch(() => ({}))).reviews) : [];
+  setHtml($('#reviews'), !tasks.length ? '' : `<b>${L('审稿任务', 'Review tasks')}</b>` + tasks.map((t) =>
+    `<a href="${esc(t.url)}" target="_blank" rel="noreferrer"><span class="grow" title="${esc(t.journal)}">${esc(t.journal)}</span>
+      <span>${esc(t.id)}${t.revision ? L(' · 再审', ' · Re-review') : ''} · <span class="${t.overdue ? 'overdue' : ''}">${t.label}</span></span></a>`).join(''));
 
   if (!all.length && s.storageErrors?.length) return setHtml($('#list'), '');
   if (!all.length) {

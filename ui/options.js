@@ -1402,6 +1402,7 @@ function renderSettings() {
   $('#notify').checked = s.notify;
   renderPush();
   $('#capture').checked = s.captureLogins;
+  $('#reviews').checked = s.reviews;
   setHtml($('#freq'), INTERVALS.map((m) => `<option value="${m}">${freqLabel(m)}</option>`).join(''));
   $('#freq').value = String(s.interval);
   setHtml($('#theme'), ['system', 'light', 'dark'].map((v) => `<option value="${v}">${THEME_TITLE[v]}</option>`).join(''));
@@ -1748,6 +1749,7 @@ for (const [kind, { service, hint, read, error }] of Object.entries(guides)) {
   $('.unlink', row).onclick = () => save({ on: false, key: '' });
 }
 $('#capture').addEventListener('change', (e) => saveSetting({ captureLogins: e.target.checked }));
+$('#reviews').addEventListener('change', (e) => saveSetting({ reviews: e.target.checked }));
 const selects = ['#freq', '#theme', '#lang'].map((id) => dressSelect($(id)));
 $('#freq').addEventListener('change', (e) => saveSetting({ interval: Number(e.target.value) }));
 $('#theme').addEventListener('change', (e) => setTheme(e.target.value));

@@ -59,7 +59,7 @@ import { saveTracking, trackingLines, trackingUrl, stripTrackingUrls } from './l
 import { sealBackup, openBackup, mergeVault, cleanVault, cleanSettings, strArr, isObj, restoreAccounts, restoreItems } from './lib/backup.js';
 import { withTimeout } from './lib/timeout.js';
 import { openPanel } from './ui/common.js';
-import { serial, DEFAULT_SETTINGS, getSettings, saveSettings, getPlatformState, patchPlatformState, updatePlatformState, setPlatformStatus, snapshot, applyResults, trackItem, markSeen, setManualEnd, deleteItems, updateItems, clearLocal, log } from './lib/store.js';
+import { serial, DEFAULT_SETTINGS, getSettings, saveSettings, getPlatformState, patchPlatformState, updatePlatformState, setPlatformStatus, snapshot, applyResults, trackItem, markSeen, setManualEnd, deleteItems, updateItems, clearLocal, clearReviews, log } from './lib/store.js';
 import { getWorker, isWorkerTab, onWorkerPage, onWorkerAttempt, closeAllWorkers, closeHandedTab, handedTab, forgetHanded, signInTab } from './lib/worker.js';
 import { stageOf, STAGES, resolveItems, withWebFamilies, workId, sameSubmission, duplicatePairs, canNotify } from './lib/normalize.js';
 import { familyOf, familyOfS1, s1ProblemFamily, makeS1Clues, FAMILY_CHOICES, ACCOUNT_LABEL, PLATFORM_NAME, needsYou, problems } from './lib/view.js';
@@ -861,6 +861,8 @@ async function onContentMessage(msg, sender) {
     case 'tracker:s1tokens': {
       const site = s1SiteOf(sender.url);
       if (isWorkerTab(tabId) || !site || !msg.roleId) return { ok: false };
+      // 手动打开审稿人页也有 Author 链接，但当前表单不属于作者看板。
+      if (msg.pairs.some(([key, value]) => key === 'CURRENT_PAGE' && value === 'REVIEWER_VIEW_MANUSCRIPTS')) return { ok: false };
       const key = 's1Login:' + tabId;
       const recent = (await chrome.storage.session.get(key))[key];
       await chrome.storage.session.remove(key);
@@ -1809,6 +1811,7 @@ async function restoreBackup(b, alive, replace) {
     if (moved) patch['state:aip'] = ejp;
     return merged.vault;
   }, { alive, replace });
+  if (settings.reviews === false) await serial(() => clearReviews());
   if (!alive()) throw new Error('Cancelled');
   await Promise.all([syncWebScripts(), syncLoginScripts()]).catch(() => { result.scriptError = true; });
   if (alive()) runAll('从备份恢复');
@@ -2037,6 +2040,7 @@ async function onUiMessage(msg) {
       invalidate(pid);
       if (supportsOwners(id)) {
         if (!await removeAccount(id, msg.savedAt, msg.removePapers !== false, msg.accountId)) return { ok: false };
+        if (pid === 'scholarone') await serial(() => clearReviews(id === pid ? undefined : [id.slice(11).toLowerCase()]));
       } else await removeCredential(id);
       await log(B('账号', 'Account'), B(`已删除 ${id} 的账号`, `Removed ${id} account`));
       // 删掉了这个平台的最后一个账号、又不是靠连接查询的平台：当作不再用它，以后缺账号时不再提醒（见 runPlatform）

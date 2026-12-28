@@ -8,7 +8,7 @@
 //   2. 有站点需要登录、且有能用的账号时，批量登录（已查完的站点也顺带登录，下一轮就都能用令牌）；
 //      没有能用的账号时什么都不做，免得把你已登录的站点登出；
 //   3. 后台请求被 Cloudflare 拦下时，在后台标签页由页面脚本填表登录，之后的请求也交给标签页代发。
-// 安全：只允许两种登录页、首页和作者看板。
+// 安全：只允许两种登录页、首页、作者看板和审稿列表。
 // 各站点的账号相互独立：某个站点拒绝了密码，只停这个站点，直到你更新它的密码。
 
 import { loginOwner, mergeOwners, ownersOf } from '../lib/accounts.js';
@@ -18,11 +18,13 @@ import { B, prefixB } from '../lib/i18n.js';
 import { formWith, assertCredentialOrigin, sleep, throwIfDown } from '../lib/http.js';
 import { openWorker, navigateWorker, waitWorker, closeWorker, fetchViaTab, isWorkerTab } from '../lib/worker.js';
 import { parseDate, fillDuplicateFields, manualEndOf } from '../lib/normalize.js';
+import { serial } from '../lib/store.js';
 import { s1ItemKey, s1SiteKey, s1Sites, s1Url, s1Ungranted } from '../lib/hosts.js';
 
 const ORIGIN = 'https://mc.manuscriptcentral.com';
 const LOGIN_PAGES = new Set(['LOGIN', 'SAGE_LOGIN']);
-const ALLOWED_NEXT = new Set([...LOGIN_PAGES, 'HOME', 'AUTHOR_VIEW_MANUSCRIPTS']);
+const REVIEWER = 'REVIEWER_VIEW_MANUSCRIPTS';
+const ALLOWED_NEXT = new Set([...LOGIN_PAGES, 'HOME', 'AUTHOR_VIEW_MANUSCRIPTS', REVIEWER]);
 const DASH = { XIK_TAGACT: '', NEXT_PAGE: 'AUTHOR_VIEW_MANUSCRIPTS', DATATABLE_CURRENT_PAGE_AUTHOR_CENTER: 0, DATATABLE_PAGE_LENGTH_AUTHOR_CENTER: 100 };
 
 /** 要查询的站点：设置里手动填的 + IEEE Author Portal 自动发现的 + 你自己打开过作者中心的（记下了令牌）+ 单独记了账号的（从备份恢复后也能查）。 */
@@ -196,6 +198,44 @@ export function sameSessionLogin(previous, page) {
   return session && previous?.login && sessionOf(previous) === session ? previous.login : undefined;
 }
 
+// 用本站原会话读两个列表。只提交导航和会话字段，不回传页面上的文档、邀请响应或操作字段。
+async function readReviews(s, site, journal, page, role, owner) {
+  const { ctx } = s, url = s1Url(site), session = sessionOf(page);
+  const warn = (reason) => ctx.log(prefixB(site, reason), 'warn');
+  if (!role || role === page.roleId) return warn(B('没有审稿人入口', 'Reviewer link not found'));
+  const enabled = async () => {
+    const { settings, removedAccounts } = await chrome.storage.local.get(['settings', 'removedAccounts']);
+    return ctx.alive() && settings?.reviews === true && !removedAccounts?.[owner?.accountId] &&
+      (!ctx.settings.scholaroneSites.includes(site) || settings.scholaroneSites.includes(site));
+  };
+  const tasks = [];
+  let skipped = false;
+  try {
+    for (const queue of ['0', '2']) {
+      await sleep(600);
+      if (!await enabled()) return;
+      const tokens = page.pairs.filter(([k]) => ['PAGE_TOKEN', 'XIK_CUR_USER_ID', 'XIK_CNFID', 'CURRENT_PAGE', 'PAGE_LOADED_FLAG', 'NATURAL_TIMEOUT'].includes(k));
+      page = await s.page(url, formWith(tokens, {
+        XIK_TAGACT: '', NEXT_PAGE: REVIEWER, XIK_CUR_ROLE_ID: role, MS_LIST_TO_DISPLAY_FOR_REVIEWER: queue,
+        DATATABLE_CURRENT_PAGE_REVIEWER_CENTER: 0, DATATABLE_PAGE_LENGTH_REVIEWER_CENTER: 100,
+      }));
+      if (page.review?.queue !== queue || (session && sessionOf(page) !== session) ||
+          !page.pairs.some(([k, v]) => k === 'XIK_CUR_ROLE_ID' && v === role))
+        return warn(B('未能确认审稿队列', 'Reviewer queue not recognized'));
+      skipped ||= page.review.skipped;
+      tasks.push(...page.review.tasks.map((task) => ({ ...task, journal, url })));
+    }
+    await serial(async () => {
+      if (!await enabled()) return;
+      const { reviews = {} } = await chrome.storage.local.get('reviews');
+      await chrome.storage.local.set({ reviews: { ...reviews, [site]: { at: Date.now(), tasks } } });
+    });
+    if (skipped) await warn(B('部分审稿任务无法识别', 'Some review tasks could not be read'));
+  } catch {
+    await warn(B('审稿任务读取失败', 'Could not read review tasks'));
+  }
+}
+
 /** 从作者看板（或登录后的首页）出发，读完所有队列：有决定的、修改中的、合著的……跳过草稿和邮件。 */
 async function collect(ctx, s, site, venue, start, warnings, temporary = false) {
   const url = s1Url(site);
@@ -224,7 +264,10 @@ async function collect(ctx, s, site, venue, start, warnings, temporary = false) 
     rows.push(...p.rows.map((r) => ({ ...r, queue: q.name })));
     last = p;
   }
-  if (!temporary) await saveTokens(ctx, site, { pairs: last.pairs, roleId: last.roleId || dash.roleId, login: owner });
+  if (!temporary) {
+    await saveTokens(ctx, site, { pairs: last.pairs, roleId: last.roleId || dash.roleId, login: owner });
+    if (ctx.settings.reviews) await readReviews(s, site, venue, last, last.reviewerRoleId || dash.reviewerRoleId || start.reviewerRoleId, owner);
+  }
 
   const seen = new Set();
   return rows
