@@ -84,6 +84,27 @@ async function run(t, reply, sites = [host]) {
   return { ...result, pages: state.pages, calls };
 }
 
+test('JournalX3 子路径详情页没有内联菜单事件时，凭登录名和作者撤稿框连接并读取文件夹', async (t) => {
+  const url = base + '/webm' + author + 'manuscriptDetailsView?statusflag=demo&manuId=37&version=2';
+  const header = '<header><p class="head_p">示例学报</p><span id="userFullName">Demo</span></header>';
+  const detail = '<aside class="sidebar"><ul class="tubiao-a"><li></li></ul></aside><main>' +
+    '<input type="hidden" id="manuId"><div id="authorWithdrawDialog"><input type="hidden" id="authorWithdrawManuId"></div></main>';
+  const scanResult = scan(url, header + detail);
+  assert.equal(scanResult.journalX, base + '/webm' + home);
+  assert.equal(scanResult.journal, '示例学报');
+  assert.equal(scanResult.login, false);
+  assert.ok(!scan(url, header).journalX);
+  assert.ok(!scan(url, header.replace('Demo', '') + detail).journalX);
+  assert.ok(!scan(url.replace('/author/', '/reviewer/'), header + detail).journalX);
+  assert.ok(!scan(base + '/webm' + home, header + detail).journalX);
+
+  const site = siteOf(scanResult.journalX);
+  const { calls, items } = await run(t, (url, path) => json(url, path === 'handlingManuList' ? [paper(8)] : []), [site]);
+  assert.equal(calls.length, 8);
+  assert.ok(calls.every(([method, url]) => method === 'GET' && url.startsWith(base + '/webm' + author)));
+  assert.equal(items[0].key, 'web:' + host + '/webm:8');
+});
+
 test('JournalX3 同域不同目录各查八个列表，详情链接和同编号稿件键保留各自目录', async (t) => {
   const sites = [host, host + '/webm', host + '/Portal_2/jx-3'];
   const { items, calls } = await run(t, (url, path) => json(url, path === 'handlingManuList' ? [paper(6)] : []), sites);
