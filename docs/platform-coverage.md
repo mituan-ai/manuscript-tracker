@@ -2,7 +2,7 @@
 
 「支持哪些期刊」的唯一底稿，供网站、扩展、README 和宣传文案取用。按投稿系统接入，表里只列代表期刊。实现细节以代码为准，这里只记读代码不易知道的事。
 
-最后更新：2026-12-26
+最后更新：2026-12-28
 
 **对外只说三种：支持、测试中、适配中。**「验证情况」只给自己看，用来决定宣传时点不点名、出问题先查哪里，不出现在网站和扩展里。
 
@@ -61,6 +61,7 @@
 | 中华医学会杂志社作者中心（测试中） | 中华系列杂志（`author.medpress.yiigle.com`） | 每次登录需要滑块验证，请在网页上登录后打开「我的稿件」，点扩展图标连接 | ⚠️ 仅空列表实测，稿件行仅离线验证。多刊状态映射、日期和翻页按前端代码推断（#215） |
 | 玛格泰克 JournalX3 子路径部署（测试中） | 电工技术学报（`dgjsauthor.cast.org.cn/webm`） | 在网页上登录后，在工作桌面、作者文件夹或稿件详情页点扩展图标，允许后台更新 | ⚠️ 已核实登录页和未登录时的跳转，注册需要手机号，登录后的页面识别和列表读取仅离线验证（#195） |
 | 玛格泰克 JournalX 经典版（本地部署） | 《煤炭转化》等自建站期刊（`/Journalx_<刊>/`） | 在作者首页点扩展图标 →「追踪这些稿件」，允许后台更新，按刊记账号并续登 | 🔶 真实账号核实登录、13 个文件夹（12 个空列表、1 个草稿列表）、过期跳转和自动续登，正式稿件仅离线验证（#134） |
+| 勤云（测试中） | 《中国软科学》（`www.cssm.com.cn`） | 每次登录都要验证码。在网页上登录后，在作者中心或稿件列表点扩展图标 →「追踪这些稿件」，允许后台更新 | 🔶 只核实过登录、作者中心、稿件查询和待修改稿件两栏空列表及会话过期。非空列表、翻页、状态映射和扩展重查仅离线验证（#233） |
 | 其他用表格列出稿件的网站 | 部分中文期刊采编系统 | 在稿件列表页点扩展图标 →「追踪这些稿件」 | ⚠️ 通用识别，未逐一核对；识别不到时不显示 |
 
 图例：✅ 真实在审稿件跑通；🔶 接口或页面已核实，缺真实在审稿件；⚠️ 没用真实稿件跑过。宣传时 ✅ 和 🔶 可以点名期刊；⚠️ 点名要慎重，出问题优先查这些。
@@ -71,7 +72,7 @@
 
 还支持 The BMJ、Wolters Kluwer、AMS、SIAM、AGU、ASM、GSA、A&A、Inderscience、Editorial System、Dove Medical Press、Ivyspring（IJMS、Theranostics 等）、PeerJ、Optica、JCI（含 JCI Insight）、玛格泰克（地理学报、机械工程学报等）、TCCT（中国控制会议）、EasyChair、IEEE EDS/IES 会议、SciELO 和 Duke UP。
 
-**测试中**　知网采编平台、科学出版社 SciCloud、中华系列杂志、电工技术学报（玛格泰克 JournalX3）、IEICE、SPIE、OAE Publishing、SSPH+（International Journal of Public Health 等）、AME、OJS 2.x（Journal of Environmental Informatics 等）、Tech Science Press IJS（CMC 等）、cmsworkshops（ICASSP 等）
+**测试中**　知网采编平台、科学出版社 SciCloud、中华系列杂志、勤云（中国软科学）、电工技术学报（玛格泰克 JournalX3）、IEICE、SPIE、OAE Publishing、SSPH+（International Journal of Public Health 等）、AME、OJS 2.x（Journal of Environmental Informatics 等）、Tech Science Press IJS（CMC 等）、cmsworkshops（ICASSP 等）
 
 Sage、Oxford、Cambridge、The BMJ、SciELO 和 Duke UP 限使用 ScholarOne 的期刊。PLOS、Cell Press 和 Wolters Kluwer 限使用 Editorial Manager 的期刊。
 
@@ -81,6 +82,7 @@ Sage、Oxford、Cambridge、The BMJ、SciELO 和 Duke UP 限使用 ScholarOne �
 - **Cambridge、Sage、Oxford**　ScholarOne 登录页的刊名和出版社链接：Cambridge [JFM](https://mc.manuscriptcentral.com/jfm)、[Robotica](https://mc.manuscriptcentral.com/robotica)、[Data-Centric Engineering](https://mc.manuscriptcentral.com/dce)、[The ANZIAM Journal](https://mc.manuscriptcentral.com/anziam)；Sage [Sage Open](https://mc.manuscriptcentral.com/sageopen)、[JOM](https://mc.manuscriptcentral.com/jom)、[Organization Studies](https://mc.manuscriptcentral.com/orgstudies)、[JOME](https://mc.manuscriptcentral.com/jome)；Oxford [Bioinformatics](https://mc.manuscriptcentral.com/bioinformatics)、[Brain](https://mc.manuscriptcentral.com/brain)、[Systematic Biology](https://mc.manuscriptcentral.com/systbiol)、[MNRAS](https://mc.manuscriptcentral.com/mnras)
 - **IFAC**　[Automatica](https://ifac-sms.org/conferences/scripts/start.pl) 投稿页要求登录 IFAC 工作区，未确认 EM 入口。[Control Engineering Practice](https://www.editorialmanager.com/conengprac/) 的 EM [作者说明](https://www.editorialmanager.com/conengprac/mainpage.html)指向 Elsevier 主页。[IFAC World Congress](https://ifac2026.org/pages/GuideToAuthors.html) 和 [IFAC SYSID](https://conferences.ifac-control.org/sysid2027/participate/) 指向 PaperPlaza，[现用入口为 IFAC SMS](https://ifac-control.org/about-ifac/ifac-papercept-is-now-ifac-sms/)。
 - **知网采编平台（测试中）**　[清华大学学报（哲学社会科学版）](https://qhdz.cbpt.cnki.net/index.aspx?t=1)的[投稿须知](https://qhdz.cbpt.cnki.net/EditorH3N/PromptPageInfo.aspx?t=v&c=1)指定通过该平台上传 Word 稿件，不收纸质或邮箱投稿。[中国矿业大学学报](https://zgkd.cbpt.cnki.net/EditorD2N/index.aspx?t=1)（EI、CSCD）的[官网投稿须知](https://kdxb.cumt.edu.cn/tgxz.htm)要求登录本刊网站投稿，官网的「投稿登录」即指向该平台。[中国电化教育](https://zdjy.cbpt.cnki.net/index.aspx?t=1)的[投稿须知](https://zdjy.cbpt.cnki.net/EditorAN/PromptPageInfo.aspx?t=v&c=1)第 7 条确认该站为唯一官网，要求实名注册投稿。三刊均已核实作者工作中心登录页，官网现列《中国矿业大学学报》。
+- **勤云（测试中）**　[中国软科学](https://www.cssm.com.cn/)页脚标明由北京勤云科技发展有限公司提供技术支持，[作者登录页](https://www.cssm.com.cn/zgrkx/author/login)的刊代码是 `zgrkx`。
 
 ## 二、适配中
 
@@ -88,7 +90,6 @@ Sage、Oxford、Cambridge、The BMJ、SciELO 和 Duke UP 限使用 ScholarOne �
 
 | 平台 | 覆盖范围 | 对用户怎么说 | 进展与要点（自用） |
 | --- | --- | --- | --- |
-| 勤云 | 中文期刊 | 适配中 | 待确认代表站，尚未列入对外清单 |
 | HotCRP | 各类会议 | 不对外提 | 通用识别够用 |
 | 微信小程序查询、Hindawi | — | 不对外提 | 扩展接不了；Hindawi 已并入 Wiley |
 
@@ -98,8 +99,8 @@ Sage、Oxford、Cambridge、The BMJ、SciELO 和 Duke UP 限使用 ScholarOne �
 
 改了这份清单，同步改这几处：
 
-- 官网 `site/index.html` 的 `#support`：19 张出版社和平台卡（带代表期刊）和 1 张「中文期刊」卡（玛格泰克下的电工技术学报、知网采编平台、科学出版社 SciCloud 标测试中），4 列正好排满；下方 21 个「还支持」标识（PNAS 及其余还支持的平台，会议系统排最后，每行 7 个、窄屏 3 个）；末尾一行测试中（IEICE、SPIE、OAE Publishing、SSPH+、AME、OJS 2.x（Journal of Environmental Informatics 等）、Tech Science Press IJS（CMC 等）、cmsworkshops），一句怎么申请新网站。卡片或标识增减时保持各断点排满。
-- 扩展首次引导、账号页「添加平台」和反馈下拉框共用 `lib/view.js` 的 12 家主要出版社：IEEE、Elsevier、Springer Nature、Science、Frontiers、Wiley、MDPI、Taylor & Francis、ACS、PNAS、AIP、APS。「添加平台」按 `ADD_GROUPS` 分「出版社」「会议」「中文期刊」三组全部显示，Sage、Oxford、Cambridge、PLOS、Cell Press、Wolters Kluwer、The BMJ、知网采编、玛格泰克是只给添加步骤的格子（`ADD_GUIDES`）。悬停时标「测试中」的平台由 `ui/options.js` 的 `TESTING` 指定。反馈下拉框其余按「会议」和「更多平台」分组。
+- 官网 `site/index.html` 的 `#support`：19 张出版社和平台卡（带代表期刊）和 1 张「中文期刊」卡（玛格泰克下的电工技术学报、知网采编平台、科学出版社 SciCloud 标测试中），4 列正好排满；下方 21 个「还支持」标识（PNAS 及其余还支持的平台，会议系统排最后，每行 7 个、窄屏 3 个）；末尾一行测试中（中华系列杂志、勤云（中国软科学）、IEICE、SPIE、OAE Publishing、SSPH+、AME、OJS 2.x（Journal of Environmental Informatics 等）、Tech Science Press IJS（CMC 等）、cmsworkshops），一句怎么申请新网站。卡片或标识增减时保持各断点排满。
+- 扩展首次引导、账号页「添加平台」和反馈下拉框共用 `lib/view.js` 的 12 家主要出版社：IEEE、Elsevier、Springer Nature、Science、Frontiers、Wiley、MDPI、Taylor & Francis、ACS、PNAS、AIP、APS。「添加平台」按 `ADD_GROUPS` 分「出版社」「会议」「中文期刊」三组全部显示，Sage、Oxford、Cambridge、PLOS、Cell Press、Wolters Kluwer、The BMJ、知网采编、玛格泰克、勤云是只给添加步骤的格子（`ADD_GUIDES`）。悬停时标「测试中」的平台由 `ui/options.js` 的 `TESTING` 指定。反馈下拉框其余按「会议」和「更多平台」分组。
 - `README.md`、`README.en.md`（官网分组、连接方法、期刊限制）。
 - 商店介绍 `dist/chrome-store/listing.md`、`dist/edge-store/listing.md`（含权限说明，适配中清单与网站一致）。
 - 隐私政策 `site/privacy.html` 里列的平台。
@@ -129,6 +130,7 @@ Sage、Oxford、Cambridge、The BMJ、SciELO 和 Duke UP 限使用 ScholarOne �
 - **A&A NESTOR**（`adapters/nestor.js`）：有 DataDome 验证。To-do list 算待作者处理。
 - **Taylor & Francis**（`adapters/tandf.js`）：看板在浏览器里渲染，需打开后台标签页读取；登录在 `accounts.taylorfrancis.com`。`Revision Incomplete`、`Submission Returned to Author` 算需修改。
 - **OpenReview**（`adapters/openreview.js`）：须在网站页面内带会话查 `api2` 的 `/notes`，按 `openreview.user` 的 `profile.id` 筛作者，`invitations` 含 `/-/Submission` 结尾项的才是投稿；状态取 `content.venue.value`，「会议名 + Submission」算已投稿。
+- **勤云**（`adapters/qinyun.js`）：按主机和 `jid` 分刊。每轮从两张 jqGrid 的脚本取 `current_url` 和 `colModel`，只向本站对应的列表接口 POST。空账号返回 `records=0`，会话过期可能返回 HTTP 200 空正文。以「稿件查询」的稿号、标题和投稿时间为准，「待修改稿件」要求作者交回修改稿，同号覆盖为需修改。其余只按 `func_status` 的完整文字归类，待编辑部处理按已投稿，初审按编辑处理，外审按审稿中，拟录用等未定措辞保留未识别。没有真实非空行样本。
 - **OJS 2.x**（`lib/scan.js`、`adapters/ojs.js`）：按刊读 Active 和 Archive，排除草稿。月日取不晚于今天的最近一次，仅 AME 优先使用稿号年份并走统一登录。
 - **OJS 3**（`adapters/ojs.js`、`lib/ojs.js`）：3.5 用 `_submissions/assigned?assignedWithRoles[]=作者`；3.4 的 `_submissions` 是混合队列，要从本刊看板取本人编号再逐篇核角色。3.5 对无作者身份的已登录读者返回 401 `user.authorization.roleBasedAccessDenied`，按零篇处理，不当登录过期。日期不带时区，按期刊日历日显示。
 - **APS**（`adapters/aps.js`）：公开表单 `authors.aps.org/Submissions/status/?accode=…&author=…`。

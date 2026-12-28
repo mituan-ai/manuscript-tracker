@@ -183,7 +183,7 @@ test('添加平台：出版社、会议、中文期刊三组，每个平台和�
   assert.deepEqual([...all].filter((id) => FAMILIES.some((f) => f.id === id)).sort(), families.sort());
   assert.deepEqual(all.filter((id) => !families.includes(id)).sort(), ['papercept', ...Object.keys(ADD_GUIDES)].sort());
   assert.ok(!all.some((id) => id.startsWith('other-')));
-  assert.deepEqual(ADD_GROUPS.chinese, ['scicloud', 'cnki', 'journalx', 'yiigle']);
+  assert.deepEqual(ADD_GROUPS.chinese, ['scicloud', 'cnki', 'journalx', 'yiigle', 'qinyun']);
   assert.ok(['openreview', 'papercept', 'easychair', 'paperplaza', 'tcct', 'confcomm', 'cmsworkshops'].every((id) => ADD_GROUPS.conferences.includes(id)));
   for (const lang of ['zh', 'en']) {
     setLang(lang);

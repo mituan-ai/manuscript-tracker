@@ -521,6 +521,36 @@ test('JournalX3 子路径不注入脚本，手动登录回到本目录的桌面�
   assert.ok(alarms.has('soon:web'));
 });
 
+test('勤云按站授权后才查询，连接不记会话参数、不注入脚本，重新登录同刊才触发重查', async t => {
+  const site = 'journals.example/alpha';
+  const url = 'https://journals.example/mainx.aspx?psu=demo&jid=alpha&login_flag=author';
+  const pattern = 'https://journals.example/*';
+  const sender = { id: 'test', url: chrome.runtime.getURL('ui/popup.html') };
+  let allowed = false;
+  t.mock.method(chrome.permissions, 'contains', async ({ origins }) => allowed && origins.length === 1 && origins[0] === pattern);
+  const fetch = t.mock.method(globalThis, 'fetch', async () => new Response(''));
+  const added = await new Promise(resolve => events.message({ type: 'ui:webAdd', url, journal: '示例刊' }, sender, resolve));
+  assert.ok(added.ok);
+  const page = () => stored['state:web'].pages[site];
+  assert.equal(page().url, url.replace('psu=demo&', ''));
+  assert.equal(page().count, undefined);
+  assert.equal(fetch.mock.callCount(), 0);
+  allowed = true;
+  await events.added({ origins: [pattern] });
+  await new Promise(setImmediate);
+  assert.equal(fetch.mock.callCount(), 1);
+  assert.equal(page().status, 'expired');
+  assert.ok(stored.logs.some(entry => entry.msg.includes('登录已过期')));
+  assert.ok(!stored.logs.some(entry => entry.msg.includes('本次查到 0 篇')));
+  assert.equal(scripts.size, 0);
+  const load = url => events.updated(7, { status: 'complete' }, { id: 7, status: 'complete', url });
+  await load(url.replace('alpha', 'beta'));
+  await load(url.replace('author', 'editor'));
+  assert.ok(!alarms.has('soon:web'));
+  await load(url);
+  assert.ok(alarms.has('soon:web'));
+});
+
 test('IJS 授权后打开 Submitted，只有接口确认会话才自动连接、保存账号并查询', async (t) => {
   const app = 'https://ijs.tspsubmission.com/page/index.html#';
   const load = (route) => events.updated(7, { url: app + route }, { id: 7, url: app + route, status: 'complete' });

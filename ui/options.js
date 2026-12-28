@@ -21,6 +21,7 @@ import { parseIds, passwordKinds, trackingKeys } from '../lib/tracking.js';
 import { classicPageCode, emAccount, emOrigins } from '../lib/em-login.js';
 import { originPattern } from '../lib/scan.js';
 import { classicJournalX, journalXAccount } from '../lib/journalx.js';
+import { qinyunHint, qinyunPage } from '../lib/qinyun.js';
 import { ojsPage } from '../lib/ojs.js';
 import { END_CHOICES, stageSource } from '../lib/normalize.js';
 import { parseS1Site, s1Pattern, PERMISSION, SESSION_SITES, LOGIN_PERMISSION, platformOrigins, connectionOrigins, pxpNeedsGrant, pxpPattern, ORCID_PERMISSION, ivyspringJournal, ivyspringHint } from '../lib/hosts.js';
@@ -534,6 +535,7 @@ const logoOf = (id, f) => f?.logo || LOGO_OF[id] || (LOGOS[id] ? id : '');
 /** 只用图形标志的，旁边写缩写。 */
 const LOGO_TEXT = { gsa: 'GSA' };
 function logoHtml(logo, name) {
+  if (!logo) return esc(name);
   const kind = LOGOS[logo];
   const cls = `pub-logo pub-logo--${logo}`;
   const mark = kind === 'png' ? `<img class="${cls}" src="publishers/${logo}.png" alt="">`
@@ -577,7 +579,7 @@ const chevron = '<svg class="chevron" viewBox="0 0 16 16" fill="none" stroke="cu
 const conferenceNames = (names) => names.join(' · ');
 /** 格子上写会议名时，悬停显示投稿系统名；OpenReview 悬停列出常见会议。 */
 /** 对外「测试中」的平台：格子上不加字，悬停写全称和「测试中」。 */
-const TESTING = new Set(['scicloud', 'yiigle', 'ieice', 'spie', 'oae', 'ijs', 'ame', 'cnki', 'cmsworkshops']);
+const TESTING = new Set(['scicloud', 'yiigle', 'ieice', 'spie', 'oae', 'ijs', 'ame', 'cnki', 'cmsworkshops', 'qinyun']);
 const tileTitle = (id, name) => id === 'openreview' ? 'ICLR · NeurIPS · ICML · TMLR' : TESTING.has(id) ? `${name} · ${L('测试中', 'in testing')}` : name;
 
 /** 只说怎么添加的格子（ADD_GUIDES）：点开是一句添加方法。 */
@@ -594,7 +596,7 @@ function buildFamilies() {
     return `<div class="fam" data-family="${f.id}"${f.main ? ' data-main="1"' : ''}>
       <div class="summary">
         <button class="platform-row" type="button" data-expand aria-expanded="false" aria-controls="details-${f.id}" aria-describedby="count-${f.id} reason-${f.id}">
-          <span class="platform-name">${logo ? logoHtml(logo, f.name) : esc(f.name)}</span>
+          <span class="platform-name">${logoHtml(logo, f.name)}</span>
           <span data-user></span>
         </button>
         <span data-reason id="reason-${f.id}"></span><span data-fix></span>
@@ -1074,6 +1076,7 @@ function s1Html(site) {
 function webHtml(w) {
   const code = classicPageCode(w);
   const journalX = classicJournalX(w);
+  const qinyun = qinyunPage(w.url);
   const hotcrp = hotcrpPage(w);
   const id = hotcrp ? 'hotcrp:' + w.site : journalX ? 'journalx:' + w.site : ojsPage(w) ? 'ojs:' + w.site : code && emAccount(code, w.emIdentity);
   const saved = id && state.creds.creds[id];
@@ -1086,19 +1089,20 @@ function webHtml(w) {
     !w.granted ? ''
     : hotcrp && w.status === 'expired' ? badText(L('需要登录。联合登录请在网页登录后再点扩展图标。', 'Sign in required. For federated sign-in, sign in on the web and click the extension icon again.'))
     : (journalX || ojsPage(w)) && w.status === 'expired' ? badText(L('需要登录', 'Sign in required'))
+    : w.status === 'expired' && qinyun ? badText(qinyunHint())
     : w.status === 'expired' && ivyspringJournal(w.url) ? badText(ivyspringHint())
     : w.status === 'expired' ? `<span class="bad">${L('登录已过期，打开一次该页面即可恢复', 'Sign-in expired; open the page once to resume')}</span>`
     : w.status === 'error' ? `<span class="bad">${esc(loc(w.message) || L('查询失败', 'Check failed'))}</span>`
     : w.lastOkAt ? L(`${ago(w.lastOkAt)}更新`, `updated ${ago(w.lastOkAt)}`) : '';
   const n = w.count ?? 0;
-  const count = w.status === 'expired' || (hotcrp && w.status !== 'ok') || (journalX && w.count == null) ? '' : ' · ' + L(`${n} 篇`, `${n} manuscript${n === 1 ? '' : 's'}`);
+  const count = w.status === 'expired' || (hotcrp && w.status !== 'ok') || ((journalX || qinyun) && w.count == null) ? '' : ' · ' + L(`${n} 篇`, `${n} manuscript${n === 1 ? '' : 's'}`);
   const row = `<div class="web" data-site="${esc(w.site)}" data-pattern="${esc(originPattern(w.url))}">
     <div class="grow"><b>${esc(w.journal)}</b><div class="small muted">${esc(w.host)}${account ? ' · <b>' + esc(account.username) + '</b>' : ''}${count}${when ? ` · ${when}` : ''}</div></div>
     ${w.granted ? '' : `<button class="sm" type="button" data-grant>${L('允许后台更新', 'Allow background updates')}</button>`}
     ${(code || journalX || hotcrp) && !multiple ? `<button class="sm ghost" type="button" data-edit>${account ? L('更新密码', 'Update password') : L('填写账号', 'Add account')}</button>` : ''}
     ${account ? `<button class="sm ghost danger" type="button" data-delete="${id}">${code ? L('移除账号', 'Remove account') : L('删除账号', 'Delete account')}</button>` : ''}
     ${familySelect('web', w.site, familyOfPage(w))}
-    <a class="button sm" href="${esc(w.url)}" target="_blank" rel="noopener">${L('打开', 'Open')}</a>
+    <a class="button sm" href="${esc(qinyun && w.status === 'expired' ? qinyun.login : w.url)}" target="_blank" rel="noopener">${L('打开', 'Open')}</a>
     <button class="sm ghost danger" type="button" data-remove-web>${L('移除', 'Remove')}</button>
   </div>`;
   if (journalX || hotcrp) return `<div class="slot">${row}${credFormHtml(id, hotcrp ? L('会议本地账号邮箱', 'Local conference account email') : L('用户名', 'Username'), L('保存', 'Save'))}</div>`;
