@@ -122,6 +122,19 @@ h3 { margin: 0; font-size: 15.5px; }
 html[data-lang="zh"] .empty { font-style: normal; }
 
 /* ───── 控件 ───── */
+/* 顶栏「觉得好用？」：商店五星、GitHub Star 两个小图标和收起的 ×（ui/rate.js） */
+.ask { display: inline-flex; align-items: center; gap: 0; flex: none; font-size: 12.5px; color: var(--muted); white-space: nowrap; }
+.ask[hidden], .ask.compact .ask-q, .shed { display: none !important; }
+.ask-q { margin-right: 3px; }
+.ask-go { display: inline-flex; align-items: center; gap: 2px; padding: 4px 3px; border-radius: 6px; color: var(--star); text-decoration: none !important; }
+.ask-go:hover { background: var(--hover); }
+.ask-go img, .ask-go .gh { width: 14px; height: 14px; flex: none; display: block; }
+.ask-go .gh { color: var(--text); }
+.ask-go .stars { display: inline-flex; }
+.ask-go .st { width: 8px; height: 8px; flex: none; }
+.ask button.ask-x { width: 16px; height: 16px; padding: 0; border: 0; background: none; box-shadow: none; color: var(--faint); border-radius: 4px; }
+.ask button.ask-x svg { width: 10px; height: 10px; }
+.ask button.ask-x:hover { color: var(--text); background: var(--hover); }
 button, .button { appearance: none; border: 1px solid var(--line-strong); background: var(--card-solid); color: var(--text);
        border-radius: 8px; padding: 7px 14px; font: inherit; font-size: 13.5px; line-height: 1.4; cursor: pointer; display: inline-flex;
        align-items: center; justify-content: center; gap: 6px; white-space: nowrap; text-decoration: none !important;

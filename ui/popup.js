@@ -1,5 +1,6 @@
 import { hotcrpSite } from '../lib/hotcrp.js';
 import { openReport } from "./feedback.js";
+import { mountAsk } from './rate.js';
 // 弹窗：一眼看到各期刊里进行中的稿件和未读结果。账号、全部稿件和设置在追踪面板里。
 import { watchUnread, send, showReadError, problemHtml, esc, ago, prepareItems, isActive, showInPopup, groupByJournal, problems, lastCheckedAt, msRow, journalHead, ICON, openPanel, openIssue, BRAND, footerHtml, L, localizeAttrs, setHtml, onlyLogs, hasConnection, isEditorialManager, familyById, ACCOUNT_LABEL } from './common.js';
 import { editFlowLink, parseAmsEntries } from '../adapters/ams.js';
@@ -19,6 +20,9 @@ const $ = (s) => document.querySelector(s);
 const observeList = watchUnread($('#list'));
 let displayed;
 
+// 小窗放不下时先藏「觉得好用？」文字，再藏「投稿追踪」，刷新和「追踪面板」不动
+const renderAsk = mountAsk($('#ask'), [$('#ask'), $('.top .product')]);
+
 async function render() {
   const s = await send('ui:state');
   if (!s?.items || s.ok === false) {
@@ -31,6 +35,7 @@ async function render() {
     showReadError($('#list'));
     return;
   }
+  renderAsk(s.settings);
   const running = s.running.length > 0;
   $('#refresh').classList.toggle('spin', running);
   $('#refresh').disabled = running;

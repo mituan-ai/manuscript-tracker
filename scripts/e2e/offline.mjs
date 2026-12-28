@@ -122,63 +122,85 @@ try {
   {
     const github = p.locator('#footer ' + projectLink);
     const zh = await p.locator('html').getAttribute('data-lang') === 'zh';
+    const chromeReview = 'https://chromewebstore.google.com/detail/cgegoafnapldoacegnnapjbhpfnmjijo/reviews';
+    const edgeReview = 'https://microsoftedge.microsoft.com/addons/detail/hkljgniplahnifceaoaehfkefbcilmpd';
     assert.equal(await github.innerText(), 'GitHub');
-    // 设置页第一行常驻：开发版按浏览器给商店好评链接，再加 GitHub Star
-    assert.deepEqual(await p.$$eval('#askRow a', (as) => as.map((a) => [a.getAttribute('href'), a.innerText.trim()])), [
-      ['https://chromewebstore.google.com/detail/cgegoafnapldoacegnnapjbhpfnmjijo/reviews', zh ? '去 Chrome 商店好评' : 'Rate on the Chrome Web Store'],
-      [project, zh ? 'GitHub 点 Star' : 'Star on GitHub'],
+    // 顶栏「设置」右边：觉得好用？加商店五星、GitHub Star 两个只有图标的链接，开发版也显示
+    const askLinks = (page) => page.$$eval('#ask a.ask-go', (as) => as.map((a) => [a.getAttribute('href'), a.title, a.innerText.trim(), a.querySelector('img')?.getAttribute('src') || '']));
+    const sameRow = async (page, a, b) => {
+      const [x, y] = await Promise.all([a, b].map((sel) => page.locator(sel).boundingBox()));
+      return Math.abs(x.y + x.height / 2 - (y.y + y.height / 2)) < 6;
+    };
+    const tidy = (page, bar) => page.$eval(bar, (el) => el.scrollWidth <= el.clientWidth);
+    await p.waitForSelector('#ask:not([hidden])');
+    assert.deepEqual(await askLinks(p), [
+      [chromeReview, zh ? '去 Chrome 商店好评' : 'Rate on the Chrome Web Store', '', 'browsers/chrome.svg'],
+      [project, zh ? 'GitHub 点 Star' : 'Star on GitHub', '', ''],
     ]);
-    assert.equal(await p.$eval('#view-settings .card', (c) => c.contains(document.querySelector('#askRow'))), true);
-    await open('feedback');
-    await p.waitForSelector('#feedback.flash');
-    assert.equal(await github.innerText(), 'GitHub');
-    const before = await sw.evaluate(async () => {
-      const saved = await chrome.storage.local.get(['items', 'settings', 'rate']);
-      const key = 'mdpi:demo';
-      const row = { key, platform: 'mdpi', venue: 'Demo', manuscriptId: 'DEMO', status: 'Under Review' };
-      await chrome.storage.local.set({ items: { [key]: row }, rate: { firstSuccessAt: Date.now() - 7 * 86400000 } });
-      return saved;
+    assert.equal(await p.locator('#ask .stars .st').count(), 5);
+    assert.ok(await p.isVisible('#ask .ask-q') && await sameRow(p, '#tabs', '#ask') && await tidy(p, '.bar .wrap'));
+    const [tabsBox, askBox] = await Promise.all(['#tabs', '#ask'].map((sel) => p.locator(sel).boundingBox()));
+    assert.ok(askBox.x >= tabsBox.x + tabsBox.width, '紧跟在页签右边');
+    // 宽屏先收起「几分钟前查询过」（悬停「立即查询」可见）；放不下时藏文字只留图标，页签和按钮不被挤乱
+    const platformsBefore = await sw.evaluate(async () => {
+      const { platforms } = await chrome.storage.local.get('platforms');
+      await chrome.storage.local.set({ platforms: { ...platforms, 'e2e-checked': { lastRunAt: Date.now() - 120000 } } });
+      return platforms;
     });
-    await open('manuscripts');
-    await p.waitForSelector('.ms[data-key="mdpi:demo"]');
-    assert.ok(await p.isHidden('#rate'), '开发版不提示评分');
-    assert.equal(await github.innerText(), 'GitHub');
-    for (const [updateUrl, href, label] of [
-      ['https://clients2.google.com/service/update2/crx', 'https://chromewebstore.google.com/detail/cgegoafnapldoacegnnapjbhpfnmjijo/reviews', zh ? '去 Chrome 商店好评' : 'Rate on the Chrome Web Store'],
-      ['https://edge.microsoft.com/extensionwebstorebase/v1/crx', 'https://microsoftedge.microsoft.com/addons/detail/hkljgniplahnifceaoaehfkefbcilmpd', zh ? '去 Edge 商店好评' : 'Rate on Edge Add-ons'],
-    ]) {
-      const panel = await ctx.newPage();
-      await panel.addInitScript((update_url) => {
-        const manifest = chrome.runtime.getManifest();
-        chrome.runtime.getManifest = () => ({ ...manifest, update_url });
-      }, updateUrl);
-      await panel.goto(base + 'options.html');
-      await panel.waitForSelector('#rate a');
-      assert.equal(await panel.getAttribute('#rate a', 'href'), href);
-      assert.equal((await panel.innerText('#rate a')).trim(), label);
-      assert.equal(await panel.getAttribute('#rate a:nth-of-type(2)', 'href'), project);
-      // 在稿件列表上方，一眼能看到
-      const [rateBox, list] = await Promise.all(['#rate', '#journals'].map((s) => panel.locator(s).boundingBox()));
-      assert.ok(rateBox.y + rateBox.height <= list.y && rateBox.y < 260, JSON.stringify([rateBox, list]));
-      assert.equal(await panel.innerText('#rate button'), zh ? '不再提示' : 'Don’t ask again');
-      await waitUntil(async () => (await send('state')).rate.days?.length === 1, () => '同一天只记一次');
-      if (updateUrl.includes('edge.microsoft.com')) {
-        await panel.click('#rate button');
-        await waitUntil(async () => (await send('state')).settings.ratePrompted, () => '未记住不再提示');
-        await panel.reload();
-        await panel.waitForSelector('.ms[data-key="mdpi:demo"]');
-        assert.ok(await panel.isHidden('#rate'));
-        const backup = await openBackup((await send('exportBackup', { password: 'sample-123' })).text, 'sample-123');
-        assert.ok(backup.settings.ratePrompted && !('rate' in backup) && !('rate' in backup.settings));
-      }
-      await panel.close();
+    await waitUntil(async () => (await p.textContent('#checked')).length > 0, () => '没显示查询时间');
+    await waitUntil(() => p.$eval('#checked', (el) => el.classList.contains('shed')), () => '查询时间没让位');
+    assert.equal(await p.getAttribute('#refreshAll', 'title'), await p.textContent('#checked'));
+    for (const width of [800, 560, 360]) {
+      await p.setViewportSize({ width, height: 720 });
+      await waitUntil(async () => await tidy(p, '.bar .wrap') && (width === 360 || await sameRow(p, '#tabs', '#ask')), () => `顶栏 ${width}px 被挤乱`);
+      assert.equal(await p.locator('#ask a.ask-go:visible').count(), 2);
+      assert.ok(await p.isVisible('#refreshAll') && (await p.locator('#tabs').boundingBox()).height < 50, `${width}px 页签一行`);
     }
-    await sw.evaluate(async (saved) => {
-      await chrome.storage.local.remove(['items', 'settings', 'rate']);
-      await chrome.storage.local.set(saved);
-    }, before);
+    // 中文 360px 和页签同一行时只留图标；英文页签太宽，图标另起一行
+    if (zh) assert.ok(await p.isHidden('#ask .ask-q') && await sameRow(p, '#tabs', '#ask'), '360px 只留图标');
+    await p.setViewportSize({ width: 1280, height: 720 });
+    await waitUntil(() => p.isVisible('#ask .ask-q'), () => '宽屏恢复文字');
+    // 弹出小窗同一个组件，刷新和「追踪面板」不被挤掉
+    const popup = await ctx.newPage();
+    await popup.goto(base + 'popup.html');
+    await popup.waitForSelector('#ask:not([hidden])');
+    assert.deepEqual(await askLinks(popup), await askLinks(p));
+    assert.ok(await sameRow(popup, '#ask', '#panel') && await sameRow(popup, '#ask', '#refresh') && await tidy(popup, '.top'));
+    assert.ok(await popup.isVisible('#panel') && await popup.isVisible('#refresh'));
+    const before = await sw.evaluate(() => chrome.storage.local.get('settings'));
+    // Edge 商店装的用 Edge 图标；点任一图标开页并收起，弹出小窗随之收起
+    const panel = await ctx.newPage();
+    await panel.addInitScript(() => {
+      const manifest = chrome.runtime.getManifest();
+      chrome.runtime.getManifest = () => ({ ...manifest, update_url: 'https://edge.microsoft.com/extensionwebstorebase/v1/crx' });
+    });
+    await panel.goto(base + 'options.html');
+    await panel.waitForSelector('#ask:not([hidden])');
+    assert.deepEqual((await askLinks(panel))[0], [edgeReview, zh ? '去 Edge 商店好评' : 'Rate on Edge Add-ons', '', 'browsers/edge.svg']);
+    const [store] = await Promise.all([ctx.waitForEvent('page'), panel.click('#ask a.ask-go')]);
+    await waitUntil(() => store.url().startsWith(edgeReview) || store.url().startsWith('chrome-error://'), () => store.url());
+    await store.close();
+    assert.ok(await panel.isHidden('#ask') && !(await panel.$eval('#checked', (el) => el.classList.contains('shed'))), '收起后查询时间放回来');
+    await waitUntil(async () => (await send('state')).settings.ratePrompted === true, () => '未记住已点过');
+    await popup.waitForSelector('#ask', { state: 'hidden' });
+    await panel.reload();
+    await panel.waitForSelector('#tabs button.on');
+    assert.ok(await panel.isHidden('#ask'));
+    const backup = await openBackup((await send('exportBackup', { password: 'sample-123' })).text, 'sample-123');
+    assert.ok(backup.settings.ratePrompted && !('rate' in backup));
+    // 恢复后点 × 也一样收起
+    await sw.evaluate((saved) => saved.settings ? chrome.storage.local.set(saved) : chrome.storage.local.remove('settings'), before);
+    await panel.reload();
+    await panel.waitForSelector('#ask:not([hidden])');
+    await panel.click('#ask .ask-x');
+    assert.ok(await panel.isHidden('#ask'));
+    await waitUntil(async () => (await send('state')).settings.ratePrompted === true, () => '未记住点了 ×');
+    await Promise.all([panel.close(), popup.close()]);
+    await sw.evaluate((platforms) => platforms ? chrome.storage.local.set({ platforms }) : chrome.storage.local.remove('platforms'), platformsBefore);
+    await sw.evaluate((saved) => saved.settings ? chrome.storage.local.set(saved) : chrome.storage.local.remove('settings'), before);
     await open('settings');
-    console.log('✓ 评分邀请在稿件列表上方、只在商店版按天显示、永久关闭写入备份；设置页第一行常驻好评和 Star');
+    await p.waitForSelector('#ask:not([hidden])');
+    console.log('✓ 顶栏和弹出小窗的「觉得好用？」两个图标按商店链接，窄屏只留图标不挤乱，点图标或 × 两处一起收起并写入备份');
   }
   await scholarDiscovery({ ctx, sw, p, send, idle, waitUntil });
   await verification({ ctx, sw, send, waitUntil, idle });
@@ -1348,7 +1370,7 @@ try {
   await p.goto(base + 'popup.html');
   await p.waitForSelector('a.ms.done.unseen');
   assert.equal(await p.innerText('#footer ' + projectLink), 'GitHub');
-  assert.equal(await p.locator('#rate').count(), 0);
+  assert.ok(await p.isVisible('#ask'));
   assert.equal(await p.locator('a.ms').count(), 2);
   assert.equal(await p.locator('[data-end]').count(), 0);
   await p.waitForSelector('a.ms.done', { state: 'detached' });
@@ -2680,7 +2702,7 @@ try {
     await open('welcome');
     await p.waitForSelector('#installed');
     assert.equal(await p.innerText('#footer ' + projectLink), 'GitHub');
-    assert.ok(await p.isHidden('#rate'));
+    assert.ok(await p.isVisible('#ask'));
     const logos = await p.locator('#picks button').evaluateAll((els) => els.map((el) => ({
       name: el.querySelector('use').getAttribute('href'), height: el.offsetHeight,
     })));

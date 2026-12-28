@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseHTML } from 'linkedom';
 import { send } from '../ui/common.js';
-import { bindRate } from '../ui/rate.js';
+import { mountAsk } from '../ui/rate.js';
 import { getLang, setLang } from '../lib/i18n.js';
 
 test('读状态和追踪列表 10 秒超时，排队 15 秒的保存、删除、连接和恢复仍返回实际结果', async (t) => {
@@ -24,57 +24,43 @@ test('写入消息失败时把原始异常交给调用方', async () => {
   await assert.rejects(send('ui:saveCred'), (e) => e === error);
 });
 
-test('评分行：仅渲染时记本地日期，点评分和不再提示都保存永久关闭，重新打开也不显示', (t) => {
+test('觉得好用：两个图标按安装商店链接，点图标或 × 都保存收起，已收起的不再显示', (t) => {
   const lang = getLang();
   t.after(() => setLang(lang));
-  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: +new Date(2026, 0, 5, 23, 59, 59) });
-  for (const [language, update_url, target, label, dismiss] of [
-    ['zh', 'https://clients2.google.com/service/update2/crx', 'a', '去 Chrome 商店好评', '不再提示'],
-    ['en', 'https://edge.microsoft.com/extensionwebstorebase/v1/crx', 'button', 'Rate on Edge Add-ons', 'Don’t ask again'],
+  for (const [language, update_url, store, rate, star, q, pick] of [
+    ['zh', 'https://clients2.google.com/service/update2/crx', 'chrome', '去 Chrome 商店好评', 'GitHub 点 Star', '觉得好用？', 'store'],
+    ['en', 'https://edge.microsoft.com/extensionwebstorebase/v1/crx', 'edge', 'Rate on Edge Add-ons', 'Star on GitHub', 'Like it?', 'x'],
+    ['zh', undefined, 'chrome', '去 Chrome 商店好评', 'GitHub 点 Star', '觉得好用？', 'github'],
   ]) {
     setLang(language);
-    const state = { items: {}, adapters: [], settings: {}, rate: { firstSuccessAt: Date.now() - 8 * 86400000 }, running: ['rex'] };
-    const { document } = parseHTML('<div id="rate" hidden></div>');
-    const box = document.querySelector('#rate');
-    const messages = [];
-    globalThis.chrome = { runtime: { getManifest: () => ({ update_url }), sendMessage: async (m) => { messages.push(m); } } };
-    const render = bindRate(box);
-    render(state);
-    assert.ok(box.hidden && !messages.length);
-    state.running = [];
-    render(state);
+    const { document } = parseHTML('<header><div id="ask" hidden></div></header>');
+    const box = document.querySelector('#ask');
+    const messages = [], opened = [];
+    globalThis.chrome = { runtime: { getManifest: () => ({ update_url }), sendMessage: async (m) => { messages.push(m); } },
+      tabs: { create: ({ url }) => opened.push(url) } };
+    const render = mountAsk(box);
+    assert.ok(box.hidden, '读到设置前不显示');
+    render({});
     assert.ok(!box.hidden);
-    assert.equal(box.querySelector('a').textContent, label);
-    assert.equal(box.querySelectorAll('a')[1].getAttribute('href'), 'https://github.com/mituan-ai/manuscript-tracker');
-    assert.equal(box.querySelector('button').textContent, dismiss);
-    const day = new Date().toDateString();
-    assert.deepEqual(messages, [{ type: 'ui:rateShown', day }]);
-    render(state);
-    assert.equal(messages.length, 1);
-    box.querySelector(target).click();
+    assert.equal(box.querySelector('.ask-q').textContent, q);
+    const [storeLink, githubLink] = box.querySelectorAll('a.ask-go');
+    assert.equal(storeLink.getAttribute('title'), rate);
+    assert.equal(storeLink.querySelector('img').getAttribute('src'), `browsers/${store}.svg`);
+    assert.equal(storeLink.querySelectorAll('.stars .st').length, 5);
+    assert.equal(storeLink.textContent.trim(), '', '图标不写字');
+    assert.equal(githubLink.getAttribute('href'), 'https://github.com/mituan-ai/manuscript-tracker');
+    assert.equal(githubLink.getAttribute('title'), star);
+    const target = { store: storeLink, github: githubLink, x: box.querySelector('.ask-x') }[pick];
+    target.click();
     assert.ok(box.hidden);
-    assert.deepEqual(messages[1], { type: 'ui:saveSettings', patch: { ratePrompted: true } });
-    render(state);
+    assert.deepEqual(messages, [{ type: 'ui:saveSettings', patch: { ratePrompted: true } }]);
+    assert.deepEqual(opened, pick === 'x' ? [] : [target.getAttribute('href')]);
+    render({});
     assert.ok(box.hidden, '等待保存时不重新出现');
-    const reopened = document.createElement('div');
-    bindRate(reopened)({ ...state, settings: messages[1].patch });
-    assert.ok(reopened.hidden);
+    const again = document.createElement('div');
+    again.hidden = true;
+    document.querySelector('header').append(again);
+    mountAsk(again)({ ratePrompted: true });
+    assert.ok(again.hidden);
   }
-});
-
-test('评分行：第三天临近零点首次显示，后台还没回写也在第四天收起', (t) => {
-  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: +new Date(2026, 0, 5, 23, 59, 59) });
-  const messages = [];
-  globalThis.chrome = { runtime: {
-    getManifest: () => ({ update_url: 'https://clients2.google.com/service/update2/crx' }),
-    sendMessage: async (m) => { messages.push(m); },
-  } };
-  const { document } = parseHTML('<div id="rate" hidden></div>');
-  const box = document.querySelector('#rate');
-  const rate = { firstSuccessAt: Date.now() - 8 * 86400000, days: [1, 3].map((d) => new Date(2026, 0, d).toDateString()) };
-  bindRate(box)({ items: {}, adapters: [], running: [], settings: {}, rate });
-  assert.ok(!box.hidden);
-  t.mock.timers.tick(1000);
-  assert.ok(box.hidden);
-  assert.equal(messages.length, 1);
 });

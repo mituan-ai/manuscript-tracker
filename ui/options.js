@@ -1,6 +1,6 @@
 import { hotcrpPage, hotcrpAccount } from '../lib/hotcrp.js';
 import { openReport, showReceipts } from "./feedback.js";
-import { bindRate, renderAskRow } from './rate.js';
+import { mountAsk } from './rate.js';
 // 追踪面板：稿件（按期刊）、账号（按期刊类型）、设置。
 import {
   watchUnread, send, showReadError, problemHtml, openIssue, readLocal, esc, ago, fmtDate, STAGES, stageOf, prepareItems, isActive, groupByJournal, FILTERS, ENDED_FILTERS, FAMILIES, problems, lastCheckedAt,
@@ -105,6 +105,7 @@ function renderBar() {
   const checked = lastCheckedAt(state);
   $('#checked').textContent = running ? L('正在查询…', 'Checking…') : checked ? L(`${ago(checked)}查询过`, `Checked ${ago(checked)}`) : '';
   const btn = $('#refreshAll');
+  btn.title = $('#checked').textContent;
   btn.classList.toggle('spin', running);
   btn.disabled = running;
   $('#acctDot').hidden = !problems(state).some((p) => p.level === 'action');
@@ -234,10 +235,11 @@ function unlinkButton(it) {
 }
 
 const observeList = watchUnread($('#journals'));
-const renderRate = bindRate($('#rate'));
+// 顶栏放不下时先收起「几分钟前查询过」（悬停「立即查询」仍可见），再藏「觉得好用？」文字，最后藏「投稿追踪」
+const renderAsk = mountAsk($('#ask'), [$('#checked'), $('#ask'), $('.bar .product')]);
 
 function hideManuscripts() {
-  $('#dash').hidden = $('#onboard').hidden = $('#rate').hidden = true;
+  $('#dash').hidden = $('#onboard').hidden = true;
   setHtml($('#alerts'), '');
   setHtml($('#journals'), '');
 }
@@ -253,11 +255,9 @@ function renderManuscripts() {
   const issues = problems(state);
   renderAlerts(issues);
   if (fresh) {
-    $('#rate').hidden = true;
     setHtml($('#journals'), '');
     return;
   }
-  renderRate(state, issues);
   renderFilters(all);
 
   const q = $('#search').value.trim().toLowerCase();
@@ -1448,6 +1448,7 @@ async function render(fetch = true) {
     return;
   }
   renderBar();
+  renderAsk(state.settings);
   if (!$('#view-manuscripts').hidden) renderManuscripts();
   renderAccounts();
   if (!$('#view-settings').hidden) renderSettings();
@@ -1474,7 +1475,6 @@ $$('.ki').forEach((el) => {
   el.setAttribute('aria-label', el.title);
 });
 $('#footer').innerHTML = footerHtml();
-renderAskRow($('#askRow'));
 $('#footer [data-panel="#feedback"]').addEventListener('click', (e) => {
   if (state) return;
   e.preventDefault();
