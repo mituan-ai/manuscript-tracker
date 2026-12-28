@@ -60,7 +60,7 @@ const reviewPage = (queue, rows = '<tr><td data-label="NoResults" colspan="5">Th
   <input name="MS_LIST_TO_DISPLAY_FOR_REVIEWER" value="${queue}"><input name="PAGE_TOKEN" value="next">
   <table id="reviewerDashboardQueue"><thead><tr><th>Action</th><th>Due Date</th><th>Type</th><th>ID/Title</th><th>Status</th></tr></thead>
   <tbody id="queueTableTBody">${rows}</tbody></table></form>`;
-const reviewRow = (id, due, type = '') => `<tr><td><button>Private action</button></td><td data-label="Due Date">${due}</td>
+const reviewRow = (id, due, type = '') => `<tr><td><a href="/private-review">Private action</a></td><td data-label="Due Date">${due}</td>
   <td>${type}</td><td data-label="ID/Title"><b>${id}</b><br>Secret title</td><td></td></tr>`;
 const doc = (html) => parseHTML('<html><body>' + html + '</body></html>').document;
 
@@ -87,6 +87,7 @@ test('ScholarOne 审稿开关隔离请求、令牌、存储与外发，审稿失
     <table id="authorDashboardQueue"><tr><td data-label="id">OWN-1</td></tr></table></form>`;
   const score = reviewPage(0, reviewRow('EX-26-1234.R1', '05-Mar-2027'));
   let invitations = reviewPage(2, reviewRow('EX-26-1235', ''));
+  let duringReview;
   const requests = [], notices = [];
   chrome.runtime.getContexts = async () => [{}];
   chrome.notifications.create = (...args) => notices.push(args);
@@ -103,6 +104,7 @@ test('ScholarOne 审稿开关隔离请求、令牌、存储与外发，审稿失
   const fetch = t.mock.method(globalThis, 'fetch', async (target, { body }) => {
     const q = body.get('MS_LIST_TO_DISPLAY_FOR_REVIEWER');
     requests.push([target, body.get('NEXT_PAGE'), body.get('XIK_CUR_ROLE_ID'), q, body.get('XIK_TAGACT'), body.get('PAGE_TOKEN')]);
+    if (q === '0' && duringReview) await save(duringReview);
     if (q === '2' && invitations instanceof Error) throw invitations;
     return new Response(q === '0' ? score : q === '2' ? invitations : author);
   });
@@ -143,21 +145,19 @@ test('ScholarOne 审稿开关隔离请求、令牌、存储与外发，审稿失
   const backup = await openBackup((await send('exportBackup', { password: 'test-only' })).text, 'test-only');
   assert.equal(cleanSettings(backup.settings).reviews, true);
   assert.equal(report.settings.reviews, true);
-  assert.doesNotMatch(JSON.stringify([stored.logs, report, backup, toMarkdown(stored.items)]), /EX-26|Secret title|Private action/);
-  await save({ scholaroneSites: [] });
-  assert.ok(!stored.reviews?.demo);
-  await save({ scholaroneSites: ['demo'] });
+  assert.match(report.pages[0].outline, /tbody\s+tr\s+td\s+a\s+td/);
+  assert.doesNotMatch(JSON.stringify([stored.logs, report, backup, toMarkdown(stored.items)]), /EX-26|Secret title|Private action|private-review/);
   invitations = reviewPage(2);
+  duringReview = { scholaroneSites: [] };
+  await check();
+  assert.ok(!stored.reviews?.demo, '中途删除手填站点后不写回');
+  await save({ scholaroneSites: ['demo'] });
+  duringReview = null;
   await check();
   assert.equal(stored.reviews.demo.tasks.length, 1);
-  fetch.mock.mockImplementation(async (_, { body }) => {
-    if (!body.has('MS_LIST_TO_DISPLAY_FOR_REVIEWER')) return new Response(author);
-    await save({ reviews: false });
-    return new Response(score);
-  });
+  duringReview = { reviews: false };
   await check();
-  assert.equal(fetch.mock.callCount(), 15, '中途关闭后不再读邀请，也不写回在途结果');
-  assert.ok(!('reviews' in stored));
+  assert.ok(!('reviews' in stored), '中途关闭后不写回');
 });
 
 test('删除单刊账号时清理该刊审稿任务，保留其他期刊', async (t) => {

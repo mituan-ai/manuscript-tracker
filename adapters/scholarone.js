@@ -199,21 +199,16 @@ export function sameSessionLogin(previous, page) {
 }
 
 // 用本站原会话读两个列表。只提交导航和会话字段，不回传页面上的文档、邀请响应或操作字段。
-async function readReviews(s, site, journal, page, role, owner) {
+async function readReviews(s, site, journal, page, role) {
   const { ctx } = s, url = s1Url(site), session = sessionOf(page);
   const warn = (reason) => ctx.log(prefixB(site, reason), 'warn');
   if (!role || role === page.roleId) return warn(B('没有审稿人入口', 'Reviewer link not found'));
-  const enabled = async () => {
-    const { settings, removedAccounts } = await chrome.storage.local.get(['settings', 'removedAccounts']);
-    return ctx.alive() && settings?.reviews === true && !removedAccounts?.[owner?.accountId] &&
-      (!ctx.settings.scholaroneSites.includes(site) || settings.scholaroneSites.includes(site));
-  };
   const tasks = [];
   let skipped = false;
   try {
     for (const queue of ['0', '2']) {
       await sleep(600);
-      if (!await enabled()) return;
+      if (!ctx.alive()) return;
       const tokens = page.pairs.filter(([k]) => ['PAGE_TOKEN', 'XIK_CUR_USER_ID', 'XIK_CNFID', 'CURRENT_PAGE', 'PAGE_LOADED_FLAG', 'NATURAL_TIMEOUT'].includes(k));
       page = await s.page(url, formWith(tokens, {
         XIK_TAGACT: '', NEXT_PAGE: REVIEWER, XIK_CUR_ROLE_ID: role, MS_LIST_TO_DISPLAY_FOR_REVIEWER: queue,
@@ -226,8 +221,9 @@ async function readReviews(s, site, journal, page, role, owner) {
       tasks.push(...page.review.tasks.map((task) => ({ ...task, journal, url })));
     }
     await serial(async () => {
-      if (!await enabled()) return;
-      const { reviews = {} } = await chrome.storage.local.get('reviews');
+      const { settings, reviews = {} } = await chrome.storage.local.get(['settings', 'reviews']);
+      if (!ctx.alive() || settings?.reviews !== true) return;
+      if (ctx.settings.scholaroneSites.includes(site) && !settings.scholaroneSites.includes(site)) return;
       await chrome.storage.local.set({ reviews: { ...reviews, [site]: { at: Date.now(), tasks } } });
     });
     if (skipped) await warn(B('部分审稿任务无法识别', 'Some review tasks could not be read'));
@@ -266,7 +262,7 @@ async function collect(ctx, s, site, venue, start, warnings, temporary = false) 
   }
   if (!temporary) {
     await saveTokens(ctx, site, { pairs: last.pairs, roleId: last.roleId || dash.roleId, login: owner });
-    if (ctx.settings.reviews) await readReviews(s, site, venue, last, last.reviewerRoleId || dash.reviewerRoleId || start.reviewerRoleId, owner);
+    if (ctx.settings.reviews) await readReviews(s, site, venue, last, last.reviewerRoleId || dash.reviewerRoleId || start.reviewerRoleId);
   }
 
   const seen = new Set();
