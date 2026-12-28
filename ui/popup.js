@@ -20,11 +20,11 @@ const $ = (s) => document.querySelector(s);
 const observeList = watchUnread($('#list'));
 let displayed;
 
-// 「觉得好用？」紧跟在「几篇进行中 · 几本期刊」后面，放不下时挪到统计下面一行
-const askBox = $('#ask'); // 统计行每次重画会把它摘下来，留住引用
+// 「觉得好用？」紧跟在「几篇进行中 · 几本期刊」后面，放不下时挪到统计下面一行。统计行只改文字，不重建节点
+const askBox = $('#ask');
 const renderAsk = mountAsk(askBox, {
-  inline: (box) => { const when = $('#summary .when'); if (!when) return null; when.before(box); return $('#summary > span'); },
-  below: (box) => $('#summary').after(box),
+  inline: (el) => { $('#sumWhen').before(el); return $('#sumCount'); },
+  below: (el) => $('#summary').after(el),
 });
 
 async function render() {
@@ -34,7 +34,7 @@ async function render() {
     $('#refresh').classList.remove('spin');
     $('#refresh').disabled = false;
     here('');
-    setHtml($('#summary'), '');
+    $('#summary').hidden = askBox.hidden = true;
     setHtml($('#alerts'), '');
     showReadError($('#list'));
     return;
@@ -58,14 +58,12 @@ async function render() {
   // 摘要只数进行中的：未读结果也列在下面，但不算进「几本期刊」
   const journals = groupByJournal(all.filter(isActive)).length;
   const checked = lastCheckedAt(s);
-  setHtml(
-    $('#summary'),
-    all.length
-    ? `<span>${L(`<b>${active}</b> 篇进行中${journals ? ` · ${journals} 本期刊` : ''}`, `<b>${active}</b> in progress${journals ? ` · ${journals} journal${journals === 1 ? '' : 's'}` : ''}`)}</span><span class="when">${running ? L('正在查询…', 'Checking…') : checked ? L(`${ago(checked)}查询`, `Checked ${ago(checked)}`) : ''}</span>`
-      : '',
-  );
-  if (!all.length) askBox.hidden = true;
-  else renderAsk(s.settings);
+  $('#summary').hidden = !all.length;
+  if (all.length) {
+    setHtml($('#sumCount'), L(`<b>${active}</b> 篇进行中${journals ? ` · ${journals} 本期刊` : ''}`, `<b>${active}</b> in progress${journals ? ` · ${journals} journal${journals === 1 ? '' : 's'}` : ''}`));
+    $('#sumWhen').textContent = running ? L('正在查询…', 'Checking…') : checked ? L(`${ago(checked)}查询`, `Checked ${ago(checked)}`) : '';
+    renderAsk(s.settings);
+  } else askBox.hidden = true;
 
   if (!all.length && s.storageErrors?.length) return setHtml($('#list'), '');
   if (!all.length) {

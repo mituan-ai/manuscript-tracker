@@ -105,6 +105,7 @@ test('恢复：设置逐项检查', () => {
   assert.deepEqual(cleanSettings({ notify: false, lang: 'fr', interval: 60, tcctConfids: [171, '171&x=1', -1], scholaroneSites: ['tii', 'bad site!'], pauseWhenActiveMinutes: 99999 }), { notify: false, interval: 60, tcctConfids: [171], scholaroneSites: ['tii'] });
   assert.deepEqual(cleanSettings({ ratePrompted: true, rate: { firstSuccessAt: 10, days: ['old'] } }), { ratePrompted: true });
   assert.deepEqual(cleanSettings({ ratePrompted: false }), {});
+  assert.deepEqual(cleanSettings({ ratedStore: true, starredGithub: true, ratePrompted: 'yes' }), { ratedStore: true, starredGithub: true });
 });
 
 test('旧记录迁移保留关联，普通稿件不带完整追踪链接和作者查询参数', async () => {

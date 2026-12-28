@@ -175,7 +175,9 @@ try {
     assert.equal(await popup.locator('.top #ask').count(), 0);
     assert.ok(await popup.isVisible('.top .product') && await popup.isVisible('#summary .when') && await tidy(popup, '.top', '#summary'));
     assert.ok(await popup.$eval('#ask', (el) => el.parentElement.id === 'summary' || (el.classList.contains('own-row') && el.previousElementSibling?.id === 'summary')));
-    // Edge 商店装的用 Edge 图标；点任一图标开页并收起，弹出小窗随之收起
+    assert.equal(await p.locator('#ask a.ask-go[data-ask="github"] svg.gst').count(), 1, 'GitHub 用自己的空心星');
+    assert.equal(await p.locator('#ask a.ask-go[data-ask="github"] .st').count(), 0);
+    // Edge 商店装的用 Edge 图标；点一个只藏一个（两页共用），两个都点过整句收起
     const panel = await ctx.newPage();
     await panel.addInitScript(() => {
       const manifest = chrome.runtime.getManifest();
@@ -184,17 +186,25 @@ try {
     await panel.goto(base + 'options.html');
     await panel.waitForSelector('#ask:not([hidden])');
     assert.deepEqual((await askLinks(panel))[0], [edgeReview, zh ? '去 Edge 商店好评' : 'Rate on Edge Add-ons', '', 'browsers/edge.svg']);
-    const [store] = await Promise.all([ctx.waitForEvent('page'), panel.click('#ask a.ask-go')]);
-    await waitUntil(() => store.url().startsWith(edgeReview) || store.url().startsWith('chrome-error://'), () => store.url());
-    await store.close();
-    assert.ok(await panel.isHidden('#ask'));
-    await waitUntil(async () => (await send('state')).settings.ratePrompted === true, () => '未记住已点过');
+    const clickOpen = async (selector, url) => {
+      const [tab] = await Promise.all([ctx.waitForEvent('page'), panel.click(selector)]);
+      await waitUntil(() => tab.url().startsWith(url) || tab.url().startsWith('chrome-error://'), () => tab.url());
+      await tab.close();
+    };
+    await clickOpen('#ask a.ask-go[data-ask="store"]', edgeReview);
+    assert.ok(await panel.isVisible('#ask') && await panel.isHidden('#ask [data-ask="store"]') && await panel.isVisible('#ask [data-ask="github"]'), '点商店只藏商店');
+    await waitUntil(async () => (await send('state')).settings.ratedStore === true, () => '未记住点过商店');
+    await popup.waitForSelector('#ask [data-ask="store"]', { state: 'hidden' });
+    assert.ok(await popup.isVisible('#ask [data-ask="github"]'));
+    await clickOpen('#ask a.ask-go[data-ask="github"]', project);
+    assert.ok(await panel.isHidden('#ask'), '两个都点过整句收起');
+    await waitUntil(async () => (await send('state')).settings.starredGithub === true, () => '未记住点过 GitHub');
     await popup.waitForSelector('#ask', { state: 'hidden' });
     await panel.reload();
     await panel.waitForSelector('.ms[data-key="mdpi:demo"]');
     assert.ok(await panel.isHidden('#ask'));
     const backup = await openBackup((await send('exportBackup', { password: 'sample-123' })).text, 'sample-123');
-    assert.ok(backup.settings.ratePrompted && !('rate' in backup));
+    assert.ok(backup.settings.ratedStore && backup.settings.starredGithub && !('rate' in backup));
     // 恢复后点 × 也一样收起
     await restore(['settings']);
     await panel.reload();
@@ -205,7 +215,7 @@ try {
     await Promise.all([panel.close(), popup.close()]);
     await restore(['items', 'settings']);
     await open('settings');
-    console.log('✓ 「觉得好用？请您…支持！」在稿件页筛选行和小窗统计行，放不下整块换行不藏字，顶栏不动；点图标或 × 两处一起收起并写入备份');
+    console.log('✓ 「觉得好用？请您…支持！」在稿件页筛选行和小窗统计行，放不下整块换行不藏字，顶栏不动；点一个藏一个，都点过或点 × 整句收起，两页共用并写入备份');
   }
   await scholarDiscovery({ ctx, sw, p, send, idle, waitUntil });
   await verification({ ctx, sw, send, waitUntil, idle });

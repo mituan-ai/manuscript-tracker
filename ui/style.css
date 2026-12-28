@@ -133,6 +133,8 @@ html[data-lang="zh"] .empty { font-style: normal; }
 .ask-go .gh { color: var(--text); }
 .ask-go .stars { display: inline-flex; }
 .ask-go .st { width: 8px; height: 8px; flex: none; }
+.ask-go .gst { width: 14px; height: 14px; flex: none; color: var(--muted); }
+.ask-go[hidden] { display: none; }
 .ask button.ask-x { width: 16px; height: 16px; padding: 0; border: 0; background: none; box-shadow: none; color: var(--faint); border-radius: 4px; }
 .ask button.ask-x svg { width: 10px; height: 10px; }
 .ask button.ask-x:hover { color: var(--text); background: var(--hover); }
