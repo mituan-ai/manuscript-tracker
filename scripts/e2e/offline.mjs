@@ -173,7 +173,10 @@ try {
     assert.deepEqual(await askLinks(popup), await askLinks(p));
     assert.equal(await popup.textContent('#ask'), sentence);
     assert.equal(await popup.locator('.top #ask').count(), 0);
-    assert.ok(await popup.isVisible('.top .product') && await popup.isVisible('#summary .when') && await tidy(popup, '.top', '#summary'));
+    assert.ok(await popup.isVisible('.top .product'), '小窗副标题不藏');
+    // 刚装好还没查过时「几分钟前查询」是空的，只看它没被藏
+    assert.ok(await popup.$eval('#sumWhen', (el) => getComputedStyle(el).display !== 'none'), '查询时间不藏');
+    assert.ok(await tidy(popup, '.top', '#summary'), '小窗标题栏和统计行不溢出');
     assert.ok(await popup.$eval('#ask', (el) => el.parentElement.id === 'summary' || (el.classList.contains('own-row') && el.previousElementSibling?.id === 'summary')));
     assert.equal(await p.locator('#ask a.ask-go[data-ask="github"] svg.gst').count(), 1, 'GitHub 用自己的空心星');
     assert.equal(await p.locator('#ask a.ask-go[data-ask="github"] .st').count(), 0);
