@@ -11,6 +11,21 @@ const FORM = 'https://authors.aps.org/Submissions/status/';
 
 const CODE = /^[A-Z]{1,3}\d{4,6}(?:[A-Z]{1,2}|R\d{1,2})?$/i;
 
+// APS 投稿 FAQ §1 的 AB12345 格式，首字母按公开校样和编辑部回函中的 Accession Code 核对。
+// https://journals.aps.org/prab/authors/submission-faq
+const JOURNALS = {
+  A: 'Physical Review A', B: 'Physical Review B', C: 'Physical Review C', D: 'Physical Review D', E: 'Physical Review E',
+  F: 'Physical Review Fluids', L: 'Physical Review Letters', M: 'Physical Review Materials', N: 'Physical Review Applied',
+  R: 'Reviews of Modern Physics', W: 'Physical Review Research', X: 'Physical Review X', Y: 'Physical Review Physics Education Research',
+};
+
+export function apsVenue(code, journal) {
+  if (journal) return journal;
+  // 转刊后可能在原稿号后追加字母，此时首字母指向原刊。
+  const prefix = /^([A-Z])[A-Z]\d{5}(?:R\d{1,2})?$/.exec(code)?.[1];
+  return JOURNALS[prefix] || 'APS Physical Review';
+}
+
 function apsEntry(line) {
   let code, author;
   if (/^https?:\/\//i.test(line)) {
@@ -92,7 +107,7 @@ export default {
       items.push({
         key: `aps:${code}`,
         platform: 'aps',
-        venue: p.journal || 'APS Physical Review',
+        venue: apsVenue(code, p.journal),
         manuscriptId: code,
         title: p.title || '',
         status: p.status || latest?.text || '',

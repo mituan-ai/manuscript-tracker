@@ -1,10 +1,26 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import './fake.mjs';
-import aps, { parseApsEntries, statusUrl } from '../adapters/aps.js';
+import aps, { apsVenue, parseApsEntries, statusUrl } from '../adapters/aps.js';
 import { cleanVault } from '../lib/backup.js';
 import { buildReport } from '../lib/report.js';
 import { saveTracking } from '../lib/tracking.js';
+
+test('APS 优先采用结果页刊名，缺失时按标准稿号首字母补刊名', () => {
+  assert.equal(apsVenue('LX12345', 'Physical Review Materials'), 'Physical Review Materials');
+  for (const [prefix, name] of Object.entries({
+    A: 'A', B: 'B', C: 'C', D: 'D', E: 'E', F: 'Fluids', L: 'Letters', M: 'Materials', N: 'Applied',
+    W: 'Research', X: 'X', Y: 'Physics Education Research',
+  })) assert.equal(apsVenue(prefix + 'T12345'), 'Physical Review ' + name);
+  assert.equal(apsVenue('RV12345'), 'Reviews of Modern Physics');
+  assert.equal(apsVenue('MK12345R1'), 'Physical Review Materials');
+});
+
+test('APS 未确认的首字母、非标准编号和可能转刊的字母后缀不猜刊名', () => {
+  for (const code of ['JK12345', 'M1234', 'MAT12345', 'LL12345A', 'BX12345MR'])
+    assert.equal(apsVenue(code), 'APS Physical Review', code);
+  assert.equal(apsVenue('LL12345A', 'Physical Review A'), 'Physical Review A');
+});
 
 test('APS 稿号允许字母、修改轮次后缀，支持姓在前和多种分隔符', () => {
   const cases = [
