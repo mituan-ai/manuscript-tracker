@@ -21,7 +21,8 @@ const noLog = () => {};
 test('Frontiers 作者阶段逐一归类，建议拒稿未出决定，未知阶段保留原文并走通用判定', () => {
   const groups = {
     submitted: ['submitted', 'initialValidation'], editor: ['editorialAssignment'],
-    reviewing: ['inIndependentReview', 'inInteractiveReview', 'inDiscussion', 'additionalReview'],
+    reviewing: ['inIndependentReview', 'inDiscussion', 'additionalReview'],
+    revision: ['inInteractiveReview'],
     deciding: ['reviewFinalized', 'rejectionRecommended', 'finalValidation'],
     accepted: ['accepted', 'inCopyEditing', 'copyEdited', 'copyApproved', 'inProduction', 'authorsProof',
       'authorsProofApproved', 'publishersProof', 'publishersProofApproved', 'published', 'deposited'],
