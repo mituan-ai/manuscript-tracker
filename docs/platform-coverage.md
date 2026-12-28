@@ -38,7 +38,7 @@
 | SPIE AuthorHub（测试中） | SPIE 期刊与会议 | 在 authorhub.spie.org 点扩展图标连接，可填写 SPIE 用户名和密码续登 | 🔶 真实账号核实登录、空列表、草稿行和两步密码续登，正式稿件仅离线验证（#167） |
 | AME（测试中） | Translational Lung Cancer Research 等（`*.amegroups.org`） | 在作者列表页点扩展图标，授权后打开其他刊的作者列表即可添加，记账号并续登 | 🔶 真实样本有空列表、草稿和登录页，正式稿、月日补年及自动续登仅离线验证（#201、#202） |
 | Tech Science Press IJS（测试中） | Computers, Materials & Continua（CMC）等 | 登录后在 ijs.tspsubmission.com 点扩展图标，授权后打开 [Submitted](https://ijs.tspsubmission.com/page/index.html#/v2/home/submitted) 自动连接，记账号并续登 | 🔶 侦察已核实登录、空列表、草稿及匿名响应。正式稿字段依前端代码推断，翻页、记账号和续登仅离线验证（#218） |
-| Scholastica（测试中） | 使用 Scholastica 的期刊 | 在 [Scholastica](https://app.scholasticahq.com/) 登录后点扩展图标授权。已授权时打开单篇稿件等页面自动连接，可记邮箱和密码续登 | 🔶 真实稿件列表样本只有空列表和草稿。已提交稿件字段仅从前端代码推断，未拿到单篇页和群投样本。群投和未知类型提示未读全，记账号和续登仅离线验证（#239） |
+| Scholastica（测试中） | 使用 Scholastica 的期刊 | 在 [Scholastica](https://app.scholasticahq.com/) 登录后点扩展图标授权。已授权时打开单篇稿件等页面自动连接，可记邮箱和密码续登 | 🔶 真实稿件列表样本只有空列表和草稿。已提交稿件字段仅从前端代码推断，未拿到单篇页和群投样本。群投和未知类型提示未读全。测试账号真机核实连接、空列表、草稿不计、记账号和过期后同源续登（#239） |
 | JCI / JCI Insight | The Journal of Clinical Investigation、JCI Insight | 在 www.the-jci.org 点扩展图标连接，可填写 JCI 用户名和密码续登 | 🔶 真实账号核实登录、空列表、草稿行和自动续登，正式稿件仅离线验证 |
 | Inderscience Submissions | Inderscience 期刊 | 在投稿网站点扩展图标连接 | 🔶 登录、空列表、草稿行、跳裸域后续登 Edge 实测；正式稿件仅离线 |
 | A&A NESTOR | Astronomy & Astrophysics | 在 nestor.aanda.org 点扩展图标连接 | ⚠️ 登录、续登、空看板和草稿行已核实；正式稿件按[作者指南](https://doc.nestor-edp.org/books/user-guide/page/what-is-the-status-of-my-article)模拟 |
