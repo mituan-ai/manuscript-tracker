@@ -215,6 +215,23 @@ try {
     await panel.click('#ask .ask-x');
     assert.ok(await panel.isHidden('#ask'));
     await waitUntil(async () => (await send('state')).settings.ratePrompted === true, () => '未记住点了 ×');
+    await open('settings');
+    assert.ok(!await p.isChecked('#reviews') && await popup.isHidden('#reviews'));
+    await p.hover('[aria-describedby=reviewsTip]');
+    assert.equal(await p.innerText('#reviewsTip'), zh ? '目前支持 ScholarOne 上的期刊' : 'ScholarOne journals for now');
+    await p.click('label:has(#reviews)');
+    await waitUntil(async () => (await send('state')).settings.reviews, () => '未开启审稿任务');
+    const url = 'https://mc.manuscriptcentral.com/demo';
+    await sw.evaluate((url) => chrome.storage.local.set({ reviews: { demo: { at: Date.now(), tasks: [
+      { journal: 'Long journal name '.repeat(6), id: 'EX-26-1234.R1', revision: true, due: new Date().setDate(new Date().getDate() - 2), invited: false, url },
+    ] } } }), url);
+    await popup.waitForSelector('#list + #reviews .overdue');
+    assert.equal(await popup.getAttribute('#reviews a', 'href'), url);
+    assert.ok((await popup.innerText('#reviews')).includes('EX-26-1234.R1 · ' + (zh ? '再审 · 逾期 2 天' : 'Re-review · 2 days overdue')));
+    assert.ok(await tidy(popup, '#reviews a') && await popup.isVisible('#list .ms'));
+    await p.click('label:has(#reviews)');
+    await popup.waitForSelector('#reviews', { state: 'hidden' });
+    assert.deepEqual(await sw.evaluate(() => chrome.storage.local.get('reviews')), {});
     await Promise.all([panel.close(), popup.close()]);
     await restore(['items', 'settings']);
     await open('settings');

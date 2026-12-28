@@ -1,12 +1,25 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { abbrOf, journalKey, groupByJournal, prepareItems, changedAt, problems, FILTERS, ENDED_FILTERS, FAMILIES, ACCOUNT_LABEL, accountName, showInPopup, familyOf, familyOfItem, familyById, familyOfPage, familyOfS1, PLATFORM_NAME, FAMILY_CHOICES, makeS1Clues, needsYou, ADD_GROUPS, ADD_GUIDES, storeOf, STORE_REVIEW } from '../lib/view.js';
+import { abbrOf, journalKey, groupByJournal, prepareItems, changedAt, problems, FILTERS, ENDED_FILTERS, FAMILIES, ACCOUNT_LABEL, accountName, showInPopup, reviewRows, familyOf, familyOfItem, familyById, familyOfPage, familyOfS1, PLATFORM_NAME, FAMILY_CHOICES, makeS1Clues, needsYou, ADD_GROUPS, ADD_GUIDES, storeOf, STORE_REVIEW } from '../lib/view.js';
 import { STAGES } from '../lib/normalize.js';
-import { setLang, L, B, loc, pair, mapB, prefixB } from '../lib/i18n.js';
+import { getLang, setLang, L, B, loc, pair, mapB, prefixB } from '../lib/i18n.js';
 import { problemHtml } from '../ui/common.js';
 
 const D = 86400000;
 const now = Date.now();
+
+test('审稿任务跨刊按本地截止日排序，今晚到期仍是 0 天，邀请放最后', (t) => {
+  const lang = getLang();
+  t.after(() => setLang(lang));
+  const task = (d, invited = false) => ({ due: +new Date(2027, 2, d), invited });
+  const sites = { a: { tasks: [task(12, true), task(16)] }, b: { tasks: [task(14), task(13)] } };
+  const rows = () => reviewRows(sites, +new Date(2027, 2, 14, 23, 59));
+  setLang('zh');
+  assert.deepEqual(rows().map((r) => r.label), ['逾期 1 天', '还剩 0 天', '还剩 2 天', '待接受']);
+  assert.deepEqual(rows().filter((r) => r.overdue).map((r) => r.due), [task(13).due]);
+  setLang('en');
+  assert.deepEqual(rows().map((r) => r.label), ['1 day overdue', '0 days left', '2 days left', 'Awaiting acceptance']);
+});
 
 test('最近变化仅使用最后一次非初始记录的网站日期，缺失时回退到本地变化时间', () => {
   const history = [{ at: 300, siteAt: 200 }, { at: 400, initial: true }];

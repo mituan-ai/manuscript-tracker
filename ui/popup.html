@@ -30,6 +30,12 @@
     #alerts .banner { padding: 10px 12px; }
     #alerts .banner .ico { width: 26px; height: 26px; }
     #list { display: grid; gap: 12px; padding: 10px 14px 6px; }
+    #reviews:empty { display: none; }
+    #reviews { margin: 4px 14px; padding: 8px 12px; font-size: 12.5px; }
+    #reviews a { display: flex; gap: 6px; padding: 3px 0; color: var(--text); overflow-wrap: anywhere; }
+    #reviews a:hover { background: var(--hover); text-decoration: none; }
+    #reviews .grow { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+    #reviews .overdue { color: var(--bad); }
     .journal > header h3 { font-size: 14.5px; }
     .journal .count { display: none; }
     .ms { cursor: pointer; }
@@ -67,6 +73,7 @@
   <div id="summary" hidden><span id="sumCount"></span><div class="ask" id="ask" hidden></div><span class="when" id="sumWhen"></span></div>
   <div id="alerts"></div>
   <main id="list"><div class="empty"><span data-l="zh">加载中…</span><span data-l="en">Loading…</span></div></main>
+  <section id="reviews" class="card"></section>
   <footer id="footer"></footer>
   <script type="module" src="popup.js"></script>
 </body>

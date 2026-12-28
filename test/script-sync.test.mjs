@@ -6,7 +6,11 @@ import ame from '../adapters/ame.js';
 import { closeWorker, openWorker } from '../lib/worker.js';
 import { EM_CLASSIC } from '../lib/em-login.js';
 import { LOGIN_PERMISSION } from '../lib/hosts.js';
-import { getCredential } from '../lib/vault.js';
+import { getCredential, setCredential } from '../lib/vault.js';
+import { s1Page } from '../lib/extract.js';
+import { buildReport, pageSummary } from '../lib/report.js';
+import { cleanSettings, openBackup } from '../lib/backup.js';
+import { toMarkdown } from '../ui/common.js';
 import rex from '../adapters/rex.js';
 
 // 直接调用后台事件监听器，监听器返回的 Promise 若被拒绝，在扩展里就会报 unhandledrejection。
@@ -47,6 +51,126 @@ test.beforeEach(() => {
   delete stored.platforms;
   stored.logs = [];
   stored['state:web'] = {};
+});
+
+const reviewPage = (queue, rows = '<tr><td data-label="NoResults" colspan="5">There are no submissions in this queue</td></tr>') =>
+  `<form><input name="XIK_CUR_USER_ID" value="session"><input name="XIK_CUR_ROLE_ID" value="reviewer">
+  <input name="CURRENT_PAGE" value="REVIEWER_VIEW_MANUSCRIPTS"><input name="XIK_TAGACT" value="accept">
+  <input name="XIK_DOCUMENT_TASK_ID" value="private"><input name="INVITATION_RESPONSE_SENT" value="Y">
+  <input name="MS_LIST_TO_DISPLAY_FOR_REVIEWER" value="${queue}"><input name="PAGE_TOKEN" value="next">
+  <table id="reviewerDashboardQueue"><thead><tr><th>Action</th><th>Due Date</th><th>Type</th><th>ID/Title</th><th>Status</th></tr></thead>
+  <tbody id="queueTableTBody">${rows}</tbody></table></form>`;
+const reviewRow = (id, due, type = '') => `<tr><td><a href="/private-review">Private action</a></td><td data-label="Due Date">${due}</td>
+  <td>${type}</td><td data-label="ID/Title"><b>${id}</b><br>Secret title</td><td></td></tr>`;
+const doc = (html) => parseHTML('<html><body>' + html + '</body></html>').document;
+
+test('ScholarOne 审稿队列只认明确的空行，按稿号或类型识别再审，跳过无法确认的行', () => {
+  assert.deepEqual(s1Page(doc(reviewPage(0))).review.tasks, []);
+  assert.ok(!s1Page(doc(reviewPage(0, ''))).review);
+  assert.deepEqual(s1Page(doc(reviewPage(0, reviewRow('ABC-456', '12/11/2026')))).review, { queue: '0', tasks: [], skipped: true });
+  const { tasks, skipped } = s1Page(doc(reviewPage(0, reviewRow('ABC-123', '03-Mar-2027', 'Major Revision') +
+    reviewRow('Title', '04-Mar-2027') + reviewRow('ABC-456', 'unknown')))).review;
+  assert.ok(skipped);
+  assert.deepEqual(tasks, [{ id: 'ABC-123', revision: true, due: +new Date(2027, 2, 3), invited: false }]);
+});
+
+test('ScholarOne 审稿开关隔离请求、令牌、存储与外发，审稿失败不影响下一轮作者查询', async (t) => {
+  const url = 'https://mc.manuscriptcentral.com/demo';
+  const sender = { id: 'test', url: chrome.runtime.getURL('ui/options.html') };
+  const send = (type, args) => new Promise(resolve => events.message({ type: 'ui:' + type, ...args }, sender, resolve));
+  const save = async (patch) => assert.ok((await send('saveSettings', { patch })).ok);
+  const state = () => stored['state:scholarone'];
+  stored['state:scholarone'] = { tokens: { demo: { pairs: [], roleId: 'author' } } };
+  const author = `<a class="brand">Journal</a><a href="javascript:setDataAndNextPage('XIK_CUR_ROLE_ID','author','AUTHOR_VIEW_MANUSCRIPTS')">Author</a>
+    <a href="javascript:setDataAndNextPage('XIK_CUR_ROLE_ID', 'reviewer', 'REVIEWER_VIEW_MANUSCRIPTS');">Review</a>
+    <form><input name="XIK_CUR_USER_ID" value="session"><input name="PAGE_TOKEN" value="author-page">
+    <table id="authorDashboardQueue"><tr><td data-label="id">OWN-1</td></tr></table></form>`;
+  const score = reviewPage(0, reviewRow('EX-26-1234.R1', '05-Mar-2027'));
+  let invitations = reviewPage(2, reviewRow('EX-26-1235', ''));
+  let duringReview;
+  const requests = [], notices = [];
+  chrome.runtime.getContexts = async () => [{}];
+  chrome.notifications.create = (...args) => notices.push(args);
+  chrome.alarms.getAll = async () => [];
+  chrome.storage.session = { get: async () => ({}), remove() {} };
+  chrome.storage.local.remove = async (key) => delete stored[key];
+  t.after(() => {
+    delete chrome.runtime.getContexts; delete chrome.notifications.create; delete chrome.alarms.getAll;
+    delete chrome.storage.local.remove; delete chrome.storage.session;
+    for (const key of ['state:scholarone', 'items', 'reviews']) delete stored[key];
+  });
+  t.mock.method(chrome.runtime, 'sendMessage', async (m) => ({ ok: true, data: s1Page(doc(m.html), m.url) }));
+  t.mock.method(globalThis, 'setTimeout', (fn) => setImmediate(fn));
+  const fetch = t.mock.method(globalThis, 'fetch', async (target, { body }) => {
+    const q = body.get('MS_LIST_TO_DISPLAY_FOR_REVIEWER');
+    requests.push([target, body.get('NEXT_PAGE'), body.get('XIK_CUR_ROLE_ID'), q, body.get('XIK_TAGACT'), body.get('PAGE_TOKEN')]);
+    if (q === '0' && duringReview) await save(duringReview);
+    if (q === '2' && invitations instanceof Error) throw invitations;
+    return new Response(q === '0' ? score : q === '2' ? invitations : author);
+  });
+  const check = () => tracker.runPlatform('scholarone');
+  await check();
+  assert.deepEqual(requests.splice(0), [[url, 'AUTHOR_VIEW_MANUSCRIPTS', 'author', null, '', null]]);
+  assert.equal(stored.reviews, undefined);
+  await save({ reviews: true, scholaroneSites: ['demo'], push: { on: true, key: 'SCTtest' }, phones: { bark: { on: true, key: 'test' } } });
+  await check();
+  const expected = [[url, 'AUTHOR_VIEW_MANUSCRIPTS', 'author', null, '', 'author-page'],
+    [url, 'REVIEWER_VIEW_MANUSCRIPTS', 'reviewer', '0', '', 'author-page'],
+    [url, 'REVIEWER_VIEW_MANUSCRIPTS', 'reviewer', '2', '', 'next']];
+  assert.deepEqual(requests.splice(0), expected);
+  assert.equal(state().tokens.demo.roleId, 'author');
+  assert.deepEqual(stored.reviews.demo.tasks, [
+    { id: 'EX-26-1234.R1', journal: 'Journal', url, revision: true, due: +new Date(2027, 2, 5), invited: false },
+    { id: 'EX-26-1235', journal: 'Journal', url, revision: false, due: null, invited: true },
+  ]);
+  const manual = await new Promise(resolve => events.message({ type: 'tracker:s1tokens', roleId: 'author',
+    pairs: s1Page(doc(score)).pairs }, { tab: { id: 6 }, url }, resolve));
+  assert.deepEqual(manual, { ok: false });
+  invitations = '<title>EX-26-1235</title><form></form>';
+  await check();
+  assert.deepEqual(requests, expected);
+  assert.equal(stored.platforms.scholarone.status, 'ok');
+  assert.equal(stored.platforms.scholarone.count, 1);
+  assert.deepEqual(notices, []);
+  assert.equal(fetch.mock.callCount(), 7, '只有三轮作者请求和两轮审稿列表，无微信或手机推送');
+  for (const call of fetch.mock.calls) assert.doesNotMatch(String(call.arguments[1].body), /DOCUMENT_TASK|INVITATION_RESPONSE|accept/);
+  assert.equal(stored.logs.filter((l) => l.level === 'warn' && l.msg.includes('demo')).length, 1);
+  invitations = new Error('EX-26-1235');
+  await check();
+  assert.equal(stored.platforms.scholarone.status, 'ok');
+  assert.equal(stored.logs.filter((l) => l.level === 'warn').length, 2);
+  assert.equal(stored.reviews.demo.tasks.length, 2, '读失败保留上次完整列表');
+  assert.deepEqual(Object.keys(stored.items), ['scholarone:demo:OWN-1']);
+  const report = await buildReport({ ...stored, adapters: [{ id: 'scholarone' }] }, [pageSummary(doc(score), url)]);
+  const backup = await openBackup((await send('exportBackup', { password: 'test-only' })).text, 'test-only');
+  assert.equal(cleanSettings(backup.settings).reviews, true);
+  assert.equal(report.settings.reviews, true);
+  assert.match(report.pages[0].outline, /tbody\s+tr\s+td\s+a\s+td/);
+  assert.doesNotMatch(JSON.stringify([stored.logs, report, backup, toMarkdown(stored.items)]), /EX-26|Secret title|Private action|private-review/);
+  invitations = reviewPage(2);
+  duringReview = { scholaroneSites: [] };
+  await check();
+  assert.ok(!stored.reviews?.demo, '中途删除手填站点后不写回');
+  await save({ scholaroneSites: ['demo'] });
+  duringReview = null;
+  await check();
+  assert.equal(stored.reviews.demo.tasks.length, 1);
+  duringReview = { reviews: false };
+  await check();
+  assert.ok(!('reviews' in stored), '中途关闭后不写回');
+});
+
+test('删除单刊账号时清理该刊审稿任务，保留其他期刊', async (t) => {
+  stored['state:scholarone'] = { connected: true };
+  await manualLogin(t, 'scholarone', 'https://mc.manuscriptcentral.com/demo');
+  t.after(() => { for (const key of ['reviews', 'removedAccounts', 'items', 'removedItems']) delete stored[key]; });
+  await setCredential('scholarone:demo', 'demo', 'offline', 'manual');
+  stored.reviews = { demo: { tasks: [] }, other: { tasks: [] } };
+  const sender = { id: 'test', url: chrome.runtime.getURL('ui/options.html') };
+  const result = await new Promise(resolve => events.message({ type: 'ui:deleteCred', id: 'scholarone:demo' }, sender, resolve));
+  await tracker.enqueue('web');
+  assert.ok(result.ok);
+  assert.deepEqual(Object.keys(stored.reviews), ['other']);
 });
 
 test('查询频率：启动替换旧周期闹钟，切档只在周期变化时重设，丢失时补建', async (t) => {
