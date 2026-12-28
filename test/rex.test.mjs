@@ -336,6 +336,20 @@ test('ReX 使用顶层 id 和归档编号，只取当前状态，排除有编号
   assert.deepEqual(r.warnings, []);
 });
 
+test('ReX 待验证归属的导入稿不算已投稿，完成提交后正常显示', async () => {
+  const hits = [
+    card('DEMO-1', 'Import Unverified'),
+    card('DEMO-2', 'Rejected', { workflowState: 'Import Unverified', dateSubmitted: '2026-01-01' }),
+  ];
+  const pending = await run([{ hits }]);
+  assert.deepEqual(pending.items, []);
+  assert.deepEqual(pending.journals, []);
+  assert.deepEqual(pending.warnings, []);
+  assert.match(pending.summary, /drafts=2/);
+  const submitted = await run([{ hits: [card('DEMO-1', 'Import Unverified', { workflowState: 'Submitted' })] }]);
+  assert.equal(submitted.visible[0].stage, 'submitted');
+});
+
 test('ReX 缺标识或无法确认已提交时告警，日志不带题目、人名和编号', async () => {
   const hits = [
     card(null, 'Under Review', { name: 'Secret title', submittedBy: 'Secret author', substate: 'In Review' }),

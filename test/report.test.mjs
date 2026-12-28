@@ -61,6 +61,19 @@ test('完整报告：平台错误、日志（含调用栈）、稿件状态记�
   assert.equal(r.schedule[0].name, 'tick');
 });
 
+test('Elsevier 诊断只保留三项审稿人数，含数字字符串和带加号的下限', async () => {
+  globalThis.chrome = { runtime: { getManifest: () => ({ version: '1' }) }, storage: { local: { get: async () => ({}) } } };
+  const item = (reviewSummary) => ({ platform: 'elsevier', status: 'Under Review', extra: { reviewSummary } });
+  const counts = { ReviewsCompleted: 0, ReviewInvitationsAccepted: 2, ReviewInvitationsSent: '2+' };
+  const items = {
+    a: item({ ...counts, other: '3+' }),
+    b: item({ ReviewsCompleted: '0', ReviewInvitationsAccepted: '12+', ReviewInvitationsSent: '2+ private' }),
+    c: item({ ReviewsCompleted: 'name@example.org', ReviewInvitationsAccepted: ['2+'], ReviewInvitationsSent: '2++' }),
+  };
+  const report = await buildReport({ settings: {}, adapters: [], platforms: {}, items });
+  assert.deepEqual(report.manuscripts.map((m) => m.review), [counts, { ReviewsCompleted: '0', ReviewInvitationsAccepted: '12+' }, {}]);
+});
+
 test('只有查询成功且零篇才标 empty，弹窗页面的表格行数不代表稿件数', async () => {
   globalThis.chrome = { runtime: { getManifest: () => ({ version: '9.9' }) }, storage: { local: { get: async () => ({}) } } };
   const platforms = { scholarone: { status: 'ok', count: 0 }, mdpi: { status: 'ok', count: 2 }, aps: { status: 'error', count: 0 } };
