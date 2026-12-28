@@ -41,6 +41,9 @@
     .filters [data-filter].on::after { transform: scaleX(1); }
     .filters [data-filter="revision"].has b { color: var(--warn); }
     .filters .search { position: relative; margin-left: auto; align-self: center; flex: 0 1 300px; }
+    .filters .ask { margin-left: auto; align-self: center; }
+    .filters .ask + .search { margin-left: 16px; }
+    #dash > .ask.own-row { display: flex; justify-content: flex-end; padding: 8px 2px 0; }
     .filters .search[hidden] { display: none; }
     #endedFilters { display: flex; gap: 4px; padding: 12px 2px 0; }
     #endedFilters button[aria-pressed="true"] { background: var(--pri-bg); border-color: var(--pri-line); color: var(--accent-text); font-weight: 600; }
@@ -314,12 +317,12 @@
     @media (max-width: 719px) {
       .bar .wrap { row-gap: 5px; }
       .bar .wrap::after { content: ""; order: 2; flex-basis: 100%; }
-      .bar .tabs, .bar .ask { margin-left: 0; order: 3; }
+      .bar .tabs { margin-left: 0; order: 3; }
     }
     @media (min-width: 720px) and (max-width: 849px) {
       html[data-lang="en"] .bar .wrap { row-gap: 5px; }
       html[data-lang="en"] .bar .wrap::after { content: ""; order: 2; flex-basis: 100%; }
-      html[data-lang="en"] .bar :is(.tabs, .ask) { margin-left: 0; order: 3; }
+      html[data-lang="en"] .bar .tabs { margin-left: 0; order: 3; }
     }
     @media (max-width: 680px) {
       #checked { display: none; }
@@ -385,7 +388,6 @@
       <button type="button" data-tab="accounts"><span data-l="zh">账号</span><span data-l="en">Accounts</span><span class="dot" id="acctDot" hidden></span></button>
       <button type="button" data-tab="settings"><span data-l="zh">设置</span><span data-l="en">Settings</span></button>
     </nav>
-    <div class="ask" id="ask" hidden></div>
     <span class="grow"></span>
     <span id="checked"></span>
     <button class="primary" id="refreshAll"></button>
@@ -414,6 +416,7 @@
     <div id="dash" role="group" aria-label="筛选稿件" data-en-aria-label="Filter manuscripts">
       <div class="filters">
         <span id="filterBtns" style="display:contents"></span>
+        <div class="ask" id="ask" hidden></div>
         <label class="search" id="searchBox" hidden><span id="searchIcon"></span><input type="search" id="search" placeholder="搜索期刊、稿件号或标题" aria-label="搜索稿件" data-en-placeholder="Search journals, IDs or titles" data-en-aria-label="Search manuscripts"></label>
       </div>
       <div id="endedFilters" role="group" aria-label="已结束" data-en-aria-label="Ended" hidden></div>

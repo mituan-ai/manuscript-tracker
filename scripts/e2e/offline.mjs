@@ -124,50 +124,57 @@ try {
     const zh = await p.locator('html').getAttribute('data-lang') === 'zh';
     const chromeReview = 'https://chromewebstore.google.com/detail/cgegoafnapldoacegnnapjbhpfnmjijo/reviews';
     const edgeReview = 'https://microsoftedge.microsoft.com/addons/detail/hkljgniplahnifceaoaehfkefbcilmpd';
+    const sentence = zh ? '觉得好用？请您支持！' : 'Like it? Pleasesupport us!';
     assert.equal(await github.innerText(), 'GitHub');
-    // 顶栏「设置」右边：觉得好用？加商店五星、GitHub Star 两个只有图标的链接，开发版也显示
+    const before = await sw.evaluate(async () => {
+      const saved = await chrome.storage.local.get(['items', 'settings']);
+      const key = 'mdpi:demo';
+      await chrome.storage.local.set({ items: { [key]: { key, platform: 'mdpi', venue: 'Demo', manuscriptId: 'DEMO', status: 'Under Review' } } });
+      return saved;
+    });
+    const restore = (keys) => sw.evaluate(async ([saved, keys]) => {
+      await chrome.storage.local.remove(keys.filter((k) => !(k in saved)));
+      await chrome.storage.local.set(Object.fromEntries(keys.filter((k) => k in saved).map((k) => [k, saved[k]])));
+    }, [before, keys]);
+    // 「觉得好用？请您 [商店五星] [GitHub Star] 支持！」：稿件页在筛选页签那行右侧，开发版也显示，顶栏不动
     const askLinks = (page) => page.$$eval('#ask a.ask-go', (as) => as.map((a) => [a.getAttribute('href'), a.title, a.innerText.trim(), a.querySelector('img')?.getAttribute('src') || '']));
     const sameRow = async (page, a, b) => {
-      const [x, y] = await Promise.all([a, b].map((sel) => page.locator(sel).boundingBox()));
-      return Math.abs(x.y + x.height / 2 - (y.y + y.height / 2)) < 6;
+      const [x, y] = await Promise.all([a, b].map((sel) => page.locator(sel).first().boundingBox()));
+      return Math.abs(x.y + x.height / 2 - (y.y + y.height / 2)) < 8;
     };
-    const tidy = (page, bar) => page.$eval(bar, (el) => el.scrollWidth <= el.clientWidth);
+    const tidy = (page, ...bars) => page.evaluate((bars) => bars.every((bar) => [...document.querySelectorAll(bar)].every((el) => el.scrollWidth <= el.clientWidth)), bars);
+    await open('manuscripts');
     await p.waitForSelector('#ask:not([hidden])');
     assert.deepEqual(await askLinks(p), [
       [chromeReview, zh ? '去 Chrome 商店好评' : 'Rate on the Chrome Web Store', '', 'browsers/chrome.svg'],
       [project, zh ? 'GitHub 点 Star' : 'Star on GitHub', '', ''],
     ]);
+    assert.equal(await p.textContent('#ask'), sentence);
     assert.equal(await p.locator('#ask .stars .st').count(), 5);
-    assert.ok(await p.isVisible('#ask .ask-q') && await sameRow(p, '#tabs', '#ask') && await tidy(p, '.bar .wrap'));
-    const [tabsBox, askBox] = await Promise.all(['#tabs', '#ask'].map((sel) => p.locator(sel).boundingBox()));
-    assert.ok(askBox.x >= tabsBox.x + tabsBox.width, '紧跟在页签右边');
-    // 宽屏先收起「几分钟前查询过」（悬停「立即查询」可见）；放不下时藏文字只留图标，页签和按钮不被挤乱
-    const platformsBefore = await sw.evaluate(async () => {
-      const { platforms } = await chrome.storage.local.get('platforms');
-      await chrome.storage.local.set({ platforms: { ...platforms, 'e2e-checked': { lastRunAt: Date.now() - 120000 } } });
-      return platforms;
-    });
-    await waitUntil(async () => (await p.textContent('#checked')).length > 0, () => '没显示查询时间');
-    await waitUntil(() => p.$eval('#checked', (el) => el.classList.contains('shed')), () => '查询时间没让位');
-    assert.equal(await p.getAttribute('#refreshAll', 'title'), await p.textContent('#checked'));
+    assert.equal(await p.locator('.bar #ask').count(), 0, '不在顶栏');
+    assert.ok(await p.$eval('#ask', (el) => el.parentElement.classList.contains('filters')) && await sameRow(p, '#filterBtns button', '#ask'));
+    assert.ok(await p.$eval('#checked', (el) => getComputedStyle(el).display !== 'none') && await tidy(p, '.bar .wrap', '.filters'));
+    // 放不下时整块挪到页签下面一行，文字不藏
     for (const width of [800, 560, 360]) {
       await p.setViewportSize({ width, height: 720 });
-      await waitUntil(async () => await tidy(p, '.bar .wrap') && (width === 360 || await sameRow(p, '#tabs', '#ask')), () => `顶栏 ${width}px 被挤乱`);
+      await waitUntil(() => tidy(p, '.bar .wrap', '.filters'), () => `${width}px 被挤乱`);
+      assert.equal(await p.textContent('#ask'), sentence);
       assert.equal(await p.locator('#ask a.ask-go:visible').count(), 2);
-      assert.ok(await p.isVisible('#refreshAll') && (await p.locator('#tabs').boundingBox()).height < 50, `${width}px 页签一行`);
+      const own = await p.$eval('#ask', (el) => el.classList.contains('own-row'));
+      assert.ok(own ? await p.$eval('#ask', (el) => el.parentElement.id === 'dash') : await sameRow(p, '#filterBtns button', '#ask'), `${width}px`);
     }
-    // 中文 360px 和页签同一行时只留图标；英文页签太宽，图标另起一行
-    if (zh) assert.ok(await p.isHidden('#ask .ask-q') && await sameRow(p, '#tabs', '#ask'), '360px 只留图标');
+    assert.ok(await p.$eval('#ask', (el) => el.classList.contains('own-row')), '360px 单独一行');
     await p.setViewportSize({ width: 1280, height: 720 });
-    await waitUntil(() => p.isVisible('#ask .ask-q'), () => '宽屏恢复文字');
-    // 弹出小窗同一个组件，刷新和「追踪面板」不被挤掉
+    await waitUntil(() => p.$eval('#ask', (el) => el.parentElement.classList.contains('filters')), () => '宽屏放回页签行');
+    // 弹出小窗：放在统计那行，放不下时在统计下面一行；标题栏不动
     const popup = await ctx.newPage();
     await popup.goto(base + 'popup.html');
     await popup.waitForSelector('#ask:not([hidden])');
     assert.deepEqual(await askLinks(popup), await askLinks(p));
-    assert.ok(await sameRow(popup, '#ask', '#panel') && await sameRow(popup, '#ask', '#refresh') && await tidy(popup, '.top'));
-    assert.ok(await popup.isVisible('#panel') && await popup.isVisible('#refresh'));
-    const before = await sw.evaluate(() => chrome.storage.local.get('settings'));
+    assert.equal(await popup.textContent('#ask'), sentence);
+    assert.equal(await popup.locator('.top #ask').count(), 0);
+    assert.ok(await popup.isVisible('.top .product') && await popup.isVisible('#summary .when') && await tidy(popup, '.top', '#summary'));
+    assert.ok(await popup.$eval('#ask', (el) => el.parentElement.id === 'summary' || (el.classList.contains('own-row') && el.previousElementSibling?.id === 'summary')));
     // Edge 商店装的用 Edge 图标；点任一图标开页并收起，弹出小窗随之收起
     const panel = await ctx.newPage();
     await panel.addInitScript(() => {
@@ -180,27 +187,25 @@ try {
     const [store] = await Promise.all([ctx.waitForEvent('page'), panel.click('#ask a.ask-go')]);
     await waitUntil(() => store.url().startsWith(edgeReview) || store.url().startsWith('chrome-error://'), () => store.url());
     await store.close();
-    assert.ok(await panel.isHidden('#ask') && !(await panel.$eval('#checked', (el) => el.classList.contains('shed'))), '收起后查询时间放回来');
+    assert.ok(await panel.isHidden('#ask'));
     await waitUntil(async () => (await send('state')).settings.ratePrompted === true, () => '未记住已点过');
     await popup.waitForSelector('#ask', { state: 'hidden' });
     await panel.reload();
-    await panel.waitForSelector('#tabs button.on');
+    await panel.waitForSelector('.ms[data-key="mdpi:demo"]');
     assert.ok(await panel.isHidden('#ask'));
     const backup = await openBackup((await send('exportBackup', { password: 'sample-123' })).text, 'sample-123');
     assert.ok(backup.settings.ratePrompted && !('rate' in backup));
     // 恢复后点 × 也一样收起
-    await sw.evaluate((saved) => saved.settings ? chrome.storage.local.set(saved) : chrome.storage.local.remove('settings'), before);
+    await restore(['settings']);
     await panel.reload();
     await panel.waitForSelector('#ask:not([hidden])');
     await panel.click('#ask .ask-x');
     assert.ok(await panel.isHidden('#ask'));
     await waitUntil(async () => (await send('state')).settings.ratePrompted === true, () => '未记住点了 ×');
     await Promise.all([panel.close(), popup.close()]);
-    await sw.evaluate((platforms) => platforms ? chrome.storage.local.set({ platforms }) : chrome.storage.local.remove('platforms'), platformsBefore);
-    await sw.evaluate((saved) => saved.settings ? chrome.storage.local.set(saved) : chrome.storage.local.remove('settings'), before);
+    await restore(['items', 'settings']);
     await open('settings');
-    await p.waitForSelector('#ask:not([hidden])');
-    console.log('✓ 顶栏和弹出小窗的「觉得好用？」两个图标按商店链接，窄屏只留图标不挤乱，点图标或 × 两处一起收起并写入备份');
+    console.log('✓ 「觉得好用？请您…支持！」在稿件页筛选行和小窗统计行，放不下整块换行不藏字，顶栏不动；点图标或 × 两处一起收起并写入备份');
   }
   await scholarDiscovery({ ctx, sw, p, send, idle, waitUntil });
   await verification({ ctx, sw, send, waitUntil, idle });
@@ -2702,7 +2707,7 @@ try {
     await open('welcome');
     await p.waitForSelector('#installed');
     assert.equal(await p.innerText('#footer ' + projectLink), 'GitHub');
-    assert.ok(await p.isVisible('#ask'));
+    assert.ok(await p.isHidden('#ask'), '还没有稿件时不出现');
     const logos = await p.locator('#picks button').evaluateAll((els) => els.map((el) => ({
       name: el.querySelector('use').getAttribute('href'), height: el.offsetHeight,
     })));

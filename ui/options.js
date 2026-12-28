@@ -105,7 +105,6 @@ function renderBar() {
   const checked = lastCheckedAt(state);
   $('#checked').textContent = running ? L('正在查询…', 'Checking…') : checked ? L(`${ago(checked)}查询过`, `Checked ${ago(checked)}`) : '';
   const btn = $('#refreshAll');
-  btn.title = $('#checked').textContent;
   btn.classList.toggle('spin', running);
   btn.disabled = running;
   $('#acctDot').hidden = !problems(state).some((p) => p.level === 'action');
@@ -235,8 +234,11 @@ function unlinkButton(it) {
 }
 
 const observeList = watchUnread($('#journals'));
-// 顶栏放不下时先收起「几分钟前查询过」（悬停「立即查询」仍可见），再藏「觉得好用？」文字，最后藏「投稿追踪」
-const renderAsk = mountAsk($('#ask'), [$('#checked'), $('#ask'), $('.bar .product')]);
+// 「觉得好用？」在筛选页签那行右侧，放不下时挪到页签下面一行
+const renderAsk = mountAsk($('#ask'), {
+  inline: (box) => { $('#dash .filters').insertBefore(box, $('#searchBox')); return $('#filterBtns button'); },
+  below: (box) => $('#dash').insertBefore(box, $('#endedFilters')),
+});
 
 function hideManuscripts() {
   $('#dash').hidden = $('#onboard').hidden = true;
@@ -259,6 +261,7 @@ function renderManuscripts() {
     return;
   }
   renderFilters(all);
+  renderAsk(state.settings);
 
   const q = $('#search').value.trim().toLowerCase();
   const items = q
@@ -1448,7 +1451,6 @@ async function render(fetch = true) {
     return;
   }
   renderBar();
-  renderAsk(state.settings);
   if (!$('#view-manuscripts').hidden) renderManuscripts();
   renderAccounts();
   if (!$('#view-settings').hidden) renderSettings();

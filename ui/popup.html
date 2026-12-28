@@ -22,6 +22,9 @@
     #summary { display: flex; align-items: baseline; gap: 8px; padding: 12px 16px 2px; font-size: 13px; color: var(--muted); }
     #summary b { color: var(--text); font: 600 17px/1 var(--serif); }
     #summary .when { margin-left: auto; font-size: 12px; color: var(--faint); }
+    #summary > span { white-space: nowrap; }
+    #summary .ask { align-self: center; }
+    .ask.own-row { display: flex; padding: 2px 16px 0; }
     #alerts { display: grid; gap: 8px; padding: 10px 14px 0; }
     #alerts:empty { display: none; }
     #alerts .banner { padding: 10px 12px; }
@@ -56,13 +59,13 @@
 <body>
   <header class="top">
     <a class="brand" id="home" target="_blank" title="mituan 投稿追踪官网" data-en-title="mituan Manuscript Tracker website"><img src="logo.svg" alt=""><span class="wordmark">mituan</span><span class="product"><span data-l="zh">投稿追踪</span><span data-l="en">Manuscript Tracker</span></span></a>
-    <div class="ask" id="ask" hidden></div>
     <span class="grow"></span>
     <button class="icon ghost" id="refresh" title="立即查询全部稿件" aria-label="立即查询" data-en-title="Check all manuscripts now" data-en-aria-label="Check now"></button>
     <button class="primary sm" id="panel" title="全部稿件、账号与设置" data-en-title="All manuscripts, accounts and settings"></button>
   </header>
   <div id="here"></div>
   <div id="summary"></div>
+  <div class="ask" id="ask" hidden></div>
   <div id="alerts"></div>
   <main id="list"><div class="empty"><span data-l="zh">加载中…</span><span data-l="en">Loading…</span></div></main>
   <footer id="footer"></footer>

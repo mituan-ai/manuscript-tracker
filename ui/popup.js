@@ -20,8 +20,12 @@ const $ = (s) => document.querySelector(s);
 const observeList = watchUnread($('#list'));
 let displayed;
 
-// 小窗放不下时先藏「觉得好用？」文字，再藏「投稿追踪」，刷新和「追踪面板」不动
-const renderAsk = mountAsk($('#ask'), [$('#ask'), $('.top .product')]);
+// 「觉得好用？」紧跟在「几篇进行中 · 几本期刊」后面，放不下时挪到统计下面一行
+const askBox = $('#ask'); // 统计行每次重画会把它摘下来，留住引用
+const renderAsk = mountAsk(askBox, {
+  inline: (box) => { const when = $('#summary .when'); if (!when) return null; when.before(box); return $('#summary > span'); },
+  below: (box) => $('#summary').after(box),
+});
 
 async function render() {
   const s = await send('ui:state');
@@ -35,7 +39,6 @@ async function render() {
     showReadError($('#list'));
     return;
   }
-  renderAsk(s.settings);
   const running = s.running.length > 0;
   $('#refresh').classList.toggle('spin', running);
   $('#refresh').disabled = running;
@@ -61,6 +64,8 @@ async function render() {
     ? `<span>${L(`<b>${active}</b> 篇进行中${journals ? ` · ${journals} 本期刊` : ''}`, `<b>${active}</b> in progress${journals ? ` · ${journals} journal${journals === 1 ? '' : 's'}` : ''}`)}</span><span class="when">${running ? L('正在查询…', 'Checking…') : checked ? L(`${ago(checked)}查询`, `Checked ${ago(checked)}`) : ''}</span>`
       : '',
   );
+  if (!all.length) askBox.hidden = true;
+  else renderAsk(s.settings);
 
   if (!all.length && s.storageErrors?.length) return setHtml($('#list'), '');
   if (!all.length) {

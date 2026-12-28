@@ -122,10 +122,11 @@ h3 { margin: 0; font-size: 15.5px; }
 html[data-lang="zh"] .empty { font-style: normal; }
 
 /* ───── 控件 ───── */
-/* 顶栏「觉得好用？」：商店五星、GitHub Star 两个小图标和收起的 ×（ui/rate.js） */
+/* 「觉得好用？请您 [商店五星] [GitHub Star] 支持！ ×」（ui/rate.js） */
 .ask { display: inline-flex; align-items: center; gap: 0; flex: none; font-size: 12.5px; color: var(--muted); white-space: nowrap; }
-.ask[hidden], .ask.compact .ask-q, .shed { display: none !important; }
-.ask-q { margin-right: 3px; }
+.ask[hidden] { display: none !important; }
+.ask-q:first-child { margin-right: 2px; }
+.ask-go + .ask-q { margin: 0 2px; }
 .ask-go { display: inline-flex; align-items: center; gap: 2px; padding: 4px 3px; border-radius: 6px; color: var(--star); text-decoration: none !important; }
 .ask-go:hover { background: var(--hover); }
 .ask-go img, .ask-go .gh { width: 14px; height: 14px; flex: none; display: block; }

@@ -5,18 +5,20 @@ const GITHUB = '<svg class="gh" viewBox="0 0 16 16" aria-hidden="true"><path fil
 const CLOSE = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 4.5l7 7m0-7l-7 7" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" fill="none"/></svg>';
 
 /**
- * 顶栏的「觉得好用？」：商店五星和 GitHub Star 两个图标，加一个收起的 ×。
+ * 「觉得好用？请您 [商店五星] [GitHub Star] 支持！ ×」：小窗放在统计那行，稿件页放在筛选页签那行。
  * 点过任一个图标或 × 后存进设置（ratePrompted），稿件页和弹出小窗都不再显示。
- * shed：顶栏放不下时依次收起的元素；box 自己代表「只藏文字、留图标」。返回 render(settings)。
+ * inline(box) 把它放进行内并返回同一行最前面的元素；放不下时 below(box) 把它整块挪到下一行（文字不藏）。
+ * 返回 render(settings)，页面每次重画那一行后调用。
  */
-export function mountAsk(box, shed = [box]) {
+export function mountAsk(box, { inline, below }) {
   const store = storeOf(chrome.runtime.getManifest().update_url, globalThis.navigator?.userAgent);
   const rate = store === 'edge' ? L('去 Edge 商店好评', 'Rate on Edge Add-ons') : L('去 Chrome 商店好评', 'Rate on the Chrome Web Store');
   const star = L('GitHub 点 Star', 'Star on GitHub');
   const hideLabel = L('不再显示', 'Hide');
-  setHtml(box, `<span class="ask-q">${L('觉得好用？', 'Like it?')}</span>` +
+  setHtml(box, `<span class="ask-q">${L('觉得好用？请您', 'Like it? Please')}</span>` +
     `<a class="ask-go" data-ask="store" href="${STORE_REVIEW[store]}" target="_blank" rel="noopener" title="${rate}" aria-label="${rate}"><img src="browsers/${store}.svg" alt=""><span class="stars">${STAR.repeat(5)}</span></a>` +
     `<a class="ask-go" data-ask="github" href="${BRAND.github}" target="_blank" rel="noopener" title="${star}" aria-label="${star}">${GITHUB}${STAR}</a>` +
+    `<span class="ask-q">${L('支持！', 'support us!')}</span>` +
     `<button type="button" class="ask-x" title="${hideLabel}" aria-label="${hideLabel}">${CLOSE}</button>`);
 
   let dismissed = false;
@@ -24,7 +26,6 @@ export function mountAsk(box, shed = [box]) {
     if (dismissed) return;
     dismissed = true;
     box.hidden = true;
-    fit(); // 收起后把为它让位的元素放回来
     send('ui:saveSettings', { patch: { ratePrompted: true } });
   };
   box.addEventListener('click', (e) => {
@@ -38,33 +39,24 @@ export function mountAsk(box, shed = [box]) {
   });
   box.addEventListener('auxclick', (e) => { if (e.button === 1 && e.target.closest('a.ask-go')) dismiss(); });
 
-  // 顶栏放不下（换行变高或横向溢出）时按 shed 的顺序收起，收到不挤为止
-  const step = (el, on) => el.classList.toggle(el === box ? 'compact' : 'shed', on);
-  const fit = () => {
-    const bar = box.parentElement;
-    if (box.hidden || !bar) return shed.forEach((el) => step(el, false));
-    shed.forEach((el) => step(el, true));
-    const least = bar.offsetHeight;
-    shed.forEach((el) => step(el, false));
-    const fits = () => bar.offsetHeight <= least && bar.scrollWidth <= bar.clientWidth;
-    const applied = [];
-    for (const el of shed) {
-      if (fits()) break;
-      step(el, true);
-      applied.push(el);
-    }
-    // 后面收起的腾出了地方，前面收起的能放回就放回（如英文小窗藏了副标题后，文字又放得下）
-    for (const el of applied.slice(0, -1)) {
-      step(el, false);
-      if (!fits()) step(el, true);
+  // 先放进行内（inline 返回同一行最前面的元素）；被挤到下面或横向溢出时，整块挪到下一行
+  const place = () => {
+    if (box.hidden) return;
+    const ref = inline(box);
+    if (!ref) return;
+    box.classList.remove('own-row');
+    const row = box.parentElement;
+    if (box.getBoundingClientRect().top >= ref.getBoundingClientRect().bottom - 1 || row.scrollWidth > row.clientWidth) {
+      below(box);
+      box.classList.add('own-row');
     }
   };
   const doc = box.ownerDocument;
-  doc.defaultView?.addEventListener('resize', fit);
-  doc.fonts?.ready.then(fit);
+  doc.defaultView?.addEventListener('resize', place);
+  doc.fonts?.ready.then(place);
 
   return function render(settings) {
     box.hidden = dismissed || !!settings?.ratePrompted;
-    fit(); // 「几分钟前查询过」等文字会变长，每次重画都量一下
+    place();
   };
 }
