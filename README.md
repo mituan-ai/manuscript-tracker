@@ -44,7 +44,7 @@
 
 还支持 The BMJ、Wolters Kluwer、AMS、SIAM、AGU、ASM、GSA、A&A、Inderscience、Editorial System、Dove Medical Press、Ivyspring（IJMS、Theranostics 等）、PeerJ、Optica、JCI（含 JCI Insight）、玛格泰克（地理学报、机械工程学报等）、TCCT（中国控制会议）、EasyChair、IEEE EDS/IES 会议、SciELO 和 Duke UP。
 
-**测试中**　知网采编平台（`*.cbpt.cnki.net`）、科学出版社 SciCloud、中华系列杂志、勤云（中国软科学）、电工技术学报（玛格泰克 JournalX3）、IEICE、SPIE、OAE Publishing、SSPH+（International Journal of Public Health 等）、AME、OJS 2.x（Journal of Environmental Informatics 等）、Tech Science Press IJS（CMC 等）、cmsworkshops（ICASSP 等）、HotCRP
+**测试中**　知网采编平台（`*.cbpt.cnki.net`）、科学出版社 SciCloud、中华系列杂志、勤云（中国软科学）、电工技术学报（玛格泰克 JournalX3）、IEICE、SPIE、OAE Publishing、SSPH+（International Journal of Public Health 等）、AME、Scholastica、OJS 2.x（Journal of Environmental Informatics 等）、Tech Science Press IJS（CMC 等）、cmsworkshops（ICASSP 等）、HotCRP
 
 ### 连接方式
 
@@ -67,6 +67,7 @@ Sage、Oxford、Cambridge、The BMJ、SciELO 和 Duke UP 仅支持使用 Scholar
 | AME | 在期刊的作者列表页点扩展图标，授权后打开其他刊的作者列表即可添加 |
 | OJS 2.x（测试中） | 在作者稿件列表页点扩展图标 →「追踪这些稿件」，按刊记住登录 |
 | OAE Publishing MESAS | 在 www.oaecenter.com 登录后点扩展图标连接 |
+| Scholastica | 在 app.scholasticahq.com 登录后点扩展图标连接，授权后打开已登录的页面即可自动连接 |
 | 知网采编平台、OJS 3 等以表格列出稿件的网站 | 在稿件列表页点扩展图标 |
 | SPIE AuthorHub、PeerJ、Optica Prism、JCI 等平台 | 在投稿网站的作者页点扩展图标 |
 

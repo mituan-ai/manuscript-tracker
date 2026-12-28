@@ -699,3 +699,65 @@ test('IJS 授权后打开 Submitted，只有接口确认会话才自动连接、
   await load('/v2/home/submitted');
   assert.equal(fetch.mock.callCount(), 6);
 });
+
+test('Scholastica 首次登录后在单篇页核对邮箱、自动连接并查询，断开后不再自动连接', async t => {
+  const base = 'https://app.scholasticahq.com';
+  const load = path => events.updated(7, { status: 'complete' }, { id: 7, url: base + path });
+  let granted = false;
+  t.mock.method(chrome.permissions, 'contains', async ({ origins }) => granted && origins.length === 1 && origins[0] === base + '/*');
+  const fetch = t.mock.method(globalThis, 'fetch', async url => url.endsWith('/submissions')
+    ? Response.json({ submission_history: [], law_review_submissions_only: [] })
+    : Response.json({ success: true, data: { id: 42, email: username } }));
+  fetch.mock.mockImplementationOnce(async () => new Response(null, { status: 401 }));
+  await load('/manuscripts/84');
+  granted = true;
+  await events.startup();
+  assert.deepEqual(scripts.get('login-extra').matches, [base + '/*']);
+  const { capture, username, pending } = await manualLogin(t, 'scholastica', base + '/login');
+  assert.ok(capture.pending);
+  await load('/login');
+  assert.equal(fetch.mock.callCount(), 0);
+  await load('/');
+  assert.ok(!stored['state:scholastica']?.connected);
+  fetch.mock.mockImplementationOnce(async () => Response.json({ success: true, data: { id: 47, email: 'other@example.invalid' } }));
+  await load('/my-manuscripts/47');
+  assert.ok(!stored['state:scholastica']?.connected);
+  assert.equal(await getCredential('scholastica'), null);
+  await load('/manuscripts/84');
+  await tracker.enqueue('web');
+  assert.ok(!pending['capture:7']);
+  assert.equal((await getCredential('scholastica')).username, username);
+  assert.equal(stored.platforms.scholastica.status, 'ok');
+  assert.equal(stored.platforms.scholastica.count, 0);
+  stored['state:scholastica'] = { off: true, connected: false };
+  await load('/');
+  assert.deepEqual(fetch.mock.calls.map(c => c.arguments[0]), [
+    ...Array(4).fill(base + '/api/auth/validate_token.json'), base + '/api/v1/users/42/submissions',
+  ]);
+});
+
+test('Scholastica 手动连接即查，只有群投时保留上次数量，单篇页诊断能看到平台和警告', async t => {
+  const url = 'https://app.scholasticahq.com/manuscripts/845673';
+  const sender = { id: 'test', url: chrome.runtime.getURL('ui/popup.html') };
+  const connect = () => new Promise(resolve => events.message({ type: 'ui:session', id: 'scholastica', connect: true, url }, sender, resolve));
+  const fetch = t.mock.method(globalThis, 'fetch', async target => target.endsWith('/submissions')
+    ? Response.json({ submission_history: [{ type: 'manuscript_group' }], law_review_submissions_only: [] })
+    : Response.json({ success: true, data: { id: 42 } }));
+  const access = t.mock.method(chrome.permissions, 'contains', async () => false);
+  assert.equal((await connect()).ok, false);
+  assert.equal(fetch.mock.callCount(), 0);
+  access.mock.restore();
+  t.mock.method(console, 'log', () => {});
+  chrome.alarms.getAll = async () => [];
+  t.after(() => { delete chrome.alarms.getAll; delete stored['state:scholastica']; });
+  stored.platforms = { scholastica: { status: 'ok', count: 2, lastOkAt: 12 } };
+  assert.ok((await connect()).checking);
+  await tracker.enqueue('web');
+  const page = pageSummary(doc('<table><tr></tr><tr></tr></table><table><tr></tr><tr></tr><tr></tr></table>'), url);
+  const report = await buildReport({ ...stored, items: {}, settings: {}, adapters: [{ id: 'scholastica' }] }, [page]);
+  const p = report.platforms.scholastica;
+  assert.deepEqual([p.status, p.count, p.lastOkAt], ['error', 2, 12]);
+  assert.match(p.message, /群投|group submissions/);
+  assert.deepEqual(report.pages.map(x => [x.platform, x.tables, x.rows]), [['scholastica', 2, 5]]);
+  assert.ok(!JSON.stringify(report).includes('845673'));
+});
