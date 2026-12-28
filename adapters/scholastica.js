@@ -59,6 +59,19 @@ async function submissions(request, email) {
     'Check Scholastica for group submissions or unrecognized entries.')] };
 }
 
+// 扩展后台带同一个 XSRF 令牌提交仍会收到 422。只在本站登录页的隔离环境提交，向后台返回状态码。
+async function postLogin(url, email, password) {
+  if (location.href !== 'https://app.scholasticahq.com/login') return;
+  const token = /(?:^|;\s*)XSRF-TOKEN=([^;]+)/.exec(document.cookie)?.[1];
+  if (!token) return;
+  const { status } = await fetch(url, {
+    method: 'POST', mode: 'same-origin', credentials: 'include', redirect: 'manual', signal: AbortSignal.timeout(20000),
+    headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': decodeURIComponent(token) },
+    body: JSON.stringify({ email, password }),
+  });
+  return { status };
+}
+
 export default {
   id: 'scholastica', label: 'Scholastica', credIds: ['scholastica'], openUrl: SCHOLASTICA + '/',
   async enabled(ctx) {
@@ -70,17 +83,21 @@ export default {
     if (result) return result;
     const cred = await ctx.getCred('scholastica');
     if (!cred) throw expired();
-    const page = await ctx.request(SCHOLASTICA + '/login');
-    if (page.status !== 200) throw expired();
-    const token = await chrome.cookies.get({ url: SCHOLASTICA_SIGN_IN, name: 'XSRF-TOKEN' });
-    if (!token?.value) throw expired();
+    const url = SCHOLASTICA + '/login';
     assertCredentialOrigin('scholastica', SCHOLASTICA_SIGN_IN);
-    const login = await ctx.request(SCHOLASTICA_SIGN_IN, {
-      json: { email: cred.username, password: cred.password }, redirect: 'manual',
-      headers: { 'X-CSRF-Token': decodeURIComponent(token.value) },
+    const login = await ctx.signIn({
+      url, label: this.label, credId: 'scholastica', credential: cred, maxAttempts: 1, timeoutMs: 30000, timeoutError: expired,
+      ready: (_, tab) => tab.url === url,
+      check: ({ tabId }) => ctx.request(async () => {
+        const [frame] = await chrome.scripting.executeScript({
+          target: { tabId }, world: 'ISOLATED', func: postLogin, args: [SCHOLASTICA_SIGN_IN, cred.username, cred.password],
+        }).catch(() => []);
+        // 没有结果也结束等待，避免工作页轮询重复提交密码。
+        return frame?.result || { status: 0 };
+      }),
     });
-    if (login.status === 401) throw authRejected(B('Scholastica 邮箱或密码错误，请更新账号', 'Incorrect Scholastica email or password. Update your account.'));
-    if (login.status !== 200) throw invalid();
+    if (login?.status === 401) throw authRejected(B('Scholastica 邮箱或密码错误，请更新账号', 'Incorrect Scholastica email or password. Update your account.'));
+    if (login?.status !== 200) throw expired();
     const retry = await submissions(ctx.request, cred.username);
     if (!retry) throw expired();
     return retry;

@@ -3,10 +3,11 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { parseHTML } from 'linkedom';
-import { response } from './fake.mjs';
+import { mockWorkerTab, response } from './fake.mjs';
 import scholastica from '../adapters/scholastica.js';
 import { cleanVault } from '../lib/backup.js';
-import { credentialOriginOk, request } from '../lib/http.js';
+import { credentialOriginOk, trackedRequest } from '../lib/http.js';
+import { signInTab } from '../lib/worker.js';
 import { connectionOrigins, platformOrigins, queryOrigins, sessionSiteOf } from '../lib/hosts.js';
 import { stageOf } from '../lib/normalize.js';
 import { pagePlatform } from '../lib/report.js';
@@ -14,7 +15,7 @@ import { NATIVE_HOSTS } from '../lib/scan.js';
 
 const base = 'https://app.scholasticahq.com';
 const validate = '/api/auth/validate_token.json', login = '/api/auth/sign_in.json', list = '/api/v1/users/42/submissions';
-const account = { username: 'author@example.invalid', password: 'offline' };
+const account = { id: 'scholastica', username: 'author@example.invalid', password: 'offline' };
 const profile = [validate, 200, { success: true, data: { id: 42, email: account.username } }];
 const expired = [validate, 401, { success: false }];
 const empty = { submission_history: [], law_review_submissions_only: [] };
@@ -27,24 +28,46 @@ const paper = {
 };
 
 function run(t, cred, ...steps) {
-  t.mock.method(globalThis, 'fetch', async (url, opts) => {
+  const backend = t.mock.method(globalThis, 'fetch', async (url, opts) => {
+    // 真机对照中，扩展后台能打开登录页，但提交相同的 JSON 会收到 422。
+    if (url === base + '/login') return response(url, 200);
+    if (url === base + login) return response(url, 422, '{"status":422,"error":"Unprocessable Content"}');
     const [path, status, body] = steps.shift();
     assert.equal(url, base + path);
     assert.equal(opts.credentials, 'include');
-    if (path === login) {
-      assert.equal(opts.method, 'POST');
-      assert.equal(opts.redirect, 'manual');
-      assert.equal(opts.headers['Content-Type'], 'application/json');
-      assert.equal(opts.headers['X-CSRF-Token'], 'demo+/=');
-      assert.deepEqual(JSON.parse(opts.body), { email: account.username, password: account.password });
-    } else {
-      assert.equal(opts.method, 'GET');
-      assert.equal(opts.headers['X-CSRF-Token'], undefined);
-    }
+    assert.equal(opts.headers['X-CSRF-Token'], undefined);
     return response(url, status, typeof body === 'string' ? body : JSON.stringify(body), 'application/json');
   });
-  t.after(() => assert.deepEqual(steps, []));
-  return scholastica.run({ request, getCred: async (id) => { assert.equal(id, 'scholastica'); return cred; } });
+  t.after(() => {
+    assert.deepEqual(steps, []);
+    assert.ok(backend.mock.calls.every(c => c.arguments[1].method === 'GET'), '不从扩展后台提交登录');
+  });
+  const ctx = { platform: 'scholastica', log() {}, request: trackedRequest([]), signIn: opts => signInTab(ctx, opts),
+    getCred: async id => { assert.equal(id, 'scholastica'); return cred; } };
+  return scholastica.run(ctx);
+}
+
+// 工作页的 fetch 和扩展后台分开模拟，执行实际注入函数。
+function loginTab(t) {
+  const url = base + '/login';
+  const page = { href: url, cookie: 'other=1; XSRF-TOKEN=demo%2B%2F%3D; another=2', status: 200, posts: [], closed: [] };
+  chrome.cookies = { get: async () => ({ value: 'demo%2B%2F%3D' }) };
+  t.mock.method(globalThis, 'setTimeout', fn => setImmediate(fn));
+  mockWorkerTab(t, 7, {
+    onCreate: opts => assert.deepEqual(opts, { windowId: 1, url, active: false }),
+    get: async () => ({ url, status: 'complete' }), remove: async id => page.closed.push(id),
+  });
+  chrome.scripting = { executeScript: async ({ target, world, func, args }) => {
+    assert.deepEqual(target, { tabId: 7 });
+    assert.notEqual(world, 'MAIN');
+    const fetch = async (url, opts) => { page.posts.push([url, opts]); return { status: page.status }; };
+    const result = await runInNewContext('(' + func + ')(...args)', {
+      args, fetch, location: new URL(page.href), document: { cookie: page.cookie }, AbortSignal,
+    });
+    return [{ result: structuredClone(result) }];
+  } };
+  t.after(() => { delete chrome.scripting; delete chrome.cookies; });
+  return page;
 }
 
 test('Scholastica 首页、单篇和列表均识别为本站，只申请这一项可选权限，密码仅发往登录接口', async t => {
@@ -118,28 +141,49 @@ test('Scholastica 未登录、结构变化、空正文、错误响应与正式�
     await assert.rejects(run(t, account, ...steps), { code: 'parse-error' });
 });
 
-test('Scholastica 列表中途 401 时先取登录页和 XSRF Cookie，续登后核对邮箱并用新用户 ID 重读', async t => {
-  const callback = t.mock.fn(async opts => {
-    assert.deepEqual(opts, { url: base + login, name: 'XSRF-TOKEN' });
-    return { value: 'demo%2B%2F%3D' };
-  });
-  chrome.cookies = { get: callback };
-  t.after(() => { delete chrome.cookies; });
+test('Scholastica 列表中途 401 时在登录页取 XSRF 并同源续登，核对邮箱和新用户 ID 后重读', async t => {
+  const page = loginTab(t);
   const old = [validate, 200, { success: true, data: { id: 28 } }];
-  const result = await run(t, account, old, ['/api/v1/users/28/submissions', 401], ['/login', 200], [login, 200], profile, history(paper));
-  assert.equal(callback.mock.callCount(), 1);
+  const result = await run(t, account, old, ['/api/v1/users/28/submissions', 401], profile, history(paper));
+  assert.equal(page.posts.length, 1);
+  const [[url, opts]] = page.posts;
+  assert.equal(url, base + login);
+  assert.equal(opts.method, 'POST');
+  assert.equal(opts.mode, 'same-origin');
+  assert.equal(opts.credentials, 'include');
+  assert.equal(opts.redirect, 'manual');
+  assert.equal(opts.headers['Content-Type'], 'application/json');
+  assert.equal(opts.headers['X-CSRF-Token'], 'demo+/=');
+  assert.deepEqual(JSON.parse(opts.body), { email: account.username, password: account.password });
+  assert.deepEqual(page.closed, [7]);
   assert.equal(result.items[0].manuscriptId, '84');
 });
 
-test('Scholastica 缺令牌不提交，密码被拒明确报错，续登失败或账号不符不循环', async t => {
-  chrome.cookies = { get: async () => null };
-  t.after(() => { delete chrome.cookies; });
-  const start = [expired, ['/login', 200]];
-  await assert.rejects(run(t, account, ...start), { code: 'need-human' });
-  chrome.cookies.get = async () => ({ value: 'demo%2B%2F%3D' });
-  await assert.rejects(run(t, account, ...start, [login, 401]), { code: 'auth-rejected', message: /邮箱或密码错误/ });
+test('Scholastica 工作页跳走或缺令牌不提交，密码被拒明确报错，续登后过期或账号不符不循环', async t => {
+  const page = loginTab(t);
+  page.href = 'https://other.invalid/login';
+  await assert.rejects(run(t, account, expired), { code: 'need-human' });
+  page.href = base + '/login';
+  page.cookie = 'OTHER-XSRF-TOKEN=unrelated';
+  await assert.rejects(run(t, account, expired), { code: 'need-human' });
+  assert.equal(page.posts.length, 0);
+  page.cookie = 'XSRF-TOKEN=demo';
+  page.status = 401;
+  await assert.rejects(run(t, account, expired), { code: 'auth-rejected', message: /邮箱或密码错误/ });
+  page.status = 200;
   for (const steps of [[expired], [[validate, 200, { success: true, data: { id: 45, email: 'other@example.invalid' } }]], [profile, [list, 401]]])
-    await assert.rejects(run(t, account, ...start, [login, 200], ...steps), { code: 'need-human' });
+    await assert.rejects(run(t, account, expired, ...steps), { code: 'need-human' });
+  assert.equal(page.posts.length, 4);
+});
+
+test('Scholastica 续登返回 422 按登录过期处理，允许手动登录后恢复查询', async t => {
+  const page = loginTab(t);
+  for (const status of [422, 403, 503, 0]) {
+    page.status = status;
+    await assert.rejects(run(t, account, expired), { code: 'need-human' });
+  }
+  assert.equal(page.posts.length, 4);
+  assert.deepEqual(page.closed, [7, 7, 7, 7]);
 });
 
 test('Scholastica 只在本站登录表单暂存手动输入，Angular 提示错密后丢弃', async () => {

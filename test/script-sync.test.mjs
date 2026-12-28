@@ -30,7 +30,7 @@ globalThis.chrome = {
   },
   i18n: { getMessage: () => '' },
   action: { setTitle() {}, setBadgeBackgroundColor() {}, setBadgeText() {} },
-  alarms: { onAlarm: ignore, get: async () => ({}), create: (name) => alarms.add(name) },
+  alarms: { onAlarm: event('alarm'), get: async () => ({}), create: (name) => alarms.add(name) },
   storage: { onChanged: event('changed'), local: { setAccessLevel() {}, get: async () => stored, set: async (patch) => Object.assign(stored, patch) } },
   notifications: { onClicked: event('clicked'), clear() {} },
   tabs: { onActivated: ignore, onRemoved: { addListener(fn) { tabRemoved.push(fn); } }, onUpdated: event('updated') },
@@ -760,4 +760,27 @@ test('Scholastica 手动连接即查，只有群投时保留上次数量，单�
   assert.match(p.message, /群投|group submissions/);
   assert.deepEqual(report.pages.map(x => [x.platform, x.tables, x.rows]), [['scholastica', 2, 5]]);
   assert.ok(!JSON.stringify(report).includes('845673'));
+});
+
+test('Scholastica 登录过期后不靠暂存账号，手动登录经接口确认后一分钟自动重查', async t => {
+  const base = 'https://app.scholasticahq.com';
+  stored['state:scholastica'] = { connected: true };
+  stored.platforms = { scholastica: { status: 'need-human', lastRunAt: Date.now() } };
+  chrome.storage.session = { get: async () => ({}) };
+  t.after(() => { delete chrome.storage.session; delete stored['state:scholastica']; });
+  t.mock.method(console, 'log', () => {});
+  const alarm = t.mock.method(chrome.alarms, 'create');
+  const fetch = t.mock.method(globalThis, 'fetch', async url => url.endsWith('/submissions')
+    ? Response.json({ submission_history: [], law_review_submissions_only: [] })
+    : Response.json({ success: true, data: { id: 42 } }));
+  fetch.mock.mockImplementationOnce(async () => new Response(null, { status: 401 }));
+  const open = () => events.updated(7, { status: 'complete' }, { id: 7, url: base + '/' });
+  await open();
+  assert.equal(alarm.mock.callCount(), 0);
+  await open();
+  assert.deepEqual(alarm.mock.calls.map(c => c.arguments), [['soon:scholastica', { delayInMinutes: 1 }]]);
+  events.alarm({ name: 'soon:scholastica' });
+  await tracker.enqueue('web');
+  assert.equal(stored.platforms.scholastica.status, 'ok');
+  assert.equal(fetch.mock.calls.at(-1).arguments[0], base + '/api/v1/users/42/submissions');
 });
