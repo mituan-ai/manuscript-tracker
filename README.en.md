@@ -67,7 +67,7 @@ For Sage, Oxford, Cambridge, The BMJ, SciELO and Duke UP, only journals using Sc
 | AME | Click the extension icon on a journal’s author list. Once access is granted, open another journal’s author list to add it. |
 | OJS 2.x (in testing) | On the author submissions page, click the extension icon → “Track these manuscripts”. Sign-ins are saved per journal. |
 | OAE Publishing MESAS | Sign in at www.oaecenter.com, then click the extension icon to connect |
-| Scholastica | Sign in at app.scholasticahq.com, click the extension icon and choose “Track these manuscripts”. Once you grant access, the extension connects automatically when you open any page while signed in. |
+| Scholastica | Sign in at app.scholasticahq.com and click the extension icon to connect. Once you grant access, the extension connects automatically when you open any page while signed in. |
 | CNKI, OJS 3 and other sites that list manuscripts in a table | Click the extension icon on the manuscript list page |
 | SPIE AuthorHub, PeerJ, Optica Prism, JCI and other platforms | Click the extension icon on the author page |
 

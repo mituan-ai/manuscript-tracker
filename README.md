@@ -67,7 +67,7 @@ Sage、Oxford、Cambridge、The BMJ、SciELO 和 Duke UP 仅支持使用 Scholar
 | AME | 在期刊的作者列表页点扩展图标，授权后打开其他刊的作者列表即可添加 |
 | OJS 2.x（测试中） | 在作者稿件列表页点扩展图标 →「追踪这些稿件」，按刊记住登录 |
 | OAE Publishing MESAS | 在 www.oaecenter.com 登录后点扩展图标连接 |
-| Scholastica | 在 app.scholasticahq.com 登录后点扩展图标，选「追踪这些稿件」。授权后打开已登录的页面即可自动连接 |
+| Scholastica | 在 app.scholasticahq.com 登录后点扩展图标连接，授权后打开已登录的页面即可自动连接 |
 | 知网采编平台、OJS 3 等以表格列出稿件的网站 | 在稿件列表页点扩展图标 |
 | SPIE AuthorHub、PeerJ、Optica Prism、JCI 等平台 | 在投稿网站的作者页点扩展图标 |
 
