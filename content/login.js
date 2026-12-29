@@ -64,6 +64,7 @@
     : /^https:\/\/(?:www\.)?indersciencesubmissions\.com\//.test(pageUrl.href) ? 'inderscience'
     : pageUrl.origin === 'https://cts.sciencemag.org' && /^\/scc\/?$/.test(pageUrl.pathname) ? 'science'
     : pageUrl.origin === 'https://ijs.tspsubmission.com' && pageUrl.pathname === '/page/index.html' && window === window.top ? 'ijs'
+    : /^https:\/\/[a-z0-9-]+\.manuscriptmanager\.net\/sLib\/v\d+\/login\.php(?:[?#]|$)/.test(pageUrl.href) ? 'manuscriptmanager'
     : /^https:\/\/app\.scholasticahq\.com\/login\/?(?:[?#]|$)/.test(pageUrl.href) ? 'scholastica'
     : pageUrl.origin === 'https://prism.optica.org' ? 'optica'
     : pageUrl.origin === 'https://nestor.aanda.org' ? 'nestor'
@@ -262,6 +263,10 @@
         const form = $(this.user)?.form;
         return this.guardHash.test(location.hash) && !!form && $(this.pass)?.form === form && $(this.submit)?.form === form;
       },
+    },
+    manuscriptmanager: {
+      user: '#sign-in-form #account-email[name=email]', pass: '#sign-in-form #password[name=password][type=password]',
+      submit: '#sign-in-form #sign-in-submit-button', formSelector: 'form#sign-in-form[data-route="/login/auth"]', spa: true,
     },
     scholastica: {
       user: '#scholastica-login-form #username[name=user_email]', pass: '#scholastica-login-form #password[name=user_password][type=password]',
@@ -525,6 +530,7 @@
     platform === 'ame' && ($('[data-error*="account or password is incorrect" i]') ||
       /the account or password is incorrect/i.test(document.body?.innerText || '')) ? 'The account or password is incorrect.' :
     platform === 'science' ? /the email or password entered is incorrect/i.exec(document.body?.innerText || '')?.[0] || '' :
+    platform === 'manuscriptmanager' ? shown($('#sign-in-error')) || shown($('#sign-in-rate-limit-error')) ? 'Sign-in failed' : '' :
     platform === 'scholastica' ? /please check the email and password you entered/i.exec(textOf(document.body))?.[0] || '' :
     platform === 'nestor' && /Email could not be found/i.test(textOf(document.body)) ? 'Email could not be found.' : textOf(
       [...document.querySelectorAll('[role=alert], .alert, .error, [class*=error], font[color=red], app-alert-message, #passwordError, #invalidMailError')].find(
@@ -867,7 +873,7 @@
     ...(platform === 'em' && { challenge, emIdentity: emMode() }) }).then((info) => {
     if (!info) {
       // 断开后在当前页重新连接时允许补注入。
-      if (needsLoginForm || ['nestor', 'easychair', 'science', 'ijs', 'scholastica'].includes(platform)) delete window.__submissionTracker;
+      if (needsLoginForm || ['nestor', 'easychair', 'science', 'ijs', 'manuscriptmanager', 'scholastica'].includes(platform)) delete window.__submissionTracker;
       return;
     }
     role = info.role;

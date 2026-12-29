@@ -94,7 +94,7 @@ test('会话站点按连接开关和刊代码启用，权限不足时不发请�
   t.after(() => { delete globalThis.chrome; });
   const variants = { eds: 'confcomm', ies: 'confcomm', ssph: 'frontiers' };
   const ids = ['acs', 'ame', 'dove', 'easychair', 'edas', 'editorialsystem', 'eds', 'emsubmit', 'frontiers', 'ies', 'ijs',
-    'inderscience', 'jci', 'mdpi', 'nestor', 'oae', 'openreview', 'optica', 'peerj', 'scholastica', 'scicloud', 'science',
+    'inderscience', 'jci', 'manuscriptmanager', 'mdpi', 'nestor', 'oae', 'openreview', 'optica', 'peerj', 'scholastica', 'scicloud', 'science',
     'snapp', 'spie', 'ssph', 'tandf', 'wiley', 'yiigle'];
   for (const id of ids) {
     const module = await import('../adapters/' + (variants[id] || id) + '.js');
@@ -106,7 +106,7 @@ test('会话站点按连接开关和刊代码启用，权限不足时不发请�
     assert.equal(await adapter.enabled(ctx), false, id);
     state.connected = true;
     state.sites = { 'bad.key': {} };
-    assert.equal(await adapter.enabled(ctx), !['ame', 'editorialsystem', 'scicloud'].includes(id), id);
+    assert.equal(await adapter.enabled(ctx), !['ame', 'editorialsystem', 'manuscriptmanager', 'scicloud'].includes(id), id);
     state.sites.demo = {};
     assert.equal(await adapter.enabled(ctx), true, id);
     await assert.rejects(adapter.run(ctx), { code: 'need-credential', message: /请允许访问.*Allow access to/ }, id);

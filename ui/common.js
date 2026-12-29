@@ -91,6 +91,7 @@ const PLATFORM_LABEL = {
   acs: 'ACS Publishing Center',
   openreview: 'OpenReview',
   oae: 'OAE Publishing',
+  manuscriptmanager: 'ManuscriptManager',
   scholastica: 'Scholastica',
   spie: 'SPIE AuthorHub',
   nestor: 'A&A NESTOR',
