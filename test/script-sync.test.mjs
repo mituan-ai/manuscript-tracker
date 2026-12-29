@@ -498,7 +498,7 @@ test('SSPH+ 首次登录，401 不连接，204 自动连接、保存账号并查
 function mockLoginStorage(t, platform) {
   t.mock.method(console, 'log', () => {}); // 后台日志仍写入 stored.logs，不混入 node:test 的子进程输出
   const pending = {};
-  chrome.storage.session = { get: async () => pending, set: async (patch) => Object.assign(pending, patch), remove: async (key) => delete pending[key] };
+  chrome.storage.session = { get: async () => pending, set: async (patch) => Object.assign(pending, patch), remove: async keys => { for (const key of [keys].flat()) delete pending[key]; } };
   // 只模拟设备密钥存储，账号沿用实际凭据库。
   globalThis.indexedDB = { open() {
     const req = { result: { close() {}, transaction() {
@@ -1005,4 +1005,18 @@ test('页面脚本不能发面板消息，离屏解析消息不由后台响应',
   const sender = { id: 'test', url: 'https://example.org/', tab: { id: 7 } };
   assert.equal(events.message({ type: 'ui:state' }, sender, assert.fail), false);
   assert.equal(events.message({ type: 'tracker:hello', target: 'offscreen' }, sender, assert.fail), false);
+});
+
+test('删除单账号后，晚到的作者页不能重新保存删除前暂存的登录', async t => {
+  stored['state:ssph'] = { connected: true };
+  const { pending, username } = await manualLogin(t, 'ssph', ssphLogin);
+  await setCredential('ssph', username, 'offline');
+  pending['capture:8'] = { platform: 'frontiers' };
+  pending['capture:9'] = { ...pending['capture:7'] };
+  t.mock.method(globalThis, 'fetch', async () => new Response(null, { status: 204 }));
+  assert.ok((await send('deleteCred', { id: 'ssph' })).ok);
+  await tracker.enqueue('web');
+  await events.updated(7, { status: 'complete' }, { id: 7, url: 'https://myfrontiers.ssph-journal.org/overview' });
+  assert.equal((await getCredential('ssph'))?.username, undefined);
+  assert.deepEqual(Object.keys(pending), ['capture:8']);
 });

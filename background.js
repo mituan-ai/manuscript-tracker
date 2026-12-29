@@ -530,10 +530,8 @@ async function disconnectJournals(family, alive) {
   }, { alive });
   invalidate('aip');
   for (const id of close) closeHandedTab(id);
-  for (const [key, c] of Object.entries(await chrome.storage.session.get(null))) {
-    if (key.startsWith('capture:') && ((c?.platform === 'aip' && ejpFamily(c.site) === family) ||
-        (c?.orcid && ejpCredFamily(c.orcid) === family))) await chrome.storage.session.remove(key);
-  }
+  await clearCaptures(c => (c.platform === 'aip' && ejpFamily(c.site) === family) ||
+    (c.orcid && ejpCredFamily(c.orcid) === family));
   await syncLoginScripts();
   await updateBadge();
   return { ok: true };
@@ -884,7 +882,7 @@ async function retryOrcidUsers() {
 
 /** 你用 ORCID 登录投稿网站时记下的 ORCID 账号。 */
 async function saveOrcid(c) {
-  const alive = guard();
+  const alive = guard('orcid');
   const cur = (await readVault()).creds?.orcid;
   if (!alive()) return;
   await noteOrcidUse(c.orcid);
@@ -984,14 +982,19 @@ async function onWebPage(msg, sender) {
   return { ok: !!merged, rows: merged ? scan.rows.length : 0 };
 }
 
-async function clearPending(id) {
-  for (const [key, c] of Object.entries(await chrome.storage.session.get(null)))
-    if (key.startsWith('capture:') && c?.platform === id) await chrome.storage.session.remove(key);
+async function clearCaptures(match) {
+  const pending = await chrome.storage.session.get(null);
+  const keys = Object.keys(pending).filter(key => key.startsWith('capture:') && match(pending[key]));
+  if (keys.length) await chrome.storage.session.remove(keys);
 }
 
-async function clearEmPending(match) {
-  for (const [key, c] of Object.entries(await chrome.storage.session.get(null)))
-    if (key.startsWith('capture:') && c?.emSite && match(c)) await chrome.storage.session.remove(key);
+// AIP 按刊暂存。经典 EM 统一登录和新版投稿共用账号，第一步可能还只有用户名。
+function clearPending(id) {
+  return clearCaptures(c => {
+    if (c.platform === 'aip') return id === 'aip:' + c.site;
+    if (c.emSite) return (c.credential || 'emsubmit') === id;
+    return c.platform === id;
+  });
 }
 
 async function removeWebSite(site) {
@@ -1004,7 +1007,7 @@ async function removeWebSite(site) {
   });
   if (code || isReviewerHub(page.url)) await serial(() => clearReviews([site]));
   if (code) {
-    await clearEmPending((c) => c.emSite === site);
+    await clearCaptures(c => c.emSite === site);
     await setEmLogin(site, null);
     await removeCredential('em:' + code);
   }
@@ -1077,18 +1080,17 @@ async function onUiMessage(msg) {
     case 'ui:deleteCred': {
       const id = String(msg.id);
       if (!CRED_ID.test(id)) return { ok: false };
-      if (id.startsWith('ojs:') || journalXAccount(id)) await clearPending(id);
+      // 多账号由 removeAccount 按登录名阻止回写，不影响该平台其他账号。
+      const pid = adapterOfCred(id);
+      invalidate(pid);
+      if (id === 'emsubmit') invalidate('web');
+      if (!supportsOwners(id)) await clearPending(id);
+      else if (id === 'emsubmit' || id.startsWith('em:')) await clearCaptures(c => c.emSite && (c.credential || 'emsubmit') === id);
       if (id === 'orcid') {
         await removeCredential(id);
         await log(B('账号', 'Account'), B('已删除 ORCID 账号', 'Removed the ORCID account'));
         return { ok: true };
       }
-      if (id === 'emsubmit' || id.startsWith('em:')) {
-        if (id === 'emsubmit') invalidate('web');
-        await clearEmPending((c) => c.credential === id || (!c.credential && id === 'emsubmit'));
-      }
-      const pid = adapterOfCred(id);
-      invalidate(pid);
       if (supportsOwners(id)) {
         if (!await removeAccount(id, msg.savedAt, msg.removePapers !== false, msg.accountId)) return { ok: false };
         if (pid === 'scholarone') await serial(() => clearReviews(id === pid ? pid : [id.slice(11).toLowerCase()]));
@@ -1185,10 +1187,7 @@ async function onUiMessage(msg) {
       invalidate(id);
       // off：你断开的，打开它的页面时不再自动连回去；还在暂存、没确认的登录也丢掉
       await clearPending(id);
-      if (id === 'emsubmit') {
-        invalidate('web');
-        await clearEmPending((c) => !c.credential || c.credential === id);
-      }
+      if (id === 'emsubmit') invalidate('web');
       if (SESSION_SITES[id].journalOf) await patchPlatformState(id, { journal: null });
       await patchPlatformState(id, { connected: false, off: true,
         ...(id === 'easychair' && { failure: null }),
