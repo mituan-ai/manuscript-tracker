@@ -286,6 +286,7 @@ html[data-lang="en"] .mock-top .brand .product { font-size: 14px; }
 .browsers button.on::after { transform: scaleX(1); }
 .browsers button.na { color: var(--faint); }
 .browsers button.na.on { color: var(--text); }
+.browsers button small { font-size: 13px; font-weight: 400; color: var(--faint); }
 /* 浏览器 logo 用各自的官方彩色图形（alrra/browser-logos），一眼就能认出来；暂不支持的两个淡一些 */
 .bi { width: 18px; height: 18px; flex: none; }
 .browsers button.na .bi { opacity: .6; }
@@ -334,7 +335,7 @@ html[data-lang="en"] .mock-top .brand .product { font-size: 14px; }
 .legal :is(h1, h2) { text-wrap: balance; }
 .legal h1 { font-size: clamp(36px, 4.4vw, 48px); margin: 0 0 10px; }
 .legal .updated { color: var(--faint); font-size: 13.5px; margin-bottom: 28px; }
-.legal .summary { margin: 24px 0; }
+.legal .summary { margin-bottom: 12px; border-left: 3px solid var(--brand); }
 .legal h2 { font-size: 24px; margin: 44px 0 14px; }
 .legal p, .legal li { color: var(--muted); }
 .legal p b, .legal li b { color: var(--text); }
