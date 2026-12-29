@@ -1,5 +1,4 @@
-// APS Physical Review 稿件状态查询：公开页面，凭稿件号（LL12345 这种）和前三位作者之一的姓查询，不需要登录。
-// 查询表单和"查不到"的页面已核实（2026-12）；查到时的结果页没有真实样本，解析见 lib/extract.js 的 apsStatus。
+// APS 公开表单用稿件号和前三位作者之一的姓查询。成功结果页尚缺真实样本。
 
 import { getTrackIds } from '../lib/vault.js';
 import { PERMISSION } from '../lib/hosts.js';

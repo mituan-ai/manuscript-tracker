@@ -1,4 +1,4 @@
-// MDPI 没登录时：稿件页经 /user/login 跳到 auth.mdpi.com，扩展没有那个网站的权限，fetch 直接失败（2026-12 在真实扩展里复现）。
+// 用户限制 auth.mdpi.com 的访问权限时，稿件页跳到登录站可能导致 fetch 失败。
 // 只有这种失败、而且稿件页确实返回跳转时才算没登录；超时、人机验证、网络抖动都原样报错。
 import test from 'node:test';
 import assert from 'node:assert/strict';

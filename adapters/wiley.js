@@ -1,14 +1,5 @@
-// Wiley 作者看板（authors.wiley.com/dashboard）：借用浏览器里的 Wiley 登录，过期时用 signInTab 自动登录（可保存账号）。2026-12 用真实账号核实：
-//   GET /dashboard/api/v2/cards（带 Cookie）→ {"content": [卡片…], "journalInfoList": [{journalId, publicationName}…],
-//   "errorMessage", "affectedSystem"}，一次返回全部，没有分页。看板页面就是用它渲染的。
-// 卡片 sourceSystem：rex（Wiley Research Exchange 投稿系统里的稿件）或 AS（Author Services，录用后进入出版流程的文章）。
-// cardState.name 是页面上显示的状态（Submitted、Editor Assignment in Progress…），status 是粗分类
-// InProgress / Finished / Closed / Failed。206 表示某个来源系统出了问题、结果不全；424 表示出错。
-// 没登录时 cards 302 到 /dashboard/error，/dashboard/api/v1/auth/session 返回 {"isAuthenticated": false}。
-// authors.wiley.com 的会话（UAXD_SESSION）是会话 Cookie，几个小时就会失效。这时在后台标签页打开登录地址：
-// 统一登录 wiley.scienceconnect.io 还记得你时直接跳回看板（2026-12 实测，不用输密码）；停在登录页时用保存的账号填表
-// （先填邮箱点继续，再填密码，见 content/login.js）。
-// 只读：只调用列表接口，不打开、不修改任何稿件。
+// Wiley 看板同时返回 Research Exchange 投稿和 Author Services 出版进度。
+// 续登时等标签页回到看板再查卡片，避免匿名请求覆盖新会话。
 
 import { sessionAdapter } from './session.js';
 import { SESSION_SITES } from '../lib/hosts.js';

@@ -1,7 +1,5 @@
-// IOP Publishing「Track My Article」：公开接口，凭稿件号（JPCM-123456 这种）查询，不需要登录。
-// 接口和阶段表取自 publishingsupport.iopscience.iop.org/track-my-article 的前端代码（2026-12 核实）：
-//   GET …/prod?articleId=<稿件号> → {"stage": 2, "sub_stage": 1, "doi": null}；查不到时 stage 为 0。
-// 状态文字基本沿用 IOP 的阶段名，个别改写成能归到统一阶段的说法（例如 Revision → Revision requested）。
+// IOP 公开接口按稿号返回 stage 和 sub_stage，stage 为 0 表示未查到。
+// 个别阶段名补全为统一归类能识别的说法，如 Revision requested。
 
 import { isDown } from '../lib/http.js';
 import { getTrackIds } from '../lib/vault.js';

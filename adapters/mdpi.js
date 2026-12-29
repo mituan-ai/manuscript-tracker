@@ -1,15 +1,5 @@
-// MDPI SuSy：借用浏览器里的 MDPI 登录；会话（SUSYPHPSESSID，会话 Cookie）几个小时就失效，这时在后台标签页里
-// 打开稿件页，统一登录 auth.mdpi.com 还记得你就直接回来，停在登录页时用保存的账号填表（content/login.js）。
-// 2026-12 用真实账号核实的流程：
-//   1. GET /user/my_manuscripts/status：页面脚本里有 susy_csrf_token；没登录时经 /user/login 跳到 auth.mdpi.com（扩展没有权限，请求失败）
-//   2. GET /user/ajax/get_api_jwt → {"token": "…"}
-//   3. GET /restapi/my_manuscript/list?status_type=<分类>&current_page=1&page_size=50，
-//      带请求头 susy-auth-token: Bearer <token>、susy-csrf-token、X-Requested-With
-//      → {"success": true, "data": {"results": [{ms_id, title, journal, submission_date, status, view_url…}], "count": n}}
-// 分类：under_processing（处理中）、published、rejected；incomplete_submission 是没交的草稿，不查。
-// 列表接口只有你提交或作为通讯作者的稿件。你是共同作者的稿件在「Co-Authored Manuscripts」页（/user/manuscripts/co-authored），
-// 服务器渲染、没有接口（status_type 只认上面几类），从页面上读（lib/extract.js 的 mdpiCoAuthored）。
-// 只读：只调用列表接口、打开列表页，不打开、不提交任何稿件操作。
+// MDPI 主列表需要 CSRF 和 JWT 两个令牌，不查询草稿分类。共同作者稿件另读网页。
+// 用户限制 auth.mdpi.com 的访问权限时，跳转到登录页的请求可能直接失败。
 
 import { sessionAdapter } from './session.js';
 import { sleep, signedOutOrThrow } from '../lib/http.js';
@@ -22,7 +12,7 @@ import { pagination } from './pages.js';
 
 const ORIGIN = 'https://susy.mdpi.com';
 const LIST_PAGE = `${ORIGIN}/user/my_manuscripts/status`;
-// auth.mdpi.com 上「Login with your ORCID iD」的链接（固定不变，2026-12 实测）：ORCID 登录完回到 auth.mdpi.com，再转到 susy 的已登录页
+// ORCID 登录后先回 auth.mdpi.com，再转到 SuSy。
 const ORCID_LOGIN =
   'https://orcid.org/oauth/authorize?client_id=APP-WRQOUAK78G5F7GMD&response_type=code&scope=%2Fread-limited%2B%2Factivities%2Fupdate%2B%2Fperson%2Fupdate&redirect_uri=https%3A%2F%2Fauth.mdpi.com%2Forcid%2Flogin';
 const CO_PAGE = `${ORIGIN}/user/manuscripts/co-authored`;

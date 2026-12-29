@@ -1,11 +1,5 @@
-// Springer Nature Snapp（BMC、Nature 系列、Scientific Reports 和迁过去的 Springer 期刊）。
-// 2026-12 用真实账号核实：「Your submissions」列表页 /your-submissions 由服务器渲染（只靠 Cookie），没登录时跳到
-// idp-personal-authenticator.springernature.com 的登录页（先填邮箱，下一页填密码）；没有稿件时列表里是「No records found」；
-// 草稿不在列表里，也没有详情页。登录状态在会话 Cookie（idp_session）里：后台的请求续不上，真实页面里统一登录还记得你时
-// 会自动续上，所以过期时用 signInTab 在后台标签页打开列表页，停在登录页时用保存的账号填表。
-// 稿件详情页 /submission-details/<uuid> 的结构来自用户截图和第三方扩展，列表页有稿件时的样子还没见过：
-// 所以列表页既不是「No records found」、又找不到详情页链接时报「可能改版了」，不当成 0 篇。
-// 只读：只打开列表页和稿件详情页。
+// Snapp 和 Springer Nature 统一后台共用登录，串行查询，避免续登时互相干扰。
+// Snapp 的非空列表缺少实样，只有明确的空列表提示才能确认零篇。
 
 import { sessionAdapter } from './session.js';
 import { sleep, signedOutOrThrow } from '../lib/http.js';

@@ -1,10 +1,5 @@
-// PaperCept / PaperPlaza。纯 HTTP，无验证码，不用 Cookie。
-// 流程：start.pl → Login 命令打开登录表单 → POST login.pl → Access 页里的各期刊/会议入口
-//      → 进入入口 → AccessAuthorspace 命令 → 作者工作区表格。
-// 同一套系统按学会分站，各站的 PIN 互不相通：
-//   ifac-sms.org        IFAC：Automatica、IFAC 会议（实测）
-//   css.paperplaza.net  IEEE 控制系统学会：TAC、TCST、L-CSS、OJCSYS、CDC、ACC（入口页结构同 IFAC，未用真实账号实测）
-//   ras.papercept.net   IEEE 机器人与自动化学会：RA-L、T-RL、ICRA、IROS、CASE（同上）
+// PaperCept 与 PaperPlaza 共用表单流程，按学会使用各自的 PIN。
+// 登录后逐个进入期刊或会议，通过 AccessAuthorspace 读取作者工作区。
 
 import { needCredential, authRejected, parseError } from '../lib/errors.js';
 import { B, mapB } from '../lib/i18n.js';
@@ -13,7 +8,7 @@ import { parseDate } from '../lib/normalize.js';
 import { PERMISSION } from '../lib/hosts.js';
 
 const MAX_EVENTS = 16; // 一次查询最多打开的期刊、会议入口
-// 登录后的期刊/会议入口是 http:// 链接（实测 Automatica），扩展只有 https 权限，http 请求会直接 Failed to fetch
+// 部分入口仍给出 HTTP 链接，请求前统一改为 HTTPS。
 const https = (url) => url.replace(/^http:\/\//i, 'https://');
 
 export async function page(ctx, url, form) {

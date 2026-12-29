@@ -1,13 +1,5 @@
-// eJournalPress（AIP、SIAM、AGU、GSA 等）：每本期刊一个子域名，账号也按期刊分。
-// 2026-12 实测：作者主页 /cgi-bin/main.plex?form_type=home 只靠 Cookie，没登录时同一网址返回登录页；稿件在主页（view_ms 链接）
-// 或「Live Manuscripts」等文件夹里（SIAM 只给 status_details 链接）；详情页有 Manuscript #、Current Stage、Submission Date。
-// 草稿的详情页有「Continue Partial Submission」，不追踪。
-// 登录 Cookie 几个小时就失效：用保存的账号在后台标签页里登录（content/login.js 填表）。账号按期刊记在 aip:<网站>，
-// 你在期刊网站登录时自动记下，也可以在账号页填；通用的 aip 账号只用于 AIP 期刊。密码被拒后记在 rejected[网站]，换密码之前不再试。
-// SIAM 没有密码时用 ORCID 登录（lib/orcid.js）：登录页的「Log in through ORCID」在 ORCID 还登着、授权过 SIAM 时
-// 几秒内直接跳回、已登录（2026-12 实测）；ORCID 也过期时用记下的 ORCID 账号在 orcid.org 填表。
-// SIAM 的 Cloudflare 常拦后台请求、不拦网页：被拦时在后台标签页里逐页打开期刊页面读稿件（页面里代发的请求也被拦，2026-12 实测）。
-// 只读：只打开同一网站上的主页、稿件文件夹和稿件详情页（lib/extract.js 的 pxpPage 负责筛链接）。
+// eJournalPress 作者主页和登录页共用地址，须按页面内容区分。每刊一个账号，通用账号只用于 AIP。
+// SIAM 有时连网页代发请求也被拦截，需在标签页逐页打开。只读同站作者区、稿件文件夹和详情。
 
 import { ejpFamily, ejpHome, ejpJournal, ejpOff } from '../lib/ejp.js';
 import { sleep } from '../lib/http.js';
@@ -240,10 +232,8 @@ async function readAny(ctx, site, name, login) {
   }
 }
 
-/**
- * 期刊返回登录页：在后台标签页里登录，和其他平台共用 signInTab。有密码时页面脚本填表；
- * SIAM 没有密码（或密码被拒）时打开 ORCID 登录链接：ORCID 还登着就直接回来，否则用 ORCID 账号填表。登上了返回 true，否则 false。
- */
+// 有本刊账号时用它登录。SIAM 可改用 ORCID，ASM 等可借已有的 CONNECT 会话。
+// 返回值表示是否已回到本刊的登录后页面，授权确认交给用户。
 async function signInSite(ctx, site, name, login) {
   const cred = await siteCred(ctx, site);
   // ASM 等期刊的 CONNECT 会话可能仍然有效，即使没有保存账号也让浏览器走一次跳转。
