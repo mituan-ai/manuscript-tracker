@@ -1,13 +1,12 @@
 // mituan 投稿追踪 · 后台（service worker）
 import { currentOwner } from './adapters/rex.js';
-import { migrateS1, sameSessionLogin } from './adapters/scholarone.js';
+import { sameSessionLogin } from './adapters/scholarone.js';
 import { emSignedIn } from './adapters/emsubmit.js';
 import { cmsId, cmsItem } from './adapters/cmsworkshops.js';
-import { parseApsEntries } from './adapters/aps.js';
 import { hotcrpPage, hotcrpSite } from './lib/hotcrp.js';
-import { EJP_FAMILIES, ejpFamily, ejpItemSite, ejpCredFamily, ejpJournal, ejpOff, peerConnected, connectEjp, disconnectEjp, ejpChecks } from './lib/ejp.js';
-import aip, { migrateEjp, pxpHome } from './adapters/aip.js';
-import { MSTRACK, FRONTIERS, ejpConnectHost, ejpConnectPermission, isMsubmit, esJournal, s1SiteOf, parseS1Site, S1_SITE, PERMISSION, SITE_PERMISSION, SESSION_SITES, LOGIN_PERMISSION, platformOrigins, connectionOrigins, pxpSite, PXP_SITE, pxpNeedsGrant, pxpPattern, ORCID_PERMISSION, orcidKeyOf, orcidReturnOf, nestorJournal, emJournal, emJournalCode, ameJournal, ameLoginJournal } from './lib/hosts.js';
+import { EJP_FAMILIES, ejpFamily, ejpCredFamily, ejpJournal, ejpOff, connectEjp, disconnectEjp, ejpChecks } from './lib/ejp.js';
+import aip, { pxpHome } from './adapters/aip.js';
+import { MSTRACK, FRONTIERS, ejpConnectHost, ejpConnectPermission, isMsubmit, esJournal, s1SiteOf, parseS1Site, S1_SITE, PERMISSION, SITE_PERMISSION, SESSION_SITES, LOGIN_PERMISSION, platformOrigins, connectionOrigins, pxpSite, pxpNeedsGrant, pxpPattern, ORCID_PERMISSION, orcidKeyOf, orcidReturnOf, nestorJournal, emJournal, ameJournal, ameLoginJournal } from './lib/hosts.js';
 import { NATURE_SPD, isNatureSpd, readNatureSites } from './lib/nature.js';
 import { acsInTab } from './adapters/acs.js';
 import { dashboardInTab } from './adapters/tandf.js';
@@ -19,23 +18,23 @@ import { spieSignedIn } from './adapters/spie.js';
 import { ijsSignedIn } from './adapters/ijs.js';
 import { scholasticaUser } from './adapters/scholastica.js';
 import scicloud from './adapters/scicloud.js';
-import web, { toItems, originPattern, rekeyLegacy } from './adapters/web.js';
+import web, { toItems, originPattern } from './adapters/web.js';
 import { classicJournalX, journalXSite, journalXAccount } from './lib/journalx.js';
 import { qinyunPage } from './lib/qinyun.js';
 import { ojs2Route, ojsPage, ojsSite } from './lib/ojs.js';
-import { siteOf, listUrl, isJournalX, NATIVE_HOSTS } from './lib/scan.js';
+import { siteOf, listUrl, isJournalX, NATIVE_HOSTS, cut, sameOrigin } from './lib/scan.js';
 import { classicCode, classicPageCode, classicIdentityCode, emAccount, emOrigins, readEmIdentity } from './lib/em-login.js';
 import { isReviewerHub } from './lib/reviews.js';
 import { isSubmitUrl } from './lib/em-match.js';
-import { emSite, migrateEm } from './lib/em.js';
+import { emSite } from './lib/em.js';
 import { noteOrcidUse } from './lib/orcid.js';
 import { extract } from './lib/dom.js';
 import { credentialOriginOk, sleep, request, formWith } from './lib/http.js';
-import { supportsOwners, loginOwner, emLogin, setEmLogin, accountView, mergeOwners } from './lib/accounts.js';
+import { supportsOwners, loginOwner, emLogin, setEmLogin, accountView } from './lib/accounts.js';
 import { confirmedLogin } from './lib/rotation.js';
-import { removeAccount, CRED_ID, getCredential, s1Credentials, credentialRows, sameLogin, setCredential, removeCredential, credentialSummary, getTrackIds, readVault, updateVault, clearVault } from './lib/vault.js';
-import { saveTracking, trackingLines, trackingUrl, stripTrackingUrls } from './lib/tracking.js';
-import { sealBackup, openBackup, mergeVault, cleanVault, cleanSettings, strArr, isObj, restoreAccounts, restoreItems } from './lib/backup.js';
+import { removeAccount, CRED_ID, getCredential, s1Credentials, credentialRows, sameLogin, setCredential, removeCredential, credentialSummary, readVault, updateVault, clearVault } from './lib/vault.js';
+import { saveTracking, trackingLines, trackingUrl } from './lib/tracking.js';
+import { sealBackup, openBackup } from './lib/backup.js';
 import { withTimeout } from './lib/timeout.js';
 import { openPanel } from './ui/common.js';
 import { serial, getSettings, saveSettings, getPlatformState, patchPlatformState, updatePlatformState, setPlatformStatus, snapshot, applyResults, trackItem, markSeen, setManualEnd, deleteItems, updateItems, clearLocal, clearReviews, log } from './lib/store.js';
@@ -47,6 +46,7 @@ import { hasPush, pushTitle, readSendKey, removeWeChatNotice, sendPushes, sendWe
 import { platformEnabled, ADAPTERS, byId, credStamp, stillRejected, makeCtx, adapterOfCred, clearNoSession, isIeeeS1Site } from './lib/platforms.js';
 import { uiState, rejectedSites } from './lib/panel-state.js';
 import { injectInto, injectIntoOpenTabs, injectOnActivation, syncScriptsOnEvent, granted, syncWebScripts, syncLoginScripts, syncCapture } from './lib/content-scripts.js';
+import { migrate, collectBackup, restoreBackup } from './lib/restore.js';
 
 // 后台生成的文字（通知、平台状态）跟随设置里的语言：auto = 浏览器界面语言
 const syncLang = async () => setLang(resolveLang((await getSettings()).lang));
@@ -457,37 +457,6 @@ chrome.runtime.onInstalled.addListener(async ({ reason }) => {
   }
   chrome.alarms.create('installed', { delayInMinutes: 0.5 });
 });
-
-/** 更新时修正旧版本存下的数据。每一步都能重复执行。 */
-async function migrate() {
-  // 0.8.1 及以前：备份恢复一次，APS 条目的作者姓前就多一个「|」；没有稿件号的中文标题网站稿件共用一个键
-  if ((await getTrackIds('aps').catch(() => [])).length) await updateVault((v) => {
-    if (v.track?.aps) v.track.aps = parseApsEntries(v.track.aps.join('\n'));
-  });
-  // 一次写回，避免旧网站和新期刊同时刷新同一篇。
-  await serial(async () => {
-    const { items = {}, removedItems = {}, removedAccounts = {}, 'state:scholarone': s1 = {}, 'state:rex': rexState = {},
-      'state:web': web = {}, 'state:aip': aip = {} } = await chrome.storage.local.get(
-      ['items', 'removedItems', 'removedAccounts', 'state:scholarone', 'state:rex', 'state:web', 'state:aip']);
-    migrateS1(items, removedItems, removedAccounts, s1, rexState);
-    for (const it of Object.values(items)) if (it.platform === 'rex') mergeOwners(it, []);
-    rekeyLegacy(items);
-    await stripTrackingUrls(items);
-    const em = migrateEm(items, web);
-    const moved = migrateEjp(items, web, aip);
-    await chrome.storage.local.set({ items, removedItems, removedAccounts, 'state:scholarone': s1, 'state:rex': rexState,
-      ...((em || moved) && { 'state:web': web }), ...(moved && { 'state:aip': aip }) });
-  });
-  // 0.8.1 及以前断开的平台（connected 是 false，从没连接过的没有这一项）：打开它的页面时不再自动连上
-  for (const id of Object.keys(SESSION_SITES)) await updatePlatformState(id, (st) => (st.connected === false && st.off === undefined ? { ...st, off: true } : st));
-  // 0.11.0 及以前：ScholarOne 新版页面 /site/<期刊>/… 被记成了期刊「site」
-  const bogus = (k) => /^(mc\d+\/)?site$/.test(k);
-  await updatePlatformState('scholarone', (st) => {
-    if (!Object.keys(st.tokens || {}).some(bogus)) return st;
-    const keep = (o) => o && Object.fromEntries(Object.entries(o).filter(([k]) => !bogus(k)));
-    return { ...st, tokens: keep(st.tokens), names: keep(st.names) };
-  });
-}
 
 chrome.tabs.onActivated.addListener(injectOnActivation);
 chrome.runtime.onStartup.addListener(async () => {
@@ -1377,8 +1346,6 @@ async function saveOrcid(c) {
 
 // ───────────────────────── 其他投稿网站（通用识别） ─────────────────────────
 
-const cut = (v, n) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
-
 chrome.permissions.onAdded.addListener(async (p) => {
   await syncScriptsOnEvent();
   const origins = p.origins || [];
@@ -1499,172 +1466,6 @@ async function removeWebSite(site) {
   await deleteItems((k) => k.startsWith(`web:${site}:`));
   await syncWebScripts();
 }
-
-// ───────────────────────── 备份与恢复（加密见 lib/backup.js） ─────────────────────────
-
-/** 备份内容：账号、设置、已连接的平台、添加的网站和稿件记录。不含日志和各网站的登录会话（换台电脑本来就要重新登录）。 */
-async function collectBackup() {
-  const { items = {}, removedItems = {}, removedAccounts = {}, accountLinks = {} } =
-    await chrome.storage.local.get(['items', 'removedItems', 'removedAccounts', 'accountLinks']);
-  const sessions = {};
-  for (const k of Object.keys(SESSION_SITES)) {
-    const st = await getPlatformState(k);
-    // AIP 只带读成功过的期刊（只打开过登录页的不算）
-    if (k === 'aip') {
-      if (st.connected || ejpOff(st).length) sessions.aip = {
-        connected: !!st.connected, offFamilies: ejpOff(st), peerConnected: peerConnected(st),
-        sites: Object.fromEntries(Object.entries(st.sites || {}).filter(([, v]) => v.okAt).map(([site, v]) => [site, { journal: v.journal }])),
-      };
-    } else if (st.off) sessions[k] = { off: true };
-    else if (st.connected && SESSION_SITES[k].journalFromPage) sessions[k] = { connected: true, journals: Object.keys(st.sites || {}) };
-    else if (st.connected && k === 'yiigle') sessions[k] = { connected: true, journal: st.journal };
-    else if (st.connected && k === 'emsubmit') sessions[k] = { connected: true, journal: emJournalCode(st.journal) };
-    else if (st.connected) sessions[k] = { connected: true, sites: Object.fromEntries(Object.entries(st.sites || {}).filter(([, v]) => v.okAt).map(([site, v]) => [site, { journal: v.journal }])) };
-  }
-  const pages = Object.values((await getPlatformState('web')).pages || {}).map(({ site, url, journal, more, family }) =>
-    ({ site, url: listUrl(url), journal, more: (more || []).map(listUrl), family }));
-  for (const it of [...Object.values(items), ...Object.values(removedItems)]) if (it.platform === 'web' && it.url) it.url = listUrl(it.url);
-  const s1Families = (await getPlatformState('scholarone')).families || {};
-  // 推送地址和密钥仅供本机使用，换设备需重新授权。
-  const { push, phones, ...settings } = await getSettings();
-  return { app: 'mituan', version: chrome.runtime.getManifest().version, exportedAt: Date.now(), vault: await readVault(), settings, sessions, pages, s1Families, items, removedItems, removedAccounts, accountLinks };
-}
-
-function restoreEjp(st, src, creds, items) {
-  // 本机主动断开的不从旧备份加回，备份中的断开也不能抹掉本机已有的连接。
-  const sites = { ...st.sites };
-  const used = new Set([...Object.keys(sites).map(ejpFamily), ...Object.keys(creds).map(ejpCredFamily)]);
-  for (const it of Object.values(items)) if (it.platform === 'aip') used.add(ejpFamily(ejpItemSite(it)));
-  if (peerConnected(st)) used.add('aip');
-  const blocked = src.off ? EJP_FAMILIES : strArr(src.offFamilies);
-  const offFamilies = EJP_FAMILIES.filter((f) => ejpOff(st).includes(f) || (blocked.includes(f) && !used.has(f)));
-  if (src.connected === true && !src.off && isObj(src.sites)) {
-    for (const [site, data] of Object.entries(src.sites)) {
-      if (PXP_SITE.test(site) && !sites[site] && !offFamilies.includes(ejpFamily(site)))
-        sites[site] = { journal: cut(data?.journal || site, 120), addedAt: Date.now(), okAt: 1 };
-    }
-  }
-  const peer = peerConnected(st) || (!offFamilies.includes('aip') && src.connected === true && peerConnected(src) === true);
-  return { ...st, sites, off: false, offFamilies, peerConnected: peer, connected: peer || Object.keys(sites).length > 0 };
-}
-
-/** 把备份并进本机（不丢本机已有的东西），然后全部查询一次。返回实际新增或更新了多少，给界面提示用。 */
-async function restoreBackup(b, alive, replace) {
-  const backup = cleanVault(b.vault);
-  const settings = cleanSettings(b.settings);
-  const known = new Set(ADAPTERS.map((a) => a.id));
-  const result = { accounts: 0, links: 0, platforms: [], pages: 0, items: 0, lang: settings.lang || null };
-  if (!alive()) throw new Error('Cancelled');
-  for (const a of ADAPTERS) invalidate(a.id);
-
-  // 先生成完整变更，再一次提交。排队期间被清除的恢复不能写回。
-  await updateVault(async (v, patch) => {
-    const count = (x) => (x.elsevier || []).length + Object.values(x.track || {}).flat().length;
-    const disconnected = new Set();
-    for (const id of Object.keys(SESSION_SITES)) {
-      if ((await getPlatformState(id)).off) disconnected.add(id);
-    }
-    const stored = await chrome.storage.local.get(['items', 'removedItems', 'removedAccounts', 'accountLinks']);
-    const { items = {} } = stored;
-    Object.assign(patch, await restoreAccounts(stored, b, v.creds, backup.creds));
-    const local = await getPlatformState('aip');
-    const srcEjp = b.sessions?.aip;
-    const ejp = srcEjp ? restoreEjp(local, srcEjp, v.creds || {}, items) : local;
-    if (srcEjp) {
-      patch['state:aip'] = ejp;
-      if (ejp.connected && !local.connected) result.platforms.push(SESSION_SITES.aip.name);
-    }
-    const off = ejpOff(ejp);
-    for (const id of Object.keys(backup.creds))
-      if (disconnected.has(adapterOfCred(id)) || off.includes(ejpCredFamily(id))) delete backup.creds[id];
-    const merged = mergeVault(v, backup);
-    result.accounts = merged.taken + merged.additional;
-    result.links = count(merged.vault) - count(v);
-    const cur = await getSettings();
-    for (const k of ['scholaroneSites', 'tcctConfids']) if (settings[k]) settings[k] = [...new Set([...cur[k], ...settings[k]])];
-    patch.settings = { ...cur, ...settings, captureLogins: cur.captureLogins && (settings.captureLogins ?? true) };
-
-    for (const [id, def] of Object.entries(SESSION_SITES)) {
-      const src = b.sessions?.[id];
-      if (!src || id === 'aip') continue;
-      const st = await getPlatformState(id);
-      if (st.off) continue;
-      if (src.off && !st.connected) patch[`state:${id}`] = { ...st, off: true, connected: false };
-      if (src.connected !== true || src.off) continue;
-      if (def.journalFromPage) {
-        const sites = { ...st.sites };
-        if (Array.isArray(src.journals)) for (const code of src.journals.filter(def.validJournal))
-          if (!Object.hasOwn(sites, code)) sites[code] = { journal: id === 'scicloud' ? code : code.toUpperCase() };
-        if (!Object.keys(sites).length) continue;
-        st.sites = sites;
-      }
-      if (id === 'yiigle' && !st.journal) {
-        if (typeof src.journal !== 'string' || !/^[\w-]{1,64}$/.test(src.journal)) continue;
-        st.journal = src.journal;
-      }
-      if (!st.connected) result.platforms.push(def.name);
-      patch[`state:${id}`] = { ...st, connected: true, off: false,
-        ...(id === 'emsubmit' && !st.journal && { journal: emJournalCode(src.journal) }) };
-    }
-
-    const webState = await getPlatformState('web');
-    const pages = { ...webState.pages };
-    const restoredSites = new Map();
-    const blockedPages = new Set();
-    for (const p of Array.isArray(b.pages) ? b.pages : []) {
-      if (!URL.canParse(p?.url)) continue;
-      const u = new URL(p.url);
-      const site = hotcrpPage(p) || ojsPage(p) ? p.site : siteOf(u.href);
-      if (pxpSite(u.href) && off.includes(ejpFamily(u.hostname))) {
-        blockedPages.add(site);
-        continue;
-      }
-      if (!/^https?:$/.test(u.protocol) || NATIVE_HOSTS.test(u.hostname) || u.href.startsWith(MSTRACK) || emJournal(u.href) || Object.hasOwn(pages, site)) continue;
-      // 旧备份没有添加时间，按备份顺序保留第一条的原站点键和本机标记。
-      if (emSite(p.site) === site) restoredSites.set(site, p.site);
-      pages[site] = { site, url: listUrl(u.href), journal: cut(p.journal || site, 120), more: strArr(p.more).filter((x) => sameOrigin(x, u.origin)).map(listUrl).slice(0, 5), addedAt: Date.now(), ...(FAMILY_CHOICES.web.includes(p.family) && { family: p.family }) };
-      result.pages++;
-    }
-    if (result.pages) patch['state:web'] = { ...webState, pages };
-    const chosen = Object.entries(isObj(b.s1Families) ? b.s1Families : {}).filter(([site, f]) => parseS1Site(site) === site && FAMILY_CHOICES.s1.includes(f)).slice(0, 500);
-    if (chosen.length) {
-      const st = await getPlatformState('scholarone');
-      patch['state:scholarone'] = { ...st, families: { ...Object.fromEntries(chosen), ...st.families } };
-    }
-    for (const id of disconnected) known.delete(id);
-    const { add, removedItems } = restoreItems(stored, b, known, patch.accountLinks);
-    patch.removedItems = removedItems;
-    await stripTrackingUrls(removedItems);
-    for (const [key, it] of Object.entries(add)) {
-      if (it.platform === 'aip' && off.includes(ejpFamily(ejpItemSite(it)))) delete add[key];
-      if (it.platform === 'web' && blockedPages.has(it.site)) delete add[key];
-      if (it.platform === 'web' && it.url) it.url = listUrl(it.url);
-    }
-    result.items = Object.keys(add).length;
-    patch.items = { ...items, ...add };
-    await stripTrackingUrls(patch.items);
-    rekeyLegacy(patch.items);
-    const mergedWeb = patch['state:web'] || webState;
-    const em = migrateEm(patch.items, mergedWeb, restoredSites);
-    const moved = migrateEjp(patch.items, mergedWeb, ejp);
-    if (em || moved) patch['state:web'] = mergedWeb;
-    if (moved) patch['state:aip'] = ejp;
-    return merged.vault;
-  }, { alive, replace });
-  if (settings.reviews === false) await serial(() => clearReviews());
-  if (!alive()) throw new Error('Cancelled');
-  await Promise.all([syncWebScripts(), syncLoginScripts()]).catch(() => { result.scriptError = true; });
-  if (alive()) runAll('从备份恢复');
-  return result;
-}
-
-const sameOrigin = (url, origin) => {
-  try {
-    return /^https?:/.test(url) && new URL(url).origin === origin;
-  } catch {
-    return false;
-  }
-};
 
 // ───────────────────────── 追踪面板与弹窗的消息 ─────────────────────────
 
@@ -1950,7 +1751,11 @@ async function onUiMessage(msg) {
       return { ok: true, text: await sealBackup(await collectBackup(), String(msg.password || '')) };
     case 'ui:importBackup': {
       const data = await openBackup(String(msg.text || ''), String(msg.password || ''));
-      return { ok: true, ...(await restoreBackup(data, alive, msg.replace === true)) };
+      if (!alive()) throw new Error('Cancelled');
+      for (const a of ADAPTERS) invalidate(a.id);
+      const result = await restoreBackup(data, alive, msg.replace === true);
+      if (alive()) runAll('从备份恢复');
+      return { ok: true, ...result };
     }
     case 'ui:clearAll': {
       epoch++; // 正在运行的查询结果不再写回
