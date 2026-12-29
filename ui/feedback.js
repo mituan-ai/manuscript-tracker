@@ -36,14 +36,15 @@ function issueLink(number, prefix = '') {
 export async function showReceipts() {
   const { receipts = [] } = await readLocal('receipts').catch(() => ({}));
   const d = dialog(L('反馈进度', 'Feedback status'), `<div data-list></div>${done()}`);
-  d.querySelector('[data-list]').textContent = L('查询中…','Checking…');
+  const list = d.querySelector('[data-list]');
+  list.textContent = L('查询中…','Checking…');
   let result = {};
   try {
     const res = await fetch(REPORT_URL + 'status', { method: 'POST',
       body: JSON.stringify(receipts.map(({ id, key }) => ({ id, key }))), signal: AbortSignal.timeout(6000) });
     if (res.ok) result = await res.json();
   } catch { /* 查不到时照样列出本机记下的日期和编号 */ }
-  d.querySelector('[data-list]').textContent = '';
+  list.textContent = '';
   for (const { id, at, category, issue: localIssue } of receipts) {
     const row = document.createElement('p');
     const { state, issue, reply } = result[id] || {};
@@ -63,15 +64,16 @@ export async function showReceipts() {
     sub.className = 'small';
     sub.innerHTML = isIssueNumber(number) ? issueLink(number) : esc(id);
     row.append(sub);
-    d.querySelector('[data-list]').append(row);
+    list.append(row);
   }
 }
 
 function showReply(text) {
-  const d = dialog(L('mituan 的回复', 'Reply from mituan'), `<p class="reply-text"></p>${done()}`);
+  const title = L('mituan 的回复', 'Reply from mituan');
+  const d = dialog(title, `<p class="reply-text"></p>${done()}`);
   d.classList.add('reply');
   d.removeAttribute('aria-labelledby'); // 叠在进度列表上，标题 id 重复
-  d.setAttribute('aria-label', L('mituan 的回复', 'Reply from mituan'));
+  d.setAttribute('aria-label', title);
   d.querySelector('.reply-text').textContent = text;
 }
 
@@ -308,7 +310,8 @@ export async function openReport({ state, pages = [], category = 'auto', platfor
       L('问题描述（选填）','Description (optional)');
   };
   kind.onchange();
-  q('[type=checkbox]').onchange = (event) => {
+  const checkbox = q('[type=checkbox]');
+  checkbox.onchange = (event) => {
     q('[data-preview]').hidden = !event.target.checked;
     preview.hidden = true;
   };
@@ -329,7 +332,7 @@ export async function openReport({ state, pages = [], category = 'auto', platfor
   const btn = q('[data-send]');
   btn.onclick = async () => {
     const mail = q('[type=email]');
-    const include = q('[type=checkbox]').checked;
+    const include = checkbox.checked;
     if (!mail.validity.valid) return mail.reportValidity();
     const siteUrl = site.hidden ? '' : site.value;
     if (siteUrl && !submissionUrl(siteUrl)) {

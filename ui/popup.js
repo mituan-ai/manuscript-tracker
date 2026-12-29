@@ -1,8 +1,9 @@
 import { hotcrpSite } from '../lib/hotcrp.js';
-import { openReport } from "./feedback.js";
+import { openReport } from './feedback.js';
 import { mountAsk } from './rate.js';
+import { mountReviews } from './reviews.js';
 // 弹窗：一眼看到各期刊里进行中的稿件和未读结果。账号、全部稿件和设置在追踪面板里。
-import { watchUnread, send, readLocal, reviewRows, showReadError, problemHtml, esc, ago, prepareItems, isActive, showInPopup, groupByJournal, problems, lastCheckedAt, msRow, journalHead, ICON, openPanel, openIssue, BRAND, footerHtml, L, localizeAttrs, setHtml, onlyLogs, hasConnection, isEditorialManager, familyById, ACCOUNT_LABEL } from './common.js';
+import { $, watchUnread, send, readLocal, reviewRows, showReadError, problemHtml, esc, ago, prepareItems, isActive, showInPopup, groupByJournal, problems, lastCheckedAt, msRow, journalList, ICON, openPanel, openIssue, BRAND, footerHtml, L, localizeAttrs, setHtml, onlyLogs, hasConnection, isEditorialManager, familyById, ACCOUNT_LABEL } from './common.js';
 import { editFlowLink, parseAmsEntries } from '../adapters/ams.js';
 import { amsPage, ivyspringPage } from '../lib/extract.js';
 import { trackRef } from '../adapters/elsevier.js';
@@ -12,11 +13,9 @@ import { pagesSummary, pagePlatform } from '../lib/report.js';
 import { classicCode, emOrigins } from '../lib/em-login.js';
 import { isReviewerHub, reviewPage } from '../lib/reviews.js';
 import { isCbpt, scanPage, siteOf, originPattern, NATIVE_HOSTS } from '../lib/scan.js';
-import { MSTRACK, S1_HOST, s1SiteOf, s1Pattern, SESSION_SITES, UNSUPPORTED_SITES, publisherOfPage, platformOrigins, connectionOrigins, sessionSiteOf, pxpSite, pxpNeedsGrant, pxpPattern, isSiam, ORCID_PERMISSION, ivyspringJournal, ivyspringHint } from '../lib/hosts.js';
+import { MSTRACK, S1_HOST, s1SiteOf, s1Pattern, SESSION_SITES, publisherOfPage, platformOrigins, connectionOrigins, sessionSiteOf, pxpSite, pxpNeedsGrant, pxpPattern, isSiam, ORCID_PERMISSION, ivyspringJournal, ivyspringHint } from '../lib/hosts.js';
 import { journalXSite } from '../lib/journalx.js';
 import { ojsSite } from '../lib/ojs.js';
-
-const $ = (s) => document.querySelector(s);
 
 const observeList = watchUnread($('#list'));
 let displayed;
@@ -28,75 +27,7 @@ const renderAsk = mountAsk(askBox, {
   below: (el) => $('#summary').after(el),
 });
 
-const switcher = $('#switcher'), submissionTitle = [...switcher.children];
-function mountPages() {
-  const paging = $('#paging').content.cloneNode(true);
-  const pages = paging.querySelector('#pages'), tabs = [...paging.querySelectorAll('button')];
-  tabs[0].append(...submissionTitle);
-  switcher.append(...tabs);
-  switcher.setAttribute('role', 'navigation');
-  $('#summary').before(pages);
-  pages.onscroll = () => switcher.style.setProperty('--progress', pages.scrollLeft / pages.clientWidth);
-  $('#submissions').append(...document.querySelectorAll('body > :is(#summary, #ask, #alerts, #list)'));
-  // 只让当前页决定弹窗高度，并把另一页移出键盘焦点顺序。
-  const select = () => tabs.forEach((tab, i) => {
-    const active = i === Math.round(pages.scrollLeft / pages.clientWidth);
-    tab.setAttribute('aria-pressed', active);
-    pages.children[i].inert = !active;
-  });
-  // 拖到一半停住时也会触发 scrollend，等松手后再调整高度。
-  pages.onscrollend = () => { if (!pages.style.scrollSnapType) select(); };
-  select();
-  const slide = (i) => {
-    const left = i * pages.clientWidth;
-    if (pages.scrollLeft === left) select();
-    pages.scrollTo({ left, behavior: 'smooth' });
-  };
-  tabs.forEach((tab, i) => {
-    pages.children[i].setAttribute('aria-label', tab.innerText);
-    tab.onclick = () => slide(i);
-  });
-
-  // 触控板用原生横滚。鼠标和触摸按这次拖动的方向翻页，避免反向滑动被上次的惯性带回。
-  pages.ondragstart = () => false;
-  pages.onpointerdown = (e) => {
-    if (!e.isPrimary || e.button !== 0) return;
-    const start = e.clientX, left = pages.scrollLeft;
-    pages.onpointermove = (m) => {
-      if (m.pointerId !== e.pointerId || m.buttons !== 1 || Math.abs(start - m.clientX) < 5) return;
-      pages.setPointerCapture(m.pointerId); // 拖动后松手不打开稿件
-      pages.style.scrollSnapType = 'none';
-      pages.scrollLeft = left + start - m.clientX;
-    };
-    pages.onpointerup = pages.onpointercancel = (up) => {
-      if (up.pointerId !== e.pointerId) return;
-      pages.onpointermove = null;
-      if (!pages.style.scrollSnapType) return;
-      pages.style.scrollSnapType = '';
-      const dx = up.type === 'pointerup' ? start - up.clientX : 0;
-      slide(Math.abs(dx) > 40 ? Number(dx > 0) : Math.round(left / pages.clientWidth));
-    };
-  };
-}
-
-function renderReviews(tasks) {
-  const pages = $('#pages');
-  if (!tasks) {
-    if (!pages) return;
-    switcher.replaceChildren(...submissionTitle);
-    switcher.removeAttribute('role');
-    switcher.style.removeProperty('--progress');
-    pages.replaceWith(...$('#submissions').children);
-    return;
-  }
-  if (!pages) mountPages();
-  setHtml($('#reviews'), tasks.length ? `<section class="journal">${tasks.map((t) =>
-    `<a class="ms" href="${esc(t.url)}" target="_blank" rel="noreferrer">
-      <span class="${t.abbr ? 'abbr' : ''}" title="${esc(t.journal)}">${esc(t.abbr || t.journal)}</span>
-      <span class="id">${esc(t.id)}</span><span>${t.revision ? L('再审', 'Re-review') : ''}</span>
-      <span class="${t.overdue ? 'overdue' : t.soon ? 'soon' : ''}">${t.label}</span></a>`).join('')}</section>`
-    : `<div class="empty small">${L('暂无审稿任务', 'No review tasks')}</div>`);
-}
+const renderReviews = mountReviews($('#switcher'));
 
 async function render() {
   const s = await send('ui:state');
@@ -125,10 +56,11 @@ async function render() {
   const counts = {};
   for (const { stage } of shown) counts[stage] = (counts[stage] || 0) + 1;
   displayed = { state: s, counts };
-  const active = all.filter(isActive).length;
+  const activeItems = all.filter(isActive);
+  const active = activeItems.length;
   const groups = groupByJournal(shown);
   // 摘要只数进行中的：未读结果也列在下面，但不算进「几本期刊」
-  const journals = groupByJournal(all.filter(isActive)).length;
+  const journals = groupByJournal(activeItems).length;
   const checked = lastCheckedAt(s);
   $('#summary').hidden = !all.length;
   if (all.length) {
@@ -157,7 +89,7 @@ async function render() {
   }
   setHtml(
     $('#list'),
-    groups.map((g) => `<section class="journal">${journalHead(g)}${g.items.map((it) => msRow(it, { compact: true })).join('')}</section>`).join('') +
+    journalList(groups, (it) => msRow(it, { compact: true })) +
     `<div class="more"><a href="#" data-panel="#all">${L(`查看全部 ${all.length} 篇稿件`, `View all ${all.length} manuscript${all.length === 1 ? '' : 's'}`)}</a></div>`,
   );
   observeList(s.items);
@@ -339,7 +271,7 @@ async function detectHere(s) {
             if (loginObserver) await chrome.scripting.executeScript({ target, world: 'MAIN', files: [loginObserver] }).catch(() => {});
             await chrome.scripting.executeScript({ target, files: ['content/login.js'] }).catch(() => {});
           }
-          slim(L(`已连接 ${name}`, `${name} connected`), r?.checking ? L('正在查询', 'Checking now') : L(`登录 ${site} 后开始查询`, `Checking starts once you sign in at ${site}`));
+          slim(L(`已连接 ${name}`, `${name} connected`), r.checking ? L('正在查询', 'Checking now') : L(`登录 ${site} 后开始查询`, `Checking starts once you sign in at ${site}`));
         },
         () => {},
       );
@@ -385,11 +317,6 @@ async function detectHere(s) {
     // Editorial Manager：多半是还没进作者主菜单，或者还没有已提交的稿件
     if (isEditorialManager(tab.url) && !tracked)
       return slim(L('本页没有认出稿件列表', 'No manuscript list found on this page'), L(`请在作者主菜单（Author Main Menu）打开扩展。${reportLink()}`, `Open the extension on the Author Main Menu. ${reportLink()}`), 'i');
-    // 已知暂不支持的投稿系统（又不是你已经在追踪的网站）：说清楚，免得以为是没识别对。
-    const known = !s.web.some((w) => w.site === siteOf(tab.url)) && UNSUPPORTED_SITES.find((x) => x.host.test(host));
-    if (known) {
-      return slim(L(`暂不支持 ${esc(known.name)} 的投稿系统`, `${esc(known.name)} submissions are not supported yet`), `<a href="#" data-report="support">${L('申请支持这个网站','Request support for this site')}</a>`, 'i');
-    }
     // 在追踪的网站、或看起来是投稿网站的稿件页：没认出来就可以发报告
     if (tracked || /manuscript|submission|稿件|投稿/i.test(`${tab.title} ${tab.url}`))
       slim(L('本页没有认出稿件列表', 'No manuscript list found on this page'), reportLink(), 'i');
