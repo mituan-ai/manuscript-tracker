@@ -1,5 +1,6 @@
 // mituan 投稿追踪 · 后台事件、界面消息与清除流程。
 import { cmsId, cmsItem } from './adapters/cmsworkshops.js';
+import { journalXLabel } from './lib/journalx.js';
 import { ejpCredFamily } from './lib/ejp.js';
 import { parseS1Site, PERMISSION, SITE_PERMISSION, SESSION_SITES, platformOrigins, connectionOrigins, ORCID_PERMISSION } from './lib/hosts.js';
 import { extract } from './lib/dom.js';
@@ -138,7 +139,7 @@ async function onUiMessage(msg) {
         if (id === 'aip') await connectSession(id, await chrome.tabs.query({ url: PERMISSION.aip }), null, { manual: true });
         else await patchPlatformState(id, { connected: true, off: false });
       }
-      await log(B('账号', 'Account'), B(`已保存 ${id} 的账号`, `Saved ${id} account`));
+      await log(B('账号', 'Account'), B(`已保存 ${journalXLabel(id)} 的账号`, `Saved ${journalXLabel(id)} account`));
       // 单个期刊的账号：把站点加进查询列表，否则没被自动发现的站点（例如 mc03 上的 JAS）永远不会被查询
       const site = /^scholarone:(.+)$/.exec(id)?.[1];
       if (site) await addS1Site(site);
@@ -166,7 +167,7 @@ async function onUiMessage(msg) {
         if (!await removeAccount(id, msg.savedAt, msg.removePapers !== false, msg.accountId)) return { ok: false };
         if (pid === 'scholarone') await serial(() => clearReviews(id === pid ? pid : [id.slice(11).toLowerCase()]));
       } else await removeCredential(id);
-      await log(B('账号', 'Account'), B(`已删除 ${id} 的账号`, `Removed ${id} account`));
+      await log(B('账号', 'Account'), B(`已删除 ${journalXLabel(id)} 的账号`, `Removed ${journalXLabel(id)} account`));
       // 删掉了这个平台的最后一个账号、又不是靠连接查询的平台：当作不再用它，以后缺账号时不再提醒（见 runPlatform）
       if (!SESSION_SITES[pid] && !credStamp(byId[pid], (await credentialSummary()).creds)) await setPlatformStatus(pid, { lastOkAt: null });
       enqueue(pid, { reason: '删除账号后更新状态', family: ejpCredFamily(id) });
