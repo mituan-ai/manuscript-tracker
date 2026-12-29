@@ -8,6 +8,7 @@ import { EXTRACTORS } from '../lib/extract.js';
 import { isJournalX, siteOf } from '../lib/scan.js';
 import { parseDate, resolveItems } from '../lib/normalize.js';
 import { CRED_ID } from '../lib/vault.js';
+import { newItems } from '../lib/backup.js';
 import web from '../adapters/web.js';
 
 const site = 'journals.example/Journalx_Ab';
@@ -27,8 +28,8 @@ const list = (rows, labels = ['文题', '编号', '当前状态', '投稿日期'
 const doc = (html) => parseHTML('<html><body>' + html + '</body></html>').document;
 const extract = (name, html, url) => EXTRACTORS[name](doc(html), url);
 
-async function run(reply, credential) {
-  let state = { pages: { [site]: { site, url: home, journal: '示例刊' } } };
+async function run(reply, credential, page = { site, url: home }) {
+  let state = { pages: { [page.site]: { ...page, journal: '示例刊' } } };
   const calls = [], logins = [], ids = [];
   const result = await web.run({
     extract, log() {}, getState: async () => state, updateState: async (fn) => { state = fn(state); },
@@ -40,10 +41,10 @@ async function run(reply, credential) {
     getCred: async (id) => { ids.push(id); return credential; },
     signIn: async (opts) => { logins.push(opts); return opts.check(); },
   });
-  return { ...result, page: state.pages[site], calls, logins, ids };
+  return { ...result, page: state.pages[page.site], calls, logins, ids };
 }
 
-test('经典版仅凭 HTTPS 作者桌面的三栏连接，同一域名按刊区分账号', () => {
+test('经典版凭作者桌面的三栏连接，HTTPS 保留原键，同一域名按刊区分账号', () => {
   const found = extract('webPage', menu(), home + '?session_id=sample');
   assert.equal(found.journalX, home);
   assert.equal(found.journal, '示例刊');
@@ -52,7 +53,7 @@ test('经典版仅凭 HTTPS 作者桌面的三栏连接，同一域名按刊区�
   assert.ok(CRED_ID.test(cred.id));
   for (const id of [cred.id + '/extra', 'journalx:journals.example', 'journalx:evil@' + site]) assert.ok(!CRED_ID.test(id));
   assert.ok(!extract('webPage', '作者中心', home).journalX);
-  for (const url of [home.replace('https:', 'http:'), home.replace('/author/', '/editor/'), login])
+  for (const url of [home.replace('https:', 'ftp:'), home.replace('/author/', '/editor/'), login])
     assert.ok(!extract('webPage', menu(), url).journalX);
 });
 
@@ -68,6 +69,69 @@ test('经典版小写 journalx_ 保留安装目录，作者桌面、文件夹和
     assert.ok(!isJournalX(url.replace('journalx_', prefix)));
     assert.ok(!CRED_ID.test(lowerInstall(cred.id).replace('journalx_', prefix)));
   }
+});
+
+const httpSite = 'http://journals.example/journalx_demo';
+const httpPage = { site: httpSite, url: httpSite + '/author/Author.action' };
+const httpLogin = httpSite + '/authorLogOn.action';
+const httpCred = { ...cred, id: 'journalx:' + httpSite };
+const httpFolder = (name) => httpSite + '/author/Author!' + name + '.action';
+
+test('经典版 HTTP 与同目录 HTTPS 分开连接和记账号，无刊名时显示域名和目录', () => {
+  assert.equal(siteOf(httpPage.url), httpSite);
+  assert.equal(siteOf(httpPage.url.replace('http:', 'https:')), lowerInstall(site));
+  assert.ok(CRED_ID.test(httpCred.id));
+  for (const id of [httpCred.id.replace('http:', 'https:'), httpCred.id + '/more', httpCred.id.replace('//', '//user@')])
+    assert.ok(!CRED_ID.test(id));
+  const other = '<a class="astyle" href="' + lowerInstall(folder('accepted')) + '">同刊 HTTPS</a>';
+  const found = extract('webPage', lowerInstall(menu('proof')).replace('示例刊', '') + other, httpPage.url + '?session_id=sample');
+  assert.equal(found.journalX, httpPage.url);
+  assert.equal(found.journal, lowerInstall(site));
+  assert.deepEqual(found.folders, [httpFolder('proof')]);
+});
+
+test('经典版 HTTP 三栏空桌面和 13 个空文件夹均为零篇，有链接时仍跳过草稿', async (t) => {
+  const names = ['proof', 'revise', 'submited', 'incompletion', 'webmanureject', 'reject', 'disallow', 'disposing',
+    'accepted', 'reviseFinish', 'reviseUnFinish', 'proofFinish', 'proofUnFinish'];
+  const permission = t.mock.method(chrome.permissions, 'contains', async () => true);
+  // 空桌面只有脚本里的跳转地址，没有可点击的文件夹。
+  const empty = lowerInstall(menu()) + '<script>' + names.map(n => "goto_href=ip+'/author/Author!" + n + ".action';").join('') + '</script>';
+  const desk = await run(() => empty, undefined, httpPage);
+  assert.equal(desk.page.status, 'ok');
+  assert.equal(desk.page.count, 0);
+  assert.deepEqual(desk.calls, [httpPage.url]);
+  assert.deepEqual(permission.mock.calls[0].arguments, [{ origins: ['http://journals.example/*'] }]);
+  for (const name of names) assert.deepEqual(extract('journalXList', list([]), httpFolder(name)), []);
+  const linked = lowerInstall(menu(...names)).replaceAll(' (<font>1</font>)', '');
+  const result = await run(url => url === httpPage.url ? linked : list([]), undefined, httpPage);
+  assert.deepEqual(result.calls, [httpPage.url, ...names.filter(n => n !== 'incompletion').map(httpFolder)]);
+  assert.equal(result.page.status, 'ok');
+  assert.equal(result.page.count, 0);
+});
+
+test('经典版 HTTP 跳回登录页记过期，按原协议续登并读回稿件', async () => {
+  const expired = { url: httpLogin + '?mag_Id=1', text: '' };
+  const first = await run(() => expired, undefined, httpPage);
+  assert.equal(first.page.status, 'expired');
+  assert.equal(first.page.count, undefined);
+  assert.deepEqual(first.ids, [httpCred.id]);
+  const { page, calls, logins, items } = await run((url, retry) => {
+    if (!retry) return expired;
+    return url === httpPage.url ? lowerInstall(menu('accepted')) : list([['示例标题', 'A1']]);
+  }, httpCred, httpPage);
+  assert.deepEqual(logins.map(l => [l.url, l.credId]), [[httpLogin, httpCred.id]]);
+  assert.deepEqual(calls, [httpPage.url, httpPage.url, httpFolder('accepted')]);
+  assert.equal(page.status, 'ok');
+  assert.equal(items[0].url, httpFolder('accepted'));
+  assert.equal(items[0].key, 'web:' + httpSite + ':A1');
+});
+
+test('恢复 HTTP 经典版稿件只保留本刊文件夹链接', () => {
+  const restore = (url) => newItems({}, { 'web:a': { platform: 'web', site: httpSite, status: '收稿', url } }, new Set(['web']))['web:a'].url;
+  assert.equal(restore(httpFolder('proof')), httpFolder('proof'));
+  for (const url of [httpLogin, httpLogin + '?next=Author!proof.action', httpFolder('unknown'),
+    httpFolder('proof').replace('_demo', '_other'), 'http://journals.example/other'])
+    assert.equal(restore(url), undefined);
 });
 
 test('经典版跳过草稿和零计数，只查本刊非空文件夹，依据表头、文件夹和状态说明归类', async () => {
@@ -182,6 +246,19 @@ test('经典版小写 journalx_ 的作者登录页能识别并点原按钮，登
   assert.equal(messages[0]?.platform, 'journalx');
   assert.deepEqual(clicks, [['login()', cred.username, cred.password]]);
   assert.deepEqual((await simulate(form, 'worker', url.replace('authorLogOn', 'authorlogon'))).clicks, []);
+});
+
+test('经典版 HTTP 续登、手动捕获及作者页确认，表单改投 HTTPS 时不填', async () => {
+  assert.deepEqual((await simulate(form, 'worker', httpLogin)).clicks, [['login()', cred.username, cred.password]]);
+  const { $, messages } = await simulate(form, 'normal', httpLogin + '?mag_Id=1');
+  $('#user_name').value = cred.username;
+  $('#password').value = cred.password;
+  $('[onclick]').click();
+  assert.equal(messages.at(-1).type, 'tracker:capture');
+  assert.equal(messages.at(-1).platform, 'journalx');
+  assert.equal((await simulate(lowerInstall(menu()), 'normal', httpPage.url)).messages[0].authorPage, true);
+  const changed = form.replace('j_acegi_security_check', lowerInstall(base) + '/j_acegi_security_check');
+  assert.deepEqual((await simulate(changed, 'worker', httpLogin)).clicks, []);
 });
 
 test('经典版等 load 后才填表，点击前两框被清空时重填并只提交一次', async () => {

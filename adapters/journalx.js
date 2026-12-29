@@ -1,6 +1,6 @@
 // JournalX3 的修改和校样各有待办与历史两个列表。同稿先取明确的决定和待办，
 // 其次取当前处理阶段，已完成的修改记录不能盖掉新一轮外审。
-import { classicJournalX, journalX3Page } from '../lib/journalx.js';
+import { classicJournalX, journalX3Page, journalXLogin } from '../lib/journalx.js';
 import { needHuman } from '../lib/errors.js';
 import { B } from '../lib/i18n.js';
 import { pagination, jsonPage } from './pages.js';
@@ -50,7 +50,7 @@ async function readClassic(ctx, page) {
   const manual = () => needHuman(B('请在期刊网站完成登录', 'Finish signing in on the journal site'));
   try {
     const signedIn = await ctx.signIn({
-      site: page.site, credId, credential, label: page.journal, url: 'https://' + page.site + '/authorLogOn.action',
+      site: page.site, credId, credential, label: page.journal, url: journalXLogin(page.site),
       maxAttempts: 1, timeoutMs: 45000, timeoutError: manual, verificationError: manual,
       ready: (w, tab) => w.page?.kind === 'author' && tab.url.split('?')[0] === page.url,
       check: () => true,

@@ -205,6 +205,46 @@ test('JournalX 经典版小写目录只注册本刊三条登录脚本路径，�
   assert.ok(alarms.has('soon:web'));
 });
 
+test('JournalX 经典版 HTTP 仅给已授权的本刊注册脚本、记账号和续登，同目录 HTTPS 隔离', async (t) => {
+  const pending = mockLoginStorage(t);
+  const old = 'journals.example/journalx_demo';
+  const site = 'http://' + old;
+  const id = 'journalx:' + site;
+  const url = site + '/author/Author.action';
+  const login = site + '/authorLogOn.action';
+  const https = (u) => u.replace('http:', 'https:');
+  const access = t.mock.method(chrome.permissions, 'contains', async () => false);
+  const added = await popup('webAdd', { url, journalX: url, journal: '' });
+  assert.equal(added.journal, old);
+  assert.equal(stored['state:web'].pages[site].url, url);
+  assert.ok(!scripts.has('journalx-login'));
+  stored['state:web'].pages[old] = { site: old, url: https(url) };
+  access.mock.mockImplementation(async ({ origins }) => origins.length === 1 && origins[0] === 'http://journals.example/*');
+  await events.added({});
+  assert.deepEqual(scripts.get('journalx-login')?.matches, [login + '*', site + '/Login.action*', url + '*']);
+  assert.ok(!scripts.has('web-capture'));
+  access.mock.mockImplementation(async () => true);
+  const message = (url, data) => new Promise(resolve => events.message({ type: 'tracker:hello', platform: 'journalx', ...data },
+    { tab: { id: 7 }, url }, resolve));
+  await message(login + '?mag_Id=1', { type: 'tracker:capture', username: 'reader', password: 'offline' });
+  assert.equal(pending['capture:7'].platform, id);
+  await message(https(url), { authorPage: true });
+  assert.equal(await getCredential('journalx:' + old), null);
+  await message(url, { authorPage: true });
+  assert.equal((await getCredential(id)).username, 'reader');
+  assert.ok(!JSON.stringify(stored.logs).includes('http://'));
+  chrome.windows = { getLastFocused: async () => ({ id: 1, type: 'normal' }) };
+  chrome.tabs.create = async () => ({ id: 7 });
+  chrome.tabs.remove = async () => {};
+  const worker = await openWorker({ platform: 'web', credId: id, site, url: login });
+  t.after(() => closeWorker(worker));
+  worker.alive = () => true;
+  worker.credential = await getCredential(id);
+  assert.equal((await message(login, { loginForm: true }))?.password, 'offline');
+  assert.equal((await message(https(login), { loginForm: true }))?.password, undefined);
+  assert.equal((await message(site + '/Login.action', { loginForm: true }))?.password, undefined);
+});
+
 test('JournalX3 登录过期后本人在网页上回到工作桌面，一分钟后重查；经典版、别的路径和未过期都不触发', async () => {
   const home = 'https://alphaauthor.manuscriptcloud.com/userInfo/common/userMain';
   const classic = 'https://example.org/Journalx_demo/author/Author.action';

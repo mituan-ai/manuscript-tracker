@@ -11,7 +11,7 @@ import { s1CredentialIds } from '../lib/vault.js';
 import { parseIds, passwordKinds, trackingKeys } from '../lib/tracking.js';
 import { classicPageCode, emAccount, emOrigins } from '../lib/em-login.js';
 import { originPattern } from '../lib/scan.js';
-import { classicJournalX, journalXAccount } from '../lib/journalx.js';
+import { classicJournalX, journalXAccount, journalXRoot } from '../lib/journalx.js';
 import { qinyunHint, qinyunPage } from '../lib/qinyun.js';
 import { ojsPage } from '../lib/ojs.js';
 import { parseS1Site, s1Pattern, SESSION_SITES, LOGIN_PERMISSION, platformOrigins, connectionOrigins, pxpNeedsGrant, pxpPattern, ORCID_PERMISSION, ivyspringJournal, ivyspringHint } from '../lib/hosts.js';
@@ -566,7 +566,7 @@ async function onSubmit(e, render) {
   const emSite = form.closest('[data-em-site]')?.dataset.emSite;
   if (emSite) origins = emOrigins(state.web.find((w) => w.site === emSite)?.emIdentity);
   else if (hotcrpAccount(id)) origins = [originPattern('https://' + id.slice(7))];
-  else if (journalXAccount(id)) origins = [originPattern('https://' + id.slice(9))];
+  else if (journalXAccount(id)) origins = [originPattern(journalXRoot(id.slice(9)))];
   else if (id.startsWith('scholarone:') || (id === 'scholarone' && fd.get('site')?.trim())) {
     const site = parseS1Site(id.startsWith('scholarone:') ? id.slice(11) : fd.get('site'));
     if (!site) return toast(L('没认出投稿网址', 'Submission URL not recognised'));

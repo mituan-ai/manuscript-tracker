@@ -50,7 +50,7 @@
     : /^https:\/\/oauth\.spie\.org\/Account\/Login(?:Options|WithPassword)?\/?(?:[?#]|$)/.test(pageUrl.href) ? 'spie'
     : pageUrl.origin === 'https://openreview.net' && /^\/login\/?$/.test(pageUrl.pathname) ? 'openreview'
     : host === 'accounts.taylorfrancis.com' && location.pathname === '/identity/' ? 'tandf'
-    : /^https:\/\/[a-z0-9.-]+\/[Jj]ournalx_[\w-]+\/(?:authorLogOn|Login|author\/Author)\.action(?:[;?#]|$)/.test(pageUrl.href) ? 'journalx'
+    : /^https?:\/\/[a-z0-9.-]+\/[Jj]ournalx_[\w-]+\/(?:authorLogOn|Login|author\/Author)\.action(?:[;?#]|$)/.test(pageUrl.href) ? 'journalx'
     : journal || emIdentityPage ? 'em'
     : pageUrl.origin === 'https://id.editorialmanager.com' && pageUrl.pathname === '/' ? 'emsubmit'
     : location.origin === 'https://login.acs.org' && /^\/u\/login\/?$/.test(location.pathname) ? 'acs'
