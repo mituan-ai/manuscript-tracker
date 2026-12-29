@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseHTML } from 'linkedom';
 import { send } from '../ui/common.js';
+import { openReport } from '../ui/feedback.js';
 import { mountAsk } from '../ui/rate.js';
 import { getLang, setLang } from '../lib/i18n.js';
 
@@ -22,6 +23,45 @@ test('写入消息失败时把原始异常交给调用方', async () => {
   const error = new Error('offline');
   globalThis.chrome = { runtime: { sendMessage: async () => { throw error; } } };
   await assert.rejects(send('ui:saveCred'), (e) => e === error);
+});
+
+test('申请支持关闭诊断后，自动带入的网址仍隐去暂停稿的短稿号和标题', async t => {
+  const { document } = parseHTML('<html><body></body></html>');
+  globalThis.document = document;
+  t.after(() => { delete globalThis.document; });
+  globalThis.chrome = { runtime: { getManifest: () => ({ version: '1' }) }, storage: { local: { get: async () => ({}) } } };
+  // linkedom 缺少模态框、默认选中的选项和表单校验。
+  const create = document.createElement.bind(document);
+  document.createElement = tag => {
+    const node = create(tag);
+    if (tag === 'dialog') node.showModal = () => {
+      const focus = node.querySelector('[name=focus]');
+      focus.selectedOptions = [focus.options[0]];
+      node.querySelector('[type=email]').validity = { valid: true };
+    };
+    return node;
+  };
+  const state = { settings: {}, adapters: [{ id: 'web' }], platforms: {}, items: {},
+    removedItems: [{ manuscriptId: 'XY-77', title: 'PausedTitle' }] };
+  const requests = [];
+  t.mock.method(globalThis, 'fetch', async (_, { body }) => {
+    requests.push(JSON.parse(body));
+    return Response.json({ id: 'demo' });
+  });
+  for (const path of ['XY-77', 'PausedTitle']) {
+    const url = 'https://example.invalid/ms/' + path;
+    await openReport({ state, category: 'support', context: { from: 'popup', url } });
+    const dialog = document.querySelector('dialog');
+    dialog.querySelector('[type=checkbox]').checked = false;
+    await dialog.querySelector('[data-send]').onclick();
+    dialog.remove();
+  }
+  assert.equal(requests.length, 2);
+  for (const request of requests) {
+    assert.equal(request.pages, undefined);
+    assert.ok(request.siteUrl.startsWith('https://example.invalid/ms/'));
+    assert.doesNotMatch(request.siteUrl, /XY-77|PausedTitle/);
+  }
 });
 
 test('觉得好用：一句话夹两个图标按安装商店链接，点一个只藏一个，两个都点过或点 × 整句收起，状态两页共用', (t) => {

@@ -26,6 +26,36 @@ test('审稿追踪跨刊按本地截止日排序，今晚到期仍是 0 天，�
   assert.deepEqual(rows().map((r) => r.label), ['4 days overdue', '1 day overdue', '0 days left', '1 day left', '2 days left', '3 days left', '4 days left', 'Invited']);
 });
 
+test('审稿同号按期刊站点区分，只有同刊的经典 EM 和 Reviewer Hub 取最新结果', () => {
+  const task = (journal, url) => ({ id: 'MS-2026-001', journal, url, invited: true, due: null });
+  const alpha = task('Journal', 'https://mc.manuscriptcentral.com/alpha');
+  const beta = task('Journal', 'https://mc.manuscriptcentral.com/beta');
+  const em = task('Alpha Journal', 'https://www.editorialmanager.com/alpha/Reviewer_NewInvitations.aspx');
+  const hub = task('Alpha', 'https://www.editorialmanager.com/ALPHA/reviewer_current.asp');
+  const other = task('Alpha Journal', 'https://www.editorialmanager.com/beta/reviewer_current.asp');
+  const sites = {
+    alpha: { at: 10, tasks: [alpha] }, beta: { at: 9, tasks: [beta] },
+    'editorialmanager.com/alpha': { at: 7, tasks: [em] },
+    'reviewerhub.elsevier.com': { at: 8, tasks: [hub, other] },
+  };
+  const urls = () => reviewRows(sites).map(t => t.url);
+  assert.deepEqual(urls(), [alpha.url, beta.url, hub.url, other.url]);
+  sites['editorialmanager.com/alpha'].at = 11;
+  assert.deepEqual(urls(), [em.url, alpha.url, beta.url, other.url]);
+});
+
+test('Reviewer Hub 没有分刊链接时，同号不同刊都保留，同刊全名与经典 EM 唯一对应才合并', () => {
+  const url = 'https://reviewerhub.elsevier.com/reviewer/reviews/in-progress';
+  const task = journal => ({ id: 'MS-2026-001', journal, url, invited: false, due: now });
+  const sites = {
+    'reviewerhub.elsevier.com': { at: 5, tasks: [task('Alpha Journal'), task('Beta Journal')] },
+    'editorialmanager.com/a': { at: 4, tasks: [{ ...task('Alpha Journal'), url: 'https://www.editorialmanager.com/a/reviewer_current.asp' }] },
+  };
+  assert.deepEqual(reviewRows(sites).map(t => t.journal), ['Alpha Journal', 'Beta Journal']);
+  sites['editorialmanager.com/b'] = { at: 3, tasks: [{ ...task('Alpha Journal'), url: 'https://www.editorialmanager.com/b/reviewer_current.asp' }] };
+  assert.equal(reviewRows(sites).length, 4);
+});
+
 test('最近变化仅使用最后一次非初始记录的网站日期，缺失时回退到本地变化时间', () => {
   const history = [{ at: 300, siteAt: 200 }, { at: 400, initial: true }];
   assert.equal(changedAt({ history, lastChangedAt: 300 }), 200);

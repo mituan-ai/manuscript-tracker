@@ -26,6 +26,30 @@ test('页面骨架：留结构、表头和状态词，标题、姓名、稿件�
   assert.doesNotMatch(p.outline, /secret|Jane|LL1234|zzz|title about/);
 });
 
+test('弹窗反馈未入库稿件时隐藏短编号、链接参数及按钮和标签内的姓名与标题', async () => {
+  globalThis.chrome = { runtime: { getManifest: () => ({ version: '1' }) }, storage: { local: { get: async () => ({}) } } };
+  const url = 'https://app.scholasticahq.com/my-manuscripts/42?token=hidden';
+  const { document } = parseHTML('<html><body><button>Alex Example</button><label>Untracked title</label>' +
+    '<div role="button"><span>Review by Alex</span></div><label><b>Accepted trial</b></label>' +
+    '<legend>Revision for Demo 123456</legend><div role="tab">Revision for Demo 1234567</div>' +
+    '<span role="columnheader">Status</span>' +
+    '<a href="/manuscripts/84?code=private">Open</a><a href="https://example.org/ms/XY-77">Next</a>' +
+    '<a href="javascript:openPaper(86)">More</a><table><tr><th>Manuscript ID</th><td>Under Review</td></tr></table></body></html>');
+  const page = pageSummary(document, url);
+  const state = { settings: {}, adapters: [], platforms: {}, items: {} };
+  const { pages: [entry] } = await buildReport(state, [page], { from: 'popup', url });
+  assert.doesNotMatch(JSON.stringify(entry), /Alex|Untracked|Accepted trial|Revision for Demo|\/42|\/84|XY-77|86|hidden|private/);
+  assert.equal(entry.platform, 'scholastica');
+  assert.equal(entry.url, 'https://app.scholasticahq.com/my-manuscripts/99?token');
+  assert.match(entry.outline, /button ~Aaaa Aaaaaaa\s+label ~Aaaaaaaaa aaaaa/);
+  assert.match(entry.outline, /div\[role=button\]\s+span ~Aaaaaa aa Aaaa\s+label\s+b ~Aaaaaaaa aaaaa/);
+  assert.match(entry.outline, /legend ~Aaaaaaaa aaa Aaaa 999999\s+div\[role=tab\] ~\(25\)/);
+  assert.match(entry.outline, /span\[role=columnheader\] "Status"/);
+  assert.match(entry.outline, /a\[href=\/manuscripts\/99\?code\]/);
+  assert.match(entry.outline, /th "Manuscript ID"\s+td "Under Review"/);
+  assert.equal(pageSummary(document, '/my-manuscripts/42').url, '/my-manuscripts/99');
+});
+
 test('多个框架共用长度上限', () => {
   const big = '<html><body>' + Array.from({ length: 3000 }, (_, i) => `<div class="c${i}">x</div>`).join('') + '</body></html>';
   const frames = Array.from({ length: 10 }, () => ({ html: big, url: 'https://a.org/' }));

@@ -6,7 +6,7 @@ import { hotcrpPage } from '../lib/hotcrp.js';
 import { emLogin, loginOwner, setEmLogin } from '../lib/accounts.js';
 import { renewalCredential, confirmedLogin } from '../lib/rotation.js';
 import { EM_CLASSIC, classicCode, classicPageCode, classicLogin, emAccount, emOrigins, readEmIdentity } from '../lib/em-login.js';
-import { needHuman } from '../lib/errors.js';
+import { needHuman, parseError } from '../lib/errors.js';
 import { sleep } from '../lib/http.js';
 import { openWorker, waitWorker, closeWorker } from '../lib/worker.js';
 import { saveReviews } from '../lib/store.js';
@@ -23,6 +23,7 @@ import { qinyunPage } from '../lib/qinyun.js';
 import { readQinyun } from './qinyun.js';
 import { readHotcrp } from './hotcrp.js';
 import { readOjs } from './ojs.js';
+import { pagination } from './pages.js';
 
 export { originPattern };
 
@@ -144,24 +145,27 @@ async function hubReviews(ctx, page) {
   for (const [status, order, sort] of [['Invited', 'Descending', 'startDate'], ['InProgress', 'Ascending', 'dueDate']]) {
     const invited = status === 'Invited';
     const queue = REVIEWER_HUB + '/reviewer/reviews/' + (invited ? 'invitations' : 'in-progress');
-    for (let offset = 0; ; ) {
+    const pages = pagination(() => parseError(B('未能读全审稿任务', 'Could not read the full list of review tasks')));
+    for (;;) {
       if (!ctx.alive()) return;
-      const query = new URLSearchParams({ limit: 10, offset, status, order, sort });
+      const query = new URLSearchParams({ limit: 10, offset: pages.offset, status, order, sort });
       const r = await ctx.request(REVIEWER_HUB + '/api/v1/sessionUser/reviews?' + query, { redirect: 'manual' });
       if (!r.ok) return;
       const { reviewCount, reviews } = JSON.parse(r.text);
-      if (!Number.isInteger(reviewCount) || !Array.isArray(reviews)) return;
+      if (!Array.isArray(reviews)) return;
       for (const { id: reviewId, manuscript, journal, dueDate, revision } of reviews) {
-        const id = manuscript?.number || String(reviewId ?? '');
+        const reviewKey = String(reviewId ?? '');
+        const id = manuscript?.number || reviewKey;
+        const url = invited ? manuscript?.emInvitationsUrl : manuscript?.emAssignmentsUrl;
+        const code = classicCode(url);
+        // 按任务编号核对翻页。接口没有编号时，稿号须和所属期刊一起比。
+        pages.add(reviewKey || JSON.stringify([code || journal?.title, id]));
         if (!id) continue;
         if (!invited && !Number.isFinite(dueDate)) return;
-        const url = invited ? manuscript?.emInvitationsUrl : manuscript?.emAssignmentsUrl;
         tasks.push({ id, journal: journal.title, acronym: journal.acronym,
-          url: classicCode(url) ? url : queue, revision: revision > 0, due: dueDate ?? null, invited });
+          url: code ? url : queue, revision: revision > 0, due: dueDate ?? null, invited });
       }
-      offset += reviews.length;
-      if (offset === reviewCount) break;
-      if (!reviews.length || offset > reviewCount) return;
+      if (pages.complete(reviewCount)) break;
     }
   }
   await saveReviews(ctx, page.site, tasks);
@@ -224,11 +228,11 @@ export default {
         if (!hub) status[page.site] = { status: 'no-permission' };
         return;
       }
-      if (hub) {
-        if (await hubReviews(ctx, page).catch(() => false)) status[page.site] = { status: 'ok', lastOkAt: Date.now() };
-        return;
-      }
       try {
+        if (hub) {
+          if (await hubReviews(ctx, page)) status[page.site] = { status: 'ok', lastOkAt: Date.now() };
+          return;
+        }
         const ivy = ivyspringJournal(page.url);
         if (ivy) {
           const url = new URL('/ms/status', page.url).href;
@@ -305,6 +309,8 @@ export default {
         if (findPublisher) status[page.site].family = publisher || 'other-publishers';
         ctx.log(B(`${page.journal}：${status[page.site].count} 篇`, `${page.journal}: ${status[page.site].count} manuscripts`));
       } catch (e) {
+        // Reviewer Hub 只报告本地生成的分页错误，不记录可能含审稿信息的响应原文。
+        if (hub && e.code !== 'parse-error') return;
         status[page.site] = { status: 'error', message: e.message };
         warnings.push(prefixB(page.journal, e.message));
         ctx.log(prefixB(page.journal, e.message), 'error');
