@@ -542,3 +542,24 @@ for (const [id, platform, site] of [['emsubmit', 'web', 'editorialmanager.com/de
     assert.deepEqual(mem.items[old.key].owners, [b]);
   });
 }
+
+test('不再追踪同时移走 Springer Nature 统一后台与唯一对应的原站记录，同题多篇不联动', async t => {
+  const { trackItem } = await import('../lib/store.js');
+  t.after(() => { delete mem.items; delete mem.removedItems; });
+  const paper = { key: 'aip:mts-demo.nature.com:1', platform: 'aip', site: 'mts-demo.nature.com',
+    venue: 'Demo Journal', title: 'A shared title', status: 'Submitted', manuscriptId: 'DEMO-1' };
+  const card = { ...paper, key: 'snapp:link:1', platform: 'snapp', manuscriptId: '' };
+  mem.items = { [paper.key]: paper, [card.key]: card };
+  mem.removedItems = {};
+  assert.deepEqual(prepareItems(mem.items).map(it => it.key), [paper.key]);
+  await trackItem(paper.key, false);
+  assert.deepEqual(mem.items, {});
+  assert.equal(mem.removedItems[card.key].removedWith, paper.key);
+  await trackItem(paper.key, true);
+  assert.deepEqual(mem.items, { [paper.key]: paper, [card.key]: card });
+
+  const other = { ...paper, key: 'aip:mts-demo.nature.com:2', manuscriptId: 'DEMO-2' };
+  mem.items[other.key] = other;
+  await trackItem(paper.key, false);
+  assert.deepEqual(mem.items, { [card.key]: card, [other.key]: other });
+});

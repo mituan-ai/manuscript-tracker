@@ -199,3 +199,31 @@ test('反馈指定原稿，区分修订版并只传同刊后续投稿分数，�
   assert.deepEqual(limited.manuscripts, [{ id: c.id, platform: 'scholarone', venue: 'Elsewhere', status }]);
   assert.deepEqual(Object.keys(limited).sort(), ['browser','focus','from','manuscripts','os','platforms','schema','uiLang','version']);
 });
+
+test('反馈报告对分刊错误和刊名同样脱敏，保留诊断状态，不修改面板数据', async () => {
+  globalThis.chrome = { runtime: { getManifest: () => ({ version: '1' }) }, storage: { local: { get: async () => ({}) } } };
+  const site = 'demo.msubmit.net', journal = 'Demo Journal · Secret Title';
+  const message = 'HTTP 500 for AB-7 jane@example.org https://example.org/?key=private';
+  const aip = { journals: [journal], sites: [[site, journal]], expired: [journal], rejected: [],
+    checks: { [site]: { journal, site, message, status: 'error', lastRunAt: 7 } } };
+  const state = { settings: {}, adapters: [], platforms: {}, sessions: { aip, mdpi: null },
+    items: { a: { platform: 'aip', status: 'Submitted', title: 'Secret Title', manuscriptId: 'AB-7' } } };
+  const { connections } = await buildReport(state);
+  assert.doesNotMatch(JSON.stringify(connections), /Secret Title|AB-7|jane|private/);
+  const check = connections.sessions.aip.checks[site];
+  assert.match(check.message, /HTTP 500/);
+  assert.match(check.journal, /Demo Journal/);
+  assert.equal(check.status, 'error');
+  assert.equal(aip.checks[site].message, message);
+  assert.equal(aip.sites[0][1], journal);
+});
+
+test('暂停追踪后反馈仍隐去页面和旧日志中出现的标题与短稿号', async () => {
+  const removedItems = [{ title: 'Paused Paper', manuscriptId: 'EX-7' }];
+  const logs = [{ source: 'Tracker', msg: 'Paused Paper EX-7' }];
+  globalThis.chrome = { runtime: { getManifest: () => ({ version: '1' }) }, storage: { local: { get: async () => ({ logs }) } } };
+  const state = { items: {}, removedItems, settings: {}, adapters: [], platforms: {} };
+  const report = await buildReport(state, [{ outline: 'Paused%20Paper EX-7' }]);
+  assert.doesNotMatch(JSON.stringify(report), /Paused|EX-7/);
+  assert.deepEqual(report.manuscripts, []);
+});
