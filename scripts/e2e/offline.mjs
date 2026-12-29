@@ -290,6 +290,22 @@ try {
   await ojs({ ctx, sw, send, waitUntil, idle });
   await journalXClassic({ ctx, sw, p, base, send, waitUntil, idle });
   {
+    await p.goto(base + 'popup.html');
+    await p.evaluate(async () => {
+      chrome.tabs.query = async () => [{ id: 1, url: 'https://edas.info/index.php' }];
+      chrome.permissions.contains = async () => false;
+      chrome.permissions.request = async ({ origins }) => { globalThis.requested = origins; return false; };
+      await import('./popup.js?edas');
+    });
+    assert.match(await p.innerText('#hereSession'), /追踪这些稿件|Track these manuscripts/);
+    await p.click('#hereSession');
+    await p.waitForSelector('#here .slim');
+    assert.deepEqual(await p.evaluate(() => globalThis.requested), ['https://edas.info/*']);
+    assert.ok(!(await send('state')).sessions.edas);
+    await open('settings');
+    console.log('✓ EDAS 小窗仅申请本站访问权限，拒绝后不连接');
+  }
+  {
     const origin = 'https://www.thno.org';
     await p.goto(base + 'popup.html');
     await p.evaluate(async (origin) => {
@@ -1338,7 +1354,7 @@ try {
     ? ['主要出版社', '会议', '更多平台'] : ['Major publishers', 'Conferences', 'More platforms']);
   assert.deepEqual(groups[0].values, ['rex', 'scholarone', 'elsevier', 'emsubmit', 'snapp', 'aip:springer-nature',
     'science', 'frontiers', 'ssph', 'wiley', 'mdpi', 'tandf', 'acs', 'aip:pnas', 'aip', 'aps']);
-  assert.deepEqual(groups[1].values, ['openreview', 'ras', 'css', 'cmsworkshops']);
+  assert.deepEqual(groups[1].values, ['openreview', 'ras', 'css', 'cmsworkshops', 'edas']);
   for (const id of ['siam', 'agu', 'asm', 'gsa', 'other-publishers']) assert.ok(groups[2].values.includes('aip:' + id));
   assert.match(await platform.locator('[value=rex]').innerText(), /^IEEE (期刊|journals)$/);
   const row = await p.locator('dialog label, dialog [data-preview], dialog .report-links a').evaluateAll((els) =>
@@ -2810,8 +2826,10 @@ try {
       'sage', 'oxford', 'cambridge', 'plos', 'cell-press', 'iop', 'optica', 'spie', 'oae', 'wolters-kluwer', 'the-bmj', 'siam', 'agu', 'ams', 'asm',
       'gsa', 'nestor', 'peerj', 'jci', 'ijs', 'ame', 'dove', 'inderscience', 'ieice', 'editorialsystem', 'scholastica']);
     assert.deepEqual(await p.locator('#conferences .platform-row:visible').allInnerTexts(),
-      ['OpenReview', 'ICRA · IROS · CDC · ACC', 'IEEE EDS · IEEE IES', 'EasyChair', 'IFAC PaperPlaza', 'CCC · CCDC', 'cmsworkshops']);
+      ['OpenReview', 'ICRA · IROS · CDC · ACC', 'IEEE EDS · IEEE IES', 'EasyChair', 'IFAC PaperPlaza', 'CCC · CCDC', 'cmsworkshops', 'EDAS']);
     assert.equal(await toggle('cmsworkshops').getAttribute('title'), conferenceLabel === '会议' ? 'cmsworkshops · 测试中' : 'cmsworkshops · in testing');
+    assert.equal(await toggle('edas').getAttribute('title'), conferenceLabel === '会议' ? 'EDAS · 测试中' : 'EDAS · in testing');
+    assert.equal(await p.locator('#details-edas input[type=password]').count(), 0);
     assert.equal(await toggle('scholastica').getAttribute('title'), conferenceLabel === '会议' ? 'Scholastica · 测试中' : 'Scholastica · in testing');
     assert.deepEqual(await p.locator('#chinese .fam').evaluateAll((rows) => rows.map((r) => r.dataset.family)), ['scicloud', 'cnki', 'journalx', 'yiigle', 'qinyun']);
     assert.equal(await toggle('qinyun').getAttribute('title'), conferenceLabel === '会议' ? '勤云 · 测试中' : 'Qinyun · in testing');
@@ -3108,8 +3126,8 @@ try {
     assert.equal(await zh.locator('dd').count(), 3);
     const note = await home.locator('.support-note').innerText();
     assert.match(note, lang === 'zh'
-      ? /测试中：中华系列杂志、勤云（中国软科学）、IEICE、SPIE、OAE Publishing、SSPH\+、AME、Scholastica、OJS 2\.x（Journal of Environmental Informatics 等）、Tech Science Press IJS（CMC 等）、cmsworkshops（ICASSP 等）、HotCRP/
-      : /In testing: Chinese Medical Association journals, Qinyun \(China Soft Science\), IEICE, SPIE, OAE Publishing, SSPH\+, AME, Scholastica, OJS 2\.x \(including Journal of Environmental Informatics\), Tech Science Press IJS \(including CMC\), cmsworkshops \(including ICASSP\) and HotCRP/);
+      ? /测试中：中华系列杂志、勤云（中国软科学）、IEICE、SPIE、OAE Publishing、SSPH\+、AME、Scholastica、OJS 2\.x（Journal of Environmental Informatics 等）、Tech Science Press IJS（CMC 等）、cmsworkshops（ICASSP 等）、HotCRP、EDAS（IEEE ISIT 等）/
+      : /In testing: Chinese Medical Association journals, Qinyun \(China Soft Science\), IEICE, SPIE, OAE Publishing, SSPH\+, AME, Scholastica, OJS 2\.x \(including Journal of Environmental Informatics\), Tech Science Press IJS \(including CMC\), cmsworkshops \(including ICASSP\), HotCRP and EDAS \(including IEEE ISIT\)/);
     assert.doesNotMatch(note, /适配中|In progress/);
     assert.match(note, /mituan@eonmaze\.com/);
     assert.doesNotMatch(note, /知网|CNKI|玛格泰克|Magtech/);

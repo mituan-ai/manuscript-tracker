@@ -95,6 +95,7 @@ const PLATFORM_LABEL = {
   frontiers: 'Frontiers',
   ssph: 'SSPH+',
   easychair: 'EasyChair',
+  edas: 'EDAS',
   eds: 'IEEE EDS',
   ies: 'IEEE IES',
   inderscience: 'Inderscience',

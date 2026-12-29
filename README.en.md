@@ -44,7 +44,7 @@ If it saves you time, [a star on GitHub](https://github.com/mituan-ai/manuscript
 
 Also supported are The BMJ, Wolters Kluwer, AMS, SIAM, AGU, ASM, GSA, A&A, Inderscience, Editorial System, Dove Medical Press, Ivyspring (including IJMS and Theranostics), PeerJ, Optica, JCI (including JCI Insight), Magtech (including Acta Geographica Sinica and Journal of Mechanical Engineering), TCCT (Chinese Control Conference), EasyChair, IEEE EDS/IES conferences, SciELO and Duke UP.
 
-**In testing** CNKI submission system (`*.cbpt.cnki.net`), Science Press SciCloud, Chinese Medical Association journals, Qinyun (China Soft Science), Transactions of China Electrotechnical Society (Magtech JournalX3), IEICE, SPIE, OAE Publishing, SSPH+ (including International Journal of Public Health), AME, Scholastica, OJS 2.x (including Journal of Environmental Informatics), Tech Science Press IJS (including CMC), cmsworkshops (including ICASSP) and HotCRP
+**In testing** CNKI submission system (`*.cbpt.cnki.net`), Science Press SciCloud, Chinese Medical Association journals, Qinyun (China Soft Science), Transactions of China Electrotechnical Society (Magtech JournalX3), IEICE, SPIE, OAE Publishing, SSPH+ (including International Journal of Public Health), AME, Scholastica, OJS 2.x (including Journal of Environmental Informatics), Tech Science Press IJS (including CMC), cmsworkshops (including ICASSP), HotCRP and EDAS (including IEEE ISIT)
 
 ### How to connect
 
@@ -59,6 +59,7 @@ For Sage, Oxford, Cambridge, The BMJ, SciELO and Duke UP, only journals using Sc
 | IOP, APS | Enter your manuscript ID. APS also needs the surname of one of the first three authors |
 | IEICE | Enter the manuscript ID and password from your “Receipt of Manuscript” email |
 | cmsworkshops | Enter the conference code (e.g. ICASSP2027) or Paper Status URL, paper ID and access password from your confirmation email. On the results page, click the extension icon and enter just the access password |
+| EDAS (in testing) | Sign in at edas.info, click the extension icon and choose “Track these manuscripts”. Each sign-in requires verification. The extension does not save credentials or sign you in automatically. |
 | Elsevier tracking links, AMS | Open the link in your submission email and click the extension icon. After acceptance, you can also enter your AMS ID and Article ID for AMS journals |
 | Ivyspring | Sign in to each journal site and click the extension icon on the manuscript status page |
 | Magtech | Click the extension icon on the dashboard or in an author folder (new version), or on the author home page (classic). Allow background updates to read the folders |

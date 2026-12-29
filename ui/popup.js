@@ -206,10 +206,10 @@ function uniqueRows(rows) {
   });
 }
 
-function offerConnection(name, connect) {
+function offerConnection(name, connect, label = L(`连接 ${name}`, `Connect ${name}`)) {
   here(`<div class="card here">
     <div class="here-head"><span class="ico">${ICON.search}</span><div class="grow"><b>${L(`追踪你的 ${name} 稿件`, `Track your ${name} manuscripts`)}</b></div></div>
-    <button class="primary" id="hereSession" type="button">${L(`连接 ${name}`, `Connect ${name}`)}</button>
+    <button class="primary" id="hereSession" type="button">${label}</button>
   </div>`);
   $('#hereSession').addEventListener('click', connect);
 }
@@ -335,7 +335,7 @@ async function detectHere(s) {
         },
         () => {},
       );
-    });
+    }, sid === 'edas' ? L('追踪这些稿件', 'Track these manuscripts') : undefined);
     return;
   }
   if (NATIVE_HOSTS.test(host)) {

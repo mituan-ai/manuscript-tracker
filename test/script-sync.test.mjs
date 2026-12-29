@@ -7,11 +7,11 @@ import { closeWorker, openWorker } from '../lib/worker.js';
 import { EM_CLASSIC } from '../lib/em-login.js';
 import { LOGIN_PERMISSION } from '../lib/hosts.js';
 import { getCredential, setCredential } from '../lib/vault.js';
-import { s1Page } from '../lib/extract.js';
+import { EXTRACTORS, s1Page } from '../lib/extract.js';
 import { buildReport, pageSummary, submissionUrl } from '../lib/report.js';
 import { cleanSettings, openBackup } from '../lib/backup.js';
 import { toMarkdown } from '../ui/common.js';
-import { reviewRows } from '../lib/view.js';
+import { problems, reviewRows } from '../lib/view.js';
 import { scanPage } from '../lib/scan.js';
 import rex from '../adapters/rex.js';
 
@@ -763,6 +763,71 @@ test('勤云按站授权后才查询，连接不记会话参数、不注入脚�
   assert.ok(!alarms.has('soon:web'));
   await load(url);
   assert.ok(alarms.has('soon:web'));
+});
+
+test('EDAS 按站授权，登录后自动连接即查，过期手动登录后重查，断开后不再自动连接', async t => {
+  const base = 'https://edas.info', url = base + '/index.php';
+  const sender = { id: 'test', url: chrome.runtime.getURL('ui/popup.html') };
+  const connect = on => new Promise(resolve => events.message({ type: 'ui:session', id: 'edas', connect: on, url }, sender, resolve));
+  const load = () => events.updated(7, { status: 'complete' }, { id: 7, url });
+  let allowed = false, signed = true;
+  const title = 'EDAS (73821 - demo@example.invalid):';
+  const list = `<html><head><title>Conferences, journals, and grants containing my submissions ${title}</title></head>
+    <body><div id="main"><p>All papers and proposals are shown.</p></div></body></html>`;
+  t.mock.method(console, 'log', () => {});
+  t.mock.method(chrome.permissions, 'contains', async ({ origins }) => allowed && origins.length === 1 && origins[0] === base + '/*');
+  chrome.storage.session = { get: async () => ({}) };
+  chrome.scripting.executeScript = async ({ func, args }) => {
+    const { document } = parseHTML(`<html><head><title>Home ${title}</title></head><body>${signed ? '<a href="logout.php"></a>' : ''}</body></html>`);
+    return [{ result: await runInNewContext('(' + func + ')', { document, location: new URL(url) })(...args) }];
+  };
+  chrome.runtime.getContexts = async () => [{}];
+  t.after(() => {
+    delete chrome.storage.session; delete chrome.scripting.executeScript; delete chrome.runtime.getContexts;
+    delete stored['state:edas']; delete stored.items;
+  });
+  t.mock.method(chrome.runtime, 'sendMessage', async m => m.target === 'offscreen' &&
+    { ok: true, data: EXTRACTORS[m.name](parseHTML(m.html).document, m.url) });
+  const fetch = t.mock.method(globalThis, 'fetch', async () => new Response(list));
+  assert.equal((await connect(true)).ok, false);
+  await load();
+  allowed = true;
+  signed = false;
+  await load();
+  assert.ok(!stored['state:edas']?.connected);
+  assert.equal(fetch.mock.callCount(), 0);
+  signed = true;
+  await load();
+  await tracker.enqueue('web');
+  assert.deepEqual(stored['state:edas'], { connected: true, off: false });
+  assert.equal(stored.platforms.edas.status, 'ok');
+  assert.equal(stored.platforms.edas.count, 0);
+  fetch.mock.mockImplementationOnce(async () => new Response('<form id="login-form"></form>'));
+  await tracker.runPlatform('edas');
+  assert.equal(stored.platforms.edas.status, 'need-human');
+  await load();
+  assert.ok(alarms.has('soon:edas'));
+  events.alarm({ name: 'soon:edas' });
+  await tracker.enqueue('web');
+  assert.equal(stored.platforms.edas.status, 'ok');
+  assert.ok((await connect(false)).ok);
+  await load();
+  assert.equal(fetch.mock.callCount(), 5);
+  let content = '<table><tr><th>Title</th><th>ID</th><th>Status</th></tr><tr><td>Example</td><td>42</td><td>active</td></tr></table>';
+  fetch.mock.mockImplementation(async () => new Response(list.replace('</div>', content + '</div>')));
+  assert.ok((await connect(true)).checking);
+  await tracker.enqueue('web');
+  assert.equal(fetch.mock.callCount(), 7);
+  assert.equal(stored.platforms.edas.count, 1);
+  const { lastOkAt } = stored.platforms.edas;
+  content = content.replace('Status', 'Stage code');
+  await tracker.runPlatform('edas');
+  const [issue] = problems({ ...stored, adapters: [{ id: 'edas' }], running: [] });
+  assert.deepEqual([issue.family, issue.status, issue.level], ['edas', 'parse-error', 'warn']);
+  assert.deepEqual([stored.platforms.edas.count, stored.platforms.edas.lastOkAt], [1, lastOkAt]);
+  assert.equal(stored.items['edas:42'].status, 'active');
+  assert.ok(!scripts.has('login-extra'));
+  assert.doesNotMatch(JSON.stringify(stored.logs), /73821|demo@example/);
 });
 
 test('IJS 授权后打开 Submitted，只有接口确认会话才自动连接、保存账号并查询', async (t) => {

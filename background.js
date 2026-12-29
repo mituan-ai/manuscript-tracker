@@ -27,6 +27,7 @@ import science, { scienceSignedIn } from './adapters/science.js';
 import frontiers, { frontiersProjects, ssph } from './adapters/frontiers.js';
 import { eds, ies } from './adapters/confcomm.js';
 import easychair from './adapters/easychair.js';
+import edas from './adapters/edas.js';
 import yiigle, { yiigleSignedIn } from './adapters/yiigle.js';
 import peerj from './adapters/peerj.js';
 import dove from './adapters/dove.js';
@@ -69,7 +70,7 @@ import { L, B, loc, pair, mapB, setLang, resolveLang } from './lib/i18n.js';
 import { hasPush, pushTitle, readSendKey, removeWeChatNotice, sendPushes, sendWeChatTest } from './lib/push.js';
 
 // 顺序有意义：ReX 先跑，ScholarOne 才知道要查哪些站点
-const ADAPTERS = [rex, scholarone, paperplaza, css, ras, tcct, elsevier, emsubmit, iop, aps, ams, ieice, cmsworkshops, mdpi, wiley, aip, snapp, tandf, acs, openreview, nestor, frontiers, ssph, easychair, eds, ies, inderscience, editorialsystem, scicloud, yiigle, peerj, dove, optica, jci, ijs, ame, science, spie, oae, scholastica, web];
+const ADAPTERS = [rex, scholarone, paperplaza, css, ras, tcct, elsevier, emsubmit, iop, aps, ams, ieice, cmsworkshops, mdpi, wiley, aip, snapp, tandf, acs, openreview, nestor, frontiers, ssph, easychair, eds, ies, inderscience, editorialsystem, scicloud, yiigle, peerj, dove, optica, jci, ijs, ame, science, spie, oae, scholastica, edas, web];
 const byId = Object.fromEntries(ADAPTERS.map((a) => [a.id, a]));
 
 // 后台生成的文字（通知、平台状态）跟随设置里的语言：auto = 浏览器界面语言
@@ -1232,6 +1233,7 @@ const sessionPageOf = (url = '') => Object.keys(SESSION_SITES).find((k) => {
 async function signedDashboard(id, expected) {
   if (location.href !== expected || /^Just a moment/i.test(document.title) ||
       document.querySelector('#challenge-form, .cf-turnstile, iframe[src*="challenges.cloudflare.com"], input[type=password]')) return false;
+  if (id === 'edas') return /\bEDAS \(\d+ - /.test(document.title) && !!document.querySelector('a[href="logout.php"], a[href="/logout.php"]');
   if (id === 'oae') {
     // Vue 路由先切换，未登录也会短暂停在列表网址。等作者菜单和分页控件出现。
     for (let i = 0; i < 20 && location.href === expected; i++) {
@@ -1270,7 +1272,7 @@ async function sessionPage(id, tab) {
     if (!await signedIn(request, capturing ? pending.username : undefined).catch(() => false)
         || (await chrome.storage.session.get(key))[key]?.at !== pending?.at) return;
   }
-  if (id === 'oae' && !await chrome.permissions.contains({ origins: platformOrigins(id) })) return;
+  if ((id === 'oae' || id === 'edas') && !await chrome.permissions.contains({ origins: platformOrigins(id) })) return;
   if (Object.hasOwn(FRONTIERS, id)) {
     if (!st.connected) {
       if (!SESSION_SITES[id].autoConnect || !await chrome.permissions.contains({ origins: platformOrigins(id) })) return;
@@ -1296,7 +1298,7 @@ async function sessionPage(id, tab) {
   }
   const code = SESSION_SITES[id].journalFromPage?.(tab.url);
   if (code && !await chrome.permissions.contains({ origins: platformOrigins(id) })) return;
-  if (['mdpi', 'snapp', 'wiley', 'ame', 'oae'].includes(id)) {
+  if (['mdpi', 'snapp', 'wiley', 'ame', 'oae', 'edas'].includes(id)) {
     const [frame] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: signedDashboard, args: [id, tab.url] }).catch(() => []);
     if (!frame?.result) return;
   }
