@@ -17,6 +17,7 @@ import { needCredential, needHuman, parseError, blocked } from '../lib/errors.js
 import { parseDate } from '../lib/normalize.js';
 import { B, mapB } from '../lib/i18n.js';
 import { loginPlan } from '../lib/orcid.js';
+import { pagination } from './pages.js';
 
 const ORIGIN = 'https://susy.mdpi.com';
 const LIST_PAGE = `${ORIGIN}/user/my_manuscripts/status`;
@@ -150,6 +151,8 @@ export default {
     const items = [];
     const warnings = [];
     for (const type of TYPES) {
+      const invalid = () => parseError(B(`未能读全 MDPI 稿件列表（${type}）`, `Incomplete MDPI manuscript list (${type})`));
+      const pages = pagination(invalid);
       for (let p = 1; p <= MAX_PAGES; p++) {
         const r = await ctx.request(`${ORIGIN}/restapi/my_manuscript/list?status_type=${type}&current_page=${p}&page_size=${PAGE_SIZE}`, { headers });
         checkUp(r);
@@ -159,8 +162,14 @@ export default {
           j = JSON.parse(r.text);
         } catch {}
         if (!j?.success || !Array.isArray(j.data?.results)) throw parseError(B(`MDPI 稿件列表格式不对（${type}，HTTP ${r.status}）`, `Unexpected MDPI manuscript list (${type}, HTTP ${r.status})`));
-        items.push(...j.data.results.map(mdpiItem).filter(Boolean));
-        if (p * PAGE_SIZE >= (j.data.count || 0)) break;
+        for (const row of j.data.results) {
+          const item = mdpiItem(row);
+          if (!item) throw invalid();
+          pages.add(item.key);
+          items.push(item);
+        }
+        const { count } = j.data;
+        if (pages.complete(typeof count === 'string' && /^\d+$/.test(count) ? +count : count)) break;
         if (p === MAX_PAGES) warnings.push(B(`${type} 仅查了前 ${MAX_PAGES} 页`, `Only the first ${MAX_PAGES} pages of ${type} were checked`));
         await sleep(400);
       }

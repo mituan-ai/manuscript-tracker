@@ -131,6 +131,18 @@ test('OJS 401 明确拒绝当前角色时按零篇处理，已保存账号也不
   assert.equal(f.calls[0][1].method, 'GET');
 });
 
+test('OJS 3 翻页时总数缩水、返回行数超额或中途失去作者身份都不能报成功', async t => {
+  let reply;
+  const f = fixture(t, url, u => u.includes('offset=0') ? json(u, [paper(1)], 3) : reply(u));
+  for (reply of [u => json(u, [paper(2)], 2), u => json(u, [paper(2), paper(3), paper(4)], 3),
+    u => response(u, 401, JSON.stringify({ error: 'user.authorization.roleBasedAccessDenied' }))]) {
+    const result = await f.run();
+    assert.equal(result.checked, false);
+    assert.deepEqual(result.items, []);
+    assert.equal(f.status(), 'error');
+  }
+});
+
 test('OJS 其他 401、403 和跳到登录页仍按登录过期处理', async (t) => {
   const denied = 'user.authorization.roleBasedAccessDenied';
   const replies = [

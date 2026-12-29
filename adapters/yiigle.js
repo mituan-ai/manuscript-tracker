@@ -58,16 +58,21 @@ async function readPage(journal, probe) {
   const failed = { kind: 'failed' };
   try {
     for (const node of probe ? [2] : [0, 2, 3, 4, 5]) {
-      let count = 0;
+      const seen = new Set();
+      let count = 0, total;
       for (let page = 1; ; page++) {
         const data = await api('list/new?nodeType=' + node + '&title=&page=' + page + '&size=20');
         if (!Array.isArray(data?.content) || !Number.isSafeInteger(data.totalElements) ||
             data.number !== page - 1 || typeof data.last !== 'boolean') return failed;
+        total ??= data.totalElements;
         count += data.content.length;
-        if (count > data.totalElements || data.last !== (count === data.totalElements) || (!data.last && !data.content.length)) return failed;
+        if (total !== data.totalElements || count > total || data.last !== (count === total) || (!data.last && !data.content.length)) return failed;
         if (probe) return { kind: 'list' };
         if (node !== 0) {
-          if (data.content.some(r => !r?.id || !['string', 'number'].includes(typeof r.id))) return failed;
+          for (const r of data.content) {
+            if (!r?.id || !['string', 'number'].includes(typeof r.id) || seen.has(String(r.id))) return failed;
+            seen.add(String(r.id));
+          }
           await addStatus(data.content);
           for (const { id, articleNo, submittedJournalName, titleCn, titleEn, editorStatusName, statusName, submittedTime, modifyTime } of data.content)
             rows.push({ node, id, articleNo, submittedJournalName, titleCn, titleEn, status: editorStatusName || statusName, submittedTime, modifyTime });

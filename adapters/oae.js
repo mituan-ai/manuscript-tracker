@@ -3,6 +3,7 @@ import { openWorker, navigateWorker, waitWorker, closeWorker } from '../lib/work
 import { needHuman, parseError } from '../lib/errors.js';
 import { parseDate } from '../lib/normalize.js';
 import { B } from '../lib/i18n.js';
+import { pagination } from './pages.js';
 
 const home = 'https://www.oaecenter.com';
 const main = home + '/author_manuscript';
@@ -26,8 +27,7 @@ function readPage(url) {
 
 const clean = (v) => typeof v === 'string' ? v.trim() : '';
 async function list(w, url) {
-  const items = [], seen = new Set();
-  let total;
+  const items = [], pages = pagination(invalid);
   for (let n = 1; ; n++) {
     const data = await waitWorker(w, async (_, tab) => {
       if (tab.status !== 'complete') return;
@@ -37,14 +37,13 @@ async function list(w, url) {
       return frame?.result;
     }, 30000, invalid);
     if (data.code === 401 || data.code === 403) throw login();
-    const { page, page_size: size, rows } = data;
-    total ??= data.total;
-    if (data.code !== 200 || page !== n || !Number.isSafeInteger(total) || total < 0 || total !== data.total ||
-        !Number.isSafeInteger(size) || size <= 0 || !Array.isArray(rows) || rows.length !== Math.min(size, total - seen.size)) throw invalid();
+    const { page, page_size: size, rows, total } = data;
+    if (data.code !== 200 || page !== n || !Number.isSafeInteger(size) || size <= 0 ||
+        !Array.isArray(rows) || rows.length !== Math.min(size, total - pages.offset)) throw invalid();
     for (const row of rows) {
       const id = row.id, manuscriptId = clean(row.serial_id), status = clean(row.status);
-      if (!Number.isSafeInteger(id) || id <= 0 || seen.has(id)) throw invalid();
-      seen.add(id);
+      if (!Number.isSafeInteger(id) || id <= 0) throw invalid();
+      pages.add(id);
       if (!manuscriptId && /^Uncompleted( Manuscript)?$/i.test(status)) continue;
       const title = clean(row.title), venue = clean(row.venue);
       if (!manuscriptId || !status || !title || !venue) throw invalid();
@@ -54,7 +53,7 @@ async function list(w, url) {
         url: home + '/author_manuscript_view?mid=' + id,
       });
     }
-    if (seen.size === total) return items;
+    if (pages.complete(total)) return items;
   }
 }
 

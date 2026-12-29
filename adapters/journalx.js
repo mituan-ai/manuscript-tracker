@@ -3,6 +3,7 @@
 import { classicJournalX, journalX3Page } from '../lib/journalx.js';
 import { needHuman } from '../lib/errors.js';
 import { B } from '../lib/i18n.js';
+import { pagination } from './pages.js';
 
 const folders = [
   ['newManuRejectList', '拒稿'],
@@ -68,17 +69,17 @@ export async function readJournalX(ctx, page) {
   const base = root + '/userInfo/author/';
   const rows = new Map();
   for (const [name, status, sort] of folders) {
-    let offset = 0;
+    const pages = pagination(invalid);
     for (;;) {
-      const r = await ctx.request(base + name + '?' + new URLSearchParams({ ...sort && { sort }, order: 'asc', offset, limit: 10 }));
+      const r = await ctx.request(base + name + '?' + new URLSearchParams({ ...sort && { sort }, order: 'asc', offset: pages.offset, limit: 10 }));
       if (/text\/html/i.test(r.contentType) || r.url.split(/[?#]/)[0] === root + '/login') return { rows: null };
       let data;
       try { data = JSON.parse(r.text); } catch { throw invalid(); }
-      if (!r.ok || data?.code !== 200 || !Array.isArray(data.rows) || !Number.isInteger(data.total) ||
-          offset + data.rows.length > data.total || (!data.rows.length && offset < data.total)) throw invalid();
+      if (!r.ok || data?.code !== 200 || !Array.isArray(data.rows)) throw invalid();
       for (const m of data.rows) {
         const manuId = String(m?.manuId ?? '').trim();
         if (!manuId) throw invalid();
+        pages.add(manuId);
         const id = String(m.manuNumber ?? '').trim();
         // 修改、校样页只有任务提交时间，原投稿日期从同稿的正处理记录补。
         const existing = rows.get(manuId);
@@ -95,8 +96,7 @@ export async function readJournalX(ctx, page) {
           url: base + 'manuscriptDetailsView?statusflag=blank&returnbackType=blank&entrance=handlingManuList&manuId=' + encodeURIComponent(manuId) + '&handlingManu=true',
         });
       }
-      offset += data.rows.length;
-      if (offset >= data.total) break;
+      if (pages.complete(data.total)) break;
     }
   }
   return { rows: [...rows.values()] };

@@ -2,6 +2,7 @@
 // 3.4 的 _submissions 仍是混合队列，必须从本刊看板取本人编号，再逐篇核实角色。
 import { AUTHOR, ojs2Route } from '../lib/ojs.js';
 import { B } from '../lib/i18n.js';
+import { pagination } from './pages.js';
 
 function statusOf(s) {
   if (s.status === 4) return 'Declined';
@@ -48,22 +49,25 @@ async function list(ctx, page, base) {
     api.searchParams.set('assignedTo', id);
   }
   const rows = [];
-  const seen = new Set();
+  const pages = pagination(invalid);
   api.searchParams.set('count', 100);
   for (;;) {
-    api.searchParams.set('offset', seen.size);
+    api.searchParams.set('offset', pages.offset);
     const r = await ctx.request(api.href, { headers: { Accept: 'application/json' } });
     const sameEndpoint = r.url?.split('?')[0] === api.origin + api.pathname;
     let data;
     try { data = JSON.parse(r.text); } catch { /* 登录页和未登录的 401 可能不是 JSON。 */ }
     // OJS 3.5 对已登录但没有作者身份的读者也返回 401，重新登录不会改变角色。
-    if (sameEndpoint && r.status === 401 && data?.error === 'user.authorization.roleBasedAccessDenied') return [];
+    if (sameEndpoint && r.status === 401 && data?.error === 'user.authorization.roleBasedAccessDenied') {
+      if (pages.offset) throw invalid();
+      return [];
+    }
     if (expired(r, base)) return null;
     if (!r.ok || !sameEndpoint) throw invalid();
-    if (!Array.isArray(data?.items) || !Number.isSafeInteger(data.itemsMax) || data.itemsMax < 0) throw invalid();
+    if (!Array.isArray(data?.items)) throw invalid();
     for (const s of data.items) {
-      if (!Number.isSafeInteger(s?.id) || seen.has(s.id)) throw invalid();
-      seen.add(s.id);
+      if (!Number.isSafeInteger(s?.id)) throw invalid();
+      pages.add(s.id);
       if (!s.dateSubmitted || (s.submissionProgress && s.submissionProgress !== '0')) continue;
       if (!Array.isArray(s.stages)) throw invalid();
       if (!s.stages.some((stage) => stage.currentUserAssignedRoles?.includes(AUTHOR))) continue;
@@ -72,8 +76,7 @@ async function list(ctx, page, base) {
       rows.push({ id: String(s.id), title, status, submitted: journalDate(s.dateSubmitted),
         updated: journalDate(s.dateLastActivity || s.lastModified) });
     }
-    if (seen.size >= data.itemsMax) return rows;
-    if (!data.items.length) throw invalid();
+    if (pages.complete(data.itemsMax)) return rows;
   }
 }
 

@@ -139,6 +139,21 @@ function site(coPage) {
 }
 const runCtx = { request, log: () => {}, extract: async (name, html, url) => EXTRACTORS[name](parseHTML(html).document, url) };
 
+test('MDPI 主列表按实际稿件数翻页，接口少给、重复或漏掉稿号不算读全', async t => {
+  t.mock.method(globalThis, 'setTimeout', fn => setImmediate(fn));
+  let tail;
+  const first = { ms_id: 'jcm-1000001', title: 'First', status: 'Under review' };
+  const second = { ...first, ms_id: 'jcm-1000002', title: 'Second' };
+  site(url => page(url, 200, '<div id="maincol">There are no co-authored manuscripts.</div>'));
+  const other = globalThis.fetch;
+  globalThis.fetch = async url => url.includes('under_processing')
+    ? json(url, { success: true, data: { count: '2', results: url.includes('current_page=1&') ? [first] : tail } })
+    : other(url);
+  tail = [second];
+  assert.deepEqual((await mdpi.run(runCtx)).items.map(it => it.title), ['First', 'Second']);
+  for (tail of [[], [first], [{}]]) await assert.rejects(mdpi.run(runCtx), { code: 'parse-error' });
+});
+
 test('MDPI 查询：共同作者页被拦截 → 自己的稿件照常，中英文提示都完整', async () => {
   site((url) => page(url, 403, 'Access Denied'));
   const r = await mdpi.run(runCtx);

@@ -4,6 +4,7 @@ import { needHuman, parseError } from '../lib/errors.js';
 import { B } from '../lib/i18n.js';
 import { parseDate } from '../lib/normalize.js';
 import { SIGN_IN_FAILED } from '../lib/worker.js';
+import { pagination } from './pages.js';
 
 const app = IJS + '/page/index.html#';
 const home = app + '/v2/home/';
@@ -35,17 +36,14 @@ async function submissions(ctx) {
   const items = new Map();
   let skipped = 0;
   for (const path of ['submitted?tab=ALL', 'submitted?tab=ARCHIVED', 'co-authored?tab=ALL']) {
-    const seen = new Set();
-    let total;
+    const pages = pagination(invalid);
     for (let n = 1; ; n++) {
       const data = await page(ctx.request, path, n);
       if (!data) return null;
-      total ??= data.total;
-      if (data.total !== total || (!data.list.length && total)) throw invalid();
       for (const row of data.list) {
         const manuscriptId = String(row?.articleId ?? '').trim(), status = text(row?.statusText);
-        if (!/^[1-9]\d*$/.test(manuscriptId) || !status || seen.has(manuscriptId)) throw invalid();
-        seen.add(manuscriptId);
+        if (!/^[1-9]\d*$/.test(manuscriptId) || !status) throw invalid();
+        pages.add(manuscriptId);
         if (/^(draft|in preparation)$/i.test(status)) { skipped++; continue; }
         if (items.has(manuscriptId)) continue;
         const title = text(row.title), venue = text(row.journalAbbreviation);
@@ -56,8 +54,8 @@ async function submissions(ctx) {
           url: home + path.split('?')[0],
         });
       }
-      if (seen.size === total) break;
-      if (seen.size > total || data.allowPage === false) throw invalid();
+      if (pages.complete(data.total)) break;
+      if (data.allowPage === false) throw invalid();
     }
   }
   // 前端另把 drafts 拼到首页。修回草稿可能沿用正式稿号，绝不能用它的 updateTime 覆盖投稿日期。
