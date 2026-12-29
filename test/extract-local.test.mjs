@@ -16,7 +16,7 @@ function samples(...files) {
 const E = has('expect.json') ? JSON.parse(fs.readFileSync(new URL('expect.json', DIR), 'utf8')) : {};
 const esc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-test('ScholarOne 看板：T-ASE', samples('scholarone-t-ase-dashboard.html', 'expect.json'), () => {
+test('ScholarOne T-ASE 看板读出在审稿件、编辑角色和决定队列', samples('scholarone-t-ase-dashboard.html', 'expect.json'), () => {
   const p = s1Page(load('scholarone-t-ase-dashboard.html'), 'https://mc.manuscriptcentral.com/t-ase');
   assert.equal(p.kind, 'dashboard');
   assert.ok(p.roleId);
@@ -30,7 +30,7 @@ test('ScholarOne 看板：T-ASE', samples('scholarone-t-ase-dashboard.html', 'ex
   assert.ok(p.queues.some((q) => /Decisions/.test(q.name)), JSON.stringify(p.queues));
 });
 
-test('ScholarOne 看板：TII（含决定队列）', samples('scholarone-tii-dashboard.html', 'expect.json'), () => {
+test('ScholarOne TII 看板从录用状态提取决定日期', samples('scholarone-tii-dashboard.html', 'expect.json'), () => {
   const p = s1Page(load('scholarone-tii-dashboard.html'), 'https://mc.manuscriptcentral.com/tii');
   assert.equal(p.kind, 'dashboard');
   const r = p.rows.find((x) => x.id === E.tii_id);
@@ -39,7 +39,7 @@ test('ScholarOne 看板：TII（含决定队列）', samples('scholarone-tii-das
   assert.ok(p.rows.length >= 5);
 });
 
-test('ScholarOne 登录页', samples('scholarone-login.html'), () => {
+test('ScholarOne 登录页保留表单字段和本刊提交地址', samples('scholarone-login.html'), () => {
   const p = s1Page(load('scholarone-login.html'), 'https://mc.manuscriptcentral.com/t-ase');
   assert.equal(p.kind, 'login');
   assert.match(p.loginAction, /^xik_/);
@@ -49,7 +49,7 @@ test('ScholarOne 登录页', samples('scholarone-login.html'), () => {
   assert.equal(p.action, 'https://mc.manuscriptcentral.com/t-ase');
 });
 
-test('PaperPlaza 工作区', samples('paperplaza-workspace-http.html', 'expect.json'), () => {
+test('PaperPlaza 工作区读出稿号、状态、收稿日期和标题', samples('paperplaza-workspace-http.html', 'expect.json'), () => {
   const p = ppPage(load('paperplaza-workspace-http.html'), 'https://ifac-sms.org/journals/automatica/scripts/login.pl');
   assert.deepEqual(p.rows.map((r) => [r.id, r.status, r.received]), [E.pp_row]);
   assert.match(p.rows[0].title, new RegExp(`^${esc(E.pp_title_start)}`));
@@ -66,7 +66,7 @@ test('PaperPlaza 期刊首页与会议登录页的命令格式不同', samples('
   assert.ok(login.pairs.some(([k]) => k === 'LoginId'));
 });
 
-test('TCCT 作者工作区', samples('tcct-author.raw', 'expect.json'), () => {
+test('TCCT 作者工作区识别会议并读出稿号、状态和标题', samples('tcct-author.raw', 'expect.json'), () => {
   const p = tcctAuthor(load('tcct-author.raw'), 'https://cms.amss.ac.cn/author.php?confid=171');
   assert.equal(p.loggedIn, true);
   assert.equal(p.confShort, 'CCDC 2027');
@@ -75,7 +75,7 @@ test('TCCT 作者工作区', samples('tcct-author.raw', 'expect.json'), () => {
   assert.match(p.rows.find((r) => r.id === E.tcct_title_id).title, new RegExp(`^${esc(E.tcct_title_start)}`));
 });
 
-test('TCCT 会议列表', samples('tcct-default.html'), () => {
+test('TCCT 从会议列表提取多个会议编号并包含目标会议', samples('tcct-default.html'), () => {
   const ids = tcctConfids(load('tcct-default.html'));
   assert.ok(ids.includes(171) && ids.length > 5);
 });
@@ -83,7 +83,7 @@ test('TCCT 会议列表', samples('tcct-default.html'), () => {
 // AIP（jap.peerx-press.org）：2026-12 真实账号的主页、草稿详情页、登录页
 const AIP_HOME = 'https://jap.peerx-press.org/cgi-bin/main.plex?form_type=home';
 
-test('AIP 主页：草稿的稿件链接', samples('aip/home-draft.html'), () => {
+test('AIP 主页仅有草稿时读出详情链接和刊名', samples('aip/home-draft.html'), () => {
   const p = pxpPage(load('aip/home-draft.html'), AIP_HOME);
   assert.equal(p.login, false);
   assert.equal(p.signedIn, true);
@@ -93,16 +93,16 @@ test('AIP 主页：草稿的稿件链接', samples('aip/home-draft.html'), () =>
   assert.deepEqual(p.folders, []);
 });
 
-test('AIP 草稿详情页', samples('aip/view-ms-draft.html'), () => {
-  const d = pxpPage(load('aip/view-ms-draft.html'), AIP_HOME).detail;
+test('AIP 详情页识别草稿、刊名、日期和登录态', samples('aip/view-ms-draft.html'), () => {
+  const { detail: d, signedIn } = pxpPage(load('aip/view-ms-draft.html'), AIP_HOME);
   assert.equal(d.status, 'Preliminary Manuscript Data Submitted');
   assert.equal(d.journal, 'Journal of Applied Physics');
   assert.match(d.submitted, /^\d{2}-[A-Z][a-z]{2}-\d{4} \d{2}:\d{2}:\d{2}$/);
   assert.equal(d.draft, true);
-  assert.equal(pxpPage(load('aip/view-ms-draft.html'), AIP_HOME).signedIn, true);
+  assert.equal(signedIn, true);
 });
 
-test('AIP 登录页', samples('aip/login.html'), () => {
+test('AIP 登录页标为未登录', samples('aip/login.html'), () => {
   const p = pxpPage(load('aip/login.html'), AIP_HOME);
   assert.equal(p.login, true);
   assert.equal(p.signedIn, false);
@@ -111,7 +111,7 @@ test('AIP 登录页', samples('aip/login.html'), () => {
 // SIAM（simax.siam.org）：2026-12 真实账号的空主页、草稿主页、草稿详情页、登录页，和 AIP 同一套 eJournalPress
 const SIAM_HOME = 'https://simax.siam.org/cgi-bin/main.plex?form_type=home';
 
-test('SIAM 主页：没有稿件、有草稿', samples('siam/home-empty.html', 'siam/home-draft.html'), () => {
+test('SIAM 主页区分空列表和单条草稿链接', samples('siam/home-empty.html', 'siam/home-draft.html'), () => {
   assert.deepEqual(pxpPage(load('siam/home-empty.html'), SIAM_HOME).manuscripts, []);
   const p = pxpPage(load('siam/home-draft.html'), SIAM_HOME);
   assert.equal(p.signedIn, true);
@@ -121,7 +121,7 @@ test('SIAM 主页：没有稿件、有草稿', samples('siam/home-empty.html', '
   assert.match(p.manuscripts[0].url, /^https:\/\/simax\.siam\.org\/cgi-bin\/main\.plex\?form_type=view_ms&/);
 });
 
-test('SIAM 草稿详情页和登录页', samples('siam/view-ms-draft.html', 'siam/login.html'), async () => {
+test('SIAM 详情页识别草稿和日期，登录页标为未登录', samples('siam/view-ms-draft.html', 'siam/login.html'), async () => {
   const { parseDate } = await import('../lib/normalize.js');
   const d = pxpPage(load('siam/view-ms-draft.html'), SIAM_HOME).detail;
   assert.match(d.id, /^M\d+$/);

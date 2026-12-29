@@ -30,7 +30,6 @@ test('SSPH+ 与 Frontiers 共用卡片，只申请本站三项可选权限，登
   const origins = ['myfrontiers', 'ebhub-api', 'www'].map((sub) => 'https://' + sub + '.ssph-journal.org/*');
   for (const fn of [platformOrigins, connectionOrigins, queryOrigins]) assert.deepEqual(fn('ssph'), origins);
   const manifest = JSON.parse(readFileSync(new URL('../manifest.json', import.meta.url)));
-  assert.ok(manifest.optional_host_permissions.includes('https://*/*'));
   assert.ok(!manifest.host_permissions.some((x) => x.includes('ssph-journal.org')));
   for (const url of [board, projects, login, action, 'https://review.ssph-journal.org/review/73']) {
     assert.equal(sessionSiteOf(url), 'ssph');

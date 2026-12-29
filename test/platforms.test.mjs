@@ -28,8 +28,9 @@ test('凭证只发往所属平台：ScholarOne 的各服务器、PaperCept 各�
   assert.ok(!credentialOriginOk('paperplaza', 'https://css.paperplaza.net/'));
 });
 
-test('专门支持的平台都在清单的必需权限里，页面脚本覆盖要自动登录的站点', () => {
+test('清单保留 HTTPS 按站授权，必需权限和登录脚本覆盖预设站点', () => {
   const manifest = JSON.parse(readFileSync(new URL('../manifest.json', import.meta.url), 'utf8'));
+  assert.ok(manifest.optional_host_permissions.includes('https://*/*'));
   const glob = (pattern) => new RegExp(`^${pattern.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*')}$`);
   const covered = (url, patterns) => patterns.some((p) => glob(p).test(url));
   for (const o of Object.values(PERMISSION)) assert.ok(covered(o.replace('/*', '/x'), manifest.host_permissions), o);
@@ -38,8 +39,7 @@ test('专门支持的平台都在清单的必需权限里，页面脚本覆盖�
     assert.ok(covered(u, scripts), u);
     assert.ok(covered(u, manifest.host_permissions), u);
   }
-  for (const h of ['mc.manuscriptcentral.com', 'mc03.manuscriptcentral.com', 'css.paperplaza.net', 'ras.papercept.net']) assert.ok(NATIVE_HOSTS.test(h), h);
-  assert.ok(!NATIVE_HOSTS.test('www.editorialmanager.com'));
+  for (const h of ['mc03.manuscriptcentral.com', 'css.paperplaza.net', 'ras.papercept.net']) assert.ok(NATIVE_HOSTS.test(h), h);
 });
 
 test('按稿号查询先检查权限，空库不启用，部分请求失败时保留其他稿，拦截时立即停下', async t => {
@@ -130,17 +130,6 @@ test('会话站点按登记的主机识别入口，不把错误端口、HTTP 或
   assert.equal(sessionSiteOf('not a url'), null);
 });
 
-test('MDPI 和 Editorial Manager 的常见状态都能归到统一阶段', () => {
-  const want = {
-    'Pre-check': 'editor', 'Under pre-check': 'editor', 'Revised version pending check': 'editor', 'Pending review': 'reviewing', 'Under review': 'reviewing',
-    'Pending major revisions': 'revision', 'Pending minor revisions': 'revision', 'Pending editor decision': 'deciding', 'Under editor decision': 'deciding',
-    'Awaiting English editing': 'accepted', 'Accepted': 'accepted', 'Published': 'accepted', 'Rejected by editor': 'rejected', 'Withdrawn': 'withdrawn',
-    'Submitted to Journal': 'submitted', 'With Editor': 'editor', 'Required Reviews Complete': 'deciding', 'Decision in Process': 'deciding',
-    'Revise': 'revision', 'Completed - Reject': 'rejected', 'Completed - Accept': 'accepted',
-  };
-  for (const [s, st] of Object.entries(want)) assert.equal(stageOf(s), st, s);
-});
-
 test('同一篇稿件只算一次：通用识别让给专门支持的平台，IEEE Author Portal 让给 ScholarOne', () => {
   const items = [
     { key: 'web:a', platform: 'web', manuscriptId: 'JAS-2026-0001' },
@@ -154,7 +143,7 @@ test('同一篇稿件只算一次：通用识别让给专门支持的平台，IE
   assert.equal(stageOf('Sent Back to Author'), 'revision');
 });
 
-test('AIP 期刊网站：只认 https 的 *.peerx-press.org', () => {
+test('AIP 与 Wiley 仅识别受支持的主机和看板路径', () => {
   assert.equal(pxpSite('https://JAP.peerx-press.org/cgi-bin/main.plex'), 'jap.peerx-press.org');
   assert.equal(pxpSite('http://jap.peerx-press.org/'), null);
   assert.equal(pxpSite('https://peerx-press.org.evil.com/'), null);

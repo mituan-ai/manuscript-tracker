@@ -34,7 +34,6 @@ test('OpenReview 连接一次申请两站可选权限，凭证仅用于本站登
   assert.deepEqual(platformOrigins('openreview'), origins);
   assert.deepEqual(connectionOrigins('openreview'), origins);
   const manifest = JSON.parse(readFileSync(new URL('../manifest.json', import.meta.url)));
-  assert.ok(manifest.optional_host_permissions.includes('https://*/*'));
   assert.ok(!manifest.host_permissions.some((s) => s.includes('openreview')));
   assert.equal(cleanVault({ creds: { openreview: account } }).creds.openreview.username, account.username);
   assert.ok(credentialOriginOk('openreview', login + '?redirect=/'));

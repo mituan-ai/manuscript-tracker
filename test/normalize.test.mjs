@@ -78,6 +78,55 @@ test('状态归类：各平台真实出现过的状态', () => {
     'Pending revision': 'revision',
     'Manuscript accepted': 'accepted',
     'Paper declined': 'rejected',
+    // MDPI 和 Editorial Manager
+    'Pre-check': 'editor',
+    'Under pre-check': 'editor',
+    'Revised version pending check': 'editor',
+    'Pending review': 'reviewing',
+    'Under review': 'reviewing',
+    'Pending major revisions': 'revision',
+    'Pending minor revisions': 'revision',
+    'Pending editor decision': 'deciding',
+    'Under editor decision': 'deciding',
+    'Awaiting English editing': 'accepted',
+    'Published': 'accepted',
+    'Rejected by editor': 'rejected',
+    'Submitted to Journal': 'submitted',
+    'Required Reviews Complete': 'deciding',
+    'Revise': 'revision',
+    'Completed - Reject': 'rejected',
+    'Completed - Accept': 'accepted',
+    // Wiley
+    'In Screening': 'submitted',
+    'Editor Assignment in Progress': 'editor',
+    'Editor Assigned': 'editor',
+    'Decision in Progress': 'deciding',
+    'In Revision': 'revision',
+    // 其他投稿系统
+    'Reviewers Assigned': 'reviewing',
+    'Reviews completed': 'deciding',
+    'Pending Editor Decision': 'deciding',
+    'Revised Manuscript Submitted to Journal': 'submitted',
+    'Completed Reject': 'rejected',
+    Declined: 'rejected',
+    'In Production': 'accepted',
+    Unpublished: 'unknown',
+    初审: 'editor',
+    外审中: 'reviewing',
+    退修: 'revision',
+    退稿: 'rejected',
+    已发表: 'accepted',
+    // 腾云
+    退改: 'revision',
+    待修改: 'revision',
+    等待责编处理: 'editor',
+    外审专家审回: 'reviewing',
+    专家评审: 'reviewing',
+    终审: 'deciding',
+    处理中: 'unknown',
+    退改后退稿: 'rejected',
+    已退改: 'unknown',
+    等待责编处理完毕: 'unknown',
     '': 'unknown',
   };
   for (const [s, want] of Object.entries(cases)) assert.equal(stageOf(s), want, s);
@@ -727,8 +776,17 @@ test('会诊反例：标题差一个编号字母、词序相反、类型异常�
   assert.equal(byId({ a: { ...A, title: `${T} Part A` }, b: { ...B, title: `${T} Part` } }).a.stage, 'revision');
   assert.equal(byId({ a: { ...A, title: 'Transfer Learning from Images to Text Domains' }, b: { ...B, title: 'Transfer Learning from Text to Images Domains' } }).a.stage, 'revision');
   assert.equal(byId({ a: { ...A, title: {} }, b: { ...B, title: {} } }).a.stage, 'revision');
-  assert.doesNotThrow(() => prepareItems({ a: { ...A, decidedAt: null, history: {} }, b: B }));
-  assert.doesNotThrow(() => prepareItems({ a: { ...A, decidedAt: null, history: [null] }, b: B }));
+});
+
+test('修改历史格式异常且缺少决定日期时，按投稿日期关联同刊同题的新稿', () => {
+  const A = { platform: 'scholarone', site: 'ja', venue: 'Journal A', manuscriptId: 'EX-1', title: T, status: 'Major Revision', submittedAt: ago(60), decidedAt: ago(10) };
+  const B = { ...A, manuscriptId: 'EX-2', status: 'Under Review', submittedAt: ago(5), decidedAt: null };
+  for (const history of [{}, [null]]) {
+    const { a, b } = byId({ a: { ...A, decidedAt: null, history }, b: B });
+    assert.equal(a.stage, 'resubmitted');
+    assert.equal(a.supersededBy, 'b');
+    assert.equal(b.stage, 'reviewing');
+  }
 });
 
 test('会诊反例：同一档有两篇都在审、分不清哪篇是重投时，旧稿照常显示', () => {

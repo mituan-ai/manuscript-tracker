@@ -14,19 +14,19 @@ function respond(url, status, body, type = 'application/json') {
 const CARDS = 'https://authors.wiley.com/dashboard/api/v2/cards';
 const card = { submissionId: 's1', journalId: 'j', manuscriptId: 'advs.1', cardState: { name: 'Submitted', status: 'InProgress' }, title: { text: 'T', variables: [] }, dates: [] };
 
-test('Wiley：没登录（转到同源错误页）→ 需要登录', async () => {
-  respond('https://authors.wiley.com/dashboard/error', 200, '<html></html>', 'text/html');
-  await assert.rejects(wiley.run(ctx), (e) => e.code === 'need-human');
-});
+for (const [name, url, status, body, code] of [
+  ['没登录（转到同源错误页）→ 需要登录', 'https://authors.wiley.com/dashboard/error', 200, '<html></html>', 'need-human'],
+  ['被转到别的网站 → 格式不对，不当成没登录', 'https://wiley.scienceconnect.io/login', 403, '', 'parse-error'],
+]) {
+  test('Wiley：' + name, async () => {
+    respond(url, status, body, 'text/html');
+    await assert.rejects(wiley.run(ctx), e => e.code === code);
+  });
+}
 
 test('Wiley：错误页上的 503 是暂时故障，不是没登录', async () => {
   respond('https://authors.wiley.com/dashboard/error', 503, '');
   await assert.rejects(wiley.run(ctx), (e) => !e.code && /503/.test(e.message));
-});
-
-test('Wiley：被转到别的网站 → 格式不对，不当成没登录', async () => {
-  respond('https://wiley.scienceconnect.io/login', 403, '', 'text/html');
-  await assert.rejects(wiley.run(ctx), (e) => e.code === 'parse-error');
 });
 
 test('Wiley：206 部分结果 → 照常更新并提示；正常结果没有提示', async () => {
@@ -98,12 +98,4 @@ test('Wiley：看板卡片 → 稿件，草稿不追踪（虚构数据）', () =
   assert.equal(lpr.extra.revisedAt, Date.parse('2026-12-01T08:00:00Z'));
   assert.equal(lpr.url, 'https://submission.wiley.com/submission/submissionBoard/sub-1');
   assert.equal(advs.url, 'https://authors.wiley.com/dashboard');
-});
-
-test('Wiley 作者帮助里的状态都能归到统一阶段', () => {
-  const want = {
-    Submitted: 'submitted', 'In Screening': 'submitted', 'Editor Assignment in Progress': 'editor', 'Editor Assigned': 'editor', 'Under Review': 'reviewing',
-    'Decision in Progress': 'deciding', 'In Revision': 'revision', Accepted: 'accepted', Rejected: 'rejected', Withdrawn: 'withdrawn', Published: 'accepted',
-  };
-  for (const [s, st] of Object.entries(want)) assert.equal(stageOf(s), st, s);
 });

@@ -134,7 +134,6 @@ test('T&F 连接只申请两个可选网站，缺权限不打开标签页', asyn
   assert.deepEqual(connectionOrigins('mdpi'), ['https://susy.mdpi.com/*']);
   const manifest = JSON.parse(readFileSync(new URL('../manifest.json', import.meta.url)));
   assert.ok(origins.every((o) => !manifest.host_permissions.includes(o)));
-  assert.ok(manifest.optional_host_permissions.includes('https://*/*'));
   t.mock.method(chrome.permissions, 'contains', async (request) => {
     assert.deepEqual(request.origins, origins);
     return false;

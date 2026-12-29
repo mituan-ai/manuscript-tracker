@@ -27,15 +27,16 @@ test('MDPI：跳去 auth.mdpi.com 登录被拒、稿件页确实是跳转 → �
   await assert.rejects(mdpi.run(ctx), (e) => e.code === 'need-human');
 });
 
-test('MDPI：网络抖动（探测时不是跳转）→ 原样报错', async () => {
-  mock({ follow: fail, manual: (url) => page(url, 200) });
-  await assert.rejects(mdpi.run(ctx), (e) => !e.code && e.message === 'Failed to fetch');
-});
-
-test('MDPI：离线（探测也失败）→ 原样报错', async () => {
-  mock({ follow: fail, manual: fail });
-  await assert.rejects(mdpi.run(ctx), (e) => !e.code && e.message === 'Failed to fetch');
-});
+for (const [name, manual] of [
+  ['网络抖动（探测时不是跳转）', url => page(url, 200)],
+  ['离线（探测也失败）', fail],
+]) {
+  test(`MDPI：${name} → 原样报错`, async () => {
+    const calls = mock({ follow: fail, manual });
+    await assert.rejects(mdpi.run(ctx), e => !e.code && e.message === 'Failed to fetch');
+    assert.deepEqual(calls, ['follow', 'manual']);
+  });
+}
 
 test('MDPI：人机验证页 → 被拦截，不探测', async () => {
   const calls = mock({ follow: (url) => page(url, 403, '<html>Just a moment… cf_chl_opt</html>'), manual: fail });

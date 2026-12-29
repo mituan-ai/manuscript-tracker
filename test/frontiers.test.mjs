@@ -113,7 +113,6 @@ test('Frontiers 401、403 和登录页都先借窗口会话，回到看板后再
 test('Frontiers 连接申请三个可选主机，登录账号只在本站登录页使用', async (t) => {
   const origins = ['https://myfrontiers.frontiersin.org/*', 'https://ebhub-api.frontiersin.org/*', 'https://www.frontiersin.org/*'];
   const manifest = JSON.parse(readFileSync(new URL('../manifest.json', import.meta.url)));
-  assert.ok(manifest.optional_host_permissions.includes('https://*/*'));
   assert.ok(!manifest.host_permissions.some((o) => o.includes('frontiersin.org')));
   for (const fn of [platformOrigins, connectionOrigins, queryOrigins]) assert.deepEqual(fn('frontiers'), origins);
   for (const url of [login, frontiers.openUrl, actionUrl, 'https://www.frontiersin.org/submission/submit']) {
