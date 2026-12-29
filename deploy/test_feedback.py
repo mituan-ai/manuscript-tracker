@@ -229,8 +229,8 @@ class Feedback(unittest.TestCase):
         self.assertEqual(public(r), pub)
 
     def test_registered_platform_names(self):
-        # background.js 在 ADAPTERS 中用平台 id 同名变量注册，含 css、ras、ssph 等共用文件的适配器。
-        source = (Path(__file__).resolve().parents[1] / 'background.js').read_text(encoding='utf-8')
+        # lib/platforms.js 在 ADAPTERS 中用平台 id 同名变量注册，含 css、ras、ssph 等共用文件的适配器。
+        source = (Path(__file__).resolve().parents[1] / 'lib' / 'platforms.js').read_text(encoding='utf-8')
         registered = re.search(r'const ADAPTERS\s*=\s*\[([^\]]+)\]', source)
         self.assertIsNotNone(registered)
         ids = {name.strip() for name in registered[1].split(',') if name.strip()}
