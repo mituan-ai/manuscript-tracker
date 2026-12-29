@@ -72,6 +72,7 @@
 | SPIE AuthorHub、SSPH+、AME、OJS 2.x（Journal of Environmental Informatics 等） | 在作者看板或稿件列表页点图标。SSPH+ 账号在「Frontiers」下管理 |
 | Tech Science Press IJS（CMC 等） | 打开 Submitted 列表，点图标 |
 | OAE Publishing、EDAS（IEEE ISIT 等） | 分别在 `www.oaecenter.com`、`edas.info` 登录并完成验证，再点图标。过期后需重新登录 |
+| ManuscriptManager | 在[Annals, Academy of Medicine, Singapore](https://aams.manuscriptmanager.net/aams)等期刊登录，选 Author，在作者主页点图标。各刊分别连接、保存账号 |
 | Scholastica | 在 `app.scholasticahq.com` 登录后点图标 |
 | HotCRP | 在会议网站点图标，允许后台更新。可在面板填写本地账号。使用联合登录时，在网站登录后再点图标 |
 | IEICE | 在「账号」页填 Receipt of Manuscript 邮件里的稿件号和密码 |
