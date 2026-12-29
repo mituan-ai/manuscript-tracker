@@ -1020,3 +1020,25 @@ test('删除单账号后，晚到的作者页不能重新保存删除前暂存�
   assert.equal((await getCredential('ssph'))?.username, undefined);
   assert.deepEqual(Object.keys(pending), ['capture:8']);
 });
+
+test('弹窗和页面识别更新同一网站，保留同源文件夹，移除站点后撤权', async t => {
+  const site = 'journal.example.org', url = 'https://' + site + '/author';
+  const row = { id: 'EX-7', status: 'Submitted' };
+  const removed = [];
+  chrome.permissions.remove = async options => removed.push(options);
+  chrome.runtime.getContexts = async () => [{}];
+  t.mock.method(console, 'log', () => {});
+  t.mock.method(chrome.runtime, 'sendMessage', async () => ({ ok: true, data: { rows: [row] } }));
+  t.after(() => { delete chrome.permissions.remove; delete chrome.runtime.getContexts; delete stored.items; });
+  const result = await popup('webAdd', { url, journal: 'Demo', rows: [row], folders: [url + '/2', 'https://other.example.org/'] });
+  assert.deepEqual(result, { ok: true, first: true, journal: 'Demo' });
+  await new Promise(resolve => events.message({ type: 'tracker:webpage', html: '<table></table>' },
+    { tab: { id: 7 }, url: url + '/3#anchor' }, resolve));
+  const [page] = (await send('state')).web;
+  assert.deepEqual(page.more, [url + '/2', url + '/3']);
+  assert.equal(page.count, 1);
+  assert.ok(stored.items['web:' + site + ':EX-7']);
+  assert.ok((await send('webRemove', { site })).ok);
+  assert.equal(stored.items['web:' + site + ':EX-7'], undefined);
+  assert.deepEqual(removed, [{ origins: ['https://' + site + '/*'] }]);
+});
