@@ -121,7 +121,26 @@ test('SciCloud 英文列表按表头读取一篇正式稿，排除操作链接�
   assert.equal(items[0].title, 'A synthetic example');
   assert.equal(items[0].section, 'Submitted Manuscripts');
   assert.equal(items[0].status, 'Awaiting Reviewer Confirmation (ED)');
+  assert.equal(stage(items[0]), 'reviewing');
   assert.equal(items[0].submittedAt, new Date(2026, 0, 2, 12, 30).getTime());
+});
+
+test('SciCloud 英文状态忽略末尾角色，按完整状态归类，保留中文文件夹优先级', () => {
+  for (const [status, expected] of Object.entries({
+    'Submitted Manuscripts': 'submitted', Submitted: 'submitted',
+    'With Editor': 'editor', 'Awaiting Editor Assignment': 'editor', 'Awaiting AE Assignment': 'editor',
+    'Awaiting Reviewer Confirmation': 'reviewing', 'Awaiting Reviewer Invitation (AE)': 'reviewing',
+    'Awaiting Reviewer Assignment': 'reviewing', 'Awaiting Reviewer Selection': 'reviewing',
+    'Awaiting Reviewer Acceptance': 'reviewing', 'Awaiting Reviewer Scores': 'reviewing',
+    'Under Review': 'reviewing', ' IN   REVIEW (ed) ': 'reviewing', 'Under Peer Review': 'reviewing',
+    'Awaiting Decision (EIC)': 'deciding', 'Awaiting AE Recommendation': 'deciding', 'Awaiting EIC Decision': 'deciding',
+    Revision: 'revision', 'Major Revision': 'revision', 'Minor Revision': 'revision', 'Revision Required': 'revision',
+    'Revision Requested': 'revision', 'Awaiting Revision': 'revision',
+    'Accepted (ED)': 'accepted', Rejected: 'rejected', Withdrawn: 'withdrawn',
+    'Recommended for Acceptance': 'unknown', 'Not yet accepted': 'unknown', 'Accepted (TBD)': 'unknown',
+    'Rejection recommended': 'unknown', 'Withdrawal requested': 'unknown', 'Revision submitted': 'unknown',
+  })) assert.equal(stageOf(status, 'Submitted Manuscripts', 'scicloud'), expected, status);
+  assert.equal(stageOf('Under Review (ED)', '待提交修改稿', 'scicloud'), 'revision');
 });
 
 test('SciCloud 英文列表缺少稿号或标题时仍报错，操作链接不能代替缺失的值', async (t) => {
