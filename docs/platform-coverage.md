@@ -1,5 +1,7 @@
 # 平台与期刊覆盖清单
 
+最后更新：2026-12-29
+
 维护网站、扩展和商店介绍时，以本表为准。按投稿系统核对期刊。对外只用「支持」「测试中」「适配中」。
 
 ## 一、支持和测试中
@@ -30,7 +32,7 @@
 | Frontiers | Frontiers 期刊 | 🔶 项目接口和登录表单已核实。缺正式稿样本 |
 | SSPH+（测试中） | International Journal of Public Health 等，[SSPH+ 作者中心](https://myfrontiers.ssph-journal.org/overview) | 🔶 已核实登录、空列表、草稿和过期响应。正式稿和扩展续登仅离线验证（#192） |
 | EasyChair | 使用 EasyChair 的会议 | 🔶 实测登录、空列表、超时跳转 `/account/signin_timeout` 和续登。非空表据 #66 离线验证 |
-| 科学出版社 SciCloud（测试中） | 中国科学：信息科学、科学通报等，`www.scicloudcenter.com` | 🔶 实测登录、刊名、菜单、空列表、草稿、过期跳转和续登。正式稿仅离线验证（#179） |
+| 科学出版社 SciCloud（测试中） | 中国科学：信息科学、科学通报等，`www.scicloudcenter.com` | 🔶 实测登录、刊名、菜单、空列表、草稿、过期跳转和续登。首页全是草稿时，有下一页就继续读取。翻页和正式稿仅离线验证（#179） |
 | Editorial System | Psychiatria Polska 等（波兰 editorialsystem.com） | 🔶 实测英文版登录、看板计数和四个空列表。非空列表与续登仅离线验证 |
 | PeerJ | PeerJ 期刊 | 🔶 实测登录、空列表、草稿、续登和删账号后过期。正式稿仅离线验证（#142） |
 | Optica Prism | Optica 期刊，`prism.optica.org` | 🔶 实测登录、空列表、草稿和续登。正式稿仅离线验证（#162） |
@@ -56,7 +58,7 @@
 | ASM、PNAS、GSA 等 eJournalPress 期刊 | `*.msubmit.net`、`www.pnascentral.org` 等的 `/cgi-bin/main.plex` | 🔶 Edge 实测 ASM 空列表和 CONNECT 续登、PNAS 连接和读取。GSA 无真实账号 |
 | Microsoft CMT | `cmt3.research.microsoft.com` 作者控制台 | ⚠️ 据[作者说明](https://cmt3.research.microsoft.com/docs/help/author/author-notification.html)识别 Status 列，仅离线验证 |
 | Ivyspring | IJMS、Theranostics、IJBS、Journal of Cancer 等，`/ms/status` | 🔶 已核实登录和空列表。非空详情据 #160 的截图推断，缺 HTML 样本 |
-| OJS 2.x（测试中） | Journal of Environmental Informatics（JEI，`www.jeionline.org`）等 | 🔶 JEI 2.4.3.0 查询式列表实测空表、草稿、刷新和续登。正式稿状态、日期补年和路径式列表仅离线验证（#205） |
+| OJS 2.x（测试中） | Journal of Environmental Informatics（JEI，`www.jeionline.org`）等 | 🔶 JEI 2.4.3.0 查询式列表实测空表、草稿、刷新和续登。多页列表、正式稿状态、日期补年和路径式列表仅离线验证（#205） |
 | OJS 3.4 / 3.5 | Information & Culture 等自建站期刊 | 🔶 实测 3.5.0.6 空列表和仅读者身份的账号。正式稿和续登仅离线验证 |
 | 知网腾云采编系统（测试中） | `*.cbpt.cnki.net`，见下方三刊入口 | ⚠️ 仅有脱敏页面结构和离线测试，缺真实在审稿 |
 | 玛格泰克 JournalX3（2021 期刊群版） | 地理学报（自建域名）、机械工程学报、运筹与管理等（`*.manuscriptcloud.com`） | 🔶 三刊实测登录、空列表和过期，后两刊还核实了 8 个文件夹及重登后恢复。非空列表仅离线验证（#41、#173、#178、#180） |
@@ -86,8 +88,8 @@
 
 - **官网**　`site/index.html` 的 `#support` 有 19 张出版社和平台卡、1 张中文期刊卡，下方有 21 个标识。16 项「测试中」里，电工技术学报、知网采编平台、科学出版社 SciCloud 在中文卡内标注，其余 13 项在 `.tiers`（含 HotCRP 和 EDAS）。
 - **顶部滚动带**　`.logo-set` 使用支持区的 36 个图标，`site/site.js` 复制一组用于滚动。增减卡片或标识时，核对 `site/site.css` 各宽度的网格是否排满，以及 `scripts/e2e/offline.mjs` 的双语名单、数量和排版断言。
-- **首次引导**　`ui/options.js` 的 `#picks` 取 `lib/view.js` 中 `FAMILIES` 的 12 家主要出版社（`main`），包括 IEEE、Elsevier、Springer Nature、Science、Frontiers、Wiley、MDPI、Taylor & Francis、ACS、PNAS、AIP、APS。
-- **账号 → 添加平台**　`lib/view.js` 的 `ADD_GROUPS` 分出版社、会议、中文期刊三组。出版社组以这 12 家开头。`ADD_GUIDES` 的 10 格只显示添加方法。悬停标记由 `ui/options.js` 的 `TESTING` 控制，其中列出 12 个独立入口。SSPH+ 归在 Frontiers 下，电工技术学报归在玛格泰克下，OJS 2.x 和 HotCRP 从网站添加。
+- **首次引导**　`ui/account-forms.js` 的 `#picks` 取 `lib/view.js` 中 `FAMILIES` 的 12 家主要出版社（`main`），包括 IEEE、Elsevier、Springer Nature、Science、Frontiers、Wiley、MDPI、Taylor & Francis、ACS、PNAS、AIP、APS。
+- **账号 → 添加平台**　`lib/view.js` 的 `ADD_GROUPS` 分出版社、会议、中文期刊三组。出版社组以这 12 家开头。`ADD_GUIDES` 的 10 格只显示添加方法。悬停标记由 `ui/account-forms.js` 的 `TESTING` 控制，其中列出 12 个独立入口。SSPH+ 归在 Frontiers 下，电工技术学报归在玛格泰克下，OJS 2.x 和 HotCRP 从网站添加。
 - **反馈问题**　`ui/feedback.js` 的 `platformOptions` 按接入方式展开主要出版社，另列「会议」「更多平台」，再按可用适配器筛选。反馈分类见 [triage.py](../deploy/triage.py)。
 - **用户说明**　[中文](../README.md#支持范围)和[英文](../README.en.md#supported-platforms)同步更新分组、期刊限制和连接方法。涉及联网、权限或存储时核对 [隐私政策](../site/privacy.html)。[商店介绍](../deploy/README.md#发布扩展新版本)在两个商店后台维护。
 
@@ -106,14 +108,14 @@
 - **A&A NESTOR**　登录时可能遇到 DataDome 验证，To-do list 列出待作者处理的事项。
 - **Inderscience**　未登录时常从 www 跳到裸域，两边会话独立，途中可能有 Imperva 验证。
 - **Taylor & Francis**　投稿门户和登录页使用不同域名，看板由浏览器渲染。
-- **HotCRP**　同一个主机可按目录部署多个会议。能用联合登录的账号未必设了本站密码，旧实例也可能没有 `api/papers`。
+- **HotCRP**　同一个主机可按目录部署多个会议。能用联合登录的账号未必设了本站密码。3.0 的 `api/papers` 返回 404 时，改用 `api/paper` 搜索本人稿件。两种接口在 HTTP 200 正文里返回 401 都按登录过期处理。2.x 没有可替代的接口，仍报读取失败。
 
 ### 作者页和状态
 
 - **ScholarOne**　已进入作者看板后，空账号的侧栏可能只有说明和邮件。状态行出现 `a resubmission has been submitted` 表示作者已经重投。
 - **经典 Editorial Manager**　`Default.aspx`、`default2.aspx` 可能只有一个未设 `src` 的框架。文件夹计数可能在链接旁的 `span`，所有计数为零时会话仍可能有效。审稿邀请页的固定列和滚动列分表渲染。
 - **转投**　Elsevier 的 `Transfer Pending` 表示本刊已拒，Springer 的同名状态含义未确认。Springer 的 `To transfer - action needed` 表示本刊已拒、待作者选刊。
-- **MDPI**　列表接口要求同时提供 `susy-auth-token` 和 `susy-csrf-token`，缺一返回 403。无头浏览器也可能拿到 CDN 的 403。共同作者稿件只见于 Co-Authored Manuscripts 网页。
+- **MDPI**　列表接口要求同时提供 `susy-auth-token` 和 `susy-csrf-token`，缺一返回 403。无头浏览器也可能拿到 CDN 的 403。共同作者稿件只见于 Co-Authored Manuscripts 网页。主列表翻页时遇到重复页或总数变化，报读取失败。
 - **Springer Nature Snapp**　空列表显示 No records found。草稿不在列表里，实测访问草稿详情返回 500。正式稿详情地址 `/submission-details/<uuid>` 来自第三方扩展 `doctorqing/manuscript-tracker`。
 - **eJournalPress**　稿件可能直接列在作者主页，也可能在 Manuscripts 文件夹里。新版工作台按角色分区，草稿详情带 Continue Partial Submission。Nature MTS 跨刊账号的分刊入口在 `mts-spd.nature.com/apps/spd.plex` 的 Manuscripts 区。
 - **ACS**　作者看板在 `publish.acs.org`，`acs.manuscriptcentral.com` 用于审稿。登录页有隐藏的风险检测字段，不能仅凭这些字段判定需要人机验证。
@@ -125,10 +127,10 @@
 - **PeerJ**　与 Taylor & Francis 门户独立。稿件页跳到 `/new/` 表示无稿，跳到 `/login` 表示登录过期。决定用词参考[审稿流程研究第 8 页](https://peerj.com/articles/11999.pdf#page=8)。
 - **Dove Medical Press**　稿号可能只出现在撤稿按钮上，不要跟随操作链接。[完整状态码](https://www.dovepress.com/author-guidelines/submission-status)中 `1e`、`1ec`、`1ee` 含义不同，Rejected 分组内也有 Withdrawn。
 - **Ivyspring**　#160 截图中 `valid` 伴随 `Received on`，只能确认已投稿。未见状态码表，阶段依据 [IJMS 投稿说明](https://medsci.org/ms/submit?submissiontype=new)、[出版伦理](https://medsci.org/ms/ethics)和 [Journal of Cancer 题录](https://jcancer.org/v09p2571.htm)。
-- **玛格泰克**　JournalX3 云版拒绝扩展发出的列表 POST，同参数用 GET 可读。经典版多个文件夹共用「需要修改稿件」或「看校样稿件」标题。
-- **中华系列杂志**　空账号的作者中心只显示五栏。请求隐藏的「我参与的」栏会返回 HTTP 200 和业务码 `-1`。
-- **勤云**　同一主机按 `jid` 分刊。空账号的列表返回 `records=0`，会话过期可能返回 HTTP 200 空正文。「待修改稿件」要求作者交回修改稿，「拟录用」还没有最终决定。
-- **OJS**　2.x 列表日期可能只有月日，AME 的稿号能补年份。2.x 暂不翻页，页脚总数不符时报告读取失败。3.4 的队列混有其他角色，3.5 对没有作者身份的已登录读者也返回 401（`user.authorization.roleBasedAccessDenied`）。3.x 的日期不带时区。
+- **玛格泰克**　JournalX3 云版拒绝扩展发出的列表 POST，同参数用 GET 可读。同一文件夹翻页时遇到重复页或总数变化，报读取失败。经典版多个文件夹共用「需要修改稿件」或「看校样稿件」标题。
+- **中华系列杂志**　空账号的作者中心只显示五栏。请求隐藏的「我参与的」栏会返回 HTTP 200 和业务码 `-1`。同一栏翻页时遇到重复页或总数变化，报读取失败。
+- **勤云**　同一主机按 `jid` 分刊。空账号的列表返回 `records=0`，会话过期可能返回 HTTP 200 空正文。「待修改稿件」要求作者交回修改稿，「拟录用」还没有最终决定。同一栏翻页时遇到重复页或总数变化，报读取失败。
+- **OJS**　2.x 列表日期可能只有月日，AME 的稿号能补年份。PKP 2.4 用 `submissionsPage` 翻页。首次连接和后台查询都逐页核对在投和归档列表，行数与页脚总数不符时报读取失败。3.4 的队列混有其他角色，3.5 对没有作者身份的已登录读者也返回 401（`user.authorization.roleBasedAccessDenied`）。3.x 的日期不带时区。3.x翻页时遇到重复页或总数变化，报读取失败。
 - **cmsworkshops**　[ICASSP](https://cmsworkshops.com/ICASSP2027/Papers/FindPaperStatus.asp) 和 [FOCAPO-CPC](https://cmsworkshops.com/FOCAPOCPC2027/Papers/FindPaperStatus.asp) 的表单均向本页 POST，按钮值分别为 Find Paper 和 Find Submission。[ICASSP 2020 公开打印件第 1 页](https://www.omicas.co/sites/default/files/2022-07/Anexo%20P4_O2_A5%20Ponencia.pdf#page=1)显示结果地址为同目录的 `PaperStatus.asp`，Paper Status 为 PENDING 时 Technical Committee Review 可已在进行。录用、拒稿、撤稿的含义见[作者指南](https://cmsworkshops.com/ICASSP2027/papers/paper_kit.php)。成功页的 HTML、跳转方式和终态原文待核实。
 
 ## 五、跨平台规则
