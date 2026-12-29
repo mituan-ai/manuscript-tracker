@@ -1,10 +1,5 @@
-// mituan 投稿追踪 · 页面脚本（运行在各平台的网页里）
-// 1. 工作标签页（扩展在后台打开）：自动填表登录，上报页面，代发同源请求。
-//    Wiley（wiley.scienceconnect.io）、MDPI（auth.mdpi.com，允许访问后动态注入）、Springer Nature（idp*.springernature.com）只填登录表单；
-//    eJournalPress 期刊网站还要上报页面、代发请求（SIAM 被 Cloudflare 拦后台请求时用）。
-//    用 ORCID 登录时（SIAM、MDPI、Springer Nature、Wiley、T&F）：在平台登录页点「用 ORCID 登录」，在 orcid.org（允许访问后动态注入）填 ORCID 账号。
-// 2. 你自己的标签页：你手动登录时记下账号（可在追踪面板的设置页关闭）；ScholarOne 页面上顺手记下表单令牌。
-// 账号密码只有在后台确认"这是扩展开的工作标签页、域名匹配"之后才会下发到这里。
+// 工作标签页按后台核定的站点和账号填表、上报页面和代发同源请求，ORCID 账号只在 orcid.org 填写。
+// 普通标签页按设置暂存手动登录，ScholarOne 作者页另上报会话令牌。
 
 (() => {
   // 安装或更新扩展时会补注入到已打开的标签页：已有一份还活着就不重复运行。
