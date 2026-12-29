@@ -35,7 +35,7 @@
 | 科学出版社 SciCloud（测试中） | 中国科学：信息科学、科学通报等，`www.scicloudcenter.com` | 🔶 实测登录、刊名、菜单、空列表、草稿、过期跳转和续登。首页全是草稿时，有下一页就继续读取。翻页和正式稿仅离线验证（#179） |
 | Editorial System | Psychiatria Polska 等（波兰 editorialsystem.com） | 🔶 实测英文版登录、看板计数和四个空列表。非空列表与续登仅离线验证 |
 | PeerJ | PeerJ 期刊 | 🔶 实测登录、空列表、草稿、续登和删账号后过期。正式稿仅离线验证（#142） |
-| Optica Prism | Optica 期刊，`prism.optica.org` | 🔶 实测登录、空列表、草稿和续登。正式稿仅离线验证（#162） |
+| Optica Prism | Optica 期刊，`prism.optica.org` | 🔶 实测登录、空列表、草稿和续登（#162）。正式稿状态据用户反馈离线核对（#253、#256），列表完整性未实测 |
 | Dove Medical Press | Dove 期刊 | 🔶 实测空列表、登录和过期跳转。非空列表和续登仅离线验证 |
 | OAE Publishing MESAS（测试中） | OAE 旗下期刊，`www.oaecenter.com` | 🔶 实测网页登录、草稿、刷新和清除会话后提示登录。正式稿与详情链接据草稿和反馈截图推断，分页、合著行和自然过期未实测（#208） |
 | SPIE AuthorHub（测试中） | SPIE 期刊与会议，`authorhub.spie.org` | 🔶 实测登录、空列表、草稿、两步密码续登。正式稿仅离线验证（#167） |

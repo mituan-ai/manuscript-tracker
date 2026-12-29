@@ -43,12 +43,20 @@ test('Optica 仅连接本站，凭据限密码登录路径，沿用账号库', (
   }
 });
 
-test('Optica 按编辑手册的流程名归类，申诉、申请转投和不明确的结果不猜终态', () => {
+test('Optica 按流程名归类，申诉、申请转投和不明确的结果不猜终态', () => {
   for (const [stage, names] of Object.entries({
     editor: ['Editorial Review'], reviewing: ['Peer Review', 'Rereview'],
     deciding: ['First Manuscript Decision', 'Rereview Decision', 'Final Manuscript Decision'],
-    accepted: ['preproduction review', 'Production'],
+    revision: ['Preproduction Review', 'preproduction review'], accepted: ['Production'],
     unknown: ['Appeal', 'Transfer Requested', 'Not ready for peer review'],
+  })) for (const name of names) assert.equal(stageOf(name, null, 'optica'), stage, name);
+});
+
+test('Optica 识别出版、拒稿和撤回，Inactive 有子状态时按子状态判断', () => {
+  for (const [stage, names] of Object.entries({
+    accepted: ['Published'], rejected: ['Rejected', 'Inactive · Rejected'],
+    withdrawn: ['Withdrawn', 'Inactive · Withdrawn'], expired: ['Inactive'],
+    revision: ['Inactive · Preproduction Review'], unknown: ['Inactive · Other'],
   })) for (const name of names) assert.equal(stageOf(name, null, 'optica'), stage, name);
 });
 
