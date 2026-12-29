@@ -1,4 +1,4 @@
-// 官网首页交互：按访问者的浏览器选好扩展商店、首屏示意的状态变化。顶栏的主题和语言切换在 controls.js。
+// 官网首页交互：按访问者的浏览器选好扩展商店。顶栏的主题和语言切换在 controls.js。
 // 构建时已分好中英文。这里只处理按钮和随浏览器变化的示意图。
 (() => {
   const $ = (s, el = document) => el.querySelector(s);
@@ -94,11 +94,4 @@
   };
   openFaq();
   addEventListener('hashchange', openFaq);
-
-  // 首屏示意：先显示变化前（TPAMI 稿件审稿中），稍后切到变化后并弹出桌面通知。要求减少动效时直接显示变化后的样子
-  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    const shot = $('.shot');
-    shot.classList.add('playing');
-    setTimeout(() => shot.classList.add('changed'), 1400);
-  }
 })();
