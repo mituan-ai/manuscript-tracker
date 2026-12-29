@@ -1,77 +1,52 @@
 // mituan 投稿追踪 · 后台（service worker）
-// 定时调度各平台适配器，合并结果，状态变化时发通知。
-
-import rex, { currentOwner } from './adapters/rex.js';
-import scholarone, { migrateS1, sameSessionLogin, scholaroneReadStatus } from './adapters/scholarone.js';
-import paperplaza, { css, ras } from './adapters/paperplaza.js';
-import tcct from './adapters/tcct.js';
-import emsubmit, { emSignedIn } from './adapters/emsubmit.js';
-import elsevier, { trackRef } from './adapters/elsevier.js';
-import ieice from './adapters/ieice.js';
-import cmsworkshops, { cmsId, cmsItem } from './adapters/cmsworkshops.js';
-import iop from './adapters/iop.js';
-import ams from './adapters/ams.js';
-import aps, { parseApsEntries } from './adapters/aps.js';
-import mdpi from './adapters/mdpi.js';
-import wiley from './adapters/wiley.js';
+import { currentOwner } from './adapters/rex.js';
+import { migrateS1, sameSessionLogin } from './adapters/scholarone.js';
+import { emSignedIn } from './adapters/emsubmit.js';
+import { cmsId, cmsItem } from './adapters/cmsworkshops.js';
+import { parseApsEntries } from './adapters/aps.js';
 import { hotcrpPage, hotcrpSite } from './lib/hotcrp.js';
 import { EJP_FAMILIES, ejpFamily, ejpItemSite, ejpCredFamily, ejpJournal, ejpOff, peerConnected, connectEjp, disconnectEjp, ejpChecks } from './lib/ejp.js';
 import aip, { migrateEjp, pxpHome } from './adapters/aip.js';
-import { MSTRACK, FRONTIERS, ejpConnectHost, ejpConnectPermission, isMsubmit, esJournal } from './lib/hosts.js';
+import { MSTRACK, FRONTIERS, ejpConnectHost, ejpConnectPermission, isMsubmit, esJournal, s1SiteOf, parseS1Site, S1_SITE, PERMISSION, SITE_PERMISSION, SESSION_SITES, LOGIN_PERMISSION, platformOrigins, connectionOrigins, pxpSite, PXP_SITE, pxpNeedsGrant, pxpPattern, ORCID_PERMISSION, orcidKeyOf, orcidReturnOf, nestorJournal, emJournal, emJournalCode, ameJournal, ameLoginJournal } from './lib/hosts.js';
 import { NATURE_SPD, isNatureSpd, readNatureSites } from './lib/nature.js';
-import snapp from './adapters/snapp.js';
-import acs, { acsInTab } from './adapters/acs.js';
-import tandf, { dashboardInTab } from './adapters/tandf.js';
-import openreview, { openreviewProfile } from './adapters/openreview.js';
-import science, { scienceSignedIn } from './adapters/science.js';
-import frontiers, { frontiersProjects, ssph } from './adapters/frontiers.js';
-import { eds, ies } from './adapters/confcomm.js';
-import easychair from './adapters/easychair.js';
-import edas from './adapters/edas.js';
-import yiigle, { yiigleSignedIn } from './adapters/yiigle.js';
-import peerj from './adapters/peerj.js';
-import dove from './adapters/dove.js';
-import oae from './adapters/oae.js';
-import spie, { spieSignedIn } from './adapters/spie.js';
-import optica from './adapters/optica.js';
-import jci from './adapters/jci.js';
-import ijs, { ijsSignedIn } from './adapters/ijs.js';
-import scholastica, { scholasticaUser } from './adapters/scholastica.js';
-import ame from './adapters/ame.js';
-import inderscience from './adapters/inderscience.js';
-import editorialsystem from './adapters/editorialsystem.js';
+import { acsInTab } from './adapters/acs.js';
+import { dashboardInTab } from './adapters/tandf.js';
+import { openreviewProfile } from './adapters/openreview.js';
+import { scienceSignedIn } from './adapters/science.js';
+import { frontiersProjects } from './adapters/frontiers.js';
+import { yiigleSignedIn } from './adapters/yiigle.js';
+import { spieSignedIn } from './adapters/spie.js';
+import { ijsSignedIn } from './adapters/ijs.js';
+import { scholasticaUser } from './adapters/scholastica.js';
 import scicloud from './adapters/scicloud.js';
-import nestor from './adapters/nestor.js';
 import web, { toItems, originPattern, rekeyLegacy } from './adapters/web.js';
 import { classicJournalX, journalXSite, journalXAccount } from './lib/journalx.js';
 import { qinyunPage } from './lib/qinyun.js';
 import { ojs2Route, ojsPage, ojsSite } from './lib/ojs.js';
 import { siteOf, listUrl, isJournalX, NATIVE_HOSTS } from './lib/scan.js';
-import { EM_CLASSIC, classicCode, classicPageCode, classicIdentityCode, emAccount, emOrigins, readEmIdentity } from './lib/em-login.js';
+import { classicCode, classicPageCode, classicIdentityCode, emAccount, emOrigins, readEmIdentity } from './lib/em-login.js';
 import { isReviewerHub } from './lib/reviews.js';
-import { isSubmitUrl, manuscriptIdOf } from './lib/em-match.js';
+import { isSubmitUrl } from './lib/em-match.js';
 import { emSite, migrateEm } from './lib/em.js';
-import { s1Sites, s1SiteOf, parseS1Site, S1_SITE, s1Ungranted, PERMISSION, SITE_PERMISSION, SESSION_SITES, LOGIN_PERMISSION, platformOrigins, queryOrigins, connectionOrigins, pxpSite, PXP_SITE, pxpNeedsGrant, pxpPattern, ORCID_PERMISSION, SIAM_PERMISSION, MSUBMIT_PERMISSION, orcidKeyOf, orcidReturnOf, nestorJournal, emJournal, emJournalCode, ameJournal, ameLoginJournal, ivyspringJournal } from './lib/hosts.js';
-import { noteOrcidUse, orcidInfo } from './lib/orcid.js';
+import { noteOrcidUse } from './lib/orcid.js';
 import { extract } from './lib/dom.js';
-import { credentialOriginOk, sleep, request, trackedRequest, formWith } from './lib/http.js';
+import { credentialOriginOk, sleep, request, formWith } from './lib/http.js';
 import { supportsOwners, loginOwner, emLogin, setEmLogin, accountView, mergeOwners } from './lib/accounts.js';
 import { confirmedLogin } from './lib/rotation.js';
-import { removeAccount, CRED_ID, getCredential, getCredentials, s1Credentials, credentialRows, sameLogin, setCredential, removeCredential, credentialSummary, getTrackIds, readVault, updateVault, clearVault } from './lib/vault.js';
+import { removeAccount, CRED_ID, getCredential, s1Credentials, credentialRows, sameLogin, setCredential, removeCredential, credentialSummary, getTrackIds, readVault, updateVault, clearVault } from './lib/vault.js';
 import { saveTracking, trackingLines, trackingUrl, stripTrackingUrls } from './lib/tracking.js';
 import { sealBackup, openBackup, mergeVault, cleanVault, cleanSettings, strArr, isObj, restoreAccounts, restoreItems } from './lib/backup.js';
 import { withTimeout } from './lib/timeout.js';
 import { openPanel } from './ui/common.js';
-import { serial, DEFAULT_SETTINGS, getSettings, saveSettings, getPlatformState, patchPlatformState, updatePlatformState, setPlatformStatus, snapshot, applyResults, trackItem, markSeen, setManualEnd, deleteItems, updateItems, clearLocal, clearReviews, log } from './lib/store.js';
-import { getWorker, isWorkerTab, onWorkerPage, onWorkerAttempt, closeAllWorkers, closeHandedTab, handedTab, forgetHanded, signInTab } from './lib/worker.js';
-import { stageOf, STAGES, resolveItems, withWebFamilies, workId, sameSubmission, duplicatePairs, canNotify } from './lib/normalize.js';
-import { familyOf, familyOfS1, s1ProblemFamily, makeS1Clues, FAMILY_CHOICES, ACCOUNT_LABEL, PLATFORM_NAME, needsYou, problems } from './lib/view.js';
+import { serial, getSettings, saveSettings, getPlatformState, patchPlatformState, updatePlatformState, setPlatformStatus, snapshot, applyResults, trackItem, markSeen, setManualEnd, deleteItems, updateItems, clearLocal, clearReviews, log } from './lib/store.js';
+import { getWorker, isWorkerTab, onWorkerPage, onWorkerAttempt, closeAllWorkers, closeHandedTab, handedTab, forgetHanded } from './lib/worker.js';
+import { stageOf, resolveItems, withWebFamilies, sameSubmission, duplicatePairs, canNotify } from './lib/normalize.js';
+import { familyOf, s1ProblemFamily, FAMILY_CHOICES, ACCOUNT_LABEL, PLATFORM_NAME, needsYou, problems } from './lib/view.js';
 import { L, B, loc, pair, mapB, setLang, resolveLang } from './lib/i18n.js';
 import { hasPush, pushTitle, readSendKey, removeWeChatNotice, sendPushes, sendWeChatTest } from './lib/push.js';
-
-// 顺序有意义：ReX 先跑，ScholarOne 才知道要查哪些站点
-const ADAPTERS = [rex, scholarone, paperplaza, css, ras, tcct, elsevier, emsubmit, iop, aps, ams, ieice, cmsworkshops, mdpi, wiley, aip, snapp, tandf, acs, openreview, nestor, frontiers, ssph, easychair, eds, ies, inderscience, editorialsystem, scicloud, yiigle, peerj, dove, optica, jci, ijs, ame, science, spie, oae, scholastica, edas, web];
-const byId = Object.fromEntries(ADAPTERS.map((a) => [a.id, a]));
+import { platformEnabled, ADAPTERS, byId, credStamp, stillRejected, makeCtx, adapterOfCred, clearNoSession, isIeeeS1Site } from './lib/platforms.js';
+import { uiState, rejectedSites } from './lib/panel-state.js';
+import { injectInto, injectIntoOpenTabs, injectOnActivation, syncScriptsOnEvent, granted, syncWebScripts, syncLoginScripts, syncCapture } from './lib/content-scripts.js';
 
 // 后台生成的文字（通知、平台状态）跟随设置里的语言：auto = 浏览器界面语言
 const syncLang = async () => setLang(resolveLang((await getSettings()).lang));
@@ -127,64 +102,12 @@ function enqueue(id, opts = {}) {
 
 const busy = () => [...new Set([...(current ? [current.id] : []), ...waiting.keys()])];
 
-/** 平台用到的账号指纹：账号或密码更新后会变。 */
-function credStamp(adapter, creds) {
-  return Object.entries(creds)
-    .filter(([k]) => (adapter.credIds || []).some((c) => k === c || k.startsWith(`${c}:`)))
-    .map(([k, v]) => `${k}@${v.savedAt}`)
-    .sort()
-    .join(',');
-}
-
-/** 密码被拒后、你更新账号之前，不再自动拿同一个密码去试（避免账号被锁）。 */
-function stillRejected(adapter, p, creds) {
-  if (p.status !== 'auth-rejected' || p.rejectedStamp == null || p.rejectedStamp !== credStamp(adapter, creds)) return false;
-  // ReX 多账号按实际提交的密码停用，不能因此挡住其他已确认的账号。
-  return !(adapter.id === 'rex' && creds.ieee?.others && credentialRows(creds.ieee).some((c) => !c.rejected));
-}
-
-async function makeCtx(adapter, { signal, scheduled, alive = () => true } = {}) {
-  const settings = await getSettings();
-  const requests = [];
-  const useDefault = (id) => id.startsWith('scholarone:') ? !id.includes('/') && isIeeeS1Site(id.slice(11)) : true;
-  const ctx = {
-    requests,
-    platform: adapter.id,
-    settings,
-    scheduled,
-    alive, // false：这次查询已作废（你断开了平台或全部清除），不要再发请求、改状态
-    log: (msg, level, stack) => alive() && log(adapter.label, msg, level, stack),
-    request: trackedRequest(requests, signal),
-    getCred: async (id) => getCredential(id, await useDefault(id)),
-    getCreds: async (id) => getCredentials(id, await useDefault(id)),
-    credIds: async () => Object.keys((await credentialSummary()).creds),
-    getState: (id = adapter.id) => getPlatformState(id),
-    // 列表忽然空了时，适配器据此判断是不是登错了账号
-    known: async () => {
-      const { items = {}, removedItems = {} } = await chrome.storage.local.get(['items', 'removedItems']);
-      return Object.values(adapter.id === 'rex' ? { ...items, ...removedItems } : items).filter((it) => it.platform === adapter.id);
-    },
-    // 作废后（断开、全部清除）不再写状态，否则会把刚清掉的期刊、令牌写回去；在队列里判断，排队期间作废的也不写
-    setState: (patch) => updatePlatformState(adapter.id, (cur) => (alive() ? { ...cur, ...patch } : cur)),
-    updateState: (fn) => updatePlatformState(adapter.id, (cur) => (alive() ? fn(cur) : cur)),
-    extract,
-    signIn: (opts) => signInTab(ctx, opts),
-  };
-  return ctx;
-}
-
-/** 账号属于哪个平台：IEEE 账号用在 IEEE Author Portal（rex）；scholarone:<站点>、aip:<网站> 取冒号前。 */
-const adapterOfCred = (id) => (id === 'ieee' ? 'rex' : /^(?:em|ojs|journalx|hotcrp):/.test(id) ? 'web' : id.split(':')[0]);
-
 // 断开平台、替换稿件号、删除账号时加一：在那之前发出的查询，结果不再写回（否则刚删的稿件会被写回来）
 const generation = {};
 function invalidate(id) {
   generation[id] = (generation[id] || 0) + 1;
   controllers.get(id)?.abort();
 }
-
-/** 你打开过登录后的页面、登录过、填了账号：借用浏览器登录的平台（IEEE、TCCT）开始查询。 */
-const clearNoSession = async (id) => byId[id]?.borrowsSession && updatePlatformState(id, (st) => (st.noSession === false ? st : { ...st, noSession: false }));
 
 const cooling = (check) => ['need-human', 'blocked'].includes(check?.status) && Date.now() - check.lastRunAt < 12 * 3600000;
 
@@ -566,25 +489,7 @@ async function migrate() {
   });
 }
 
-/** 安装或更新后，给已经打开的平台页面补上页面脚本：你已登录的 ScholarOne 页面可以马上提供会话令牌。 */
-const STATIC_MATCHES = chrome.runtime.getManifest().content_scripts.flatMap((c) => c.matches);
-
-function injectInto(tabId) {
-  // 页面脚本自带防重复；休眠中的标签页注入会一直挂起，所以限时
-  const run = chrome.scripting.executeScript({ target: { tabId }, files: ['content/login.js'] }).catch(() => {});
-  return Promise.race([run, sleep(5000)]);
-}
-
-async function injectIntoOpenTabs() {
-  const tabs = await chrome.tabs.query({ url: STATIC_MATCHES });
-  await Promise.all(tabs.filter((t) => !t.discarded && !t.frozen).map((t) => injectInto(t.id)));
-}
-
-// 休眠的标签页等你切回去时再补
-chrome.tabs.onActivated.addListener(async ({ tabId }) => {
-  const [hit] = await chrome.tabs.query({ url: STATIC_MATCHES }).then((ts) => ts.filter((t) => t.id === tabId));
-  if (hit && !isWorkerTab(tabId)) injectInto(tabId);
-});
+chrome.tabs.onActivated.addListener(injectOnActivation);
 chrome.runtime.onStartup.addListener(async () => {
   await setActionTitle();
   await ensureAlarms();
@@ -1028,7 +933,7 @@ async function connectSession(id, tabs, reason, { manual = false, code, pending 
     // 连接成功后再记首次登录的账号。保存会作废在途查询，须在首次查询前完成。
     await settleCapture(tabs[0].id, tabs[0].url, id, { pending });
   }
-  const checking = (await byId[id].enabled(await makeCtx(byId[id]))) && (!was || added || manual);
+  const checking = await platformEnabled(id) && (!was || added || manual);
   if (checking && reason) enqueue(id, { reason, family, sites: family && tabs.length ? tabs.map((t) => pxpSite(t.url)) : undefined });
   return checking;
 }
@@ -1359,14 +1264,6 @@ async function rememberS1Name(site, journal) {
   await updatePlatformState('scholarone', (st) => (st.names?.[site] === name ? st : { ...st, names: { ...st.names, [site]: name } }));
 }
 
-/** ScholarOne 站点是不是 IEEE 期刊：和账号页同一套规则（lib/view.js 的 familyOfS1）。 */
-async function isIeeeS1Site(site) {
-  const { items = {} } = await chrome.storage.local.get('items');
-  const s1 = await getPlatformState('scholarone');
-  const clues = makeS1Clues({ rex: await getPlatformState('rex'), chosen: s1.families || {}, manual: (await getSettings()).scholaroneSites, items, names: s1.names || {} });
-  return familyOfS1(site, clues).id === 'ieee';
-}
-
 // 手动登录 ReX 后记住稳定用户编号与登录名的对应关系。
 async function rememberLogin(owner) {
   if (!owner?.loginId) return;
@@ -1480,86 +1377,18 @@ async function saveOrcid(c) {
 
 // ───────────────────────── 其他投稿网站（通用识别） ─────────────────────────
 
-const WEB_SCRIPT = 'web-capture';
-const LOGIN_SCRIPT = 'login-extra';
 const cut = (v, n) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
-
-/** 动态注册的页面脚本：matches 为空时注销。排成一队，免得同时注册同一个 id 报错。 */
-let scriptChain = Promise.resolve();
-function syncScript(def, { background = false } = {}) {
-  const run = async () => {
-    for (const retry of [false, true]) {
-      try {
-        const [cur] = await chrome.scripting.getRegisteredContentScripts({ ids: [def.id] });
-        if (!def.matches.length) return cur && await chrome.scripting.unregisterContentScripts({ ids: [def.id] });
-        return await (cur ? chrome.scripting.updateContentScripts([def]) : chrome.scripting.registerContentScripts([def]));
-      } catch (e) {
-        // 在队列内重试一次，避免旧配置覆盖后来的权限变更。
-        if (!retry) { await sleep(300); continue; }
-        if (!background) throw e; // 手动操作和备份恢复需要向界面报告失败
-        await log(B('页面脚本', 'Content script'), `${def.id}: ${e?.message || e}`, 'warn');
-      }
-    }
-  };
-  return (scriptChain = scriptChain.then(run, run));
-}
-
-// 安装、启动和权限事件没有调用方接收错误。单个脚本注册失败时，继续其余注册和调度。
-async function syncScriptsOnEvent() {
-  await syncWebScripts({ background: true });
-  await syncLoginScripts({ background: true });
-}
-
-const granted = async (patterns) => (await Promise.all(patterns.map(async (o) => ((await chrome.permissions.contains({ origins: [o] })) ? o : null)))).filter(Boolean);
-
-/** 你添加的网站：允许后台更新的，注入识别脚本。 */
-async function syncWebScripts(options) {
-  const { pages = {} } = await getPlatformState('web');
-  // GEMS 同一页可能有多种身份，不能用只含表格的页面快照更新。
-  const matches = await granted([...new Set(Object.values(pages).filter((p) => !pxpSite(p.url) && !isSubmitUrl(p.url) && !ivyspringJournal(p.url) && !isReviewerHub(p.url)
-    && !isJournalX(p.url) && !qinyunPage(p.url) && !hotcrpPage(p)).map((p) => originPattern(p.url)))]);
-  await syncScript({ id: WEB_SCRIPT, matches, js: ['content/capture.js'], runAt: 'document_idle', allFrames: true }, options);
-  const classic = matches.filter((o) => o === EM_CLASSIC + '/*');
-  await syncScript({ id: 'em-login', matches: classic, js: ['content/login.js'], runAt: 'document_idle', allFrames: true }, options);
-  const journals = Object.values(pages).filter(classicJournalX);
-  const allowed = await granted([...new Set(journals.map((p) => originPattern(p.url)))]);
-  const journalX = journals.filter((p) => allowed.includes(originPattern(p.url)))
-    .flatMap((p) => ['authorLogOn.action', 'Login.action', 'author/Author.action'].map((path) => 'https://' + p.site + '/' + path + '*'));
-  await syncScript({ id: 'journalx-login', matches: journalX, js: ['content/login.js'], runAt: 'document_idle' }, options);
-  const ojs = Object.values(pages).filter((p) => ojsPage(p) && matches.includes(originPattern(p.url)))
-    .flatMap((p) => ojs2Route(new URL(p.url))?.match ||
-      ['login', 'dashboard', 'submissions'].map((path) => 'https://' + p.site + '/' + path + '*'));
-  await syncScript({ id: 'ojs-login', matches: [...new Set(ojs)], js: ['content/ojs.js'], runAt: 'document_idle' }, options);
-}
-
-// eJournalPress 只给已授权的期刊注入。SIAM 和 msubmit 的通配权限来自清单，其他站点逐个申请。
-async function syncLoginScripts(options) {
-  const { sites } = await getPlatformState('aip');
-  const journals = Object.keys(sites || {}).filter((site) => PXP_SITE.test(site) && pxpNeedsGrant(site)).map(pxpPattern);
-  const origins = [...Object.values(LOGIN_PERMISSION), SITE_PERMISSION.nestor, SITE_PERMISSION.easychair, SITE_PERMISSION.editorialsystem, SITE_PERMISSION.dove, SITE_PERMISSION.peerj, SITE_PERMISSION.optica, SITE_PERMISSION.ijs, SITE_PERMISSION.scholastica, ...platformOrigins('inderscience'), SITE_PERMISSION.science, ORCID_PERMISSION, SIAM_PERMISSION, MSUBMIT_PERMISSION, ...journals];
-  const matches = await granted([...new Set(origins)]);
-  await syncScript({ id: LOGIN_SCRIPT, matches, js: ['content/login.js'], runAt: 'document_idle' }, options);
-  // 只有登录页能看到密码被拒的响应，在网站保存 fetch 引用前开始监听。
-  await syncScript({ id: 'science-response', matches: matches.includes(SITE_PERMISSION.science) ? [SITE_PERMISSION.science.slice(0, -1) + 'scc/*'] : [],
-    js: [SESSION_SITES.science.loginObserver], world: 'MAIN', runAt: 'document_start' }, options);
-  const oaePages = await granted([SITE_PERMISSION.oae]);
-  await syncScript({ id: 'oae-response', matches: oaePages.flatMap((o) => ['author_manuscript', 'co_authored_manscripts'].map((path) => o.slice(0, -1) + path)),
-    js: ['content/oae.js'], world: 'MAIN', runAt: 'document_start' }, options);
-  const logins = Object.keys(FRONTIERS).map((id) => LOGIN_PERMISSION[id]).filter((o) => matches.includes(o));
-  await syncScript({ id: 'frontiers-response', matches: logins.map((o) => o.slice(0, -1) + 'people/login*'),
-    js: [SESSION_SITES.frontiers.loginObserver], world: 'MAIN', runAt: 'document_start' }, options);
-}
 
 chrome.permissions.onAdded.addListener(async (p) => {
   await syncScriptsOnEvent();
   const origins = p.origins || [];
   // 刚允许访问的平台（或它的登录页，例如 auth.mdpi.com）：已经在用的马上查一次
   const own = Object.keys(SITE_PERMISSION).map((id) => [id, platformOrigins(id)]);
-  for (const [id, patterns] of own) if (patterns.some((x) => origins.includes(x)) && (await byId[id].enabled(await makeCtx(byId[id])))) enqueue(id, { reason: '允许访问后' });
+  for (const [id, patterns] of own) if (patterns.some((x) => origins.includes(x)) && await platformEnabled(id)) enqueue(id, { reason: '允许访问后' });
   if (origins.some((o) => /manuscriptcentral\.com/.test(o))) enqueue('scholarone', { reason: '允许访问后' });
   if (origins.includes(ORCID_PERMISSION)) await retryOrcidUsers();
   const known = [...own.flatMap(([, patterns]) => patterns), ORCID_PERMISSION];
-  if (origins.some((o) => !/manuscriptcentral\.com/.test(o) && !known.includes(o)) && (await web.enabled(await makeCtx(web)))) enqueue('web', { reason: '允许后台更新' });
+  if (origins.some((o) => !/manuscriptcentral\.com/.test(o) && !known.includes(o)) && await platformEnabled('web')) enqueue('web', { reason: '允许后台更新' });
 });
 chrome.permissions.onRemoved.addListener(syncScriptsOnEvent);
 
@@ -1839,145 +1668,6 @@ const sameOrigin = (url, origin) => {
 
 // ───────────────────────── 追踪面板与弹窗的消息 ─────────────────────────
 
-async function webPages({ pages = {} }) {
-  return Promise.all(
-    Object.values(pages)
-      .sort((a, b) => a.addedAt - b.addedAt)
-      .map(async (p) => ({ ...p, host: new URL(p.url).hostname, granted: await chrome.permissions.contains({ origins: [originPattern(p.url)] }) })),
-  );
-}
-
-/** 密码被拒的期刊（ScholarOne、AIP 各期刊分开记）：只算现在仍在用被拒那个账号的（改了密码、删了账号的不算）。记号是「账号 id@保存时间」，和适配器里的一致。 */
-function rejectedSites(platform, rejected, creds) {
-  return Object.entries(rejected || {}).filter(([site, stamp]) => {
-    if (platform === 'scholarone') {
-      const rows = s1Credentials(creds, site);
-      if (rows.length) return rows.some((c) => stamp === `${c.id}@${c.savedAt}`);
-    }
-    if (platform === 'aip' && pxpNeedsGrant(site) && !creds['aip:' + site]) return false;
-    const id = creds[`${platform}:${site}`] ? `${platform}:${site}` : platform;
-    return creds[id] && stamp === `${id}@${creds[id].savedAt}`;
-  }).map(([site]) => site);
-}
-
-async function uiState() {
-  // 每个键只读一次，并行等待。坏键不能拖住其余数据，也不能把读取失败当成新安装。
-  const storageErrors = [];
-  const platforms = new Set(['aip', 'web', 'scholarone', 'rex', 'tcct', 'orcid', ...Object.keys(SESSION_SITES),
-    ...ADAPTERS.filter((a) => a.openUrlFor).map((a) => a.id)]);
-  const keys = ['items', 'platforms', 'removedItems', 'accountLinks', 'removedAccounts', 'settings',
-    ...Array.from(platforms, (id) => 'state:' + id)];
-  const read = async (key) => {
-    try {
-      const value = key === 'settings' ? await withTimeout(getSettings(), 5000)
-        : (await withTimeout(chrome.storage.local.get(key), 5000))[key];
-      if (value !== undefined && !isObj(value)) throw new Error('Invalid storage value');
-      return [key, value || {}];
-    } catch {
-      storageErrors.push(key);
-      return [key, key === 'settings' ? DEFAULT_SETTINGS : {}];
-    }
-  };
-  let vaultErrorType;
-  const [entries, vault] = await Promise.all([
-    Promise.all(keys.map(read)),
-    // 账号库还有写队列和解密，留出比单次 IndexedDB 请求更长的时间。
-    withTimeout(readVault(), 7000).catch((error) => {
-      const cause = error?.cause || error;
-      vaultErrorType = /^[A-Za-z]{1,40}$/.test(cause?.name) ? cause.name : 'Error';
-      return {};
-    }),
-  ]);
-  const all = Object.fromEntries(entries);
-  const { settings, 'state:aip': journals, 'state:scholarone': s1, 'state:rex': rexState, 'state:tcct': tcctState } = all;
-  const creds = await credentialSummary(vault);
-  const ownSites = Object.keys(creds.creds).filter((k) => k.startsWith('scholarone:')).map((k) => k.slice(11).toLowerCase());
-  const discovered = s1Sites([...(rexState.sites || []), ...Object.keys(s1.tokens || {}), ...ownSites]);
-  const clues = makeS1Clues({ rex: rexState, chosen: s1.families, manual: settings.scholaroneSites, items: all.items, names: s1.names });
-  const defaultSites = [...new Set([...discovered, ...(settings.scholaroneSites || [])])]
-    .filter((site) => !site.includes('/') && familyOfS1(site, clues).id === 'ieee');
-  const accounts = Object.values(creds.creds).filter((c) => c.accountId).flatMap(credentialRows);
-  const usernames = new Map(accounts.map((c) => [c.accountId, c.username]));
-  const { labels, counts } = accountView(all, usernames);
-  for (const [key, label] of labels) all.items[key].accountLabel = label;
-  for (const [id, entry] of Object.entries(creds.creds)) {
-    if (!entry.accountId) continue;
-    const st = id === 'ieee' ? rexState : id.startsWith('scholarone') ? s1 : all['state:web'];
-    for (const c of [entry, ...(entry.others || [])]) {
-      Object.assign(c, counts.get(c.accountId) || { count: 0, exclusive: 0 });
-      c.confirmed = c.source === 'captured' || st?.confirmedLogins?.[c.accountId] >= c.savedAt;
-      if (st === s1) {
-        // 与 getCredentials 一致，单刊已有同名登录时不再用默认账号查该刊。
-        const sites = id === 'scholarone' ? defaultSites.filter((site) =>
-          !s1Credentials(creds.creds, site).some((x) => sameLogin(x, c))) : [id.slice(11).toLowerCase()];
-        const status = scholaroneReadStatus(s1, sites, { id, ...c });
-        c.confirmed ||= status === 'ok';
-        c.rejected = status === 'rejected';
-      }
-    }
-  }
-  return {
-    items: withWebFamilies(all.items, all['state:web'].pages),
-    removedItems: Object.values(all.removedItems || {}).filter((it) => !it.removedWith)
-      .map((it) => ({ key: it.key, venue: it.venue, manuscriptId: manuscriptIdOf(it), title: it.title })),
-    platforms: all.platforms || {},
-    settings,
-    creds,
-    storageErrors, vaultError: !!vaultErrorType, vaultErrorType,
-    amsRefs: await Promise.all((vault.track?.ams || []).map(trackRef)),
-    elsevierRefs: await Promise.all((vault.elsevier || []).map(trackRef)),
-    discovered: {
-      scholaroneSites: discovered,
-      siteNames: rexState.siteNames || {},
-      ieeeSites: rexState.sites || [],
-      s1Families: s1.families || {},
-      s1Names: s1.names || {},
-      tcctConfids: tcctState.confids || [],
-      s1Ungranted: await s1Ungranted(settings.scholaroneSites, rexState.sites, Object.keys(s1.tokens || {}), ownSites),
-    },
-    ejpOff: ejpOff(journals),
-    // 已连接的平台；AIP 另外带上加进来的期刊和其中登录过期的期刊
-    orcid: await orcidInfo(all['state:orcid'], vault.creds?.orcid),
-    sessions: Object.fromEntries(await Promise.all(Object.keys(SESSION_SITES).map(async (k) => {
-      const st = all['state:' + k];
-      const sites = st.sites || {};
-      const connect = {};
-      const loginPermissions = {};
-      const rejected = rejectedSites(k, st.rejected, creds.creds);
-      if (k === 'aip' && st.connected) {
-        for (const [site, s] of Object.entries(sites)) {
-          if (!s.connectHost && !st.expired?.includes(site)) continue;
-          const origin = ejpConnectPermission(site, s.connectHost);
-          if (!origin) continue;
-          connect[site] = origin;
-          if ((st.expired?.includes(site) || creds.creds['aip:' + site]) &&
-              !await chrome.permissions.contains({ origins: [origin] })) loginPermissions[site] = origin;
-        }
-      }
-      // 只列登录成功过的期刊（只打开过登录页的不算）
-      return [k, st.connected ? {
-        journals: Object.values(sites).filter((x) => x.okAt).map((x) => x.journal),
-        sites: Object.entries(sites).map(([site, x]) => [site, x.journal || site]),
-        expired: (st.expired || []).map((x) => sites[x]?.journal || x),
-        rejected,
-        ...(k === 'aip' && { connect, loginPermissions, checks: ejpChecks(st, rejected), peerConnected: peerConnected(st) }),
-      } : null];
-    }))),
-    // 你断开过的（打开它的页面时不会自动连上）
-    sessionOff: Object.keys(SESSION_SITES).filter((k) => all['state:' + k].off),
-    granted: Object.fromEntries(await Promise.all(Object.keys(SITE_PERMISSION).map(async (k) => [k, await chrome.permissions.contains({ origins: queryOrigins(k) })]))),
-    loginGranted: Object.fromEntries(await Promise.all(Object.entries(LOGIN_PERMISSION).map(async ([k, o]) => [k, await chrome.permissions.contains({ origins: [o] })]))),
-    s1Rejected: rejectedSites('scholarone', s1.rejected, creds.creds),
-    web: await webPages(all['state:web']),
-    // 错误提示只供界面使用，按状态从适配器恢复，避免更改已存的平台记录。
-    adapters: ADAPTERS.map((a) => ({ id: a.id, label: a.label, errorHints: a.errorHints, openUrl: a.openUrlFor ? a.openUrlFor(all['state:' + a.id]) : a.openUrl })),
-    stages: STAGES,
-    running: busy(),
-    ejpRunning: [...new Set([current, waiting.get('aip')].filter((j) => j?.id === 'aip')
-      .flatMap((j) => j.scopes).flatMap((q) => q.sites ? q.sites.map(ejpFamily) : q.family ? [q.family] : EJP_FAMILIES))],
-  };
-}
-
 async function onUiMessage(msg) {
   const started = epoch;
   const alive = () => started === epoch;
@@ -1986,7 +1676,12 @@ async function onUiMessage(msg) {
       await openPanel(msg.hash);
       return { ok: true };
     case 'ui:state':
-      return uiState();
+      return {
+        ...await uiState(),
+        running: busy(),
+        ejpRunning: [...new Set([current, waiting.get('aip')].filter(j => j?.id === 'aip')
+          .flatMap(j => j.scopes).flatMap(q => q.sites ? q.sites.map(ejpFamily) : q.family ? [q.family] : EJP_FAMILIES))],
+      };
     case 'ui:crash':
       return logCrash(String(msg.where).slice(0, 40), { message: String(msg.message).slice(0, 300), stack: String(msg.stack || '') });
     case 'ui:refresh':
@@ -2305,16 +2000,6 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   }, (e) => sendResponse({ ok: false, error: String(e?.message || e), code: e?.code }));
   return true;
 });
-
-async function syncCapture(enabled) {
-  if (!enabled) {
-    const keys = Object.keys(await chrome.storage.session.get(null)).filter((k) => k.startsWith('capture:'));
-    if (keys.length) await chrome.storage.session.remove(keys);
-  }
-  const [dynamic] = await chrome.scripting.getRegisteredContentScripts({ ids: [LOGIN_SCRIPT] });
-  const tabs = await chrome.tabs.query({ url: [...STATIC_MATCHES, ...(dynamic?.matches || [])] });
-  for (const tab of tabs) chrome.tabs.sendMessage(tab.id, { type: 'tracker:captureSetting', enabled }).catch(() => {});
-}
 
 chrome.storage.onChanged.addListener((changes) => {
   if (changes.items) updateBadge();
