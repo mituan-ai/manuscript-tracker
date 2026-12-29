@@ -11,8 +11,9 @@
 // 服务器渲染、没有接口（status_type 只认上面几类），从页面上读（lib/extract.js 的 mdpiCoAuthored）。
 // 只读：只调用列表接口、打开列表页，不打开、不提交任何稿件操作。
 
+import { sessionAdapter } from './session.js';
 import { sleep, signedOutOrThrow } from '../lib/http.js';
-import { requireAccess, LOGIN_PERMISSION, SESSION_SITES } from '../lib/hosts.js';
+import { LOGIN_PERMISSION, SESSION_SITES } from '../lib/hosts.js';
 import { needCredential, needHuman, parseError, blocked } from '../lib/errors.js';
 import { parseDate } from '../lib/normalize.js';
 import { B, mapB } from '../lib/i18n.js';
@@ -100,19 +101,10 @@ async function listPage(ctx) {
 
 const expired = () => needHuman(B('请登录一次 MDPI', 'Sign in to MDPI once'));
 
-export default {
-  id: 'mdpi',
-  label: 'MDPI',
-  credIds: ['mdpi'],
-  openUrl: LIST_PAGE,
-
-  async enabled(ctx) {
-    return !!(await ctx.getState()).connected;
-  },
-
+export default sessionAdapter({
+  id: 'mdpi', credIds: ['mdpi'], openUrl: LIST_PAGE,
+  access: B('请允许访问 susy.mdpi.com', 'Allow access to susy.mdpi.com'),
   async run(ctx) {
-    await requireAccess('mdpi', B('请允许访问 susy.mdpi.com', 'Allow access to susy.mdpi.com'));
-
     let page = await listPage(ctx);
     if (!page) {
       // 登录页在 auth.mdpi.com：有账号却没允许访问它时，没法自动填表
@@ -191,4 +183,4 @@ export default {
     }
     return { items, warnings };
   },
-};
+});

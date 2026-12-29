@@ -10,7 +10,8 @@
 // （先填邮箱点继续，再填密码，见 content/login.js）。
 // 只读：只调用列表接口，不打开、不修改任何稿件。
 
-import { requireAccess, SESSION_SITES } from '../lib/hosts.js';
+import { sessionAdapter } from './session.js';
+import { SESSION_SITES } from '../lib/hosts.js';
 import { needHuman, parseError } from '../lib/errors.js';
 import { parseDate } from '../lib/normalize.js';
 import { B } from '../lib/i18n.js';
@@ -74,19 +75,10 @@ async function cards(ctx) {
   return { r, j };
 }
 
-export default {
-  id: 'wiley',
-  label: 'Wiley',
-  credIds: ['wiley'],
-  openUrl: DASHBOARD,
-
-  async enabled(ctx) {
-    return !!(await ctx.getState()).connected;
-  },
-
+export default sessionAdapter({
+  id: 'wiley', credIds: ['wiley'], openUrl: DASHBOARD,
+  access: B('请允许访问 authors.wiley.com', 'Allow access to authors.wiley.com'),
   async run(ctx) {
-    await requireAccess('wiley', B('请允许访问 authors.wiley.com', 'Allow access to authors.wiley.com'));
-
     // 没有 Wiley 密码、你用 ORCID 登录 Wiley 的：登录页上点「ORCID」（页面脚本），在 orcid.org 填 ORCID 账号（Wiley 每次都要求重新输 ORCID 密码）
     const got =
       (await cards(ctx)) ||
@@ -106,4 +98,4 @@ export default {
     const why = [].concat(j.affectedSystem || []).filter(Boolean).join(', ') || j.errorMessage || (r.status === 206 ? 'HTTP 206' : '');
     return { items, warnings: why ? [B(`有一部分稿件暂时没取到（${why}）`, `Some manuscripts could not be loaded (${why})`)] : [] };
   },
-};
+});

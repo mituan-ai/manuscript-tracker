@@ -1,5 +1,6 @@
 // 项目列表混合作者、编辑和审稿人身份。先按身份过滤，再读取稿件字段。
-import { FRONTIERS, frontiersLogin, requireAccess, SESSION_SITES } from '../lib/hosts.js';
+import { sessionAdapter } from './session.js';
+import { FRONTIERS, frontiersLogin, SESSION_SITES } from '../lib/hosts.js';
 import { loginPlan } from '../lib/orcid.js';
 import { parseDate } from '../lib/normalize.js';
 import { needHuman, parseError } from '../lib/errors.js';
@@ -76,13 +77,9 @@ export async function frontiersProjects(request, id = 'frontiers') {
 function frontiers(id) {
   const { name: label, pages } = SESSION_SITES[id];
   const openUrl = dashboard(id);
-  return {
+  return sessionAdapter({
     id, label, credIds: [id], openUrl,
-    async enabled(ctx) {
-      return !!(await ctx.getState()).connected;
-    },
     async run(ctx) {
-      await requireAccess(id, B(`请允许访问 ${label}`, `Allow access to ${label}`));
       const check = () => frontiersProjects(ctx.request, id);
       const data = await check() || await ctx.signIn({
         ...(id === 'frontiers' ? await loginPlan(ctx, id) : { credId: id }), url: openUrl, label, maxAttempts: 1,
@@ -97,7 +94,7 @@ function frontiers(id) {
       if (!data) throw needHuman(B(`请登录一次 ${label}`, `Sign in to ${label} once`));
       return parseProjects(data, ctx.log, id);
     },
-  };
+  });
 }
 
 export default frontiers('frontiers');

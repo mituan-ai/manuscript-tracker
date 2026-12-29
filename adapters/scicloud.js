@@ -1,4 +1,5 @@
-import { SCICLOUD, sciJournalCode, requireAccess } from '../lib/hosts.js';
+import { sessionAdapter } from './session.js';
+import { SCICLOUD, sciJournalCode } from '../lib/hosts.js';
 import { assertCredentialOrigin, formWith } from '../lib/http.js';
 import { needHuman, parseError } from '../lib/errors.js';
 import { B, prefixB } from '../lib/i18n.js';
@@ -63,8 +64,8 @@ async function query(ctx, code, venue, retry = true) {
   return items;
 }
 
-export default {
-  id, label: 'SciCloud', credIds: [id],
+export default sessionAdapter({
+  id, credIds: [id],
   async journalName(ctx, code) {
     try {
       const res = await ctx.request(directory, { redirect: 'manual' });
@@ -78,12 +79,7 @@ export default {
     if (pending) return home(pending) + '/login/index';
     return codes.length ? home(codes[0]) + '/author/newSubmission' : directory;
   },
-  async enabled(ctx) {
-    const state = await ctx.getState();
-    return !!state.connected && journals(state).length > 0;
-  },
   async run(ctx) {
-    await requireAccess(id, B('请允许访问 SciCloud', 'Allow access to SciCloud'));
     const items = [], checked = {}, warnings = [], pending = [];
     let failure;
     const state = await ctx.getState();
@@ -103,4 +99,4 @@ export default {
     if (failure && !Object.keys(checked).length) throw failure;
     return failure ? { items, warnings } : { items };
   },
-};
+});

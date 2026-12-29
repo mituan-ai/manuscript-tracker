@@ -1,6 +1,7 @@
 // NESTOR 直接返回作者看板 HTML。后台没带上会话时，在浏览器顶层打开同一看板，
 // 登录后直接读取标签页里的页面，避免再发一次跨站请求又跳回登录页。
-import { NESTOR, SESSION_SITES, nestorLogin, requireAccess } from '../lib/hosts.js';
+import { sessionAdapter } from './session.js';
+import { NESTOR, SESSION_SITES, nestorLogin } from '../lib/hosts.js';
 import { needHuman, parseError } from '../lib/errors.js';
 import { throwIfDown } from '../lib/http.js';
 import { loginPlan } from '../lib/orcid.js';
@@ -42,16 +43,10 @@ async function inTab(ctx, url) {
   return page;
 }
 
-export default {
-  id: 'nestor',
-  label: 'A&A NESTOR',
-  credIds: ['nestor'],
-  openUrlFor: dashboard,
-  async enabled(ctx) {
-    return !!(await ctx.getState()).connected;
-  },
+export default sessionAdapter({
+  id: 'nestor', credIds: ['nestor'], openUrlFor: dashboard,
+  access: B('请允许访问 nestor.aanda.org', 'Allow access to nestor.aanda.org'),
   async run(ctx) {
-    await requireAccess('nestor', B('请允许访问 nestor.aanda.org', 'Allow access to nestor.aanda.org'));
     const state = await ctx.getState();
     const url = dashboard(state);
     ctx.log(B('后台读取 NESTOR 作者看板', 'Requesting the NESTOR author dashboard'));
@@ -78,4 +73,4 @@ export default {
       ...row, platform: 'nestor', key: 'nestor:' + page.journal + ':' + row.manuscriptId, url: dashboard(page),
     })) };
   },
-};
+});

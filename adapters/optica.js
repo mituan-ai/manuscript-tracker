@@ -1,4 +1,5 @@
-import { OPTICA, requireAccess } from '../lib/hosts.js';
+import { sessionAdapter } from './session.js';
+import { OPTICA } from '../lib/hosts.js';
 import { assertCredentialOrigin } from '../lib/http.js';
 import { authRejected, needHuman, parseError } from '../lib/errors.js';
 import { B } from '../lib/i18n.js';
@@ -14,13 +15,9 @@ async function read(ctx) {
   return ctx.extract('opticaPage', res.text, res.url);
 }
 
-export default {
-  id: 'optica', label: 'Optica Prism', credIds: ['optica'], openUrl: list,
-  async enabled(ctx) {
-    return !!(await ctx.getState()).connected;
-  },
+export default sessionAdapter({
+  id: 'optica', credIds: ['optica'], openUrl: list,
   async run(ctx) {
-    await requireAccess('optica', B('请允许访问 Optica Prism', 'Allow access to Optica Prism'));
     let page = await read(ctx);
     if (page.kind === 'login') {
       const cred = await ctx.getCred('optica');
@@ -44,4 +41,4 @@ export default {
     if (page.kind !== 'list') throw parseError(B('未认出 Optica 稿件列表', 'Unrecognised Optica manuscript list'));
     return { items: page.rows.map((row) => ({ ...row, key: 'optica:' + row.manuscriptId, platform: 'optica' })) };
   },
-};
+});

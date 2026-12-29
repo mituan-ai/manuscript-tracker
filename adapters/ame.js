@@ -1,5 +1,6 @@
 // AME 统一登录，各刊的 OJS 会话和稿件列表各自独立。
-import { ameJournal, ameJournalCode, ameLoginJournal, requireAccess } from '../lib/hosts.js';
+import { sessionAdapter } from './session.js';
+import { ameJournal, ameJournalCode, ameLoginJournal } from '../lib/hosts.js';
 import { needHuman, parseError } from '../lib/errors.js';
 import { B, prefixB } from '../lib/i18n.js';
 import { ameSubmittedAt } from '../lib/normalize.js';
@@ -42,19 +43,14 @@ async function query(ctx, code) {
   return result;
 }
 
-export default {
-  id, label: 'AME', credIds: [id],
+export default sessionAdapter({
+  id, credIds: [id],
   openUrlFor(state) {
     const codes = journals(state);
     const code = codes.find((c) => state.expired?.includes(c)) || codes[0];
     return code && author(code);
   },
-  async enabled(ctx) {
-    const state = await ctx.getState();
-    return !!state.connected && journals(state).length > 0;
-  },
   async run(ctx) {
-    await requireAccess(id, B('请允许访问 AME', 'Allow access to AME'));
     const items = [], checked = {}, warnings = [], expired = [];
     let failure;
     for (const code of journals(await ctx.getState())) {
@@ -75,4 +71,4 @@ export default {
     if (failure && !Object.keys(checked).length) throw failure;
     return failure ? { items, warnings } : { items };
   },
-};
+});

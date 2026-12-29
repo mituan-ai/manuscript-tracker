@@ -1,5 +1,6 @@
 // AuthorHub 自己完成 OIDC 登录和静默续期。令牌、作者编号只在看板里使用。
-import { requireAccess, SESSION_SITES, spieLogin } from '../lib/hosts.js';
+import { sessionAdapter } from './session.js';
+import { SESSION_SITES, spieLogin } from '../lib/hosts.js';
 import { readDashboardTab } from '../lib/worker.js';
 import { needHuman, parseError } from '../lib/errors.js';
 import { parseDate } from '../lib/normalize.js';
@@ -58,13 +59,10 @@ function submission({ manuscriptId, title, venue, status, section, dateSubmitted
     submittedAt: parseDate(dateSubmitted), updatedAt: parseDate(lastActivity) };
 }
 
-export default {
-  id: 'spie', label: 'SPIE AuthorHub', credIds: ['spie'], openUrl: dashboard,
-  async enabled(ctx) {
-    return !!(await ctx.getState()).connected;
-  },
+export default sessionAdapter({
+  id: 'spie', credIds: ['spie'], openUrl: dashboard,
+  access: B('请允许访问 SPIE 投稿和登录网站', 'Allow access to SPIE AuthorHub and sign-in'),
   async run(ctx) {
-    await requireAccess('spie', B('请允许访问 SPIE 投稿和登录网站', 'Allow access to SPIE AuthorHub and sign-in'));
     let retried = false;
     const result = await ctx.signIn({
       credId: 'spie', url: dashboard, label: 'SPIE AuthorHub', maxAttempts: 2, // 用户名、密码各提交一次
@@ -92,4 +90,4 @@ export default {
     if (!result) throw expired();
     return result;
   },
-};
+});

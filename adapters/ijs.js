@@ -1,5 +1,6 @@
 // TSP Intelligent Journal System。各刊共用账号和 articleId，列表只需浏览器的会话 Cookie。
-import { IJS, ijsLogin, SESSION_SITES, requireAccess } from '../lib/hosts.js';
+import { sessionAdapter } from './session.js';
+import { IJS, ijsLogin, SESSION_SITES } from '../lib/hosts.js';
 import { needHuman, parseError } from '../lib/errors.js';
 import { B } from '../lib/i18n.js';
 import { parseDate } from '../lib/normalize.js';
@@ -66,13 +67,10 @@ async function submissions(ctx) {
   return { items: [...items.values()] };
 }
 
-export default {
-  id: 'ijs', label: 'Tech Science Press IJS', credIds: ['ijs'], openUrl: home + 'submitted',
-  async enabled(ctx) {
-    return !!(await ctx.getState()).connected;
-  },
+export default sessionAdapter({
+  id: 'ijs', credIds: ['ijs'], openUrl: home + 'submitted',
+  access: B('请允许访问 IJS', 'Allow access to IJS'),
   async run(ctx) {
-    await requireAccess('ijs', B('请允许访问 IJS', 'Allow access to IJS'));
     const result = await submissions(ctx) || await ctx.signIn({
       credId: 'ijs', label: 'IJS', url: app + '/c/login', maxAttempts: 1,
       atLogin: (tab) => tab.status === 'complete' && ijsLogin(tab.url),
@@ -85,4 +83,4 @@ export default {
     if (!result) throw needHuman(B('请登录一次 IJS', 'Sign in to IJS once'));
     return result;
   },
-};
+});

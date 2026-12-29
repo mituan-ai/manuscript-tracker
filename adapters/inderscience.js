@@ -1,5 +1,6 @@
 // 正式投稿在独立的作者列表中。后台会话失效时，改用登录标签页里的同源请求。
-import { INDERSCIENCE, SESSION_SITES, requireAccess } from '../lib/hosts.js';
+import { sessionAdapter } from './session.js';
+import { INDERSCIENCE, SESSION_SITES } from '../lib/hosts.js';
 import { authRejected, needHuman, parseError } from '../lib/errors.js';
 import { throwIfDown } from '../lib/http.js';
 import { fetchViaTab, SIGN_IN_FAILED } from '../lib/worker.js';
@@ -75,13 +76,9 @@ async function submissions(ctx, get, origin = INDERSCIENCE) {
   return { items };
 }
 
-export default {
-  id: 'inderscience', label: 'Inderscience', credIds: ['inderscience'], openUrl: LIST,
-  async enabled(ctx) {
-    return !!(await ctx.getState()).connected;
-  },
+export default sessionAdapter({
+  id: 'inderscience', credIds: ['inderscience'], openUrl: LIST,
   async run(ctx) {
-    await requireAccess('inderscience', B('请允许访问 Inderscience', 'Allow access to Inderscience'));
     const readWww = () => submissions(ctx, (url) => ctx.request(url, { allowDown: true }));
     let checkedWww = false;
     const result = await readWww() || await ctx.signIn({
@@ -120,4 +117,4 @@ export default {
     if ((await ctx.getState()).failure) await ctx.setState({ failure: null });
     return result;
   },
-};
+});

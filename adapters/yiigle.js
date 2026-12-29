@@ -1,5 +1,6 @@
 // 中华医学会杂志社作者中心。ids 只留在作者页，跨刊列表按页补全状态名。
-import { YIIGLE, yiigleJournal, requireAccess, SESSION_SITES, SITE_PERMISSION } from '../lib/hosts.js';
+import { sessionAdapter } from './session.js';
+import { YIIGLE, yiigleJournal, SESSION_SITES, SITE_PERMISSION } from '../lib/hosts.js';
 import { readDashboardTab } from '../lib/worker.js';
 import { needHuman, parseError } from '../lib/errors.js';
 import { parseDate } from '../lib/normalize.js';
@@ -116,13 +117,10 @@ function submissions(page, journal) {
   return { items: [...items.values()] };
 }
 
-export default {
+export default sessionAdapter({
   id: 'yiigle', label: '中华系列杂志', openUrlFor: st => home(st.journal),
-  async enabled(ctx) {
-    return !!(await ctx.getState()).connected;
-  },
+  access: B('请允许访问中华医学会杂志社作者中心', 'Allow access to the CMA author center'),
   async run(ctx) {
-    await requireAccess('yiigle', B('请允许访问中华医学会杂志社作者中心', 'Allow access to the CMA author center'));
     const { journal } = await ctx.getState();
     if (!journal) throw expired();
     const pages = SESSION_SITES.yiigle.pages;
@@ -147,4 +145,4 @@ export default {
     if (!result) throw expired();
     return result;
   },
-};
+});

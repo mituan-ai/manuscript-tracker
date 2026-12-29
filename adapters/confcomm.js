@@ -1,5 +1,6 @@
 // IEEE Conferences Community：两个学会各用自己的会话和账号，列表与登录接口相同。
-import { CONFCOMM, SESSION_SITES, requireAccess } from '../lib/hosts.js';
+import { sessionAdapter } from './session.js';
+import { CONFCOMM, SESSION_SITES } from '../lib/hosts.js';
 import { authRejected, needHuman, parseError } from '../lib/errors.js';
 import { assertCredentialOrigin } from '../lib/http.js';
 import { parseDate } from '../lib/normalize.js';
@@ -31,13 +32,9 @@ function confcomm(id) {
   const base = CONFCOMM[id];
   const label = SESSION_SITES[id].name;
   const expired = () => needHuman(B(`登录已过期，请登录一次 ${label}`, `Session expired. Sign in to ${label} again.`));
-  return {
+  return sessionAdapter({
     id, label, credIds: [id], openUrl: base + '/app/submissions/current',
-    async enabled(ctx) {
-      return !!(await ctx.getState()).connected;
-    },
     async run(ctx) {
-      await requireAccess(id, B(`请允许访问 ${label}`, `Allow access to ${label}`));
       let papers = await ctx.request(base + '/papers');
       if (signedOut(papers)) {
         const cred = await ctx.getCred(id);
@@ -58,7 +55,7 @@ function confcomm(id) {
       }
       return { items: submissions(data(papers), id, base) };
     },
-  };
+  });
 }
 
 export const eds = confcomm('eds');

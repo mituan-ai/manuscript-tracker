@@ -1,5 +1,6 @@
 // My Manuscripts 一次返回全部投稿。空账号的导航栏可能没有入口，每次用本站会话取当前用户。
-import { SCHOLASTICA, SCHOLASTICA_SIGN_IN, requireAccess } from '../lib/hosts.js';
+import { sessionAdapter } from './session.js';
+import { SCHOLASTICA, SCHOLASTICA_SIGN_IN } from '../lib/hosts.js';
 import { assertCredentialOrigin } from '../lib/http.js';
 import { authRejected, needHuman, parseError } from '../lib/errors.js';
 import { B } from '../lib/i18n.js';
@@ -72,13 +73,9 @@ async function postLogin(url, email, password) {
   return { status };
 }
 
-export default {
-  id: 'scholastica', label: 'Scholastica', credIds: ['scholastica'], openUrl: SCHOLASTICA + '/',
-  async enabled(ctx) {
-    return !!(await ctx.getState()).connected;
-  },
+export default sessionAdapter({
+  id: 'scholastica', credIds: ['scholastica'], openUrl: SCHOLASTICA + '/',
   async run(ctx) {
-    await requireAccess('scholastica', B('请允许访问 Scholastica', 'Allow access to Scholastica'));
     const result = await submissions(ctx.request);
     if (result) return result;
     const cred = await ctx.getCred('scholastica');
@@ -102,4 +99,4 @@ export default {
     if (!retry) throw expired();
     return retry;
   },
-};
+});

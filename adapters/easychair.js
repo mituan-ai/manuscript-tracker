@@ -1,4 +1,5 @@
-import { EASYCHAIR, easychairLogin, requireAccess } from '../lib/hosts.js';
+import { sessionAdapter } from './session.js';
+import { EASYCHAIR, easychairLogin } from '../lib/hosts.js';
 import { authRejected, needHuman, parseError } from '../lib/errors.js';
 import { sleep, throwIfDown } from '../lib/http.js';
 import { fetchViaTab } from '../lib/worker.js';
@@ -91,13 +92,10 @@ async function collect(ctx, budget, tabId) {
   return { items };
 }
 
-export default {
-  id: 'easychair', label: 'EasyChair', credIds: ['easychair'], openUrl: HOME,
-  async enabled(ctx) {
-    return !!(await ctx.getState()).connected;
-  },
+export default sessionAdapter({
+  id: 'easychair', credIds: ['easychair'], openUrl: HOME,
+  access: B('请允许访问 easychair.org', 'Allow access to easychair.org'),
   async run(ctx) {
-    await requireAccess('easychair', B('请允许访问 easychair.org', 'Allow access to easychair.org'));
     const budget = { requests: 0 };
     const result = await collect(ctx, budget) || await ctx.signIn({
       credId: 'easychair', url: LOGIN, label: 'EasyChair', maxAttempts: 1,
@@ -118,4 +116,4 @@ export default {
     if ((await ctx.getState()).failure) await ctx.setState({ failure: null });
     return result;
   },
-};
+});

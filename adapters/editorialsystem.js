@@ -1,5 +1,6 @@
 // Editorial System 账号跨刊通用，每本期刊的作者看板、稿号和稿件链接各自独立。
-import { EDITORIAL_SYSTEM, esHome, esJournalCode, esJournal, requireAccess } from '../lib/hosts.js';
+import { sessionAdapter } from './session.js';
+import { EDITORIAL_SYSTEM, esHome, esJournalCode, esJournal } from '../lib/hosts.js';
 import { authRejected, needHuman, parseError } from '../lib/errors.js';
 import { throwIfDown } from '../lib/http.js';
 import { fetchViaTab, SIGN_IN_FAILED } from '../lib/worker.js';
@@ -83,18 +84,13 @@ async function query(ctx, code) {
   return result;
 }
 
-export default {
-  id, label, credIds: [id],
+export default sessionAdapter({
+  id, credIds: [id],
   openUrlFor(state) {
     const code = journals(state)[0];
     return code ? esHome(code) : EDITORIAL_SYSTEM + '/';
   },
-  async enabled(ctx) {
-    const state = await ctx.getState();
-    return !!state.connected && journals(state).length > 0;
-  },
   async run(ctx) {
-    await requireAccess(id, B('请允许访问 Editorial System', 'Allow access to Editorial System'));
     const state = await ctx.getState();
     const items = [], warnings = [];
     const ok = [];
@@ -118,4 +114,4 @@ export default {
     });
     return failure ? { items, warnings } : { items };
   },
-};
+});

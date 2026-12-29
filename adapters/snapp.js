@@ -7,8 +7,9 @@
 // 所以列表页既不是「No records found」、又找不到详情页链接时报「可能改版了」，不当成 0 篇。
 // 只读：只打开列表页和稿件详情页。
 
+import { sessionAdapter } from './session.js';
 import { sleep, signedOutOrThrow } from '../lib/http.js';
-import { requireAccess, SESSION_SITES } from '../lib/hosts.js';
+import { SESSION_SITES } from '../lib/hosts.js';
 import { TrackerError, needCredential, needHuman, parseError } from '../lib/errors.js';
 import { parseDate, stageOf, STAGES } from '../lib/normalize.js';
 import { B, mapB } from '../lib/i18n.js';
@@ -39,19 +40,14 @@ function snappItem(d) {
 const accountHint = { title: 'message', level: 'action' };
 const expired = () => needHuman(B('请登录一次 Springer Nature', 'Sign in to Springer Nature once'));
 
-export default {
+export default sessionAdapter({
   id: 'snapp',
   label: 'Springer Nature Snapp',
   credIds: ['snapp'],
   openUrl: LIST,
   errorHints: { 'need-credential': accountHint },
-
-  async enabled(ctx) {
-    return !!(await ctx.getState()).connected;
-  },
-
+  access: B('请允许访问 springernature.com', 'Allow access to springernature.com'),
   async run(ctx) {
-    await requireAccess('snapp', B('请允许访问 springernature.com', 'Allow access to springernature.com'));
     const open = async (url) => {
       const r = await ctx.request(url).catch((e) => signedOutOrThrow(e, url));
       if (!r) throw expired();
@@ -64,7 +60,7 @@ export default {
     };
     return readSubmissions(ctx, open);
   },
-};
+});
 
 // 串行读取，续登期间不发后台请求。两个列表共用账号，每轮最多打开一个标签页。
 async function readSubmissions(ctx, open) {

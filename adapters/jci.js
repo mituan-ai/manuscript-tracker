@@ -1,4 +1,5 @@
-import { JCI, JCI_LOGIN, requireAccess } from '../lib/hosts.js';
+import { sessionAdapter } from './session.js';
+import { JCI, JCI_LOGIN } from '../lib/hosts.js';
 import { assertCredentialOrigin } from '../lib/http.js';
 import { needHuman, parseError } from '../lib/errors.js';
 import { B } from '../lib/i18n.js';
@@ -26,13 +27,10 @@ async function submissions(ctx) {
   })) };
 }
 
-export default {
-  id: 'jci', label: 'JCI / JCI Insight', credIds: ['jci'], openUrl: LIST + 'in-progress',
-  async enabled(ctx) {
-    return !!(await ctx.getState()).connected;
-  },
+export default sessionAdapter({
+  id: 'jci', credIds: ['jci'], openUrl: LIST + 'in-progress',
+  access: B('请允许访问 www.the-jci.org', 'Allow access to www.the-jci.org'),
   async run(ctx) {
-    await requireAccess('jci', B('请允许访问 www.the-jci.org', 'Allow access to www.the-jci.org'));
     const result = await submissions(ctx);
     if (result) return result;
     const cred = await ctx.getCred('jci');
@@ -45,4 +43,4 @@ export default {
     }
     throw needHuman(B('JCI 登录已过期，请在 www.the-jci.org 登录一次', 'JCI sign-in expired. Sign in at www.the-jci.org.'));
   },
-};
+});

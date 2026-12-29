@@ -1,4 +1,5 @@
-import { PEERJ, peerjLogin, requireAccess } from '../lib/hosts.js';
+import { sessionAdapter } from './session.js';
+import { PEERJ, peerjLogin } from '../lib/hosts.js';
 import { authRejected, needHuman, parseError } from '../lib/errors.js';
 import { B } from '../lib/i18n.js';
 
@@ -21,13 +22,9 @@ async function submissions(ctx, r) {
   })) };
 }
 
-export default {
-  id: 'peerj', label: 'PeerJ', credIds: ['peerj'], openUrl: list,
-  async enabled(ctx) {
-    return !!(await ctx.getState()).connected;
-  },
+export default sessionAdapter({
+  id: 'peerj', credIds: ['peerj'], openUrl: list,
   async run(ctx) {
-    await requireAccess('peerj', B('请允许访问 PeerJ', 'Allow access to PeerJ'));
     const result = await submissions(ctx, await ctx.request(list));
     if (result) return result;
     const cred = await ctx.getCred('peerj');
@@ -48,4 +45,4 @@ export default {
     if (!retry) throw expired();
     return retry;
   },
-};
+});

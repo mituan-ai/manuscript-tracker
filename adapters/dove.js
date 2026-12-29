@@ -1,4 +1,5 @@
-import { DOVE, SESSION_SITES, requireAccess } from '../lib/hosts.js';
+import { sessionAdapter } from './session.js';
+import { DOVE, SESSION_SITES } from '../lib/hosts.js';
 import { authRejected, needHuman, parseError } from '../lib/errors.js';
 import { throwIfDown } from '../lib/http.js';
 import { fetchViaTab, SIGN_IN_FAILED } from '../lib/worker.js';
@@ -32,13 +33,9 @@ async function submissions(ctx, tabId) {
   return { items: page.rows.map((row) => ({ ...row, key: 'dove:' + row.manuscriptId, platform: 'dove', url: LIST })) };
 }
 
-export default {
-  id: 'dove', label, credIds: ['dove'], openUrl: LIST,
-  async enabled(ctx) {
-    return !!(await ctx.getState()).connected;
-  },
+export default sessionAdapter({
+  id: 'dove', credIds: ['dove'], openUrl: LIST,
   async run(ctx) {
-    await requireAccess('dove', B('请允许访问 Dove Medical Press', 'Allow access to Dove Medical Press'));
     const result = await submissions(ctx) || await ctx.signIn({
       credId: 'dove', url: DOVE + '/login.php', label, maxAttempts: 1,
       ready: (w) => {
@@ -52,4 +49,4 @@ export default {
     if (!result) throw needHuman(B('请登录一次 Dove Medical Press', 'Sign in to Dove Medical Press once'));
     return result;
   },
-};
+});

@@ -1,5 +1,6 @@
 // Science CTS 是单页应用。只使用 /scc 的会话，不保存 TOKEN，也不把它转发给重定向目标。
-import { SCIENCE, SESSION_SITES, scienceLogin, requireAccess } from '../lib/hosts.js';
+import { sessionAdapter } from './session.js';
+import { SCIENCE, SESSION_SITES, scienceLogin } from '../lib/hosts.js';
 import { needHuman, parseError } from '../lib/errors.js';
 import { B } from '../lib/i18n.js';
 import { parseDate, stageOf } from '../lib/normalize.js';
@@ -104,13 +105,9 @@ async function tasks(ctx, value) {
   }
 }
 
-export default {
-  id: 'science', label: 'Science', credIds: ['science'], openUrl: HOME,
-  async enabled(ctx) {
-    return !!(await ctx.getState()).connected;
-  },
+export default sessionAdapter({
+  id: 'science', credIds: ['science'], openUrl: HOME,
   async run(ctx) {
-    await requireAccess('science', B('请允许访问 Science', 'Allow access to Science'));
     const before = await token();
     if (before) {
       const result = await tasks(ctx, before);
@@ -142,4 +139,4 @@ export default {
     if (!result) throw needHuman(B('请登录一次 Science', 'Sign in to Science once'));
     return result;
   },
-};
+});

@@ -1,5 +1,6 @@
 // 用浏览器里已登录的 OpenReview 页面访问 API v2，不复制或保存令牌。
-import { openreviewLogin, requireAccess, SESSION_SITES } from '../lib/hosts.js';
+import { sessionAdapter } from './session.js';
+import { openreviewLogin, SESSION_SITES } from '../lib/hosts.js';
 import { needHuman, parseError } from '../lib/errors.js';
 import { B, prefixB } from '../lib/i18n.js';
 import { parseDate, stageOf } from '../lib/normalize.js';
@@ -121,14 +122,11 @@ async function list(ctx, w, profile) {
   }
 }
 
-export default {
-  id: 'openreview', label: 'OpenReview', credIds: ['openreview'], openUrl: LOGIN,
+export default sessionAdapter({
+  id: 'openreview', credIds: ['openreview'], openUrl: LOGIN,
   errorHints: { 'need-human': tabHint },
-  async enabled(ctx) {
-    return !!(await ctx.getState()).connected;
-  },
+  access: B('请允许访问 OpenReview 网站和接口', 'Allow access to the OpenReview site and API'),
   async run(ctx) {
-    await requireAccess('openreview', B('请允许访问 OpenReview 网站和接口', 'Allow access to the OpenReview site and API'));
     ctx.log(B('检查 OpenReview 登录档案', 'Checking the OpenReview profile'));
     let login = !(await openreviewProfile());
     const result = await ctx.signIn({
@@ -154,4 +152,4 @@ export default {
     if (!result) throw needHuman(B('未登录，请登录 OpenReview', 'Sign in to OpenReview'));
     return result;
   },
-};
+});

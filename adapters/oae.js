@@ -1,4 +1,4 @@
-import { requireAccess, SESSION_SITES } from '../lib/hosts.js';
+import { sessionAdapter } from './session.js';
 import { openWorker, navigateWorker, waitWorker, closeWorker } from '../lib/worker.js';
 import { needHuman, parseError } from '../lib/errors.js';
 import { parseDate } from '../lib/normalize.js';
@@ -57,13 +57,10 @@ async function list(w, url) {
   }
 }
 
-export default {
-  id: 'oae', label: SESSION_SITES.oae.name, openUrl: main,
-  async enabled(ctx) {
-    return !!(await ctx.getState()).connected;
-  },
+export default sessionAdapter({
+  id: 'oae', openUrl: main,
+  access: B('请允许访问 OAE', 'Allow access to OAE'),
   async run(ctx) {
-    await requireAccess('oae', B('请允许访问 OAE', 'Allow access to OAE'));
     const w = await openWorker({ platform: 'oae', label: this.label, url: main + '#tracker-oae' });
     w.alive = ctx.alive;
     try {
@@ -75,4 +72,4 @@ export default {
       await closeWorker(w);
     }
   },
-};
+});

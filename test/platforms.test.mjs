@@ -142,7 +142,33 @@ import { scanPage } from '../lib/scan.js';
 import { mdpiItem } from '../adapters/mdpi.js';
 import { wileyItems } from '../adapters/wiley.js';
 import { aipItem } from '../adapters/aip.js';
-import { SESSION_SITES } from '../lib/hosts.js';
+import { SESSION_SITES, connectionOrigins } from '../lib/hosts.js';
+
+test('会话站点按连接开关和刊代码启用，权限不足时不发请求，免密码站点不登记账号', async t => {
+  const calls = [];
+  globalThis.chrome = { permissions: { contains: async ({ origins }) => { calls.push(origins); return false; } } };
+  t.after(() => { delete globalThis.chrome; });
+  const variants = { eds: 'confcomm', ies: 'confcomm', ssph: 'frontiers' };
+  const ids = ['acs', 'ame', 'dove', 'easychair', 'edas', 'editorialsystem', 'eds', 'emsubmit', 'frontiers', 'ies', 'ijs',
+    'inderscience', 'jci', 'mdpi', 'nestor', 'oae', 'openreview', 'optica', 'peerj', 'scholastica', 'scicloud', 'science',
+    'snapp', 'spie', 'ssph', 'tandf', 'wiley', 'yiigle'];
+  for (const id of ids) {
+    const module = await import('../adapters/' + (variants[id] || id) + '.js');
+    const adapter = module[variants[id] ? id : 'default'];
+    assert.equal(adapter.id, id);
+    assert.deepEqual(adapter.credIds, ['edas', 'oae', 'yiigle'].includes(id) ? undefined : [id], id);
+    const state = { connected: false };
+    const ctx = { getState: async () => state, request: assert.fail };
+    assert.equal(await adapter.enabled(ctx), false, id);
+    state.connected = true;
+    state.sites = { 'bad.key': {} };
+    assert.equal(await adapter.enabled(ctx), !['ame', 'editorialsystem', 'scicloud'].includes(id), id);
+    state.sites.demo = {};
+    assert.equal(await adapter.enabled(ctx), true, id);
+    await assert.rejects(adapter.run(ctx), { code: 'need-credential', message: /请允许访问.*Allow access to/ }, id);
+    assert.deepEqual(calls.splice(0), [connectionOrigins(id)], id);
+  }
+});
 
 test('MDPI：列表接口的一条 → 稿件（虚构数据）', () => {
   const it = mdpiItem({ ms_id: 'sensors-1234567', title: 'A Synthetic Paper', journal: 'Sensors', submission_date: '2026-10-02 08:15:00', status: 'Under review', view_url: 'https://susy.mdpi.com/user/manuscripts/review_info/abc' });
