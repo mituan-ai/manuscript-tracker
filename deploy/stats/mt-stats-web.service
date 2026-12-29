@@ -1,0 +1,19 @@
+[Unit]
+Description=打开投稿追踪看板时现拉数据
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+User=mt-stats
+Group=mt-stats
+ExecStart=/usr/bin/python3 -I -B /srv/mt-stats/stats.py --serve
+Restart=on-failure
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=/var/lib/mt-stats /var/www/mt-stats
+
+[Install]
+WantedBy=multi-user.target
