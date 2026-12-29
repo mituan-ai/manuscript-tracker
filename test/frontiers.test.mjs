@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { parseHTML } from 'linkedom';
 import frontiers, { parseProjects } from '../adapters/frontiers.js';
-import { connectionOrigins, platformOrigins, queryOrigins, sessionSiteOf, orcidReturnOf, orcidKeyOf, UNSUPPORTED_SITES } from '../lib/hosts.js';
+import { connectionOrigins, platformOrigins, queryOrigins, sessionSiteOf, orcidReturnOf, orcidKeyOf } from '../lib/hosts.js';
 import { credentialOriginOk } from '../lib/http.js';
 import { cleanVault } from '../lib/backup.js';
 import { resolveItems } from '../lib/normalize.js';
@@ -120,7 +120,6 @@ test('Frontiers 连接申请三个可选主机，登录账号只在本站登录�
     const host = new URL(url).hostname;
     assert.equal(sessionSiteOf(url), 'frontiers');
     assert.ok(NATIVE_HOSTS.test(host));
-    assert.ok(!UNSUPPORTED_SITES.some((s) => s.host.test(host)));
   }
   assert.ok(credentialOriginOk('frontiers', login));
   for (const url of [frontiers.openUrl, actionUrl, login.replace('https:', 'http:'), login.replace('.org', '.org.example'), login.replace('login', 'login/reset')])

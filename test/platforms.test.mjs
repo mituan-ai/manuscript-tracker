@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseHTML } from 'linkedom';
-import { s1SiteOf, parseS1Site, s1Url, s1Pattern, S1_SITE, PERMISSION, UNSUPPORTED_SITES, publisherOfPage, pxpSite, sessionSiteOf } from '../lib/hosts.js';
+import { s1SiteOf, parseS1Site, s1Url, s1Pattern, S1_SITE, PERMISSION, publisherOfPage, pxpSite, sessionSiteOf } from '../lib/hosts.js';
 import { credentialOriginOk } from '../lib/http.js';
 import { NATIVE_HOSTS } from '../lib/scan.js';
 import { stageOf, hideDuplicates } from '../lib/normalize.js';
@@ -426,7 +426,6 @@ test('ScholarOne 站点名：有长度上限，不接受对象的保留名', () 
 
 test('Science 已接入，不再提示暂不支持', () => {
   const host = 'cts.sciencemag.org';
-  assert.ok(!UNSUPPORTED_SITES.some((s) => s.host.test(host)));
   assert.ok(NATIVE_HOSTS.test(host));
   assert.equal(sessionSiteOf(`https://${host}/`), 'science');
 });
