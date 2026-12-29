@@ -1,4 +1,5 @@
 // Submit your manuscript 的看板先核验本刊会话，再从同一份列表中分出本刊和其他期刊。
+import { textField as text } from './pages.js';
 import { sessionAdapter } from './session.js';
 import { EM_CORE, EM_SUBMIT, EM_ID, emJournal, emJournalCode, SESSION_SITES } from '../lib/hosts.js';
 import { SIGN_IN_FAILED } from '../lib/worker.js';
@@ -10,7 +11,6 @@ import { B } from '../lib/i18n.js';
 const API = EM_CORE + '/core/v1/user/';
 const dashboard = ({ journal }) => EM_SUBMIT + '/' + (emJournalCode(journal) || 'FOODCHEM') + '/submissions';
 const headers = { Accept: 'application/json' };
-const text = (s) => typeof s === 'string' ? s.trim() : '';
 const date = (v) => typeof v === 'number' || typeof v === 'string' ? parseDate(v) : null;
 const value = (v) => text(v) || text(v?.text) || text(v?.value);
 

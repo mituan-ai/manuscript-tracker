@@ -1,3 +1,4 @@
+import { jsonPage } from './pages.js';
 import { readWithLoginForm } from './session.js';
 import { formWith } from '../lib/http.js';
 import { B } from '../lib/i18n.js';
@@ -12,8 +13,7 @@ async function api(ctx, home, path) {
   if (r.status === 401) return { status: 401 };
   if (r.url !== url) throw invalid();
   if (!r.ok) return { status: r.status };
-  let data;
-  try { data = JSON.parse(r.text); } catch { throw invalid(); }
+  const data = jsonPage(r, invalid);
   if (data?.ok === false) return { status: data.status_code ?? data.status };
   if (data?.ok !== true) throw invalid();
   return { data };

@@ -139,6 +139,20 @@ function site(coPage) {
 }
 const runCtx = { request, log: () => {}, extract: async (name, html, url) => EXTRACTORS[name](parseHTML(html).document, url) };
 
+test('MDPI 令牌和稿件接口的坏响应分别提示，401 仍提示重新登录', async () => {
+  site(assert.fail);
+  const normal = globalThis.fetch;
+  for (const [path, status, code, message] of [
+    ['get_api_jwt', 200, 'parse-error', /没有返回接口令牌/],
+    ['get_api_jwt', 401, 'need-human', /登录一次 MDPI/],
+    ['under_processing', 200, 'parse-error', /列表格式不对/],
+    ['under_processing', 401, 'need-human', /登录一次 MDPI/],
+  ]) {
+    globalThis.fetch = async url => url.includes(path) ? page(url, status, '<html>') : normal(url);
+    await assert.rejects(mdpi.run(runCtx), { code, message });
+  }
+});
+
 test('MDPI 主列表按实际稿件数翻页，接口少给、重复或漏掉稿号不算读全', async t => {
   t.mock.method(globalThis, 'setTimeout', fn => setImmediate(fn));
   let tail;

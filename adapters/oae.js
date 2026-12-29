@@ -3,7 +3,7 @@ import { openWorker, navigateWorker, waitWorker, closeWorker } from '../lib/work
 import { needHuman, parseError } from '../lib/errors.js';
 import { parseDate } from '../lib/normalize.js';
 import { B } from '../lib/i18n.js';
-import { pagination } from './pages.js';
+import { pagination, textField as clean } from './pages.js';
 
 const home = 'https://www.oaecenter.com';
 const main = home + '/author_manuscript';
@@ -25,7 +25,6 @@ function readPage(url) {
   return data;
 }
 
-const clean = (v) => typeof v === 'string' ? v.trim() : '';
 async function list(w, url) {
   const items = [], pages = pagination(invalid);
   for (let n = 1; ; n++) {

@@ -8,7 +8,7 @@ import { needCredential, needHuman, parseError, blocked } from '../lib/errors.js
 import { parseDate } from '../lib/normalize.js';
 import { B, mapB } from '../lib/i18n.js';
 import { loginPlan } from '../lib/orcid.js';
-import { pagination } from './pages.js';
+import { pagination, jsonPage } from './pages.js';
 
 const ORIGIN = 'https://susy.mdpi.com';
 const LIST_PAGE = `${ORIGIN}/user/my_manuscripts/status`;
@@ -118,11 +118,9 @@ export default sessionAdapter({
 
     const jr = await ctx.request(`${ORIGIN}/user/ajax/get_api_jwt`, { headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' } });
     checkUp(jr);
-    let token = null;
-    try {
-      token = JSON.parse(jr.text).token;
-    } catch {}
-    if (!token) throw jr.status === 401 || jr.status === 403 ? expired() : parseError(B(`MDPI 没有返回接口令牌（HTTP ${jr.status}）`, `MDPI did not return an API token (HTTP ${jr.status})`));
+    const tokenError = () => jr.status === 401 || jr.status === 403 ? expired() : parseError(B(`MDPI 没有返回接口令牌（HTTP ${jr.status}）`, `MDPI did not return an API token (HTTP ${jr.status})`));
+    const token = jsonPage(jr, tokenError)?.token;
+    if (!token) throw tokenError();
     const headers = {
       Accept: 'application/json',
       'X-Requested-With': 'XMLHttpRequest',
@@ -139,11 +137,9 @@ export default sessionAdapter({
         const r = await ctx.request(`${ORIGIN}/restapi/my_manuscript/list?status_type=${type}&current_page=${p}&page_size=${PAGE_SIZE}`, { headers });
         checkUp(r);
         if (r.status === 401 || r.status === 403) throw expired();
-        let j = null;
-        try {
-          j = JSON.parse(r.text);
-        } catch {}
-        if (!j?.success || !Array.isArray(j.data?.results)) throw parseError(B(`MDPI 稿件列表格式不对（${type}，HTTP ${r.status}）`, `Unexpected MDPI manuscript list (${type}, HTTP ${r.status})`));
+        const formatError = () => parseError(B(`MDPI 稿件列表格式不对（${type}，HTTP ${r.status}）`, `Unexpected MDPI manuscript list (${type}, HTTP ${r.status})`));
+        const j = jsonPage(r, formatError);
+        if (!j?.success || !Array.isArray(j.data?.results)) throw formatError();
         for (const row of j.data.results) {
           const item = mdpiItem(row);
           if (!item) throw invalid();

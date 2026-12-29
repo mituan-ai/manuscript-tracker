@@ -1,4 +1,5 @@
 // 项目列表混合作者、编辑和审稿人身份。先按身份过滤，再读取稿件字段。
+import { jsonPage, textField as text } from './pages.js';
 import { isApiHtml, onBlocked, sessionAdapter } from './session.js';
 import { FRONTIERS, frontiersLogin, SESSION_SITES } from '../lib/hosts.js';
 import { loginPlan } from '../lib/orcid.js';
@@ -8,7 +9,6 @@ import { B } from '../lib/i18n.js';
 
 const dashboard = (id) => `https://myfrontiers.${FRONTIERS[id]}/overview`;
 const invalid = (name) => parseError(B(`无法读取 ${name} 项目列表`, `Could not read the ${name} project list`));
-const text = (s) => typeof s === 'string' ? s.trim() : '';
 const idOf = (v) => Number.isSafeInteger(v) ? String(v) : text(v);
 
 function actionUrl(url, id) {
@@ -64,8 +64,7 @@ export async function frontiersProjects(request, id = 'frontiers') {
   if (r.status >= 400) throw new Error(name + ' HTTP ' + r.status);
   // SSPH+ 空账号返回 204，无正文。200 仍须有可识别的列表。
   if (id === 'ssph' && r.status === 204) return { items: [] };
-  let data;
-  try { data = JSON.parse(r.text); } catch { throw invalid(name); }
+  const data = jsonPage(r, () => invalid(name));
   if (!Array.isArray(data?.items)) throw invalid(name);
   return data;
 }

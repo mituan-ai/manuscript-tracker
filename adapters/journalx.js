@@ -3,7 +3,7 @@
 import { classicJournalX, journalX3Page } from '../lib/journalx.js';
 import { needHuman } from '../lib/errors.js';
 import { B } from '../lib/i18n.js';
-import { pagination } from './pages.js';
+import { pagination, jsonPage } from './pages.js';
 
 const folders = [
   ['newManuRejectList', '拒稿'],
@@ -73,8 +73,7 @@ export async function readJournalX(ctx, page) {
     for (;;) {
       const r = await ctx.request(base + name + '?' + new URLSearchParams({ ...sort && { sort }, order: 'asc', offset: pages.offset, limit: 10 }));
       if (/text\/html/i.test(r.contentType) || r.url.split(/[?#]/)[0] === root + '/login') return { rows: null };
-      let data;
-      try { data = JSON.parse(r.text); } catch { throw invalid(); }
+      const data = jsonPage(r, invalid);
       if (!r.ok || data?.code !== 200 || !Array.isArray(data.rows)) throw invalid();
       for (const m of data.rows) {
         const manuId = String(m?.manuId ?? '').trim();

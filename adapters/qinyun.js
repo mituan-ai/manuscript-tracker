@@ -1,6 +1,6 @@
 import { B } from '../lib/i18n.js';
 import { qinyunDataUrl } from '../lib/qinyun.js';
-import { pagination } from './pages.js';
+import { pagination, jsonPage } from './pages.js';
 
 const invalid = () => new Error(B('未能读取勤云稿件列表', 'Could not read the Qinyun manuscript list'));
 const clean = value => String(value ?? '').replace(/<\/?[a-z][^>]*>/gi, '').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').trim();
@@ -32,8 +32,7 @@ export async function readQinyun(ctx, page) {
       const r = await ctx.request(data.href, { form: { _search: false, nd: Date.now(), rows: 20, page: n, sidx: '', sord: 'asc' } });
       // 过期时接口可能返回 HTTP 200 和空正文。两栏都读完才更新这本刊。
       if (r.status === 401 || /^\s*(?:<|$)/.test(r.text)) return { rows: null };
-      let list;
-      try { list = JSON.parse(r.text); } catch { throw invalid(); }
+      const list = jsonPage(r, invalid);
       const entries = list?.rows ?? [];
       if (!r.ok || !/^\d+$/.test(list?.records) || !/^\d+$/.test(list.total) || +list.page !== n || !Array.isArray(entries)) throw invalid();
       if (n === 1 && +list.records === 0 && +list.total === 0 && !entries.length) break;

@@ -1,4 +1,5 @@
 // Science CTS 是单页应用。只使用 /scc 的会话，不保存 TOKEN，也不把它转发给重定向目标。
+import { textField as text } from './pages.js';
 import { isApiHtml, onBlocked, sessionAdapter } from './session.js';
 import { SCIENCE, SESSION_SITES, scienceLogin } from '../lib/hosts.js';
 import { needHuman, parseError } from '../lib/errors.js';
@@ -11,7 +12,6 @@ const LOGIN = HOME + '#/login';
 const TASKS = HOME + 'api/article/tasks/external';
 const ACTIONS = ['revisionActive', 'resubmissionActive', 'proofRevisionActive', 'transferInitiatedNotSubmittedActive'];
 const FIELDS = ['manuscriptNumber', 'articleStatus', 'articleTitle', 'publicationName'];
-const text = (v) => typeof v === 'string' ? v.trim() : '';
 const token = async () => (await chrome.cookies.get({ url: TASKS, name: 'TOKEN' }))?.value;
 const verify = () => needHuman(B('请在 Science 完成人机验证', 'Complete verification on Science'), { keep: true });
 const invalid = () => parseError(B('无法识别 Science 稿件列表', 'Unrecognised Science manuscript list'));

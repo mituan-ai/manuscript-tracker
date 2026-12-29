@@ -5,18 +5,16 @@ import { needHuman, parseError } from '../lib/errors.js';
 import { B } from '../lib/i18n.js';
 import { parseDate } from '../lib/normalize.js';
 import { SIGN_IN_FAILED } from '../lib/worker.js';
-import { pagination } from './pages.js';
+import { pagination, jsonPage, textField as text } from './pages.js';
 
 const app = IJS + '/page/index.html#';
 const home = app + '/v2/home/';
 const invalid = () => parseError(B('未能读全 IJS 稿件列表', 'Could not read the full IJS manuscript list'));
-const text = (v) => typeof v === 'string' ? v.trim() : '';
 
 async function read(request, path) {
   const r = await request(IJS + '/v2/api/submissions/' + path);
   if (r.status === 401) return null;
-  let body;
-  try { body = JSON.parse(r.text); } catch {}
+  const body = jsonPage(r, invalid);
   if (body?.code === 4004) return null;
   if (!r.ok || body?.code !== 2000 || body.data == null) throw invalid();
   return body.data;

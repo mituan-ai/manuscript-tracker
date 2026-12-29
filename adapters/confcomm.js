@@ -1,4 +1,5 @@
 // IEEE Conferences Community：两个学会各用自己的会话和账号，列表与登录接口相同。
+import { jsonPage } from './pages.js';
 import { sessionAdapter } from './session.js';
 import { CONFCOMM, SESSION_SITES } from '../lib/hosts.js';
 import { authRejected, needHuman, parseError } from '../lib/errors.js';
@@ -10,7 +11,7 @@ const invalid = () => parseError(B('未认出 Conferences Community 返回的数
 const signedOut = (r) => r.status === 403 || r.status === 401;
 function data(r) {
   if (r.status !== 200) throw invalid();
-  try { return JSON.parse(r.text); } catch { throw invalid(); }
+  return jsonPage(r, invalid);
 }
 
 function submissions(rows, platform, base) {

@@ -1,4 +1,5 @@
 // My Manuscripts 一次返回全部投稿。空账号的导航栏可能没有入口，每次用本站会话取当前用户。
+import { jsonPage, textField as text } from './pages.js';
 import { sessionAdapter } from './session.js';
 import { SCHOLASTICA, SCHOLASTICA_SIGN_IN } from '../lib/hosts.js';
 import { assertCredentialOrigin } from '../lib/http.js';
@@ -8,14 +9,12 @@ import { parseDate } from '../lib/normalize.js';
 
 const invalid = () => parseError(B('未能读取 Scholastica 返回的数据', 'Could not read the Scholastica response'));
 const expired = () => needHuman(B('登录已过期，请登录一次 Scholastica', 'Session expired. Sign in to Scholastica again.'));
-const text = (s) => typeof s === 'string' ? s.trim() : '';
 
 async function get(request, path) {
   const r = await request(SCHOLASTICA + path);
   if (r.status === 401) return null;
   if (r.status !== 200) throw invalid();
-  let data;
-  try { data = JSON.parse(r.text); } catch {}
+  const data = jsonPage(r, invalid);
   if (!data || data.error || data.success === false) throw invalid();
   return data;
 }
