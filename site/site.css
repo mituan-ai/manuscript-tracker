@@ -81,7 +81,7 @@ html[data-lang="en"] h1 { font-size: clamp(38px, 4.5vw, 56px); line-height: 1.1;
 .facts > span::before { content: ""; display: inline-block; width: 1px; height: 11px; margin: 0 14px; vertical-align: -1px; background: var(--line-strong); }
 
 /* 首屏右侧：弹窗示意（与扩展的真实组件同一套样式），摆正放在纸面上，一层长而柔的落影 */
-.shot { position: relative; padding-bottom: 40px; }
+.shot { display: grid; grid-template-columns: minmax(0, 1fr); }
 .mock { position: relative; background-color: var(--bg); background-image: var(--grain); background-size: 180px 180px; border: 1px solid var(--line-strong); border-radius: 18px; padding: 0 0 14px;
         box-shadow: 0 1px 2px rgba(60, 45, 20, .06), 0 12px 24px -14px rgba(60, 45, 20, .18), 0 60px 100px -48px rgba(40, 30, 10, .5); overflow: hidden; display: grid; gap: 10px; }
 .mock-top { display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--line-strong); }
@@ -103,9 +103,10 @@ html[data-lang="en"] .mock-top .brand .product { font-size: 14px; }
 .mock .ms .t { font-size: 13.5px; -webkit-line-clamp: 1; }
 .mock .ms .meta { font-size: 12px; white-space: normal; }
 .mock .ms .meta [data-l], .mock .ms .meta .hot { white-space: nowrap; }
-.toastcard { position: absolute; display: flex; gap: 12px; align-items: center; background: var(--raise); border: 1px solid var(--line-strong);
+.toastcard { position: relative; display: flex; gap: 12px; align-items: center; background: var(--raise); border: 1px solid var(--line-strong);
              border-radius: 12px; box-shadow: 0 2px 4px rgba(60, 45, 20, .06), 0 22px 44px -18px rgba(40, 30, 10, .45); }
-.notice { right: -22px; bottom: 0; padding: 12px 16px; max-width: 340px; }
+/* 通知按实际行高占位，只叠在小窗底部的留白上。 */
+.notice { justify-self: end; right: -22px; margin-top: -10px; padding: 12px 16px; max-width: 340px; }
 .notice img { width: 38px; height: 38px; border-radius: 10px; }
 .notice b { display: block; font-size: 14px; }
 .notice div > span { font-size: 12.5px; color: var(--muted); }
@@ -394,7 +395,7 @@ footer { display: block; border-top: 1px solid var(--line); padding: 28px 0 40px
   .navin #themeSlot { display: none; }
   .panel { padding: 24px 18px; }
   .soon { flex-direction: column; }
-  .notice { right: 0; left: 24px; max-width: none; }
+  .notice { margin-left: 24px; max-width: none; }
 }
 @media (max-width: 400px) {
   .navin { gap: 8px; }

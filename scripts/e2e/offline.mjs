@@ -3180,6 +3180,9 @@ try {
     assert.equal(lists.length, 19);
     for (const { lines, max, titles } of lists) assert.ok(lines > 0 && lines <= max, `${width}px 下共 ${lines} 行：\n${titles}`);
     assert.ok(await home.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth));
+    assert.ok(await home.evaluate(() =>
+      document.querySelector('.notice').getBoundingClientRect().top >= document.querySelector('.mock .journal:last-child').getBoundingClientRect().bottom),
+      `${width}px 下官网通知不能遮挡末篇稿件`);
     assert.ok(await band.evaluate((el) => [...el.querySelectorAll('img')].every((img) => img.offsetHeight <= el.offsetHeight &&
       Math.abs(img.getBoundingClientRect().top + img.height / 2 - el.getBoundingClientRect().top - el.offsetHeight / 2) < 1)));
   }
