@@ -709,35 +709,42 @@ test('JournalX3 子路径不注入脚本，手动登录回到本目录的桌面�
   assert.ok(alarms.has('soon:web'));
 });
 
-test('OJS 2 从第二页首次连接，保存本刊入口并立即从第一页读完两栏', async t => {
+async function connectOjs2(t, secondTotal = 2) {
   t.mock.method(console, 'log', () => {});
   const site = 'journals.example/index.php/alpha';
   const author = 'https://' + site + '/author', url = author + '?submissionsPage=2';
-  const page = n => '<html><head><meta name="generator" content="Open Journal Systems 2.4"></head><body>' +
+  const page = (n, total = 2) => '<html><head><meta name="generator" content="Open Journal Systems 2.4"></head><body>' +
     '<table class="listing"><tr><td>ID</td><td>MM-DD Submit</td><td>Title</td><td>Status</td></tr>' +
     (n ? `<tr><td>${n}</td><td>03-01</td><td>Paper ${n}</td><td>In Review</td></tr>
-      <tr><td>${n} - ${n} of 2 Items</td><td><a href="?submissionsPage=${3 - n}">Other</a></td></tr>`
+      <tr><td>${n} - ${n} of ${total} Items</td><td><a href="?submissionsPage=${3 - n}">Other</a></td></tr>`
       : '<tr><td class="nodata">No Submissions</td></tr>') + '</table></body></html>';
   const scan = scanPage(parseHTML(page(2)).document, url);
   assert.equal(scan.ojs, site);
-  const sender = { id: 'test', url: chrome.runtime.getURL('ui/popup.html') };
-  chrome.runtime.getContexts = async () => [{}];
-  chrome.alarms.getAll = async () => [];
-  t.after(() => { delete chrome.runtime.getContexts; delete chrome.alarms.getAll; delete stored.items; });
   const finished = Promise.withResolvers();
   t.mock.method(chrome.runtime, 'sendMessage', async m => {
     if (m.type === 'checks-finished') finished.resolve();
     if (m.target === 'offscreen') return { ok: true, data: EXTRACTORS[m.name](parseHTML(m.html).document, m.url) };
   });
   const fetch = t.mock.method(globalThis, 'fetch', async target =>
-    Object.defineProperty(new Response(page(target === url ? 2 : target === author ? 1 : 0)), 'url', { value: target }));
-  const added = await new Promise(resolve => events.message({ type: 'ui:webAdd', url, ...scan }, sender, resolve));
+    Object.defineProperty(new Response(target === url ? page(2, secondTotal) : page(target === author ? 1 : 0)), 'url', { value: target }));
+  const added = await popup('webAdd', { url, ...scan });
   assert.ok(added.ok && added.first);
   await finished.promise;
-  assert.deepEqual(fetch.mock.calls.map(c => c.arguments[0]), [author, url, author + '/index/completed']);
-  const saved = stored['state:web'].pages[site];
+  return { site, author, url, calls: fetch.mock.calls.map(c => c.arguments[0]), saved: stored['state:web'].pages[site] };
+}
+
+test('OJS 2 从第二页首次连接，保存本刊入口并立即从第一页读完两栏', async t => {
+  const { site, author, url, calls, saved } = await connectOjs2(t);
+  assert.deepEqual(calls, [author, url, author + '/index/completed']);
   assert.deepEqual([saved.url, saved.status, saved.count], [author, 'ok', 2]);
   assert.deepEqual(Object.values(stored.items).filter(it => it.site === site).map(it => it.manuscriptId).sort(), ['1', '2']);
+});
+
+test('OJS 2 首次连接时两页总数不一致，登记期刊后本轮查询报读取失败', async t => {
+  const { author, url, calls, saved } = await connectOjs2(t, 3);
+  assert.deepEqual(calls, [author, url]);
+  assert.equal(saved.status, 'error');
+  assert.match(saved.message, /没有读到 OJS 作者列表/);
 });
 
 test('勤云按站授权后才查询，连接不记会话参数、不注入脚本，重新登录同刊才触发重查', async t => {
