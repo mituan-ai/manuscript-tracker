@@ -939,3 +939,19 @@ test('Scholastica 登录过期后不靠暂存账号，手动登录经接口确�
   assert.equal(stored.platforms.scholastica.status, 'ok');
   assert.equal(fetch.mock.calls.at(-1).arguments[0], base + '/api/v1/users/42/submissions');
 });
+
+test('SSPH+ 旧会话的确认结果不能保存同一标签页后来提交的账号', async t => {
+  stored['state:ssph'] = { connected: true };
+  const { pending } = await manualLogin(t, 'ssph', ssphLogin);
+  const next = { ...pending['capture:7'], username: 'next@example.invalid', at: Date.now() + 1 };
+  const board = () => events.updated(7, { status: 'complete' }, { id: 7, url: 'https://myfrontiers.ssph-journal.org/overview' });
+  t.mock.method(globalThis, 'fetch', async () => {
+    pending['capture:7'] = next;
+    return new Response(null, { status: 204 });
+  });
+  await board();
+  assert.equal((await getCredential('ssph'))?.username, undefined);
+  assert.equal(pending['capture:7'], next);
+  await board();
+  assert.equal((await getCredential('ssph')).username, next.username);
+});

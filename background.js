@@ -688,7 +688,7 @@ async function emHello(msg, sender, w) {
   if (classicPageCode(page) !== code) return null;
   if (msg.loginForm) await setEmLogin(page.site, null);
   if (!identity) {
-    await settleCapture(tabId, sender.url, msg.loginForm, msg.loginError, 'em', msg.authorPage);
+    await settleCapture(tabId, sender.url, 'em', msg);
     if (msg.authorPage && page.status === 'expired') retrySoon('web', 1);
     if (typeof msg.emIdentity !== 'boolean') return null;
     await identifyEm(page, msg.emIdentity);
@@ -718,7 +718,7 @@ async function journalXMessage(msg, sender) {
     return stageWebLogin(tabId, id, msg);
   }
   // 回到本刊登录表单就丢弃暂存值，避免以后打开作者桌面误记上次输错的密码。
-  if (author || msg.loginForm || msg.loginError) await settleCapture(tabId, sender.url, false, !author, id);
+  if (author || msg.loginForm || msg.loginError) await settleCapture(tabId, sender.url, id, { loginError: !author });
   if (author && page.status === 'expired') retrySoon('web', 1);
   if (msg.loginForm) return { role: 'normal', capture: (await getSettings()).captureLogins };
 }
@@ -746,12 +746,12 @@ async function ojsMessage(msg, sender) {
   if (route?.author !== ojs2Route(new URL(page.url))?.author) return;
   const platform = 'ojs:' + site;
   if (msg.signedIn) {
-    await settleCapture(tabId, sender.url, false, false, platform);
+    await settleCapture(tabId, sender.url, platform);
     if (page.status === 'expired') retrySoon('web', 1);
     return;
   }
   if (msg.login) {
-    await settleCapture(tabId, sender.url, true, true, platform);
+    await settleCapture(tabId, sender.url, platform, { loginError: true });
     return { capture: (await getSettings()).captureLogins };
   }
   return stageWebLogin(tabId, platform, msg);
@@ -817,7 +817,7 @@ async function onContentMessage(msg, sender) {
           if (msg.platform === 'tcct' && !msg.authorPage) return null;
           if (msg.platform === 'rex' && !await currentOwner(request)) return null;
         }
-        const login = await settleCapture(tabId, sender.url, !!msg.loginForm, !!msg.loginError, msg.platform, msg.authorPage);
+        const login = await settleCapture(tabId, sender.url, msg.platform, msg);
         if (login && msg.platform === 'rex' && sender.url.startsWith('https://ieee.submission.researchexchange.com/'))
           await rememberLogin(await currentOwner(request, login));
         if (msg.platform === 'scholarone' && login) await chrome.storage.session.set({ ['s1Login:' + tabId]: { login, site: s1SiteOf(sender.url), at: Date.now() } });
@@ -857,7 +857,7 @@ async function onContentMessage(msg, sender) {
       return { ok: !!key };
     }
     case 'tracker:loginError':
-      await settleCapture(tabId, sender.url, false, true, msg.platform);
+      await settleCapture(tabId, sender.url, msg.platform, { loginError: true });
       return { ok: true };
     case 'tracker:webpage':
       return onWebPage(msg, sender);
@@ -944,14 +944,20 @@ async function captureCredential(msg, sender) {
   return { ok: true, pending: true };
 }
 
+async function pendingCapture(tabId) {
+  const key = 'capture:' + tabId;
+  return (await chrome.storage.session.get(key))[key] || null;
+}
+
 /**
  * platform：登录后打开的页面属于哪个平台。只认同一个平台记下的账号（IEEE 在 ieee.org 登录后会到 Author Portal；
  * AIP 要是同一本期刊）：同一个标签页转去了别的平台，不能当作刚才那次登录成功了。
  */
-async function settleCapture(tabId, url, loginForm, loginError, platform, authorPage = false) {
-  const key = `capture:${tabId}`;
-  const c = (await chrome.storage.session.get(key))[key];
-  if (!c) return;
+async function settleCapture(tabId, url, platform, { loginForm, loginError, authorPage, pending } = {}) {
+  // 接口或看板验证期间可能提交了另一份账号。只确认请求发出时暂存的那次登录。
+  if (pending === null) return;
+  const c = await pendingCapture(tabId);
+  if (!c || (pending && (c.at !== pending.at || c.username !== pending.username || c.password !== pending.password))) return;
   // ORCID：登录后同一个标签页到了授权页（还是 orcid.org），或回到了它在给登录的平台
   const same = c.platform === platform || (c.platform === 'ieee' && platform === 'rex') || (c.platform === 'orcid' && c.orcid?.split(':')[0] === platform);
   if (!same || (c.platform === 'aip' && new URL(url).host !== c.host)) return;
@@ -972,7 +978,7 @@ async function settleCapture(tabId, url, loginForm, loginError, platform, author
   }
   // 跳到了别的站的登录页（例如统一登录的中转），继续等
   if (fresh && loginForm && new URL(url).host !== c.host) return;
-  await chrome.storage.session.remove(key);
+  await chrome.storage.session.remove('capture:' + tabId);
   // 又回到登录页，或出现登录错误页（PaperPlaza 密码错时是一个没有密码框的错误页），多半是密码错了；太久没有结果也丢弃
   if (!fresh || loginForm || loginError || !(await getSettings()).captureLogins) return;
   return saveCaptured(c);
@@ -999,7 +1005,7 @@ async function noticeSession(tab) {
  * 连接使用网站会话的平台（在账号页点「连接」，或你打开了登录后的稿件页）。
  * tabs：AIP 要加进来的期刊页面，或自动连接时已确认登录的作者页。还没连接、加了新期刊或你手动连接时马上查询；返回是否开始查询。
  */
-async function connectSession(id, tabs, reason, { manual = false, code } = {}) {
+async function connectSession(id, tabs, reason, { manual = false, code, pending } = {}) {
   const family = id === 'aip' && (tabs.length ? ejpFamily(pxpSite(tabs[0].url)) : 'aip');
   let was = false;
   let skipped = false;
@@ -1020,7 +1026,7 @@ async function connectSession(id, tabs, reason, { manual = false, code } = {}) {
     for (const t of tabs) if (await addAipSite(t.url || '', t.title, manual)) added = true;
   } else if (!manual) {
     // 连接成功后再记首次登录的账号。保存会作废在途查询，须在首次查询前完成。
-    await settleCapture(tabs[0].id, tabs[0].url, false, false, id);
+    await settleCapture(tabs[0].id, tabs[0].url, id, { pending });
   }
   const checking = (await byId[id].enabled(await makeCtx(byId[id]))) && (!was || added || manual);
   if (checking && reason) enqueue(id, { reason, family, sites: family && tabs.length ? tabs.map((t) => pxpSite(t.url)) : undefined });
@@ -1118,6 +1124,7 @@ async function noticeAcsDashboard(tabId, tab) {
   if (checkingAcs.has(tabId) || isWorkerTab(tabId)) return;
   checkingAcs.add(tabId);
   try {
+    const pending = await pendingCapture(tabId);
     const deadline = Date.now() + 15000;
     for (const delay of [0, 1000, 2000, 4000, 6000]) {
       if (delay) await sleep(delay);
@@ -1126,7 +1133,7 @@ async function noticeAcsDashboard(tabId, tab) {
       const page = await acsInTab(tabId, true).catch(() => null);
       if (page?.kind === 'signed-in') {
         if (clearing || started !== epoch || !(await getPlatformState('acs')).connected) return;
-        await settleCapture(tabId, tab.url, false, false, 'acs');
+        await settleCapture(tabId, tab.url, 'acs', { pending });
         if (!(await handed())) return retrySoonIfStuck('acs', 1, tab);
         // 保存手动捕获的账号也可能设过一分钟后的重查，合并成一次。
         await forgetHanded(tabId);
@@ -1158,13 +1165,11 @@ chrome.tabs.onUpdated.addListener(async (tabId, info, tab) => {
   if ((info.status === 'complete' || info.url) && SESSION_SITES.acs.pages.test(tab.url || '')) return noticeAcsDashboard(tabId, tab);
   if ((info.status === 'complete' || info.url) && SESSION_SITES.spie.pages.test(tab.url)) {
     if (!(await getPlatformState('spie')).connected) return;
-    const key = 'capture:' + tabId;
-    const pending = (await chrome.storage.session.get(key))[key];
+    const pending = await pendingCapture(tabId);
     const capturing = pending?.platform === 'spie';
     if (!capturing && !await sessionStuck('spie')) return;
     if (await spieSignedIn(tabId, capturing ? pending.username : undefined)) {
-      if (capturing && (await chrome.storage.session.get(key))[key]?.at === pending.at)
-        await settleCapture(tabId, tab.url, false, false, 'spie');
+      if (capturing) await settleCapture(tabId, tab.url, 'spie', { pending });
       await retrySoonIfStuck('spie', 1, tab);
     }
     return;
@@ -1173,21 +1178,20 @@ chrome.tabs.onUpdated.addListener(async (tabId, info, tab) => {
   if ((info.status === 'complete' || (info.url && tab.status === 'complete')) && /^https:\/\/openreview\.net\//.test(tab.url || '')) {
     if (!(await getPlatformState('openreview')).connected) return;
     if (credentialOriginOk('openreview', tab.url)) return injectInto(tabId);
+    const pending = await pendingCapture(tabId);
     if (SESSION_SITES.openreview.pages.test(tab.url) && await openreviewProfile().catch(() => null)) {
-      await settleCapture(tabId, tab.url, false, false, 'openreview');
+      await settleCapture(tabId, tab.url, 'openreview', { pending });
       await retrySoonIfStuck('openreview', 1, tab);
     }
     return;
   }
   if ((info.status === 'complete' || info.url) && SESSION_SITES.science.pages.test(tab.url)) {
     if (!(await getPlatformState('science')).connected) return;
-    const key = `capture:${tabId}`;
-    const pending = (await chrome.storage.session.get(key))[key];
+    const pending = await pendingCapture(tabId);
     if (pending?.platform !== 'science' && !await sessionStuck('science')) return;
     if (await scienceSignedIn(request, pending?.username).catch(() => false)) {
-      // 接口返回前可能又提交了另一个账号。
-      if ((await chrome.storage.session.get(key))[key]?.at !== pending?.at) return;
-      await settleCapture(tabId, tab.url, false, false, 'science');
+      if ((await pendingCapture(tabId))?.at !== pending?.at) return;
+      await settleCapture(tabId, tab.url, 'science', { pending });
       await retrySoonIfStuck('science', 1, tab);
     }
     return;
@@ -1210,9 +1214,10 @@ chrome.tabs.onUpdated.addListener(async (tabId, info, tab) => {
   // 未登录也会先到看板外壳。等本人标签页出现列表后再确认这次手动登录。
   if (SESSION_SITES.tandf.pages.test(tab.url || '')) {
     if (!(await getPlatformState('tandf')).connected) return;
+    const pending = await pendingCapture(tabId);
     const page = await dashboardInTab(tabId).catch(() => null);
     if (page?.kind === 'ready' || page?.kind === 'empty') {
-      await settleCapture(tabId, tab.url, false, false, 'tandf');
+      await settleCapture(tabId, tab.url, 'tandf', { pending });
       await retrySoonIfStuck('tandf', 1, tab);
     }
     return;
@@ -1261,50 +1266,43 @@ async function sessionPage(id, tab) {
   const started = epoch;
   const st = await getPlatformState(id);
   if (st.off || (id === 'aip' && ejpOff(st).includes(ejpFamily(pxpSite(tab.url))))) return;
+  if (!st.connected && id === 'ijs' && !/#\/v2\/home\/submitted\/?(?:\?|$)/.test(tab.url)) return;
+  const code = SESSION_SITES[id].journalFromPage?.(tab.url);
+  const frontier = Object.hasOwn(FRONTIERS, id);
+  if (frontier && !st.connected && !SESSION_SITES[id].autoConnect) return;
+  const needsGrant = code || ['scholastica', 'oae', 'edas', 'yiigle', 'emsubmit'].includes(id) || (!st.connected && (frontier || id === 'ijs'));
+  if (needsGrant && !await chrome.permissions.contains({ origins: platformOrigins(id) })) return;
+  const pending = id !== 'aip' && CRED_ID.test(id) ? await pendingCapture(tab.id) : null;
   if (id === 'ijs' || id === 'scholastica') {
-    if (!st.connected && id === 'ijs' && !/#\/v2\/home\/submitted\/?(?:\?|$)/.test(tab.url)) return;
-    if ((!st.connected || id === 'scholastica') && !await chrome.permissions.contains({ origins: platformOrigins(id) })) return;
-    const key = 'capture:' + tab.id;
-    const pending = (await chrome.storage.session.get(key))[key];
     const capturing = pending?.platform === id;
     if (st.connected && !capturing && !await sessionStuck(id)) return;
     const signedIn = id === 'ijs' ? ijsSignedIn : scholasticaUser;
     if (!await signedIn(request, capturing ? pending.username : undefined).catch(() => false)
-        || (await chrome.storage.session.get(key))[key]?.at !== pending?.at) return;
+        || (await pendingCapture(tab.id))?.at !== pending?.at) return;
   }
-  if ((id === 'oae' || id === 'edas') && !await chrome.permissions.contains({ origins: platformOrigins(id) })) return;
-  if (Object.hasOwn(FRONTIERS, id)) {
-    if (!st.connected) {
-      if (!SESSION_SITES[id].autoConnect || !await chrome.permissions.contains({ origins: platformOrigins(id) })) return;
-    } else {
-      // 官网也有普通文章页。只在本标签页有待确认的账号，或平台在等登录时查询。
-      const key = 'capture:' + tab.id;
-      const pending = (await chrome.storage.session.get(key))[key];
-      if (pending?.platform !== id && pending?.orcid !== id && !await sessionStuck(id)) return;
-    }
+  if (frontier) {
+    // 官网也有普通文章页。已连接时只在本标签页有待确认的账号，或平台在等登录时查询。
+    if (st.connected && pending?.platform !== id && pending?.orcid !== id && !await sessionStuck(id)) return;
     if (!await frontiersProjects(request, id).catch(() => null)) return;
   }
   if (id === 'yiigle') {
-    if (!await chrome.permissions.contains({ origins: platformOrigins(id) })) return;
     if (!await yiigleSignedIn(tab) || clearing || started !== epoch) return;
     const journal = SESSION_SITES[id].journalOf(tab.url);
     await updatePlatformState(id, cur => cur.off ? cur : { ...cur, journal });
   }
   if (id === 'emsubmit') {
     const journal = emJournal(tab.url);
-    if (!journal || !await chrome.permissions.contains({ origins: platformOrigins(id) })) return;
+    if (!journal) return;
     if (!await emSignedIn(request, journal).catch(() => false) || clearing || started !== epoch) return;
     await updatePlatformState(id, (cur) => cur.off ? cur : { ...cur, journal });
   }
-  const code = SESSION_SITES[id].journalFromPage?.(tab.url);
-  if (code && !await chrome.permissions.contains({ origins: platformOrigins(id) })) return;
   if (['mdpi', 'snapp', 'wiley', 'ame', 'oae', 'edas'].includes(id)) {
     const [frame] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: signedDashboard, args: [id, tab.url] }).catch(() => []);
     if (!frame?.result) return;
   }
   if (clearing || started !== epoch) return;
   if (!st.connected || (code && !st.sites?.[code]) || (id === 'aip' && !st.sites?.[pxpSite(tab.url)])) {
-    await connectSession(id, [tab], `打开了 ${SESSION_SITES[id].name} 的页面`, { code });
+    await connectSession(id, [tab], `打开了 ${SESSION_SITES[id].name} 的页面`, { code, pending });
     return;
   }
   if (id === 'aip') {
@@ -1315,7 +1313,7 @@ async function sessionPage(id, tab) {
       retrySoon('aip:' + site, 1);
     }
   } else {
-    await settleCapture(tab.id, tab.url, false, false, id);
+    await settleCapture(tab.id, tab.url, id, { pending });
     if (code && st.expired?.includes(code)) return retrySoon(id, 1);
     await retrySoonIfStuck(id, 1, tab);
   }
