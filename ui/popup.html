@@ -30,9 +30,19 @@
     #alerts .banner { padding: 10px 12px; }
     #alerts .banner .ico { width: 26px; height: 26px; }
     #list { display: grid; gap: 12px; padding: 10px 14px 6px; }
-    #tabs { padding: 3px 2px 0; }
-    #tabs button { font-size: 13px; }
-    #tabs button::after { bottom: 0; transition: none; }
+    .top:has(#switcher) .product { display: none; }
+    #switcher { --split: 50%; --progress: 0; display: grid; grid-template-columns: var(--split) 1fr; position: relative; margin-left: 2px; width: 152px; height: 26px;
+                background: var(--soft); box-shadow: inset 0 0 0 1px var(--line); border-radius: 99px; }
+    html[data-lang="en"] #switcher { --split: 59%; margin: 0 2px 0 4px; }
+    html[data-lang="en"] #switcher button { font-size: 12.5px; letter-spacing: -.015em; }
+    html[data-lang="en"] #switcher ~ #panel { padding-inline: 8px; }
+    #switcher::before { content: ""; position: absolute; inset-block: 0; left: calc(var(--split) * var(--progress));
+                        right: calc((100% - var(--split)) * (1 - var(--progress)));
+                        background: var(--pri-bg); border: 1px solid var(--pri-line); border-radius: inherit; }
+    #switcher button { position: relative; padding: 0; border: 0; border-radius: 99px; background: none; box-shadow: none;
+                       color: var(--muted); font-size: 13px; font-weight: 500; transform: none; }
+    #switcher button:hover { color: var(--text); }
+    #switcher [aria-pressed=true] { color: var(--accent-text); font-weight: 600; }
     #pages { display: flex; overflow: auto hidden; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain; user-select: none;
              touch-action: pan-y pinch-zoom; padding-bottom: 16px; margin-bottom: -16px; } /* 留出卡片阴影 */
     #pages > div { flex: 0 0 100%; min-width: 0; scroll-snap-align: start; }
@@ -84,11 +94,11 @@
   <main id="list"><div class="empty"><span data-l="zh">加载中…</span><span data-l="en">Loading…</span></div></main>
   <footer id="footer"></footer>
   <template id="paging">
-    <nav id="tabs" class="seg">
-      <button aria-controls="submissions"><span data-l="zh">投稿</span><span data-l="en">Submissions</span></button>
+    <nav id="switcher">
+      <button aria-controls="submissions"><span data-l="zh">投稿追踪</span><span data-l="en">Submissions</span></button>
       <button aria-controls="reviews"><span data-l="zh">审稿追踪</span><span data-l="en">Reviews</span></button>
     </nav>
-    <div id="pages"><div id="submissions"></div><div id="reviews"></div></div>
+    <div id="pages"><div id="submissions" role="region"></div><div id="reviews" role="region"></div></div>
   </template>
   <script type="module" src="popup.js"></script>
 </body>

@@ -217,25 +217,29 @@ try {
     await waitUntil(async () => (await send('state')).settings.ratePrompted === true, () => '未记住点了 ×');
     await open('settings');
     assert.ok(!await p.isChecked('#reviews'));
-    assert.equal(await popup.locator('#tabs, #pages, #reviews').count(), 0);
+    assert.equal(await popup.locator('#switcher, #pages, #reviews').count(), 0);
     assert.equal(await p.getAttribute('#reviews', 'aria-label'), zh ? '审稿追踪' : 'Reviews');
     await p.hover('[aria-describedby=reviewsTip]');
     assert.equal(await p.innerText('#reviewsTip'), zh ? '实验功能，目前只支持 ScholarOne。' : 'Experimental. ScholarOne only for now.');
     await p.click('label:has(#reviews)');
     await waitUntil(async () => (await send('state')).settings.reviews, () => '未开启审稿追踪');
     await popup.waitForSelector('#submissions:not([inert]) #list .ms');
-    assert.deepEqual(await popup.locator('#tabs button').allInnerTexts(), zh ? ['投稿', '审稿追踪'] : ['Submissions', 'Reviews']);
-    assert.equal(await popup.locator('#pages > div').count(), 2);
-    await popup.click('#tabs [aria-controls=reviews]');
+    const pageNames = zh ? ['投稿追踪', '审稿追踪'] : ['Submissions', 'Reviews'];
+    assert.deepEqual(await popup.locator('.top #switcher button').allInnerTexts(), pageNames);
+    assert.deepEqual(await popup.$$eval('#pages > div', (pages) => pages.map((page) => page.getAttribute('aria-label'))), pageNames);
+    assert.ok(await popup.isHidden('.top .product'));
+    const capsule = await popup.locator('#switcher').boundingBox();
+    assert.ok(capsule.height <= 26 && (await popup.locator('#refresh').boundingBox()).x - capsule.x - capsule.width >= 10);
+    await popup.click('#switcher [aria-controls=reviews]');
     await popup.waitForSelector('#reviews:not([inert]) .empty');
     assert.equal(await popup.innerText('#reviews'), zh ? '暂无审稿任务' : 'No review tasks');
-    await popup.click('#tabs [aria-controls=submissions]');
+    await popup.click('#switcher [aria-controls=submissions]');
     await popup.waitForSelector('#submissions:not([inert]) #list .ms');
     const url = 'https://mc.manuscriptcentral.com/demo';
     await sw.evaluate((url) => chrome.storage.local.set({ reviews: { demo: { at: Date.now(), tasks: [
       { journal: 'Long journal name '.repeat(6), id: 'TII-26-1234.R1', revision: true, due: new Date().setDate(new Date().getDate() - 2), invited: false, url },
     ] } } }), url);
-    await popup.click('#tabs [aria-controls=reviews]');
+    await popup.click('#switcher [aria-controls=reviews]');
     await popup.waitForSelector('#reviews:not([inert]) .overdue');
     assert.ok(await popup.$eval('#pages', (el) => Math.abs(el.scrollLeft - el.clientWidth) < 1), '审稿页已滑到窗口内');
     assert.equal(await popup.getAttribute('#reviews a', 'href'), url);
@@ -243,8 +247,8 @@ try {
     assert.ok(await tidy(popup, '#reviews a') && await popup.isVisible('#list .ms'));
     await p.click('label:has(#reviews)');
     await popup.waitForSelector('#pages', { state: 'detached' });
-    assert.equal(await popup.locator('#tabs, #reviews').count(), 0);
-    assert.ok(await popup.isVisible('#list .ms'));
+    assert.equal(await popup.locator('#switcher, #reviews').count(), 0);
+    assert.ok(await popup.isVisible('#list .ms') && await popup.isVisible('.top .product'));
     assert.deepEqual(await sw.evaluate(() => chrome.storage.local.get('reviews')), {});
     await Promise.all([panel.close(), popup.close()]);
     await restore(['items', 'settings']);

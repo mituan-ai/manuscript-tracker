@@ -29,12 +29,13 @@ const renderAsk = mountAsk(askBox, {
 
 function mountPages() {
   $('#summary').before($('#paging').content.cloneNode(true));
-  const pages = $('#pages'), tabs = [...$('#tabs').children];
+  const pages = $('#pages'), switcher = $('#switcher'), tabs = [...switcher.children];
+  $('#home').after(switcher);
+  pages.onscroll = () => switcher.style.setProperty('--progress', pages.scrollLeft / pages.clientWidth);
   $('#submissions').append(...document.querySelectorAll('body > :is(#summary, #ask, #alerts, #list)'));
   // 只让当前页决定弹窗高度，并把另一页移出键盘焦点顺序。
   const select = () => tabs.forEach((tab, i) => {
     const active = i === Math.round(pages.scrollLeft / pages.clientWidth);
-    tab.classList.toggle('on', active);
     tab.setAttribute('aria-pressed', active);
     pages.children[i].inert = !active;
   });
@@ -46,7 +47,10 @@ function mountPages() {
     if (pages.scrollLeft === left) select();
     pages.scrollTo({ left, behavior: 'smooth' });
   };
-  tabs.forEach((tab, i) => tab.onclick = () => slide(i));
+  tabs.forEach((tab, i) => {
+    pages.children[i].setAttribute('aria-label', tab.innerText);
+    tab.onclick = () => slide(i);
+  });
 
   // 触控板用原生横滚。鼠标和触摸按这次拖动的方向翻页，避免反向滑动被上次的惯性带回。
   pages.ondragstart = () => false;
@@ -72,7 +76,7 @@ function mountPages() {
 
 function renderReviews(tasks) {
   if (!tasks) {
-    $('#tabs')?.remove();
+    $('#switcher')?.remove();
     $('#pages')?.replaceWith(...$('#submissions').children);
     return;
   }
