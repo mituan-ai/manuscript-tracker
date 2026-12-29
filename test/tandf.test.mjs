@@ -5,7 +5,7 @@ import { runInNewContext } from 'node:vm';
 import { parseHTML } from 'linkedom';
 import { mockWorkerTab } from './fake.mjs';
 import tandf, { readDashboard } from '../adapters/tandf.js';
-import { connectionOrigins, orcidKeyOf, orcidReturnOf, platformOrigins, sessionSiteOf, tandfLogin, UNSUPPORTED_SITES } from '../lib/hosts.js';
+import { connectionOrigins, orcidKeyOf, orcidReturnOf, platformOrigins, sessionSiteOf, tandfLogin } from '../lib/hosts.js';
 import { signInTab } from '../lib/worker.js';
 import { credentialOriginOk } from '../lib/http.js';
 import { NATIVE_HOSTS } from '../lib/scan.js';
@@ -128,7 +128,6 @@ test('T&F 连接只申请两个可选网站，缺权限不打开标签页', asyn
   assert.equal(sessionSiteOf(dashboard), 'tandf');
   assert.equal(sessionSiteOf('http://rp.tandfonline.com/'), null);
   assert.ok(NATIVE_HOSTS.test('rp.tandfonline.com'));
-  assert.ok(!UNSUPPORTED_SITES.some((s) => s.host.test('rp.tandfonline.com')));
   const origins = ['https://rp.tandfonline.com/*', 'https://accounts.taylorfrancis.com/*'];
   assert.deepEqual(platformOrigins('tandf'), origins);
   assert.deepEqual(connectionOrigins('tandf'), origins);

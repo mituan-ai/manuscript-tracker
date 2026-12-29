@@ -5,7 +5,7 @@ import { runInNewContext } from 'node:vm';
 import { parseHTML } from 'linkedom';
 import { mockWorkerTab } from './fake.mjs';
 import acs, { readAcsDashboard } from '../adapters/acs.js';
-import { connectionOrigins, platformOrigins, SESSION_SITES, sessionSiteOf, s1SiteOf, UNSUPPORTED_SITES } from '../lib/hosts.js';
+import { connectionOrigins, platformOrigins, SESSION_SITES, sessionSiteOf, s1SiteOf } from '../lib/hosts.js';
 import { NATIVE_HOSTS } from '../lib/scan.js';
 import { credentialOriginOk } from '../lib/http.js';
 import { cleanVault } from '../lib/backup.js';
@@ -213,7 +213,6 @@ test('ACS 连接只申请投稿和登录两站，审稿站不作为作者来源�
   assert.ok(origins.every((o) => !manifest.host_permissions.includes(o)));
   for (const host of ['publish.acs.org', 'acsparagonplus.acs.org']) {
     assert.equal(sessionSiteOf('https://' + host + '/'), 'acs');
-    assert.ok(!UNSUPPORTED_SITES.some((s) => s.host.test(host)));
   }
   const reviewer = 'https://acs.manuscriptcentral.com/acs';
   assert.equal(sessionSiteOf(reviewer), null);

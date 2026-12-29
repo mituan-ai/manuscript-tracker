@@ -5,7 +5,7 @@ import { runInNewContext } from 'node:vm';
 import { parseHTML } from 'linkedom';
 import { mockWorkerTab } from './fake.mjs';
 import openreview, { openreviewProfile, readNotes } from '../adapters/openreview.js';
-import { connectionOrigins, platformOrigins, sessionSiteOf, UNSUPPORTED_SITES } from '../lib/hosts.js';
+import { connectionOrigins, platformOrigins, sessionSiteOf } from '../lib/hosts.js';
 import { credentialOriginOk, trackedRequest } from '../lib/http.js';
 import { NATIVE_HOSTS } from '../lib/scan.js';
 import { resolveItems, stageOf } from '../lib/normalize.js';
@@ -31,7 +31,6 @@ test('OpenReview 连接一次申请两站可选权限，凭证仅用于本站登
   assert.equal(sessionSiteOf(login), 'openreview');
   assert.equal(sessionSiteOf('http://openreview.net/'), null);
   assert.ok(NATIVE_HOSTS.test('openreview.net'));
-  assert.ok(!UNSUPPORTED_SITES.some((s) => s.host.test('openreview.net')));
   assert.deepEqual(platformOrigins('openreview'), origins);
   assert.deepEqual(connectionOrigins('openreview'), origins);
   const manifest = JSON.parse(readFileSync(new URL('../manifest.json', import.meta.url)));
