@@ -215,7 +215,6 @@ function offerConnection(name, connect) {
 }
 
 function reviewHere(s, url, family) {
-  if (!s.settings.reviews) return;
   const name = isReviewerHub(url) ? 'Elsevier Reviewer Hub' : classicCode(url).toUpperCase();
   if (s.web.some(w => w.site === siteOf(url) && w.granted)) return slim(L(`${name} 已在追踪`, `Tracking ${name}`));
   offerConnection(name, async () => {
@@ -234,7 +233,7 @@ async function detectHere(s) {
   const matched = pagePlatform(tab.url);
   const platform = matched === 'web' ? '' : matched;
   bindReport(s, tab, platform);
-  if (isReviewerHub(tab.url)) return reviewHere(s, new URL(tab.url).origin + '/', 'elsevier');
+  if (s.settings.reviews && isReviewerHub(tab.url)) return reviewHere(s, new URL(tab.url).origin + '/', 'elsevier');
   if (platform === 'ams') return amsHere(s, tab);
   const ivy = ivyspringJournal(tab.url);
   if (ivy) {
@@ -356,7 +355,7 @@ async function detectHere(s) {
   const frames = await readFrames(tab).catch(() => []);
   if (!frames.length) return;
   const em = classicCode(tab.url);
-  if (em && frames.some(f => classicCode(f.url) === em && (f.reviewer || reviewPage(f.url))))
+  if (s.settings.reviews && em && frames.some(f => classicCode(f.url) === em && (f.reviewer || reviewPage(f.url))))
     return reviewHere(s, new URL('./', tab.url).href, publisherOfPage(frames[0].html));
   const scans = frames.map((f) => ({ ...parse(f.html, f.url), url: f.url }));
   const scan = scans.find((x) => x.url === tab.url) || scans[0]; // 最外层页面：期刊名取它的

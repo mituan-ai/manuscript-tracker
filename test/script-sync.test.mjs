@@ -190,6 +190,15 @@ test('Reviewer Hub 只读授权源的两队列，翻页、保留旧结果、按�
         emAssignmentsUrl: root + 'reviewer_current.asp', emInvitationsUrl: root + 'Reviewer_NewInvitations.aspx' },
       ...(!invited && { dueDate: due }),
     }));
+    if (!offset) {
+      reviews[1].manuscript.emInvitationsUrl = 'https://example.invalid/invite';
+      delete reviews[1].manuscript.emAssignmentsUrl;
+      if (invited) {
+        delete reviews[2].manuscript.number;
+        reviews[2].id = 7654321;
+        delete reviews[3].manuscript.number;
+      }
+    }
     return Response.json({ reviewCount: 11, reviews });
   });
   assert.ok((await send('webAdd', { url: hub + '/private/path?token=x', journal: 'Elsevier Reviewer Hub', review: true })).ok);
@@ -204,14 +213,17 @@ test('Reviewer Hub 只读授权源的两队列，翻页、保留旧结果、按�
     [0, 10].map(offset => [hub + '/api/v1/sessionUser/reviews?limit=10&offset=' + offset + '&status=' + status, 'GET', 'include', 'manual']));
   assert.deepEqual(calls, expected, '无推送或其他请求');
   const previous = stored.reviews[site];
-  assert.equal(previous.tasks.length, 22);
+  assert.equal(previous.tasks.length, 21);
+  assert.equal(previous.tasks[1].url, hub + '/reviewer/reviews/invitations');
+  assert.equal(previous.tasks[11].url, hub + '/reviewer/reviews/in-progress');
+  assert.deepEqual(previous.tasks.slice(2, 4).map(t => t.id), ['7654321', '123-4']);
   assert.deepEqual(previous.tasks[0], { id: '123-0', journal: 'Example journal', acronym: 'ABC', revision: false,
     due: null, invited: true, url: root + 'Reviewer_NewInvitations.aspx' });
   assert.deepEqual(previous.tasks.at(-1), { id: 'DEMO-26-10R1', journal: 'Example journal', acronym: 'ABC', revision: true,
     due, invited: false, url: root + 'reviewer_current.asp' });
   stored.reviews[em] = { at: previous.at - 1, tasks: [{ ...previous.tasks[11], invited: true }] };
   const rows = reviewRows(stored.reviews);
-  assert.equal(rows.length, 22);
+  assert.equal(rows.length, 21);
   assert.deepEqual([rows[0].abbr, rows[0].invited, rows.at(-1).abbr], ['DEMO', false, 'ABC']);
   for (failure of [401, 302]) {
     await tracker.runPlatform('web');

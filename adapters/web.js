@@ -143,6 +143,7 @@ async function hubReviews(ctx, page) {
   const tasks = [];
   for (const [status, order, sort] of [['Invited', 'Descending', 'startDate'], ['InProgress', 'Ascending', 'dueDate']]) {
     const invited = status === 'Invited';
+    const queue = REVIEWER_HUB + '/reviewer/reviews/' + (invited ? 'invitations' : 'in-progress');
     for (let offset = 0; ; ) {
       if (!ctx.alive()) return;
       const query = new URLSearchParams({ limit: 10, offset, status, order, sort });
@@ -150,11 +151,13 @@ async function hubReviews(ctx, page) {
       if (!r.ok) return;
       const { reviewCount, reviews } = JSON.parse(r.text);
       if (!Number.isInteger(reviewCount) || !Array.isArray(reviews)) return;
-      for (const { manuscript, journal, dueDate, revision } of reviews) {
-        const url = invited ? manuscript.emInvitationsUrl : manuscript.emAssignmentsUrl;
-        if (!classicCode(url) || !manuscript.number || (!invited && !Number.isFinite(dueDate))) return;
-        tasks.push({ id: manuscript.number, journal: journal.title, acronym: journal.acronym,
-          url, revision: revision > 0, due: dueDate ?? null, invited });
+      for (const { id: reviewId, manuscript, journal, dueDate, revision } of reviews) {
+        const id = manuscript?.number || String(reviewId ?? '');
+        if (!id) continue;
+        if (!invited && !Number.isFinite(dueDate)) return;
+        const url = invited ? manuscript?.emInvitationsUrl : manuscript?.emAssignmentsUrl;
+        tasks.push({ id, journal: journal.title, acronym: journal.acronym,
+          url: classicCode(url) ? url : queue, revision: revision > 0, due: dueDate ?? null, invited });
       }
       offset += reviews.length;
       if (offset === reviewCount) break;
@@ -166,7 +169,7 @@ async function hubReviews(ctx, page) {
 }
 
 async function emReviews(ctx, page) {
-  const current = emRoot(page) + 'reviewer_current.asp', invitations = emRoot(page) + 'Reviewer_NewInvitations.aspx';
+  const root = emRoot(page), current = root + 'reviewer_current.asp', invitations = root + 'Reviewer_NewInvitations.aspx';
   const r = await ctx.request(current, { redirect: 'manual' });
   const assigned = r.ok && await ctx.extract('emCurrent', r.text, r.url);
   if (!assigned || !ctx.alive()) return;
@@ -175,9 +178,12 @@ async function emReviews(ctx, page) {
   try {
     const pending = await waitWorker(w, async (_, tab) => {
       if (tab.status !== 'complete') return;
-      if (tab.url !== invitations) throw new Error('EM redirect');
-      const [frame] = await chrome.scripting.executeScript({ target: { tabId: w.tabId }, func: emReviewTable });
-      return frame.result;
+      if (tab.url !== invitations && tab.url !== root + 'Default.aspx') throw new Error('EM redirect');
+      // 顶层可能先跳到同刊外壳，邀请框架和表格会稍后才出现。
+      const frames = await chrome.scripting.executeScript({
+        target: { tabId: w.tabId, allFrames: true }, func: emReviewTable, args: [invitations],
+      });
+      return frames.find(frame => frame.result)?.result;
     }, 15000, () => new Error('EM timeout'));
     const tasks = [];
     for (const [rows, invited, url] of [[assigned, false, current], [pending, true, invitations]]) {

@@ -59,12 +59,13 @@ test('经典 EM 只读两个审稿列表，按表头取在审日期和异步邀�
   const grid = `<div class="fg-fixed-data"><table><thead><tr><th>Action</th></tr></thead></table></div>
     <div class="fg-nonfixed-data"><table class="fg-cols-table"><thead><tr><th>Article Title</th><th>Manuscript Number</th></tr></thead></table>
     <table class="fg-rows-table"><tbody><tr><td>Private title</td><td>DJ-26-2222R2</td></tr></tbody></table></div>`;
-  chrome.scripting = { executeScript: async ({ func }) => {
+  chrome.scripting = { executeScript: async ({ func, args }) => {
     const { document } = parseHTML('<html><body><div id="PnlGridSection"><div class="loading"></div>' +
       '<div class="fg-empty-bar"></div>' + (empty ? '' : grid) + '</div></body></html>');
+    document.URL = url;
     document.querySelector('.loading').getClientRects = () => ++reads === 1 ? [{}] : [];
     document.querySelector('.fg-empty-bar').getClientRects = () => reads === 1 || empty ? [{}] : [];
-    return [{ result: func(document) }];
+    return [{ result: func(...args, document) }];
   } };
   t.after(() => { delete chrome.scripting; delete chrome.storage; });
   const result = await run();
@@ -93,6 +94,33 @@ test('经典 EM 只读两个审稿列表，按表头取在审日期和异步邀�
   assert.deepEqual(stored.reviews[site].tasks, []);
   stored.settings.reviews = false;
   assert.deepEqual((await run()).events, [menu]);
+});
+
+test('EM 邀请页跳到同刊外壳后等待邀请框架，忽略外壳和其他期刊的表格', async t => {
+  const shellUrl = root + 'Default.aspx', invitations = root + 'Reviewer_NewInvitations.aspx';
+  const stored = { settings: { reviews: true } }, targets = [];
+  chrome.storage = { local: { get: async () => stored, set: async patch => Object.assign(stored, patch) } };
+  mockWorkerTab(t, 48, { get: async () => ({ url: shellUrl, status: 'complete' }) });
+  chrome.scripting = { executeScript: async ({ target, func, args }) => {
+    targets.push(target);
+    const frame = (url, id) => {
+      const { document } = parseHTML(`<html><body><div class="fg-fixed-data">
+        <table><thead><tr><th>Manuscript Number</th></tr></thead></table>
+        <table class="fg-rows-table"><tbody><tr><td>${id}</td></tr></tbody></table></div></body></html>`);
+      document.URL = url;
+      return { result: func(...args, document) };
+    };
+    const frames = [frame(shellUrl, 'SHELL'), frame(invitations.replace('/DemoJ/', '/Other/'), 'OTHER')];
+    if (targets.length === 2) frames.push(frame(invitations, 'DJ-26-1234'));
+    return frames;
+  } };
+  t.after(() => { delete chrome.scripting; delete chrome.storage; });
+  const run = fixture(t, { settings: stored.settings, html: {
+    [menu]: folders(0, 0), 'reviewer_current.asp': 'There are no documents currently assigned to you for review.',
+  } });
+  await run();
+  assert.deepEqual(targets, Array(2).fill({ tabId: 48, allFrames: true }));
+  assert.deepEqual(stored.reviews[siteOf(root)].tasks.map(r => [r.id, r.url]), [['DJ-26-1234', invitations]]);
 });
 
 test('无 src 的经典 EM 外壳改从同刊作者菜单读取，保留刊代码大小写和原稿件链接', async (t) => {
