@@ -1,14 +1,15 @@
 // AIP 适配器 run() 在各种站点结果组合下的返回值和状态（模拟 fetch 与 chrome，页面虚构，结构照真实的 jap.peerx-press.org）。
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { stageOf } from '../lib/normalize.js';
 import { parseHTML } from 'linkedom';
-import { EXTRACTORS } from '../lib/extract.js';
+import { EXTRACTORS, pxpPage } from '../lib/extract.js';
 import { mockWorkerTab, response } from './helpers/fake.mjs';
 import { request } from '../lib/http.js';
 import { needHuman } from '../lib/errors.js';
 import { onWorkerPage, getWorker } from '../lib/worker.js';
 
-const { default: aip, migrateEjp, pxpHome, readSite } = await import('../adapters/aip.js');
+const { aipItem, default: aip, migrateEjp, pxpHome, readSite } = await import('../adapters/aip.js');
 
 const page = (body) => `<html><head><title>Journal</title><base href="/"></head><body>${body}</body></html>`;
 const LOGIN = page('<form><input name="login"><input type="password" name="password"></form>');
@@ -673,4 +674,66 @@ test('SIMAX 跨轮保留本人验证标签页，另一本已登录的期刊仍�
   assert.deepEqual(state().verify, []);
   assert.deepEqual(state().expired, [PNAS]);
   assert.equal(state().sites[S].check.tabId, undefined);
+});
+
+// 结构照 2026-12 真实的 jap.peerx-press.org 页面（<base> 加相对链接、详情页的 th/td 表格），内容虚构
+const pxp = (body) => parseHTML(`<html><head><title>Journal of Applied Physics</title><base href="https://jap.peerx-press.org/"></head><body>${body}</body></html>`).document;
+const PXP_URL = 'https://jap.peerx-press.org/cgi-bin/main.plex?form_type=home';
+
+test('AIP：作者主页给出稿件链接和稿件文件夹，不碰投稿、退出等链接', () => {
+  const p = pxpPage(pxp(`
+    <a href="cgi-bin/main.plex?form_type=submit_ms_check_pending&j_id=13">Submit Manuscript</a>
+    <a href="cgi-bin/main.plex?form_type=display_auth_instructions&j_id=13">How to Submit</a>
+    <a href="cgi-bin/main.plex?form_type=browse_mss&j_id=13&ms_id_key=k1">Live Manuscripts (1)</a>
+    <a href="cgi-bin/main.plex?form_type=view_ms&j_id=13&ms_id=101&ms_rev_no=0&ms_id_key=k2"># JAP26-AR-00001 - A Synthetic Paper</a>
+    <a href="cgi-bin/main.plex?form_type=view_ms&j_id=13&ms_id=101&ms_rev_no=0&ms_id_key=k3">again</a>
+    <a href="/cgi-bin/main.plex?form_type=logout">Log Out</a>
+    <a href="cgi-bin/main.plex?form_type=prod_status">Check Production Status of Accepted Manuscripts</a>
+    <a href="cgi-bin/main.plex?form_type=browse_submitted&j_id=13">Submitted Manuscripts (2)</a>
+    <a href="cgi-bin/main.plex?form_type=delete_ms&j_id=13">Delete Manuscripts</a>
+    <a href="https://evil.example.com/cgi-bin/main.plex?form_type=view_ms&ms_id=999">Other Manuscripts</a>
+    <a href="?form_type=view_ms&ms_id=102">relative to base</a>
+    <a href="cgi-bin/main.plex?form_type=archive_mss&j_id=13">Archive Manuscripts</a>
+    <a href="cgi-bin/main.plex?form_type=ms_actions&ms_id=101">Manuscripts actions</a>
+    <a href="cgi-bin/main.plex?form_type=ms_actions&ms_id=">Manuscripts actions (empty id)</a>`), PXP_URL);
+  assert.equal(p.login, false);
+  assert.equal(p.signedIn, true);
+  assert.equal(p.journal, 'Journal of Applied Physics');
+  // 别的网站的链接、<base> 指向网站根时不在 main.plex 下的相对链接都不跟
+  assert.deepEqual(p.manuscripts, [{ msId: '101', url: 'https://jap.peerx-press.org/cgi-bin/main.plex?form_type=view_ms&j_id=13&ms_id=101&ms_rev_no=0&ms_id_key=k2' }]);
+  assert.deepEqual(p.folders, ['https://jap.peerx-press.org/cgi-bin/main.plex?form_type=browse_mss&j_id=13&ms_id_key=k1', 'https://jap.peerx-press.org/cgi-bin/main.plex?form_type=browse_submitted&j_id=13']);
+  assert.equal(p.detail, null);
+  const login = pxpPage(pxp('<form><input name="login"><input type="password" name="password"></form>'), PXP_URL);
+  assert.equal(login.login, true);
+  assert.equal(login.signedIn, false);
+  // 没有 <base> 时，?form_type=… 相对于当前的 main.plex
+  const noBase = pxpPage(parseHTML('<html><body><a href="?form_type=view_ms&ms_id=7">x</a></body></html>').document, PXP_URL);
+  assert.deepEqual(noBase.manuscripts.map((m) => m.msId), ['7']);
+});
+
+const pxpDetail = (extra = '') => pxp(`<table>
+  <tr><th>Manuscript #</th><td>JAP26-AR-00001&nbsp;</td></tr>
+  <tr><th>Journal</th><td>Journal of Applied Physics</td></tr>
+  <tr><th>Current Revision #</th><td>1</td></tr>
+  <tr><th>Submission Date</th><td>04-Dec-2026  23:50:30&nbsp;<strong>Days Since Original Submission: 3</strong></td></tr>
+  <tr><th><a href="cgi-bin/main.plex?form_type=status_details&ms_id=101">Current Stage</a></th><td>Under Review &nbsp;<b><font>Days in Folder: 2</font></b></td></tr>
+  <tr><th>Title</th><td><b>Days</b> of <b>k</b>-space</td></tr></table>${extra}`);
+
+test('AIP：稿件详情页 → 稿件，草稿不追踪', () => {
+  const d = pxpPage(pxpDetail(), PXP_URL).detail;
+  assert.deepEqual(d, { id: 'JAP26-AR-00001', title: 'Days of k-space', journal: 'Journal of Applied Physics', status: 'Under Review', submitted: '04-Dec-2026 23:50:30', revision: '1', draft: false });
+  const it = aipItem(d, 'jap.peerx-press.org', 'Journal of Applied Physics');
+  assert.equal(it.key, 'aip:JAP26-AR-00001');
+  assert.equal(it.venue, 'Journal of Applied Physics');
+  assert.equal(new Date(it.submittedAt).getDate(), 4);
+  assert.equal(it.url, PXP_URL);
+  assert.equal(stageOf(it.status), 'reviewing');
+  const draft = pxpPage(pxpDetail('<a href="cgi-bin/main.plex?form_type=continue_halted_submission&ms_id=101">Continue Partial Submission</a>'), PXP_URL).detail;
+  assert.equal(draft.draft, true);
+  assert.equal(aipItem(draft, 'jap.peerx-press.org'), null);
+  // 不是草稿却没有稿件号：报改版，不静默丢掉
+  assert.throws(() => aipItem({ ...d, id: null }, 'jap.peerx-press.org'), (e) => e.code === 'parse-error');
+  // 列头表（<th>Title</th><th>…</th>）不算字段
+  const withHeader = pxpPage(pxp(`<table><tr><th>Title</th><th>Status</th></tr></table>${pxpDetail().body.innerHTML}`), PXP_URL).detail;
+  assert.equal(withHeader.title, 'Days of k-space');
 });

@@ -57,7 +57,7 @@ test('MDPI：超时 → 原样报错，不探测', async () => {
 // 共同作者的稿件页：没有稿件时的写法是 2026-12 实测的；有稿件时没有样本，下面两种排版是按常见写法虚构的
 import { parseHTML } from 'linkedom';
 import { mdpiCoAuthored } from '../lib/extract.js';
-import { mdpiCoItem } from '../adapters/mdpi.js';
+import { mdpiCoItem, mdpiItem } from '../adapters/mdpi.js';
 const co = (main) => mdpiCoAuthored(parseHTML(`<html><body><div id="leftcol"><a href="/user/manuscripts/co-authored">Co-Authored Manuscripts</a></div><div id="maincol"><h1>Co-Authored Manuscripts</h1>${main}</div></body></html>`).document, 'https://susy.mdpi.com/user/manuscripts/co-authored');
 
 test('MDPI 共同作者：没有稿件', () => {
@@ -207,4 +207,15 @@ test('MDPI：允许访问 auth.mdpi.com 后，没登录的稿件页停在登录�
   assert.ok(!opts.atLogin({ status: 'complete', url: 'https://susy.mdpi.com/user/my_manuscripts/status' }));
   assert.ok(!opts.ready(null, { url: 'https://susy.mdpi.com/user/login_callback?code=x' }));
   assert.ok(opts.ready(null, { url: 'https://susy.mdpi.com/user/my_manuscripts/status' }));
+});
+
+test('MDPI：列表接口的一条 → 稿件（虚构数据）', () => {
+  const it = mdpiItem({ ms_id: 'sensors-1234567', title: 'A Synthetic Paper', journal: 'Sensors', submission_date: '2026-10-02 08:15:00', status: 'Under review', view_url: 'https://susy.mdpi.com/user/manuscripts/review_info/abc' });
+  assert.equal(it.key, 'mdpi:sensors-1234567');
+  assert.equal(it.venue, 'Sensors');
+  assert.equal(it.status, 'Under review');
+  assert.equal(new Date(it.submittedAt).getFullYear(), 2026);
+  assert.equal(it.url, 'https://susy.mdpi.com/user/manuscripts/review_info/abc');
+  assert.equal(mdpiItem({ ms_id: 'x-1', view_url: 'https://evil.example.com/' }).url, 'https://susy.mdpi.com/user/my_manuscripts/status');
+  assert.equal(mdpiItem({}), null);
 });

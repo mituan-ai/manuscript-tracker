@@ -1,10 +1,11 @@
 // Wiley 适配器 run() 对各种响应的分类（模拟 fetch 与 chrome）。真实行为：没登录时 cards 302 到同源的 /dashboard/error。
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { stageOf } from '../lib/normalize.js';
 import { response } from './helpers/fake.mjs';
 import { request } from '../lib/http.js';
 
-const { default: wiley } = await import('../adapters/wiley.js');
+const { wileyItems, default: wiley } = await import('../adapters/wiley.js');
 
 const ctx = { request, log: () => {}, alive: () => true, getCred: async () => null, getState: async () => ({}), signIn: async () => null };
 function respond(url, status, body, type = 'application/json') {
@@ -59,4 +60,50 @@ test('Wiley：没有 Wiley 密码、你用 ORCID 登录过 → 用 ORCID 账号�
   await assert.rejects(wiley.run(c), (e) => e.code === 'need-human');
   assert.equal(opts.credId, 'orcid');
   assert.equal(opts.orcid, 'wiley');
+});
+
+// 结构照 2026-12 真实 cards 接口的返回（草稿那张原样，在审那张按看板截图虚构）
+const wileyCard = (o) => ({
+  submissionId: 'sub-1', journalId: 'j-advs', manuscriptId: null, sourceSystem: 'rex', modifiedAt: '2026-12-05T04:22:44.142Z',
+  title: { format: 'text/markdown', text: 'A Synthetic Paper', variables: [{ name: 'url', type: 'link', value: 'https://submission.wiley.com/submission/submissionBoard/sub-1' }] },
+  cardState: { name: 'Draft', status: 'InProgress' },
+  metaData: { articleDisplayType: 'Research Article' },
+  dates: [{ label: 'Started', dateValue: { text: '{{date}}', variables: [{ name: 'date', type: 'date-time', value: '2026-12-05T04:22:44.142Z' }] } }],
+  ...o,
+});
+
+test('Wiley：看板卡片 → 稿件，草稿不追踪（虚构数据）', () => {
+  const items = wileyItems({
+    journalInfoList: [{ journalId: 'j-advs', publicationName: 'Advanced Science' }, { journalId: 'j-lpor', publicationName: 'Laser & Photonics Reviews' }],
+    content: [
+      wileyCard({}),
+      wileyCard({
+        submissionId: 'sub-2', journalId: 'j-lpor', manuscriptId: 'lpor.202612345',
+        cardState: { name: 'Editor Assignment in Progress', status: 'InProgress' },
+        dates: [
+          { label: 'Submitted', dateValue: { variables: [{ type: 'date-time', value: '2026-11-20T08:00:00Z' }] } },
+          { label: 'Revised', dateValue: { variables: [{ type: 'date-time', value: '2026-12-01T08:00:00Z' }] } },
+        ],
+      }),
+      wileyCard({ submissionId: 'sub-3', manuscriptId: 'advs.1', title: { text: 'x', variables: [{ type: 'link', value: 'https://evil.example.com/' }] }, cardState: { name: 'Submitted', status: 'InProgress' } }),
+    ],
+  });
+  assert.equal(items.length, 2);
+  const [lpr, advs] = items;
+  assert.equal(lpr.key, 'wiley:sub-2'); // 稿号可能晚出现，键用不变的 submissionId
+  assert.equal(lpr.manuscriptId, 'lpor.202612345');
+  assert.equal(lpr.venue, 'Laser & Photonics Reviews');
+  assert.equal(stageOf(lpr.status), 'editor');
+  assert.equal(new Date(lpr.submittedAt).toISOString(), '2026-11-20T08:00:00.000Z');
+  assert.equal(lpr.extra.revisedAt, Date.parse('2026-12-01T08:00:00Z'));
+  assert.equal(lpr.url, 'https://submission.wiley.com/submission/submissionBoard/sub-1');
+  assert.equal(advs.url, 'https://authors.wiley.com/dashboard');
+});
+
+test('Wiley 作者帮助里的状态都能归到统一阶段', () => {
+  const want = {
+    Submitted: 'submitted', 'In Screening': 'submitted', 'Editor Assignment in Progress': 'editor', 'Editor Assigned': 'editor', 'Under Review': 'reviewing',
+    'Decision in Progress': 'deciding', 'In Revision': 'revision', Accepted: 'accepted', Rejected: 'rejected', Withdrawn: 'withdrawn', Published: 'accepted',
+  };
+  for (const [s, st] of Object.entries(want)) assert.equal(stageOf(s), st, s);
 });
