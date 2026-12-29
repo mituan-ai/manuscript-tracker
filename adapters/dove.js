@@ -1,4 +1,4 @@
-import { readWithLoginTab, sessionAdapter } from './session.js';
+import { onBlocked, readWithLoginTab, sessionAdapter } from './session.js';
 import { DOVE, SESSION_SITES } from '../lib/hosts.js';
 import { needHuman, parseError } from '../lib/errors.js';
 import { throwIfDown } from '../lib/http.js';
@@ -11,10 +11,7 @@ const verify = () => needHuman(B('请在 Dove Medical Press 完成验证', 'Comp
 
 async function submissions(ctx, tabId) {
   // 始终只读固定列表。块内按钮的 data-submission_id 只用作稿号。
-  const res = await ctx.request(tabId == null ? LIST : () => fetchViaTab(tabId, LIST)).catch((e) => {
-    if (e.code === 'blocked') throw verify();
-    throw e;
-  });
+  const res = await ctx.request(tabId == null ? LIST : () => fetchViaTab(tabId, LIST)).catch(onBlocked(verify));
   if (res.status === 401) return null;
   throwIfDown(res, label);
   if (res.status >= 400) throw parseError(B('无法读取 Dove 稿件列表', 'Could not read the Dove manuscript list'));

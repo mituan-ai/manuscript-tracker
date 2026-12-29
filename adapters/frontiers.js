@@ -1,5 +1,5 @@
 // 项目列表混合作者、编辑和审稿人身份。先按身份过滤，再读取稿件字段。
-import { sessionAdapter } from './session.js';
+import { isApiHtml, onBlocked, sessionAdapter } from './session.js';
 import { FRONTIERS, frontiersLogin, SESSION_SITES } from '../lib/hosts.js';
 import { loginPlan } from '../lib/orcid.js';
 import { parseDate } from '../lib/normalize.js';
@@ -8,7 +8,6 @@ import { B } from '../lib/i18n.js';
 
 const dashboard = (id) => `https://myfrontiers.${FRONTIERS[id]}/overview`;
 const invalid = (name) => parseError(B(`无法读取 ${name} 项目列表`, `Could not read the ${name} project list`));
-const verify = (name) => needHuman(B(`请在 ${name} 完成人机验证`, `Complete the CAPTCHA on ${name}`));
 const text = (s) => typeof s === 'string' ? s.trim() : '';
 const idOf = (v) => Number.isSafeInteger(v) ? String(v) : text(v);
 
@@ -57,12 +56,9 @@ export function parseProjects(data, log = () => {}, platform = 'frontiers') {
 // 登录页可能沿用原网址。手动登录后也用项目接口确认会话。
 export async function frontiersProjects(request, id = 'frontiers') {
   const { name } = SESSION_SITES[id];
-  const r = await request(`https://ebhub-api.${FRONTIERS[id]}/v2/projects`, { headers: { Accept: 'application/json' } }).catch((e) => {
-    if (e.code === 'blocked') throw verify(name);
-    throw e;
-  });
-  const html = /^\s*</.test(r.text);
-  if (html && /Just a moment|cf_chl_opt|challenge-platform|challenge-form|g-recaptcha|h-captcha/i.test(r.text)) throw verify(name);
+  const verify = () => needHuman(B(`请在 ${name} 完成人机验证`, `Complete the CAPTCHA on ${name}`));
+  const r = await request(`https://ebhub-api.${FRONTIERS[id]}/v2/projects`, { headers: { Accept: 'application/json' } }).catch(onBlocked(verify));
+  const html = isApiHtml(r.text, verify);
   if (r.status === 401 || r.status === 403 || frontiersLogin(r.url, id) ||
     (html && /name=["']?emailAddress\b|id=["']?button-login\b|Log in with email|\/people\/login/i.test(r.text))) return null;
   if (r.status >= 400) throw new Error(name + ' HTTP ' + r.status);

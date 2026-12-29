@@ -1,8 +1,7 @@
-import { sessionAdapter } from './session.js';
+import { fetchTabPage, onBlocked, sessionAdapter } from './session.js';
 import { EASYCHAIR, easychairLogin } from '../lib/hosts.js';
 import { authRejected, needHuman, parseError } from '../lib/errors.js';
 import { sleep, throwIfDown } from '../lib/http.js';
-import { fetchViaTab } from '../lib/worker.js';
 import { B } from '../lib/i18n.js';
 
 const HOME = EASYCHAIR + '/my/conferences';
@@ -14,18 +13,8 @@ const limit = () => parseError(B('EasyChair 会议或稿件过多，未能全部
 
 // 首次遇到登录页时整次改由顶层标签页读取，以便使用浏览器已有的登录。中途再次过期就停止。
 async function read(ctx, url, tabId) {
-  let res, timer;
-  try {
-    res = tabId == null ? await ctx.request(url) : await ctx.request(() => Promise.race([
-      fetchViaTab(tabId, url),
-      new Promise((_, reject) => { timer = setTimeout(() => reject(timedOut()), 25000); }),
-    ]));
-  } catch (e) {
-    if (e.code === 'blocked') throw verify();
-    throw e;
-  } finally {
-    clearTimeout(timer);
-  }
+  const target = tabId == null ? url : () => fetchTabPage(tabId, url, timedOut);
+  const res = await ctx.request(target).catch(onBlocked(verify));
   const { status, text } = res;
   if (/g-recaptcha|h-captcha|cf-turnstile|challenge-form|cf_chl_opt|<title>Just a moment|<(?:iframe|input)[^>]*(?:src|name)=["'][^"']*captcha/i.test(text)) throw verify();
   if (status === 401 || easychairLogin(res.url)) return null;

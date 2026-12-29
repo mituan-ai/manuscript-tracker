@@ -1,7 +1,31 @@
 import { requireAccess, SESSION_SITES } from '../lib/hosts.js';
 import { authRejected, needHuman, parseError } from '../lib/errors.js';
 import { B, prefixB } from '../lib/i18n.js';
-import { SIGN_IN_FAILED } from '../lib/worker.js';
+import { fetchViaTab, SIGN_IN_FAILED } from '../lib/worker.js';
+import { withTimeout } from '../lib/timeout.js';
+
+// 需要用户接手验证的站点各有提示和保留标签页的规则，其他错误照常上抛。
+export const onBlocked = verify => error => {
+  if (error.code === 'blocked') throw verify();
+  throw error;
+};
+
+// 登录标签页被关闭或不再应答时，和后台请求一样限制等待时间。
+export async function fetchTabPage(tabId, url, timedOut) {
+  try {
+    return await withTimeout(fetchViaTab(tabId, url), 25000);
+  } catch (e) {
+    if (e.name === 'TimeoutError') throw timedOut();
+    throw e;
+  }
+}
+
+// 接口有时会直接返回登录页或验证页。只在 HTML 中检查验证码，避免匹配 JSON 里的稿件文字。
+export function isApiHtml(text, verify) {
+  if (!/^\s*</.test(text)) return false;
+  if (/Just a moment|cf_chl_opt|challenge-platform|challenge-form|g-recaptcha|h-captcha/i.test(text)) throw verify();
+  return true;
+}
 
 // 连接开关、期刊规则和权限与弹窗共用登记表。各站仅处理已授权后的查询。
 export function sessionAdapter({ id, label = SESSION_SITES[id].name, access, run, ...options }) {
@@ -20,7 +44,7 @@ export function sessionAdapter({ id, label = SESSION_SITES[id].name, access, run
   };
 }
 
-// AME 和 SciCloud 共用账号。单刊过期时保留其他刊的结果，账号被拒或需要本人接手标签页时停下。
+// AME 和 SciCloud 各自的期刊共用账号。单刊过期时保留其他刊的结果，账号被拒或需要本人接手标签页时停下。
 export async function queryJournals(ctx, id, query, label = code => code) {
   const state = await ctx.getState();
   const items = [], checked = {}, warnings = [], expired = [];

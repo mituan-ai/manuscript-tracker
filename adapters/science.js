@@ -1,5 +1,5 @@
 // Science CTS 是单页应用。只使用 /scc 的会话，不保存 TOKEN，也不把它转发给重定向目标。
-import { sessionAdapter } from './session.js';
+import { isApiHtml, onBlocked, sessionAdapter } from './session.js';
 import { SCIENCE, SESSION_SITES, scienceLogin } from '../lib/hosts.js';
 import { needHuman, parseError } from '../lib/errors.js';
 import { B } from '../lib/i18n.js';
@@ -66,12 +66,8 @@ export function parseTasks(data, log = () => {}) {
 }
 
 async function read(request, url, value) {
-  const r = await request(url, { headers: { token: value, Accept: 'application/json' }, redirect: 'manual' }).catch((e) => {
-    if (e.code === 'blocked') throw verify();
-    throw e;
-  });
-  const html = /^\s*</.test(r.text);
-  if (html && /Just a moment|cf_chl_opt|challenge-platform|challenge-form|g-recaptcha|h-captcha/i.test(r.text)) throw verify();
+  const r = await request(url, { headers: { token: value, Accept: 'application/json' }, redirect: 'manual' }).catch(onBlocked(verify));
+  const html = isApiHtml(r.text, verify);
   if ([0, 401, 403].includes(r.status) || scienceLogin(r.url) ||
       (html && /name=["']?password\b|#\/login\b|forgot your password/i.test(r.text))) return null;
   if (r.status >= 400) throw new Error('Science HTTP ' + r.status);

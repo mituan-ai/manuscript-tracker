@@ -1,5 +1,5 @@
 // Editorial System 账号跨刊通用，每本期刊的作者看板、稿号和稿件链接各自独立。
-import { readWithLoginTab, sessionAdapter } from './session.js';
+import { onBlocked, readWithLoginTab, sessionAdapter } from './session.js';
 import { EDITORIAL_SYSTEM, esHome, esJournalCode, esJournal } from '../lib/hosts.js';
 import { needHuman, parseError } from '../lib/errors.js';
 import { throwIfDown } from '../lib/http.js';
@@ -12,10 +12,7 @@ const journals = (state) => Object.keys(state.sites || {}).filter(esJournalCode)
 const verify = () => needHuman(B('请在 Editorial System 完成人机验证', 'Complete verification on Editorial System'));
 
 async function read(ctx, url, tabId) {
-  const response = await ctx.request(tabId ? () => fetchViaTab(tabId, url) : url, { allowDown: true }).catch((e) => {
-    if (e.code === 'blocked') throw verify();
-    throw e;
-  });
+  const response = await ctx.request(tabId ? () => fetchViaTab(tabId, url) : url, { allowDown: true }).catch(onBlocked(verify));
   const { text, status } = response;
   if (status === 401) return null;
   throwIfDown(response, label);
