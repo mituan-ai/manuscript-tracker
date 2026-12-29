@@ -30,8 +30,8 @@
   <p class="updated"><span data-l="zh">适用于 mituan 投稿追踪扩展和本网站。更新于 2026 年 12 月 29 日</span><span data-l="en">Applies to the mituan Manuscript Tracker extension and this website. Updated December 29, 2026</span></p>
 
   <div class="card summary">
-    <p data-l="zh">扩展在本机查询投稿和审稿状态。启用手机推送、提交反馈或查看反馈进度时，扩展会联系下列服务。</p>
-    <p data-l="en">The extension checks submissions and review tasks from your device. It contacts the services below when you enable mobile notifications, send feedback or check a report’s progress.</p>
+    <p data-l="zh">扩展在本机查询投稿和审稿状态。只有你主动提交反馈时，我们才会收到你选择发送的反馈内容。启用微信或手机推送、提交反馈或查看反馈进度时，扩展会联系下列服务。</p>
+    <p data-l="en">The extension checks submissions and review tasks from your device. We receive feedback only when you choose to send it. It contacts the services below when you enable mobile notifications, send feedback or check a report’s progress.</p>
   </div>
 
   <h2><span data-l="zh">扩展会处理哪些数据</span><span data-l="en">What the extension handles</span></h2>
@@ -56,7 +56,7 @@
         <tr>
           <td><b><span data-l="zh">稿件信息</span><span data-l="en">Manuscript information</span></b><span data-l="zh">稿件号、题目、期刊、状态、日期、投稿系统显示的编辑姓名和状态历史。</span><span data-l="en">Manuscript ID, title, journal, status, dates, editor names shown by the submission system, and status history.</span></td>
           <td><span data-l="zh">在面板显示，状态变化时发桌面通知，也可推送到微信或手机</span><span data-l="en">Displaying manuscripts and sending desktop alerts on status changes, with optional WeChat or phone alerts</span></td>
-          <td><span data-l="zh">默认仅在本机显示。开启微信（Server酱）、苹果手机（Bark）或安卓手机（ntfy）通知后，所选服务会收到推送密钥或订阅名，以及期刊、稿号和状态变化或登录提醒。</span><span data-l="en">Displayed locally by default. If you enable WeChat (ServerChan), iPhone (Bark) or Android (ntfy) alerts, the selected service receives a push key or topic and the alert, which can include the journal, manuscript ID and status change or a sign-in reminder.</span></td>
+          <td><span data-l="zh">默认不发往任何地方。开启微信（Server酱）、苹果手机（Bark）或安卓手机（ntfy）通知后，对应的第三方服务会收到推送密钥或订阅名及通知内容（期刊、稿号和状态变化，或登录提醒）。</span><span data-l="en">Not sent anywhere by default. If you enable WeChat (ServerChan), iPhone (Bark) or Android (ntfy) notifications, the selected third-party service receives the push key or topic and the alert (journal, manuscript ID and status change, or a sign-in reminder).</span></td>
         </tr>
         <tr>
           <td><b><span data-l="zh">审稿任务（开启「审稿追踪」后）</span><span data-l="en">Review tasks (when Reviews is enabled)</span></b><span data-l="zh">期刊、稿件号或任务编号、邀请和再审标记、截止日期、任务链接及查询时间。</span><span data-l="en">Journal, manuscript or task ID, invitation and re-review flags, deadline, task link and check time.</span></td>
@@ -83,18 +83,18 @@
     <li data-l="en">Extension data uses local storage and is not synced through your browser account.</li>
     <li data-l="zh">密码用 AES-GCM 加密。浏览器生成的密钥仅保存在本机，不能导出。</li>
     <li data-l="en">Passwords are encrypted with AES-GCM. The browser generates a non-exportable key that stays on this device.</li>
-    <li data-l="zh">在「设置 → 备份与恢复」中点「导出」，可将账号、连接、稿件记录和部分设置保存为加密文件。备份不含微信和手机推送设置或审稿任务列表。扩展用你设置的密码加密备份（AES-GCM），不保存备份密码，也不上传文件。</li>
-    <li data-l="en">Choose Export under Settings → Backup and restore to save accounts, connections, manuscript records and selected settings. Backups exclude WeChat and phone notification settings and the review task list. The extension encrypts the file with your password using AES-GCM. It does not store that password or upload the file.</li>
+    <li data-l="zh">只有你在「设置 → 备份与恢复」中点「导出」时，扩展才会生成备份文件。备份包含账号、连接、稿件记录和部分设置，不含微信和手机推送设置或审稿任务列表。文件用你设定的密码加密（AES-GCM），保存在你选择的位置；扩展不保存这个密码，也不上传文件。</li>
+    <li data-l="en">A backup file is created only when you click “Export” in Settings. It includes accounts, connections, manuscript records and selected settings, excluding WeChat and phone notification settings and the review task list. It is encrypted with a password you choose (AES-GCM) and saved where you choose. The extension does not keep the password or upload the file.</li>
   </ul>
 
   <h2><span data-l="zh">扩展如何联网</span><span data-l="en">How the extension uses the network</span></h2>
   <ul>
-    <li data-l="zh">安装时申请常用投稿系统的网站权限。其他 HTTP 和 HTTPS 网站权限可选。点扩展图标时，扩展可以检查当前页是否有稿件列表。连接网站、添加稿件、保存账号或开启推送时，扩展会申请所需的网站权限。通过通用识别添加的网站需授权后才能后台更新。</li>
-    <li data-l="en">Installation grants access to common submission systems. Access to other HTTP and HTTPS sites is optional. Clicking the extension icon lets it check the current page for a manuscript list. Connecting a site, adding a submission, saving an account or enabling notifications can prompt a request for site access. Sites added by generic detection require permission for background updates.</li>
+    <li data-l="zh">安装时申请常用投稿系统的网站权限。其他 HTTP 和 HTTPS 网站权限可选。点扩展图标时，扩展可以检查当前页是否有稿件列表。连接网站、添加稿件、保存账号或开启推送时，扩展只申请所需的网站权限。通过通用识别添加的网站需授权后才能后台更新。</li>
+    <li data-l="en">Installation grants access to common submission systems. Access to other HTTP and HTTPS sites is optional. Clicking the extension icon lets it check the current page for a manuscript list. Connecting a site, adding a submission, saving an account or enabling notifications can prompt a request for access only to the sites needed. Sites added by generic detection require permission for background updates.</li>
     <li data-l="zh">登录过期时，部分平台可用已保存的账号重新登录。扩展按需打开后台标签页，用完后关闭。没有普通窗口时才新开最小化窗口。需要你完成验证时，扩展会保留标签页。</li>
     <li data-l="en">On some sites, the extension can sign in again with a saved account when a session expires. It opens background tabs as needed and closes them after use, leaving a tab open if you need to complete verification. It opens a minimized window only when no regular window is available.</li>
-    <li data-l="zh">扩展不会提交、修改或撤回稿件，也不会接受或拒绝审稿邀请。密码被平台拒绝后会停止自动重试。</li>
-    <li data-l="en">The extension never submits, edits or withdraws manuscripts or accepts or declines review invitations. It stops retrying a password after the site rejects it.</li>
+    <li data-l="zh">扩展不会提交、修改或撤回稿件，也不会接受或拒绝审稿邀请。密码被平台拒绝一次后会停止自动重试。</li>
+    <li data-l="en">The extension never submits, edits or withdraws manuscripts or accepts or declines review invitations. It stops retrying a password after the first rejection.</li>
     <li data-l="zh">扩展不含统计、广告或追踪代码，也不加载远程代码。主动反馈的联网方式见下文。</li>
     <li data-l="en">The extension contains no analytics, ads, tracking or remote code. Optional diagnostics are described below.</li>
   </ul>
@@ -103,8 +103,8 @@
   <ul>
     <li data-l="zh">我们不出售你的数据。诊断报告只用于排查你反馈的问题。</li>
     <li data-l="en">We do not sell your data. Diagnostic reports are used only to troubleshoot reported issues.</li>
-    <li data-l="zh">扩展不读取浏览历史。点击扩展图标时，它可在当前网页识别投稿信息。</li>
-    <li data-l="en">The extension does not read browsing history. When you click its icon, it can look for submission information on the current page.</li>
+    <li data-l="zh">扩展不读取浏览历史。除你点击扩展图标检查当前页外，扩展不会在与投稿、审稿或登录无关的网页上运行。</li>
+    <li data-l="en">The extension does not read browsing history. It does not run on pages unrelated to submissions, reviews or sign-in unless you click its icon to check the current page.</li>
     <li data-l="zh">不把数据用于广告、信用评估或与本扩展功能无关的任何用途。</li>
     <li data-l="en">We do not use any data for advertising, creditworthiness or any purpose unrelated to the extension’s single function.</li>
   </ul>
@@ -113,14 +113,14 @@
   <p data-l="zh">反馈发往 report.eonmaze.com。说明、联系邮箱和截图由你填写或添加。请遮住个人信息，勿填密码。截图在本机重新编码，只发送最终图像。申请支持新网站时，自动带入的网址会去掉查询参数和片段。你填写或修改的网址会按原文发送，请只填公开的首页或登录页。</p>
   <p data-l="zh">取消诊断后，仍会发送反馈类型、所选平台、反馈入口、扩展版本、浏览器及版本、操作系统、浏览器语言和你填写或附上的内容。选中稿件时，还会发送该篇的哈希、平台、期刊和当前状态。不会附带其他稿件、历史、日志或页面结构。</p>
   <p data-l="zh">提交前可预览诊断。内容包括设置（含审稿追踪开关）、平台状态、权限、连接情况、定时任务、最近 150 条日志、错误类型、诊断代码（empty 或 unrecognized）和调用栈、各平台最近 20 次查询及部分请求的状态码和耗时、稿件状态历史（指定稿件最近 20 条，其他稿件最近 6 条）、期刊、稿号形状与哈希、手动结束标记及稿件关联。同刊后续投稿与指定稿件的标题相似度在本机计算，只发送候选稿件哈希和分数。从投稿网站弹窗反馈时，还可能包含页面域名、各阶段显示数量、页面结构、表头和状态文字。自动诊断不主动采集密码、Cookie、稿件标题、摘要或作者，请检查预览中是否仍有敏感文字。</p>
-  <p data-l="zh">反馈原文、截图和联系邮箱保存在 report.eonmaze.com，90 天后删除。说明、投稿网址（去掉查询参数和片段）和诊断摘要会写入仅 mituan 可见的私有 GitHub 工单，可长期保留。摘要可包括环境、指定稿件信息、状态分析和近期警告与错误。截图、联系邮箱字段和完整诊断不写入工单。</p>
-  <p data-l="zh">公开 GitHub Issue 只列问题类型、平台和扩展版本。你自行在 GitHub 提交的内容会公开。开发者通过 ntfy.sh 接收提醒，包含问题类型、平台、优先级、版本、异常平台数、是否有说明、截图或页面结构，以及报告链接，不含说明原文、截图或邮箱。</p>
+  <p data-l="zh">反馈原文、截图和联系邮箱保存在 report.eonmaze.com，90 天后删除。说明、投稿网址（去掉查询参数和片段）和诊断摘要会写入仅 mituan 可见的私有 GitHub 工单，用于跟踪修复，可长期保留。摘要可包括环境、指定稿件信息、状态分析和近期警告与错误。截图、联系邮箱字段和完整诊断不写入工单。</p>
+  <p data-l="zh">公开 GitHub Issue 只列问题类型、平台和扩展版本。你自行在 GitHub 提交的内容会公开。开发者通过 ntfy.sh 接收提醒，包含问题类型、平台、优先级、版本、异常平台数、是否有说明、截图或页面结构，以及工单或报告链接，不含说明原文、截图或邮箱。</p>
   <p data-l="zh">本机保留最近 10 次反馈的查询凭证，查看进度时发给报告服务。清除本机数据会删除凭证。要删除已提交的反馈，请将反馈编号发到 mituan@eonmaze.com。</p>
   <p data-l="en">Feedback goes to report.eonmaze.com. You can provide a note, contact email and screenshot. Cover personal details and omit passwords. Screenshots are re-encoded on your device and only the final image is sent. For site requests, the extension removes the query and fragment from URLs it fills in. URLs you type or edit are sent as entered. Use a public home or sign-in page.</p>
   <p data-l="en">Without diagnostics, feedback still includes the issue type, selected platform, where you opened the form, extension version, browser and version, operating system, browser language and content you provide. Selecting a manuscript adds its hash, platform, journal and current status. Other manuscripts, history, logs and page structure are omitted.</p>
   <p data-l="en">You can preview diagnostics before submitting. They include settings (including whether Reviews is enabled), platform status, permissions, connection state, schedules, up to 150 log entries, error types, diagnostic codes (empty or unrecognized) and traces, up to 20 checks per platform with selected request codes and timings, journal, masked and hashed manuscript IDs, manual end markers, links between submissions and status history (up to 20 entries for the selected manuscript and six for each other manuscript). Title similarity to later submissions in the same journal is calculated locally. Only candidate hashes and scores are sent. Popup diagnostics can include the page hostname, counts by stage, page structure, headers and status text. Diagnostics do not intentionally collect passwords, cookies, titles, abstracts or authors. Review the preview for sensitive text.</p>
-  <p data-l="en">The report service at report.eonmaze.com deletes the original feedback, screenshot and email after 90 days. Your note, site URL without its query or fragment and a diagnostic summary also go into a private GitHub issue visible only to mituan. It may be kept longer. The summary may include your environment, selected manuscript details, status analysis and recent warnings and errors. The screenshot, contact email field and full diagnostics stay out of the issue.</p>
-  <p data-l="en">The public GitHub issue lists only the issue type, platform and extension version. Anything you post directly on public GitHub is public. Developer alerts via ntfy.sh include the issue type, platform, priority, version, number of affected platforms, whether a note, screenshot or page structure was attached, and a report link. They omit the note itself, image and email.</p>
+  <p data-l="en">The report service at report.eonmaze.com deletes the original feedback, screenshot and email after 90 days. Your note, site URL without its query or fragment and a diagnostic summary also go into a private GitHub issue visible only to mituan. This issue tracks the fix and may be kept longer. The summary may include your environment, selected manuscript details, status analysis and recent warnings and errors. The screenshot, contact email field and full diagnostics stay out of the issue.</p>
+  <p data-l="en">The public GitHub issue lists only the issue type, platform and extension version. Anything you post directly on public GitHub is public. Developer alerts via ntfy.sh include the issue type, platform, priority, version, number of affected platforms, whether a note, screenshot or page structure was attached, and a link to the issue or report. They omit the note itself, image and email.</p>
   <p data-l="en">The extension keeps the last ten receipt keys on this device and sends them to the report service when you check progress. Clearing local data removes these keys. To request deletion of submitted feedback, email its ID to mituan@eonmaze.com.</p>
   <h2><span data-l="zh">删除数据</span><span data-l="en">Deleting your data</span></h2>
   <p data-l="zh">在「设置」中点「全部清除」或卸载扩展，可删除本机保存的账号、密钥、稿件记录、审稿任务、日志和反馈查询凭证。已导出的备份文件需自行删除。</p>
