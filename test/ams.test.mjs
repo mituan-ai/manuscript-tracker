@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { parseHTML } from 'linkedom';
-import './fake.mjs';
+import './helpers/fake.mjs';
 import ams, { checkAms, editFlowLink } from '../adapters/ams.js';
 import { trackRef } from '../adapters/elsevier.js';
 import { EXTRACTORS } from '../lib/extract.js';

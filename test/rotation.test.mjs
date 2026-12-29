@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import './fake.mjs';
+import './helpers/fake.mjs';
 import { parseHTML } from 'linkedom';
 import { s1Page } from '../lib/extract.js';
 import { B, pair } from '../lib/i18n.js';

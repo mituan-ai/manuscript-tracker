@@ -2,7 +2,7 @@
 // 只有这种失败、而且稿件页确实返回跳转时才算没登录；超时、人机验证、网络抖动都原样报错。
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { response } from './fake.mjs';
+import { response } from './helpers/fake.mjs';
 import { request } from '../lib/http.js';
 
 const { default: mdpi } = await import('../adapters/mdpi.js');

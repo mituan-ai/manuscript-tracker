@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { parseHTML } from 'linkedom';
-import './fake.mjs';
+import './helpers/fake.mjs';
 import { pxpSite, sessionSiteOf, orcidKeyOf, pxpPattern, SESSION_SITES, ejpConnectHost, ejpConnectPermission } from '../lib/hosts.js';
 import { credentialOriginOk } from '../lib/http.js';
 import { cleanVault } from '../lib/backup.js';

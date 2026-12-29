@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { parseHTML } from 'linkedom';
-import { mockWorkerTab } from './fake.mjs';
+import { mockWorkerTab } from './helpers/fake.mjs';
 import inderscience from '../adapters/inderscience.js';
 import { EXTRACTORS } from '../lib/extract.js';
 import { platformOrigins, connectionOrigins, queryOrigins, sessionSiteOf, SESSION_SITES } from '../lib/hosts.js';

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseHTML } from 'linkedom';
-import './fake.mjs';
+import './helpers/fake.mjs';
 import web from '../adapters/web.js';
 import { EXTRACTORS } from '../lib/extract.js';
 import { stageOf } from '../lib/normalize.js';

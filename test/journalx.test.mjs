@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseHTML } from 'linkedom';
-import { response } from './fake.mjs';
+import { response } from './helpers/fake.mjs';
 import { request } from '../lib/http.js';
 import { isJournalX, scanPage, siteOf } from '../lib/scan.js';
 import { parseDate, resolveItems, stageOf } from '../lib/normalize.js';

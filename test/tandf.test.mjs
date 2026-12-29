@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { parseHTML } from 'linkedom';
-import { mockWorkerTab } from './fake.mjs';
+import { mockWorkerTab } from './helpers/fake.mjs';
 import tandf, { readDashboard } from '../adapters/tandf.js';
 import { connectionOrigins, orcidKeyOf, orcidReturnOf, platformOrigins, sessionSiteOf, tandfLogin } from '../lib/hosts.js';
 import { signInTab } from '../lib/worker.js';

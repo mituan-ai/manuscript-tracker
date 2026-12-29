@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import './fake.mjs';
+import './helpers/fake.mjs';
 import aps, { apsVenue, parseApsEntries, statusUrl } from '../adapters/aps.js';
 import { cleanVault } from '../lib/backup.js';
 import { buildReport } from '../lib/report.js';

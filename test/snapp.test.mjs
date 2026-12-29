@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { parseHTML } from 'linkedom';
 import { snappPage } from '../lib/extract.js';
 import { stageOf } from '../lib/normalize.js';
-import { response } from './fake.mjs';
+import { response } from './helpers/fake.mjs';
 import { request } from '../lib/http.js';
 import { authRejected } from '../lib/errors.js';
 import { problems } from '../lib/view.js';

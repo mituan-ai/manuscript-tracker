@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseHTML } from 'linkedom';
-import './fake.mjs';
+import './helpers/fake.mjs';
 import web from '../adapters/web.js';
 import { EXTRACTORS } from '../lib/extract.js';
 import { stageOf } from '../lib/normalize.js';
 import { scanPage } from '../lib/scan.js';
-import { authorPage, revision, site, submitted } from './cbpt-page.mjs';
+import { authorPage, revision, site, submitted } from './helpers/cbpt-page.mjs';
 
 const doc = (html) => parseHTML('<html><body>' + html + '</body></html>').document;
 const entries = [['TEST-1', '外审专家审回'], ['TEST-2', '等待责编处理']];

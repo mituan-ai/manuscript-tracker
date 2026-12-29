@@ -7,7 +7,7 @@ import { parseHTML } from 'linkedom';
 import { loginOwner } from '../lib/accounts.js';
 import { applyResults } from '../lib/store.js';
 import { s1Page } from '../lib/extract.js';
-import { mockWorkerTab } from './fake.mjs';
+import { mockWorkerTab } from './helpers/fake.mjs';
 import { ROTATION } from '../lib/rotation.js';
 import { onWorkerAttempt, onWorkerPage } from '../lib/worker.js';
 import scholarone, * as adapter from '../adapters/scholarone.js';
@@ -273,3 +273,10 @@ for (const id of ['scholarone', 'scholarone:demo']) {
     assert.deepEqual(mem.accountLinks || {}, {});
   });
 }
+
+test('ScholarOne：侧栏的 Start New Submission、Legacy Instructions 不当稿件队列读', () => {
+  const link = (n, name) => `<a href="javascript:setDataAndNextPage('MS_LIST_TO_DISPLAY',${n},'AUTHOR_VIEW_MANUSCRIPTS');">${name}</a>`;
+  const html = `<html><body><form><input name="MS_LIST_TO_DISPLAY" value="1"></form>${link(1, 'Submitted Manuscripts')}${link(4, 'Manuscripts with Decisions')}${link(9, 'Start New Submission')}${link(12, 'Legacy Instructions')}</body></html>`;
+  const p = s1Page(parseHTML(html).document, 'https://mc03.manuscriptcentral.com/ieee-jas');
+  assert.deepEqual(p.queues.map((q) => [q.name, q.skip]), [['Manuscripts with Decisions', false], ['Start New Submission', true], ['Legacy Instructions', true]]);
+});

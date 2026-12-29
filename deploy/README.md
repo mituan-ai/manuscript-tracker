@@ -6,7 +6,7 @@
 
 - 扩展是 Manifest V3，无需构建。开启浏览器的开发者模式，点「加载解压缩的扩展」，选择仓库根目录。文件改动后点「重新加载」。
 - WSL 下用 `npm run deploy` 同步开发副本到 `%USERPROFILE%\Extensions\mituan-dev`。首次加载该目录，之后可用 `npm run e2e:reload` 在专用 Windows Chrome（`127.0.0.1:9222`）重载。开发版保留 `manifest.json` 的 `key`，ID 固定为 `dohmncmimffpejlgnfellofohdnngppm`。
-- 用 `npm ci` 安装测试依赖，`npm test` 跑单元测试。真实页面只放在本机 `test/fixtures.local/`，缺样本时对应测试会跳过。新样本要加回归用例。勿提交样本或指向样本的软链接。
+- 用 `npm ci` 安装测试依赖，`npm test` 跑单元测试。真实页面只放在本机 `test/fixtures.local/`，缺样本时只跳过依赖它的用例（全部缺失时跳过 13 项）。新样本要加回归用例。勿提交样本或指向样本的软链接。
 - `npm run test:browser` 在隔离的浏览器里跑离线回归。可用 `CHROME_BIN` 指定 Chrome for Testing 可执行文件。
 - 要单独查询 ScholarOne，在扩展的 service worker 控制台执行 `tracker.runPlatform('scholarone')`。这会访问投稿网站，结果见「设置 → 运行日志」。
 

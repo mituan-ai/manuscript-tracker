@@ -1,4 +1,4 @@
-import './fake.mjs';
+import './helpers/fake.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

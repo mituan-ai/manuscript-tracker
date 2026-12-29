@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { parseHTML } from 'linkedom';
-import './fake.mjs';
+import './helpers/fake.mjs';
 import snapp from '../adapters/snapp.js';
 import { snappPage } from '../lib/extract.js';
 import { sessionSiteOf } from '../lib/hosts.js';

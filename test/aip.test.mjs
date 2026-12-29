@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseHTML } from 'linkedom';
 import { EXTRACTORS } from '../lib/extract.js';
-import { mockWorkerTab, response } from './fake.mjs';
+import { mockWorkerTab, response } from './helpers/fake.mjs';
 import { request } from '../lib/http.js';
 import { needHuman } from '../lib/errors.js';
 import { onWorkerPage, getWorker } from '../lib/worker.js';

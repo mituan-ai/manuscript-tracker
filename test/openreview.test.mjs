@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { parseHTML } from 'linkedom';
-import { mockWorkerTab } from './fake.mjs';
+import { mockWorkerTab } from './helpers/fake.mjs';
 import openreview, { openreviewProfile, readNotes } from '../adapters/openreview.js';
 import { connectionOrigins, platformOrigins, sessionSiteOf } from '../lib/hosts.js';
 import { credentialOriginOk, trackedRequest } from '../lib/http.js';

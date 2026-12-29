@@ -1,7 +1,7 @@
 // Wiley 适配器 run() 对各种响应的分类（模拟 fetch 与 chrome）。真实行为：没登录时 cards 302 到同源的 /dashboard/error。
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { response } from './fake.mjs';
+import { response } from './helpers/fake.mjs';
 import { request } from '../lib/http.js';
 
 const { default: wiley } = await import('../adapters/wiley.js');

@@ -1,5 +1,5 @@
 // ORCID 登录：给哪个平台登录（redirect_uri）、凭证只发往 orcid.org、什么时候走 ORCID。
-import './fake.mjs';
+import './helpers/fake.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { orcidReturnOf, orcidKeyOf } from '../lib/hosts.js';

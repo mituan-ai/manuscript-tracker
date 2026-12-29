@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mockWorkerTab } from './fake.mjs';
+import { mockWorkerTab } from './helpers/fake.mjs';
 import emsubmit, { emSignedIn, parseSubmissions } from '../adapters/emsubmit.js';
 import { emJournal, sessionSiteOf, platformOrigins, connectionOrigins, SESSION_SITES } from '../lib/hosts.js';
 import { getWorker, signInTab } from '../lib/worker.js';
