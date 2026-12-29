@@ -1,6 +1,7 @@
 // Taylor & Francis Submission Portal 是单页应用。沿用登录标签页，在原标签页等卡片渲染，
 // 只取稿件字段，不取登录令牌，也不把整页 HTML 传给后台。
-import { SESSION_SITES, requireAccess, tandfLogin } from '../lib/hosts.js';
+import { sessionAdapter } from './session.js';
+import { SESSION_SITES, tandfLogin } from '../lib/hosts.js';
 import { loginPlan } from '../lib/orcid.js';
 import { readDashboardTab } from '../lib/worker.js';
 import { needHuman, parseError } from '../lib/errors.js';
@@ -47,16 +48,10 @@ export async function dashboardInTab(tabId) {
   return frame?.result;
 }
 
-export default {
-  id: 'tandf',
-  label: 'Taylor & Francis',
-  credIds: ['tandf'],
-  openUrl: DASHBOARD,
-  async enabled(ctx) {
-    return !!(await ctx.getState()).connected;
-  },
+export default sessionAdapter({
+  id: 'tandf', credIds: ['tandf'], openUrl: DASHBOARD,
+  access: B('请允许访问 Taylor & Francis 投稿和登录网站', 'Allow access to the Taylor & Francis submission and login sites'),
   async run(ctx) {
-    await requireAccess('tandf', B('请允许访问 Taylor & Francis 投稿和登录网站', 'Allow access to the Taylor & Francis submission and login sites'));
     const result = await ctx.signIn({
       ...(await loginPlan(ctx, 'tandf')), url: DASHBOARD, label: 'Taylor & Francis',
       opening: B('在后台标签页打开投稿看板', 'Opening the submission dashboard in a background tab'),
@@ -79,4 +74,4 @@ export default {
     if (!result) throw needHuman(B('未登录，请登录 Taylor & Francis 投稿门户', 'Sign in to the Taylor & Francis Submission Portal'));
     return { items: result.rows.map((row) => ({ ...row, key: `tandf:${row.manuscriptId}`, platform: 'tandf', url: DASHBOARD })) };
   },
-};
+});

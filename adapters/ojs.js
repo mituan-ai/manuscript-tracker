@@ -2,6 +2,8 @@
 // 3.4 的 _submissions 仍是混合队列，必须从本刊看板取本人编号，再逐篇核实角色。
 import { AUTHOR, ojs2Route } from '../lib/ojs.js';
 import { B } from '../lib/i18n.js';
+import { readWithLoginForm } from './session.js';
+import { pagination } from './pages.js';
 
 function statusOf(s) {
   if (s.status === 4) return 'Declined';
@@ -48,22 +50,25 @@ async function list(ctx, page, base) {
     api.searchParams.set('assignedTo', id);
   }
   const rows = [];
-  const seen = new Set();
+  const pages = pagination(invalid);
   api.searchParams.set('count', 100);
   for (;;) {
-    api.searchParams.set('offset', seen.size);
+    api.searchParams.set('offset', pages.offset);
     const r = await ctx.request(api.href, { headers: { Accept: 'application/json' } });
     const sameEndpoint = r.url?.split('?')[0] === api.origin + api.pathname;
     let data;
     try { data = JSON.parse(r.text); } catch { /* 登录页和未登录的 401 可能不是 JSON。 */ }
     // OJS 3.5 对已登录但没有作者身份的读者也返回 401，重新登录不会改变角色。
-    if (sameEndpoint && r.status === 401 && data?.error === 'user.authorization.roleBasedAccessDenied') return [];
+    if (sameEndpoint && r.status === 401 && data?.error === 'user.authorization.roleBasedAccessDenied') {
+      if (pages.offset) throw invalid();
+      return [];
+    }
     if (expired(r, base)) return null;
     if (!r.ok || !sameEndpoint) throw invalid();
-    if (!Array.isArray(data?.items) || !Number.isSafeInteger(data.itemsMax) || data.itemsMax < 0) throw invalid();
+    if (!Array.isArray(data?.items)) throw invalid();
     for (const s of data.items) {
-      if (!Number.isSafeInteger(s?.id) || seen.has(s.id)) throw invalid();
-      seen.add(s.id);
+      if (!Number.isSafeInteger(s?.id)) throw invalid();
+      pages.add(s.id);
       if (!s.dateSubmitted || (s.submissionProgress && s.submissionProgress !== '0')) continue;
       if (!Array.isArray(s.stages)) throw invalid();
       if (!s.stages.some((stage) => stage.currentUserAssignedRoles?.includes(AUTHOR))) continue;
@@ -72,43 +77,60 @@ async function list(ctx, page, base) {
       rows.push({ id: String(s.id), title, status, submitted: journalDate(s.dateSubmitted),
         updated: journalDate(s.dateLastActivity || s.lastModified) });
     }
-    if (seen.size >= data.itemsMax) return rows;
-    if (!data.items.length) throw invalid();
+    if (pages.complete(data.itemsMax)) return rows;
   }
 }
 
-async function list2(ctx, route) {
-  const rows = [];
-  for (const url of [route.author, route.archive]) {
-    const r = await ctx.request(url);
-    const dest = r.url && ojs2Route(new URL(r.url));
-    if ([401, 403].includes(r.status) || (dest?.page === 'login' && dest.login === route.login)) return null;
-    if (!r.ok || r.url !== url) throw invalid();
-    const list = await ctx.extract('ojs2Page', r.text, url);
-    if (!list) throw invalid();
-    for (const row of list) rows.push({ ...row, url });
+// OJS 2.4 AuthorHandler 用 getRangeInfo('submissions')。只改本刊页码，不跟页内链接。
+export async function readOjs2Lists(ctx, urls, { extractor, options, expired, invalid }) {
+  const rows = [], seen = new Set();
+  let journal;
+  for (const base of urls) {
+    const u = new URL(base);
+    let last = 0, total;
+    for (let page = 1; ; page++) {
+      if (page > 1) u.searchParams.set('submissionsPage', page);
+      const r = await ctx.request(u.href, options);
+      if (expired(r)) return null;
+      if (!r.ok || r.url !== u.href) throw invalid();
+      const list = await ctx.extract(extractor, r.text, u.href);
+      if (!list || list.first !== last + 1 || (page > 1 && list.total !== total)) throw invalid();
+      journal ||= list.journal;
+      for (const row of list.rows) {
+        if (seen.has(row.id)) throw invalid();
+        seen.add(row.id);
+        rows.push({ ...row, url: u.href });
+      }
+      last = list.last;
+      total = list.total;
+      if (last === total) break;
+    }
   }
-  return rows;
+  return { journal, rows };
+}
+
+async function list2(ctx, route) {
+  const result = await readOjs2Lists(ctx, [route.author, route.archive], {
+    extractor: 'ojs2Page', invalid,
+    expired(r) {
+      const dest = r.url && ojs2Route(new URL(r.url));
+      return [401, 403].includes(r.status) || (dest?.page === 'login' && dest.login === route.login);
+    },
+  });
+  return result && result.rows;
 }
 
 export async function readOjs(ctx, page) {
   const base = 'https://' + page.site;
   const route = ojs2Route(new URL(page.url));
   const read = () => route ? list2(ctx, route) : list(ctx, page, base);
-  let rows = await read();
-  if (rows) return { rows };
-  const cred = await ctx.getCred('ojs:' + page.site);
-  if (!cred || page.failedLoginAt === cred.savedAt) return { rows: null };
-  const login = route?.login || base + '/login';
-  const r = await ctx.request(login);
-  if (!r.ok || r.url !== login) return { rows: null };
-  const token = await ctx.extract(route ? 'ojs2Login' : 'ojsToken', r.text, login);
-  if (!token || (ctx.alive && !ctx.alive())) return { rows: null };
-  const fields = route ? { source: route.author.slice(new URL(login).origin.length), remember: '1' } : { csrfToken: token };
-  // 不跟随重定向，避免 307/308 把密码转发到另一站。是否登录成功以重读列表为准。
-  await ctx.request(route?.signIn || login + '/signIn', {
-    redirect: 'manual', form: { username: cred.username, password: cred.password, ...fields },
+  return readWithLoginForm(ctx, page, 'ojs:' + page.site, read, async cred => {
+    const login = route?.login || base + '/login';
+    const r = await ctx.request(login);
+    if (!r.ok || r.url !== login) return null;
+    const token = await ctx.extract(route ? 'ojs2Login' : 'ojsToken', r.text, login);
+    if (!token) return null;
+    const fields = route ? { source: route.author.slice(new URL(login).origin.length), remember: '1' } : { csrfToken: token };
+    return { url: route?.signIn || login + '/signIn', form: { username: cred.username, password: cred.password, ...fields } };
   });
-  rows = await read();
-  return { rows, failedLoginAt: rows ? null : cred.savedAt };
 }

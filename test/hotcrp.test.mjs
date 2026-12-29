@@ -65,6 +65,58 @@ test('HotCRP 仅成功空数组算零篇，401 过期，异常响应和跨实例
   }
 });
 
+const legacy = home + 'api/paper?t=a&q=';
+const missing = { url: api, status: 404, ok: false };
+const oldReply = (data) => ({ ...reply(data), url: legacy });
+
+test('HotCRP 3.0 仅在本会议缺少 papers 时改读 paper 的作者搜索，跳过草稿', async () => {
+  const result = [{ pid: 4, status: 'draft' },
+    { pid: 9, status: 'accept', title: ' Example ', submitted_at: 1700000000 }];
+  for (const first of [missing, reply({ ok: false, status: 404 })]) {
+    const calls = [];
+    const { items, saved } = await run(url => {
+      calls.push(url);
+      return url === api ? first : oldReply({ ok: true, result });
+    });
+    assert.deepEqual(calls, [api, legacy]);
+    assert.equal(saved.count, 1);
+    assert.deepEqual(items.map(it => [it.url, it.status, it.title, it.submittedAt]),
+      [[home + 'paper/9', 'Accepted', 'Example', 1700000000000]]);
+  }
+  for (const bad of [{ ...missing, url: api.replace('Alpha', 'Beta') }, reply({ ok: true, result }),
+    reply({ ok: false, status: 403 }), { ...missing, status: 500 }]) {
+    const calls = [];
+    assert.equal((await run(url => { calls.push(url); return bad; })).saved.status, 'error');
+    assert.deepEqual(calls, [api]);
+  }
+});
+
+test('HotCRP 两代 API 在 HTTP 200 中报告的 401 都算过期，旧接口非数组和跨会响应报错', async () => {
+  for (const key of ['status_code', 'status']) {
+    const denied = { ok: false, [key]: 401 };
+    assert.equal((await run(() => reply(denied))).saved.status, 'expired');
+    assert.equal((await run(url => url === api ? missing : oldReply(denied))).saved.status, 'expired');
+  }
+  for (const bad of [oldReply({ ok: true, result: {} }), oldReply({ ok: false, result: [] }),
+    { ...oldReply({ ok: true, result: [] }), url: legacy.replace('Alpha', 'Beta') }]) {
+    assert.equal((await run(url => url === api ? missing : bad)).saved.status, 'error');
+  }
+});
+
+test('HotCRP 3.0 空结果也会报 403，须同时确认已登录和作者搜索为空', async () => {
+  const read = (email, ids) => run(url => {
+    if (url === api) return missing;
+    if (url === legacy) return oldReply({ ok: false, status: 403 });
+    if (url === home + 'api/search?t=a&q=') return { ...reply({ ok: true, ids }), url };
+    assert.equal(url, home + 'api/status');
+    return { ...reply({ ok: true, email }), url };
+  });
+  assert.equal((await read('user@example.org', [])).saved.count, 0);
+  assert.equal((await read(null, [])).saved.status, 'expired');
+  assert.equal((await read('user@example.org', [12])).saved.status, 'error');
+  assert.equal((await read(undefined, [])).saved.status, 'error');
+});
+
 test('HotCRP 本地表单保留隐藏字段，禁跟随重定向，重读作者列表确认登录，失败不重复提交', async () => {
   const cred = { username: 'author@example.org', password: 'dummy', savedAt: 1 };
   const calls = [];
@@ -87,6 +139,17 @@ test('HotCRP 联合登录、验证码、跨会议及跨域表单不提交密码'
   for (const html of [header + '<a href="https://oauth.example/">Sign in</a>', login.replace('</form>', '<div class="h-captcha"></div></form>'),
     login.replace('action="signin"', 'action="../Beta/signin"'), login.replace('action="signin"', 'action="https://oauth.example/signin"')])
     assert.equal(extract('hotcrpForm', html, home), null);
+});
+
+test('HotCRP 续登表单只取本会议，表单不匹配时不提交也不记密码被拒', async () => {
+  const calls = [];
+  const { saved } = await run(url => {
+    calls.push(url);
+    return url === api ? expired : { ok: true, url: home, text: login.replace('action="signin"', 'action="../Beta/signin"') };
+  }, { username: 'demo', password: 'offline', savedAt: 4 });
+  assert.deepEqual(calls, [api, home]);
+  assert.equal(saved.status, 'expired');
+  assert.equal(saved.failedLoginAt, undefined);
 });
 
 test('HotCRP 同域两个会议的同名账号分别恢复，续登只取各自密码', async () => {

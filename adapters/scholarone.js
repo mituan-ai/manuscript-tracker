@@ -1,15 +1,6 @@
-// ScholarOne Manuscripts（mc.manuscriptcentral.com/<站点>；IEEE/CAA JAS 等少数期刊在 mc03、mc04 等其他服务器上）。
-//
-// 查询：用保存的表单令牌 POST NEXT_PAGE=AUTHOR_VIEW_MANUSCRIPTS，拿到作者看板。
-//       令牌来自上一轮登录，或你自己打开的 ScholarOne 页面。
-// 自动登录（实测）：所有站点共用一个 SESSION Cookie，打开任何一个登录页都会让全部站点掉线；
-//       但先把要登录的站点的登录页都打开、再逐个提交账号，各站点可以同时保持登录。所以每轮：
-//   1. 先用令牌查所有站点；
-//   2. 有站点需要登录、且有能用的账号时，批量登录（已查完的站点也顺带登录，下一轮就都能用令牌）；
-//      没有能用的账号时什么都不做，免得把你已登录的站点登出；
-//   3. 后台请求被 Cloudflare 拦下时，在后台标签页由页面脚本填表登录，之后的请求也交给标签页代发。
-// 安全：只允许两种登录页、首页、作者看板和审稿列表。
-// 各站点的账号相互独立：某个站点拒绝了密码，只停这个站点，直到你更新它的密码。
+// ScholarOne 同一服务器的期刊共用 SESSION。打开任一登录页，同服各刊都会掉线。
+// 先用令牌查作者看板和审稿队列，再集中打开需要的登录页，逐刊提交。密码被拒也只停该刊。
+// 用户正在使用 ScholarOne 时只推迟重新登录，令牌查询照常进行。
 
 import { loginOwner, mergeOwners, ownersOf } from '../lib/accounts.js';
 import { rotate, ROTATION, renewalCredential, confirmedLogin } from '../lib/rotation.js';
@@ -19,7 +10,7 @@ import { formWith, assertCredentialOrigin, sleep, throwIfDown } from '../lib/htt
 import { openWorker, navigateWorker, waitWorker, closeWorker, fetchViaTab, isWorkerTab } from '../lib/worker.js';
 import { parseDate, fillDuplicateFields, manualEndOf } from '../lib/normalize.js';
 import { saveReviews } from '../lib/store.js';
-import { s1ItemKey, s1SiteKey, s1Sites, s1Url, s1Ungranted } from '../lib/hosts.js';
+import { s1ItemKey, s1SiteKey, s1Sites, s1Url, s1Pattern, s1Ungranted } from '../lib/hosts.js';
 
 const ORIGIN = 'https://mc.manuscriptcentral.com';
 const LOGIN_PAGES = new Set(['LOGIN', 'SAGE_LOGIN']);
@@ -126,7 +117,7 @@ async function credFor(ctx, site) {
   return cred;
 }
 
-/** 打开登录页。注意：这一步会让同一浏览器里所有 ScholarOne 站点的会话失效。 */
+/** 打开登录页会使同一服务器上其他期刊的会话失效。 */
 async function openLoginPage(s, site) {
   const url = s1Url(site);
   let p = await s.page(url);
@@ -388,7 +379,7 @@ export default {
     };
 
     try {
-      // 1. 先用令牌。打开任何一个登录页都会让所有站点掉线，所以令牌必须在登录之前用掉
+      // 先用完当前令牌，再打开登录页。
       const needLogin = [];
       for (const site of sites) {
         if (!ctx.alive()) return { items: [] };
@@ -402,7 +393,7 @@ export default {
         }
       }
 
-      // 2. 需要登录的站点里，有能用的账号的。你正在用 ScholarOne 时先不登录（登录会把你登出），稍后再查
+      // 用户正在操作时，只有需要重新登录的期刊留待下次查询。
       retryLater = needLogin.length > 0 && (await userActive(ctx));
       if (retryLater) for (const site of needLogin) warnings.push(prefixB(site, DEFERRED));
       const batch = [];
@@ -414,12 +405,11 @@ export default {
         }
       }
       if (batch.length) {
-        // 打开任何登录页，同一台服务器上已经查完的站点也会被登出（会话 Cookie 按服务器分，mc 和 mc03 互不影响）：
-        // 有账号的话一起重新登录，下一轮就都能直接用令牌。实测先把所有登录页都打开、再逐个提交账号，多个站点可以同时保持登录。
+        // 已查完且同服的期刊也一起续登，为下一轮保存有效令牌。
         ctx.log(B(`会话已失效，自动登录：${batch.map((b) => b.site).join('、')}`, `Signing in again: ${batch.map((b) => b.site).join(', ')}`));
-        const serverOf = (site) => (site.includes('/') ? site.split('/')[0] : 'mc');
-        const servers = new Set(batch.map((b) => serverOf(b.site)));
-        for (const site of [...done].filter((x) => servers.has(serverOf(x)))) {
+        const servers = new Set(batch.map(b => s1Pattern(b.site)));
+        for (const site of done) {
+          if (!servers.has(s1Pattern(site))) continue;
           const cred = await credFor(ctx, site).catch(() => null);
           if (cred) batch.push({ site, cred });
         }

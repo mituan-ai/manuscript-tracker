@@ -1,5 +1,6 @@
 // 不带 past 的列表只含尚未结束的会议。每轮从当前会话取用户编号，不保存带编号的网址。
-import { EDAS, requireAccess, SESSION_SITES } from '../lib/hosts.js';
+import { sessionAdapter } from './session.js';
+import { EDAS } from '../lib/hosts.js';
 import { needHuman, parseError } from '../lib/errors.js';
 import { B } from '../lib/i18n.js';
 
@@ -15,13 +16,10 @@ async function read(ctx, url) {
   return page;
 }
 
-export default {
-  id: 'edas', label: SESSION_SITES.edas.name, openUrl: list,
-  async enabled(ctx) {
-    return !!(await ctx.getState()).connected;
-  },
+export default sessionAdapter({
+  id: 'edas', openUrl: list,
+  access: B('请允许访问 edas.info', 'Allow access to edas.info'),
   async run(ctx) {
-    await requireAccess('edas', B('请允许访问 edas.info', 'Allow access to edas.info'));
     const { user } = await read(ctx, list);
     const { rows, missed } = await read(ctx, list + '?past=1&p=' + user);
     if (missed && !rows.length) throw parseError(unreadable);
@@ -31,4 +29,4 @@ export default {
     return missed ? { items, warnings: [B('有些 EDAS 稿件未能读取，请在列表页点扩展图标反馈。',
       'Some EDAS submissions could not be read. Please report this from the list page.')] } : { items };
   },
-};
+});

@@ -330,6 +330,9 @@ test('Dove 跳回 login_required.php 或列表出现登录表单都触发一次�
       assert.equal(opts.credId, 'dove');
       assert.equal(opts.maxAttempts, 1);
       assert.equal(opts.ready({ page: { kind: 'signed-in', url: 'https://other.invalid/' } }), false);
+      assert.equal(opts.ready({ page: { kind: 'signed-in', url: list } }), true);
+      assert.throws(() => opts.ready({ page: { kind: 'rejected' }, attempts: 1 }), { code: 'auth-rejected' });
+      assert.throws(() => opts.ready({ page: { kind: 'rejected' }, attempts: 0 }), { code: 'parse-error' });
       return null;
     };
     await assert.rejects(dove.run(ctx), { code: 'need-human', message: /请登录一次/ });
@@ -363,4 +366,25 @@ test('Dove 两列稿件表按 Sub ID 区分两篇，排除历史链接，读取�
     for (const html of [wrap(first), wrap(first) + wrap(first)])
       await assert.rejects(dove.run(context(board(2, guide + html))), /列表不完整/);
   }
+});
+
+test('Dove 左列通用 id 重复时优先取右列本站详情稿号，仍拒绝重复详情稿号', async () => {
+  const summary = id => block('peer_review', table([
+    ['<h2><a href="?id=900">Manuscript:</a></h2>', 'Example ' + id],
+    ['Details', '<a href="submission_at_a_glance.php?submission_id=' + id + '">View</a>'],
+    ['Status', '2A - PEER REVIEW'],
+  ]));
+  const ctx = context(board(2, summary('101') + summary('102')));
+  assert.deepEqual((await dove.run(ctx)).items.map(it => it.manuscriptId), ['101', '102']);
+  assert.deepEqual(ctx.calls, [[list, 'GET', undefined]]);
+  await assert.rejects(dove.run(context(board(2, summary('101') + summary('101')))), /列表不完整/);
+});
+
+test('Dove 的 Sub ID 链接是字段名，不能在缺题名时冒充标题', async () => {
+  const ctx = context(board(1, table([
+    ['<h2><a href="?id=900">Sub ID:</a></h2>', '101'],
+    ['Status', '2A - PEER REVIEW'],
+  ])));
+  await assert.rejects(dove.run(ctx), /字段 title/);
+  assert.equal(ctx.state.failure.structure.headingLink, 'field');
 });

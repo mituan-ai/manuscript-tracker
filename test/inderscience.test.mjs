@@ -215,6 +215,19 @@ test('Inderscience 后台读取 www，续登标签页同源读列表和缺日期
   }
 });
 
+test('Inderscience 续登标签页被拦截保留验证窗口，超时按网络失败处理', async t => {
+  const ctx = context(login);
+  const read = ctx.request;
+  ctx.signIn = ({ check }) => check({ tabId: 7, page: { kind: 'signed-in', url: list } });
+  ctx.request = async target => typeof target === 'function' ? target() : read(target);
+  t.after(() => { delete chrome.tabs; });
+  chrome.tabs = { sendMessage: async () => { throw { code: 'blocked' }; } };
+  await assert.rejects(inderscience.run(ctx), { code: 'need-human', keep: true });
+  chrome.tabs.sendMessage = () => new Promise(() => {});
+  t.mock.method(globalThis, 'setTimeout', (fn, ms) => { assert.equal(ms, 25000); return setImmediate(fn); });
+  await assert.rejects(inderscience.run(ctx), e => !e.code && /读取 Inderscience 页面超时/.test(e.message));
+});
+
 test('Inderscience 一次申请两个可选源，账号限本站登录入口，拒绝伪造来源', async (t) => {
   const manifest = JSON.parse(readFileSync(new URL('../manifest.json', import.meta.url)));
   assert.ok(!manifest.host_permissions.some((x) => x.includes('inderscience')));

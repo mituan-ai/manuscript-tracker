@@ -1,5 +1,7 @@
 // Science CTS 是单页应用。只使用 /scc 的会话，不保存 TOKEN，也不把它转发给重定向目标。
-import { SCIENCE, SESSION_SITES, scienceLogin, requireAccess } from '../lib/hosts.js';
+import { textField as text } from './pages.js';
+import { isApiHtml, onBlocked, sessionAdapter } from './session.js';
+import { SCIENCE, SESSION_SITES, scienceLogin } from '../lib/hosts.js';
 import { needHuman, parseError } from '../lib/errors.js';
 import { B } from '../lib/i18n.js';
 import { parseDate, stageOf } from '../lib/normalize.js';
@@ -10,7 +12,6 @@ const LOGIN = HOME + '#/login';
 const TASKS = HOME + 'api/article/tasks/external';
 const ACTIONS = ['revisionActive', 'resubmissionActive', 'proofRevisionActive', 'transferInitiatedNotSubmittedActive'];
 const FIELDS = ['manuscriptNumber', 'articleStatus', 'articleTitle', 'publicationName'];
-const text = (v) => typeof v === 'string' ? v.trim() : '';
 const token = async () => (await chrome.cookies.get({ url: TASKS, name: 'TOKEN' }))?.value;
 const verify = () => needHuman(B('请在 Science 完成人机验证', 'Complete verification on Science'), { keep: true });
 const invalid = () => parseError(B('无法识别 Science 稿件列表', 'Unrecognised Science manuscript list'));
@@ -65,12 +66,8 @@ export function parseTasks(data, log = () => {}) {
 }
 
 async function read(request, url, value) {
-  const r = await request(url, { headers: { token: value, Accept: 'application/json' }, redirect: 'manual' }).catch((e) => {
-    if (e.code === 'blocked') throw verify();
-    throw e;
-  });
-  const html = /^\s*</.test(r.text);
-  if (html && /Just a moment|cf_chl_opt|challenge-platform|challenge-form|g-recaptcha|h-captcha/i.test(r.text)) throw verify();
+  const r = await request(url, { headers: { token: value, Accept: 'application/json' }, redirect: 'manual' }).catch(onBlocked(verify));
+  const html = isApiHtml(r.text, verify);
   if ([0, 401, 403].includes(r.status) || scienceLogin(r.url) ||
       (html && /name=["']?password\b|#\/login\b|forgot your password/i.test(r.text))) return null;
   if (r.status >= 400) throw new Error('Science HTTP ' + r.status);
@@ -104,13 +101,9 @@ async function tasks(ctx, value) {
   }
 }
 
-export default {
-  id: 'science', label: 'Science', credIds: ['science'], openUrl: HOME,
-  async enabled(ctx) {
-    return !!(await ctx.getState()).connected;
-  },
+export default sessionAdapter({
+  id: 'science', credIds: ['science'], openUrl: HOME,
   async run(ctx) {
-    await requireAccess('science', B('请允许访问 Science', 'Allow access to Science'));
     const before = await token();
     if (before) {
       const result = await tasks(ctx, before);
@@ -142,4 +135,4 @@ export default {
     if (!result) throw needHuman(B('请登录一次 Science', 'Sign in to Science once'));
     return result;
   },
-};
+});

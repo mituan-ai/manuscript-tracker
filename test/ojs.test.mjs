@@ -131,6 +131,18 @@ test('OJS 401 明确拒绝当前角色时按零篇处理，已保存账号也不
   assert.equal(f.calls[0][1].method, 'GET');
 });
 
+test('OJS 3 翻页时总数缩水、返回行数超额或中途失去作者身份都不能报成功', async t => {
+  let reply;
+  const f = fixture(t, url, u => u.includes('offset=0') ? json(u, [paper(1)], 3) : reply(u));
+  for (reply of [u => json(u, [paper(2)], 2), u => json(u, [paper(2), paper(3), paper(4)], 3),
+    u => response(u, 401, JSON.stringify({ error: 'user.authorization.roleBasedAccessDenied' }))]) {
+    const result = await f.run();
+    assert.equal(result.checked, false);
+    assert.deepEqual(result.items, []);
+    assert.equal(f.status(), 'error');
+  }
+});
+
 test('OJS 其他 401、403 和跳到登录页仍按登录过期处理', async (t) => {
   const denied = 'user.authorization.roleBasedAccessDenied';
   const replies = [
@@ -212,6 +224,8 @@ const entry = (id, status) => '<tr><td>' + id + '</td><td>12-31</td><td>A</td><t
   '<td><a>' + status + '</a><br><a>Delete</a></td></tr>';
 const formal = entry('X-2018-42', 'In Review');
 const incomplete = entry('D', 'Incomplete');
+const paged = (rows, range, next = 2) => listing(rows + '<tr><td colspan="4">' + range +
+  ' Items</td><td colspan="2"><a href="?submissionsPage=' + next + '#submissions">Next</a></td></tr>');
 const signIn2 = (action) => generator + '<form id="signinForm" method="post" action="' + action +
   '"><input name="username"><input type="password" name="password"><input name="source"><input name="remember"></form>';
 
@@ -249,6 +263,61 @@ test('OJS 2 路径式读取两栏，归档损坏或跨刊时不报零篇', async
     assert.equal((await f.run()).checked, false);
     assert.equal(f.status(), 'error');
   }
+});
+
+test('OJS 2 首次连接能从多页作者列表的任一页认刊，只显示本页的正式稿', () => {
+  for (const author of [base + '/author', query + 'author']) {
+    const second = author + (author.includes('?') ? '&' : '?') + 'submissionsPage=2';
+    const first = extract('webPage', paged(incomplete + formal, '1 - 2 of 3'), author);
+    assert.equal(first.ojs, site);
+    assert.deepEqual(first.rows.map((r) => r.id), ['X-2018-42']);
+    const last = extract('webPage', paged(entry('B', 'In Editing'), '3 - 3 of 3', 1), second);
+    assert.equal(last.ojs, site);
+    assert.deepEqual(last.rows.map((r) => r.id), ['B']);
+    assert.ok(!extract('webPage', paged(formal, '1 - 2 of 3'), author).ojs);
+    assert.ok(!extract('webPage', paged(noPapers, '1 - 0 of 3'), author).ojs);
+    assert.equal(extract('webPage', listing(noPapers + '<tr><td>0 - 0 of 0 Items</td></tr>'), author).ojs, site);
+  }
+});
+
+test('OJS 2 两种路由的在投和归档独立翻页，草稿计入页脚总数，稿件链接指向所在页', async (t) => {
+  for (const [author, archive, separator] of [[base + '/author', base + '/author/index/completed', '?'],
+    [query + 'author', query + 'author&op=index&path%5B%5D=completed', '&']]) {
+    const second = author + separator + 'submissionsPage=2';
+    const pages = new Map([
+      [author, paged(incomplete, '1 - 1 of 3')], [second, paged(formal, '2 - 2 of 3', 3)],
+      [author + separator + 'submissionsPage=3', paged(entry('B', 'In Review'), '3 - 3 of 3', 2)],
+      [archive, paged(entry('C', 'Published'), '1 - 1 of 2')],
+      [archive + separator + 'submissionsPage=2', paged(entry('D2', 'Declined'), '2 - 2 of 2', 1)],
+    ]);
+    const f = fixture(t, second, (u) => response(u, 200, pages.get(u)));
+    const { items } = await f.run();
+    assert.equal(f.status(), 'ok');
+    assert.deepEqual(f.calls.map(([u]) => u), [...pages.keys()]);
+    assert.deepEqual(items.map((it) => it.manuscriptId), ['X-2018-42', 'B', 'C', 'D2']);
+    assert.deepEqual(items.map((it) => it.url), [...pages.keys()].slice(1));
+    assert.equal(items[0].title, 'Example');
+    assert.equal(items[0].status, 'In Review');
+  }
+});
+
+test('OJS 2 后页重复、断档、总数改变或行数不符都不保存前页，过期仍报过期', async (t) => {
+  const author = base + '/author';
+  const first = paged(formal, '1 - 1 of 2');
+  const other = entry('B', 'In Review');
+  let second;
+  const f = fixture(t, author, (u) => u === author ? response(u, 200, first) : second
+    ? response(u, 200, second) : response(u, 401));
+  for (second of [first, paged(formal, '2 - 2 of 2'), paged(other, '3 - 3 of 3'), paged(other, '2 - 2 of 3'),
+    paged(other + incomplete, '2 - 2 of 2'), listing(other), listing()]) {
+    const result = await f.run();
+    assert.equal(result.checked, false);
+    assert.deepEqual(result.items, []);
+    assert.equal(f.status(), 'error');
+  }
+  second = null;
+  await f.run();
+  assert.equal(f.status(), 'expired');
 });
 
 test('OJS 2 查询式归档过期，向本刊续登后重读两栏', async (t) => {

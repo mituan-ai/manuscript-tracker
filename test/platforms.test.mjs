@@ -142,7 +142,95 @@ import { scanPage } from '../lib/scan.js';
 import { mdpiItem } from '../adapters/mdpi.js';
 import { wileyItems } from '../adapters/wiley.js';
 import { aipItem } from '../adapters/aip.js';
-import { SESSION_SITES } from '../lib/hosts.js';
+import { SESSION_SITES, connectionOrigins } from '../lib/hosts.js';
+
+test('按稿号查询先检查权限，空库不启用，部分请求失败时保留其他稿，拦截时立即停下', async t => {
+  const stored = {};
+  let granted = false;
+  globalThis.chrome = {
+    storage: { local: { get: async () => stored, set: async patch => Object.assign(stored, patch) } },
+    permissions: { contains: async ({ origins }) => {
+      assert.deepEqual(origins, connectionOrigins(id));
+      return granted;
+    } },
+  };
+  globalThis.indexedDB = { open() {
+    const req = { result: { close() {}, transaction() {
+      const tx = { objectStore: () => ({ get: () => ({}), put: () => ({}) }) };
+      queueMicrotask(() => tx.oncomplete());
+      return tx;
+    } } };
+    queueMicrotask(() => req.onsuccess());
+    return req;
+  } };
+  t.after(() => { delete globalThis.chrome; delete globalThis.indexedDB; });
+  const { updateVault } = await import('../lib/vault.js');
+  const track = { aps: ['LX12345|Demo', 'LX12346|Example'], iop: ['JPCM-123456', 'JPCM-123457'] };
+  let id;
+  for (id of ['ieice', 'cmsworkshops', 'ams', 'aps', 'iop']) {
+    const { default: adapter } = await import('../adapters/' + id + '.js');
+    assert.equal(await adapter.enabled(), false, id);
+    assert.deepEqual(adapter.credIds, []);
+    await assert.rejects(adapter.run({ request: assert.fail }), { code: 'need-credential' });
+  }
+  granted = true;
+  await updateVault(() => ({ track, elsevier: ['first', 'second'] }));
+  for (id of ['aps', 'iop', 'elsevier']) {
+    const { default: adapter } = await import('../adapters/' + id + '.js');
+    assert.equal(await adapter.enabled(), true, id);
+    let calls = 0;
+    const ctx = { alive: () => true, log: () => {}, request: async () => {
+      if (++calls === 1) throw new Error('offline');
+      return { ok: true, status: 200, text: JSON.stringify({ stage: 2, sub_stage: 2, PubdNumber: 'MS-2', Status: 3 }) };
+    }, extract: () => ({ found: true, events: [], status: 'Submitted' }) };
+    const { items, warnings } = await adapter.run(ctx);
+    assert.deepEqual(warnings, ['offline']);
+    assert.deepEqual(items.map(it => it.key), [{ aps: 'aps:LX12346', iop: 'iop:JPCM-123457', elsevier: 'elsevier:MS-2' }[id]]);
+    await assert.rejects(adapter.run({ ...ctx, request: async () => { throw Object.assign(new Error(), { code: 'blocked' }); } }), { code: 'blocked' });
+  }
+});
+
+test('会话站点按连接开关和刊代码启用，权限不足时不发请求，免密码站点不登记账号', async t => {
+  const calls = [];
+  globalThis.chrome = { permissions: { contains: async ({ origins }) => { calls.push(origins); return false; } } };
+  t.after(() => { delete globalThis.chrome; });
+  const variants = { eds: 'confcomm', ies: 'confcomm', ssph: 'frontiers' };
+  const ids = ['acs', 'ame', 'dove', 'easychair', 'edas', 'editorialsystem', 'eds', 'emsubmit', 'frontiers', 'ies', 'ijs',
+    'inderscience', 'jci', 'mdpi', 'nestor', 'oae', 'openreview', 'optica', 'peerj', 'scholastica', 'scicloud', 'science',
+    'snapp', 'spie', 'ssph', 'tandf', 'wiley', 'yiigle'];
+  for (const id of ids) {
+    const module = await import('../adapters/' + (variants[id] || id) + '.js');
+    const adapter = module[variants[id] ? id : 'default'];
+    assert.equal(adapter.id, id);
+    assert.deepEqual(adapter.credIds, ['edas', 'oae', 'yiigle'].includes(id) ? undefined : [id], id);
+    const state = { connected: false };
+    const ctx = { getState: async () => state, request: assert.fail };
+    assert.equal(await adapter.enabled(ctx), false, id);
+    state.connected = true;
+    state.sites = { 'bad.key': {} };
+    assert.equal(await adapter.enabled(ctx), !['ame', 'editorialsystem', 'scicloud'].includes(id), id);
+    state.sites.demo = {};
+    assert.equal(await adapter.enabled(ctx), true, id);
+    await assert.rejects(adapter.run(ctx), { code: 'need-credential', message: /请允许访问.*Allow access to/ }, id);
+    assert.deepEqual(calls.splice(0), [connectionOrigins(id)], id);
+  }
+});
+
+test('会话站点按登记的主机识别入口，不把错误端口、HTTP 或相似域名认成同一站点', () => {
+  for (const [id, host] of Object.entries({
+    edas: 'edas.info', scholastica: 'app.scholasticahq.com', eds: 'confcomm.ieee-eds.org', ies: 'confcomm.ieee-ies.org',
+    frontiers: 'review.frontiersin.org', ssph: 'myfrontiers.ssph-journal.org', emsubmit: 'submit.editorialmanager.com',
+    oae: 'www.oaecenter.com', spie: 'authorhub.spie.org', easychair: 'easychair.org', peerj: 'peerj.com',
+    optica: 'prism.optica.org', dove: 'www.dovepress.com', jci: 'www.the-jci.org', ijs: 'ijs.tspsubmission.com',
+    inderscience: 'indersciencesubmissions.com', science: 'cts.sciencemag.org', nestor: 'nestor.aanda.org',
+    acs: 'publish.acs.org', openreview: 'openreview.net', tandf: 'rp.tandfonline.com',
+  })) {
+    assert.equal(sessionSiteOf('https://' + host + '/'), id, host);
+    for (const url of ['http://' + host + '/', 'https://' + host + ':444/', 'https://' + host + '.invalid/'])
+      assert.equal(sessionSiteOf(url), null, url);
+  }
+  assert.equal(sessionSiteOf('not a url'), null);
+});
 
 test('MDPI：列表接口的一条 → 稿件（虚构数据）', () => {
   const it = mdpiItem({ ms_id: 'sensors-1234567', title: 'A Synthetic Paper', journal: 'Sensors', submission_date: '2026-10-02 08:15:00', status: 'Under review', view_url: 'https://susy.mdpi.com/user/manuscripts/review_info/abc' });

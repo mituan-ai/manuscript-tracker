@@ -191,6 +191,16 @@ test('JournalX3 列表缺行或结构不符不得报零篇', async (t) => {
   assert.equal(pages[host].status, 'error');
 });
 
+test('JournalX3 同一文件夹重复返回前一页或中途缩减总数，不能按读全处理', async t => {
+  for (const last of [[paper(1)], [paper(2)]]) {
+    const { pages, checked, items } = await run(t, (url, path) => path !== 'handlingManuList' ? json(url, [])
+      : url.includes('offset=0') ? json(url, [paper(1)], last[0].manuId === 1 ? 2 : 3) : json(url, last, 2));
+    assert.equal(checked, false);
+    assert.equal(pages[host].status, 'error');
+    assert.deepEqual(items, []);
+  }
+});
+
 test('JournalX3 服务器拒绝扩展 POST（403 Origin not allowed）时仍能读出新投和驳回稿件', async (t) => {
   const lists = { newManuList: [paper(1)], newManuDismissedList: [paper(2)] };
   const { items, pages } = await run(t, (url, path, method) => (method === 'POST'

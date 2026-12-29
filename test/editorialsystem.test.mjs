@@ -181,3 +181,22 @@ test('Editorial System 缺字段上报标签，不泄漏属性、标题或稿号
   assert.equal(failure.reason, 'fields');
   assert.doesNotMatch(JSON.stringify(failure), /Private|XX-200|Submitted|href|888/);
 });
+
+test('Editorial System 续登只接受本刊，重读列表确认登录，拒绝密码后停止逐刊尝试', async () => {
+  const ctx = context({ demo: {} }, { [board]: login });
+  ctx.signIn = async opts => {
+    assert.deepEqual([opts.credId, opts.site, opts.url, opts.maxAttempts], [id, 'demo', home, 1]);
+    const signedIn = url => opts.ready({ page: { kind: 'signed-in', url } });
+    assert.equal(signedIn(board.replace('demo', 'other')), false);
+    assert.equal(signedIn(board), true);
+    assert.throws(() => opts.ready({ page: { kind: 'rejected' }, attempts: 1 }), { code: 'auth-rejected' });
+    assert.throws(() => opts.ready({ page: { kind: 'missing-form' } }), { code: 'parse-error' });
+    ctx.request = async () => ({ status: 200, text: dashboard({}), url: board });
+    return opts.check({ tabId: 1 });
+  };
+  assert.deepEqual(await adapter.run(ctx), { items: [] });
+  const rejected = context({ demo: {}, other: {} }, { [board]: login });
+  rejected.signIn = async opts => opts.ready({ page: { kind: 'rejected' }, attempts: 1 });
+  await assert.rejects(adapter.run(rejected), { code: 'auth-rejected' });
+  assert.deepEqual(rejected.calls, [board]);
+});

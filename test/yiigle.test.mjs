@@ -107,6 +107,16 @@ test('中华系列杂志授权跳转、失败、缺字段和漏页均不能当�
     await assert.rejects(run, { code: 'parse-error' });
 });
 
+test('中华系列杂志同一栏的重复页或总数缩水不能当成读全，跨栏仍可同号', async t => {
+  let total;
+  const { run } = mock(t, ({ path, node, page }) => {
+    if (path.endsWith('/status/detail')) return [];
+    if (node !== 2) return list();
+    return page === 1 ? list([row], total, 0, false) : list([total === 2 ? row : { ...row, id: 'b' }], 2, 1);
+  });
+  for (total of [2, 3]) await assert.rejects(run, { code: 'parse-error' });
+});
+
 test('中华系列杂志缺少页面会话时不发送接口请求，不自动连接', async t => {
   const { calls } = mock(t, () => list(), { ids: null });
   assert.equal(await yiigleSignedIn(tab), false);

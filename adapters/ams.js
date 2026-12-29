@@ -1,7 +1,6 @@
 // AMS 没有作者账号。EditFlow 用邮件专属链接，录用后用两项编号查询生产进度。
-import { trackRef } from './elsevier.js';
-import { EDITFLOW, MSTRACK, requireAccess } from '../lib/hosts.js';
-import { getTrackIds } from '../lib/vault.js';
+import { EDITFLOW, MSTRACK } from '../lib/hosts.js';
+import { trackedAdapter, trackRef } from './tracked.js';
 import { parseDate } from '../lib/normalize.js';
 import { formWith } from '../lib/http.js';
 import { parseError, TrackerError } from '../lib/errors.js';
@@ -66,22 +65,14 @@ function cleanFields(data, entry) {
   };
 }
 
-export default {
+export default trackedAdapter({
   id: 'ams',
   label: 'AMS',
-  credIds: [],
   openUrl: MSTRACK,
   errorHints: { 'parse-error': { detail: 'message' } },
-
-  async enabled() {
-    return (await getTrackIds('ams')).length > 0;
-  },
-
-  async run(ctx) {
-    await requireAccess('ams', B('请重新打开 AMS 稿件页，点扩展图标允许访问', 'Reopen your AMS manuscript page and click the extension icon to allow access.'));
-    return checkAms(ctx, await getTrackIds('ams'));
-  },
-};
+  access: B('请重新打开 AMS 稿件页，点扩展图标允许访问', 'Reopen your AMS manuscript page and click the extension icon to allow access.'),
+  run: checkAms,
+});
 
 export async function checkAms(ctx, entries) {
   const items = [];

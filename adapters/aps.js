@@ -1,9 +1,7 @@
-// APS Physical Review 稿件状态查询：公开页面，凭稿件号（LL12345 这种）和前三位作者之一的姓查询，不需要登录。
-// 查询表单和"查不到"的页面已核实（2026-12）；查到时的结果页没有真实样本，解析见 lib/extract.js 的 apsStatus。
+// APS 公开表单用稿件号和前三位作者之一的姓查询。成功结果页尚缺真实样本。
 
-import { getTrackIds } from '../lib/vault.js';
-import { PERMISSION } from '../lib/hosts.js';
-import { needCredential, parseError } from '../lib/errors.js';
+import { trackedAdapter, requestTracked } from './tracked.js';
+import { parseError } from '../lib/errors.js';
 import { parseDate } from '../lib/normalize.js';
 import { B } from '../lib/i18n.js';
 
@@ -66,31 +64,19 @@ export function parseApsEntries(text, bad) {
 
 export const statusUrl = (code, author) => `${FORM.replace(/\/$/, '')}?accode=${encodeURIComponent(code)}&author=${encodeURIComponent(author)}`;
 
-export default {
+export default trackedAdapter({
   id: 'aps',
   label: 'APS Physical Review',
-  credIds: [],
   openUrl: FORM,
-
-  async enabled() {
-    return (await getTrackIds('aps')).length > 0;
-  },
-
-  async run(ctx) {
-    if (!(await chrome.permissions.contains({ origins: [PERMISSION.aps] })))
-      throw needCredential(B('请允许访问 authors.aps.org：在账号页重新添加一次稿件号', 'Allow access to authors.aps.org: add the manuscripts again on the Accounts tab'));
+  access: B('请允许访问 authors.aps.org：在账号页重新添加一次稿件号', 'Allow access to authors.aps.org: add the manuscripts again on the Accounts tab'),
+  async run(ctx, entries) {
     const items = [];
     const warnings = [];
     let unreadable = 0;
-    const entries = await getTrackIds('aps');
     for (const entry of entries) {
       const [code, author] = entry.split('|');
       const url = statusUrl(code, author);
-      const r = await ctx.request(url).catch((e) => {
-        if (e.code === 'blocked' || !ctx.alive()) throw e;
-        warnings.push(e.message);
-        return null;
-      });
+      const r = await requestTracked(ctx, warnings, url);
       if (!r) continue;
       const p = await ctx.extract('apsStatus', r.text, r.url);
       if (!p.found) {
@@ -119,4 +105,4 @@ export default {
     if (!items.length && unreadable) throw parseError(B('APS 返回的结果页格式没有认出来，请在设置页「反馈问题」告诉我们', 'The APS result page format was not recognised; please report it under Settings > Report a problem'));
     return { items, checked: items.length > 0, warnings };
   },
-};
+});
