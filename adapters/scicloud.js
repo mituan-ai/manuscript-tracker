@@ -51,7 +51,8 @@ async function query(ctx, code, venue, retry = true) {
       if (page.kind !== 'list') throw invalid();
       const before = rows.size;
       for (const row of page.rows) rows.set(row.manuscriptId, row);
-      if (rows.size === before) break;
+      // 整页草稿没有新稿号。仅在表单确认是请求的这一页时，把草稿计入翻页进度。
+      if (rows.size === before && !(page.drafts && page.fields.some(([k, v]) => k === 'pageNo' && +v === n))) break;
       drafts += page.drafts;
       form = formWith(page.fields, { pageNo: n + 1 });
     }

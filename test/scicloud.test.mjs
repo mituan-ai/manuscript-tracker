@@ -125,6 +125,16 @@ test('SciCloud 沿用表单翻页，读够菜单计数或本页无新稿号时�
   assert.deepEqual((await run(overlap)).items.map((it) => it.title), ['合成标题 1', '合成标题 2']);
 });
 
+test('SciCloud 首页全是草稿但翻页表单还有下一页时，继续读取正式稿', async t => {
+  const many = menu(folder('submitted', '已提交的稿件', 11));
+  const first = list(row(1).replace('Demo-2026-0001', '草稿').repeat(10))
+    .replace('</select>', '<option value="2">11-11</option></select>');
+  const ctx = context(t, [many, first, list(row(11, '外审中'), 2)]);
+  const { items } = await run(ctx);
+  assert.deepEqual(items.map(it => it.manuscriptId), ['Demo-2026-0011']);
+  assert.equal(ctx.calls[2][1].body.get('pageNo'), '2');
+});
+
 test('SciCloud 过期跳 HTTP 或不透明跳转时逐刊续登，共用账号，重读菜单确认', async (t) => {
   const ctx = context(t, [expired, form, response(auth, 0), submitted, list(row(1, '编辑初筛')),
     redirect, form.replace('/Demo/', '/TB/'), response(origin + '/TB/author/newSubmission?roleId=test', 200),
