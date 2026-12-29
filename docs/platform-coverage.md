@@ -17,7 +17,7 @@
 | IFAC PaperPlaza | Automatica、IFAC 世界大会等 | 填一次账号 | ✅ |
 | IEEE EDS / IES Conferences Community | EDTM 等会议（confcomm.ieee-eds.org、confcomm.ieee-ies.org） | 登录后点扩展图标连接，或填写账号并自动续登 | 🔶 EDS 真实账号核实登录、空列表、过期 403 和自动续登。IES 仅核实未登录 403，续登仅离线验证。两站非空列表均仅离线验证（#88） |
 | TCCT 会议系统 | CCDC、CCC | 填一次账号 | ✅ |
-| EDAS（测试中） | IEEE ISIT 等会议 | 在 [edas.info](https://edas.info/) 登录后点扩展图标，选「追踪这些稿件」。每次登录都要人机验证，不记账号、不自动续登 | 🔶 真实稿件列表样本只有空列表。按表头推断非空稿件表，字段和状态仅用合成样本离线验证。读取全部稿件（含已结束的会议），截止日期不算投稿日期（#242） |
+| EDAS（测试中） | IEEE ISIT 等会议 | 在 [edas.info](https://edas.info/) 登录后点扩展图标连接。每次登录都要人机验证，不记账号、不自动续登 | 🔶 真实稿件列表样本只有空列表。按表头推断非空稿件表，字段和状态仅用合成样本离线验证。读取全部稿件（含已结束的会议），截止日期不算投稿日期（#242） |
 | HotCRP（测试中） | hotcrp.com 各会议及自建站 | 在会议网站点扩展图标 →「追踪这些稿件」。本地账号可按会议填写并续登，联合登录请在网页登录后再点图标 | 🔶 适配器仅离线验证。依据 3.5 测试站首页、稿件页、草稿、匿名 401 和登录表单样本，正式稿状态、日期按源码 paperexport.php 推断。未验证真实续登及自建站 |
 | OpenReview | ICLR、NeurIPS、ICML、TMLR | 在 openreview.net 点扩展图标连接 | 🔶 真实账号仅核实登录和空列表；字段依据 [API v2 定义](https://api2.openreview.net/docs/api.yml) |
 | Elsevier 新版投稿 | Food Chemistry 等使用 `submit.editorialmanager.com` 的期刊 | 登录后打开 Submissions 自动连接，跨刊查询 | 🔶 草稿和接口已核实，续登 Edge 实测；正式稿字段仅离线 |

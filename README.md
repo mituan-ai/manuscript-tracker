@@ -59,7 +59,7 @@ Sage、Oxford、Cambridge、The BMJ、SciELO 和 Duke UP 仅支持使用 Scholar
 | IOP、APS | 填稿件号，APS 还需前三位作者之一的姓 |
 | IEICE | 填写「Receipt of Manuscript」邮件里的稿件号和密码 |
 | cmsworkshops | 填会议代码（如 ICASSP2027）或 Paper Status 网址、稿件号和确认邮件里的查询密码。也可在结果页点扩展图标，只填查询密码 |
-| EDAS（测试中） | 在 edas.info 登录后点扩展图标，选「追踪这些稿件」。每次登录都要人机验证，扩展不保存账号、不自动续登 |
+| EDAS（测试中） | 在 edas.info 登录后点扩展图标连接。每次登录都要人机验证，扩展不保存账号、不自动续登 |
 | Elsevier 追踪链接、AMS | 打开投稿邮件中的链接，点扩展图标。AMS 录用后也可填写 AMS ID 和 Article ID |
 | Ivyspring | 登录各刊网站，在稿件状态页点扩展图标 |
 | 玛格泰克 | 新版打开工作桌面或作者文件夹，经典版打开作者首页。点扩展图标，允许后台更新以读取各文件夹 |
