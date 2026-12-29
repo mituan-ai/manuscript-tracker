@@ -10,7 +10,7 @@ import { formWith, assertCredentialOrigin, sleep, throwIfDown } from '../lib/htt
 import { openWorker, navigateWorker, waitWorker, closeWorker, fetchViaTab, isWorkerTab } from '../lib/worker.js';
 import { parseDate, fillDuplicateFields, manualEndOf } from '../lib/normalize.js';
 import { saveReviews } from '../lib/store.js';
-import { s1ItemKey, s1SiteKey, s1Sites, s1Url, s1Ungranted } from '../lib/hosts.js';
+import { s1ItemKey, s1SiteKey, s1Sites, s1Url, s1Pattern, s1Ungranted } from '../lib/hosts.js';
 
 const ORIGIN = 'https://mc.manuscriptcentral.com';
 const LOGIN_PAGES = new Set(['LOGIN', 'SAGE_LOGIN']);
@@ -407,9 +407,9 @@ export default {
       if (batch.length) {
         // 已查完且同服的期刊也一起续登，为下一轮保存有效令牌。
         ctx.log(B(`会话已失效，自动登录：${batch.map((b) => b.site).join('、')}`, `Signing in again: ${batch.map((b) => b.site).join(', ')}`));
-        const serverOf = (site) => (site.includes('/') ? site.split('/')[0] : 'mc');
-        const servers = new Set(batch.map((b) => serverOf(b.site)));
-        for (const site of [...done].filter((x) => servers.has(serverOf(x)))) {
+        const servers = new Set(batch.map(b => s1Pattern(b.site)));
+        for (const site of done) {
+          if (!servers.has(s1Pattern(site))) continue;
           const cred = await credFor(ctx, site).catch(() => null);
           if (cred) batch.push({ site, cred });
         }

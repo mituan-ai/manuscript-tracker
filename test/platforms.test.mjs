@@ -170,6 +170,22 @@ test('会话站点按连接开关和刊代码启用，权限不足时不发请�
   }
 });
 
+test('会话站点按登记的主机识别入口，不把错误端口、HTTP 或相似域名认成同一站点', () => {
+  for (const [id, host] of Object.entries({
+    edas: 'edas.info', scholastica: 'app.scholasticahq.com', eds: 'confcomm.ieee-eds.org', ies: 'confcomm.ieee-ies.org',
+    frontiers: 'review.frontiersin.org', ssph: 'myfrontiers.ssph-journal.org', emsubmit: 'submit.editorialmanager.com',
+    oae: 'www.oaecenter.com', spie: 'authorhub.spie.org', easychair: 'easychair.org', peerj: 'peerj.com',
+    optica: 'prism.optica.org', dove: 'www.dovepress.com', jci: 'www.the-jci.org', ijs: 'ijs.tspsubmission.com',
+    inderscience: 'indersciencesubmissions.com', science: 'cts.sciencemag.org', nestor: 'nestor.aanda.org',
+    acs: 'publish.acs.org', openreview: 'openreview.net', tandf: 'rp.tandfonline.com',
+  })) {
+    assert.equal(sessionSiteOf('https://' + host + '/'), id, host);
+    for (const url of ['http://' + host + '/', 'https://' + host + ':444/', 'https://' + host + '.invalid/'])
+      assert.equal(sessionSiteOf(url), null, url);
+  }
+  assert.equal(sessionSiteOf('not a url'), null);
+});
+
 test('MDPI：列表接口的一条 → 稿件（虚构数据）', () => {
   const it = mdpiItem({ ms_id: 'sensors-1234567', title: 'A Synthetic Paper', journal: 'Sensors', submission_date: '2026-10-02 08:15:00', status: 'Under review', view_url: 'https://susy.mdpi.com/user/manuscripts/review_info/abc' });
   assert.equal(it.key, 'mdpi:sensors-1234567');
