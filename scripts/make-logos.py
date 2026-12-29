@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""把出版社 Logo 的原始 SVG 整理成官网用的 site/img/publishers/<名字>.svg（五家主要出版社另存一份到 ui/publishers/，扩展用）。
+"""整理官网的出版社 SVG，并将 MAIN 中的 5 份同步到扩展。
 
 来源：Wikimedia Commons 和英文维基百科的文件页（各 Logo 的商标归各出版社所有，官网只用来说明支持哪些出版社的期刊）。
 整理内容：
@@ -17,7 +17,7 @@ from xml.dom import minidom
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 OUT = os.path.join(ROOT, 'site', 'img', 'publishers')
-EXT = os.path.join(ROOT, 'ui', 'publishers')  # 扩展账号页、欢迎页用的五家主要出版社
+EXT = os.path.join(ROOT, 'ui', 'publishers')  # 欢迎页从 lib/view.js 的 FAMILIES 取 12 家，此脚本只同步其中 5 家
 MAIN = {'ieee', 'elsevier', 'springer-nature', 'wiley', 'mdpi'}
 
 # 输出名 → (原始文件名, 新 viewBox 或 None)

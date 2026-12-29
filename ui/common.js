@@ -328,8 +328,7 @@ export const BRAND = {
   github: 'https://github.com/mituan-ai/manuscript-tracker',
 };
 
-/** 连接过任何一个平台：填过账号、追踪链接或稿件号，连了 MDPI、Wiley、AIP 或 Springer Nature，或添加过网站。弹窗和稿件页据此决定显示首次引导还是「还没有查到稿件」。 */
-// 查成功过的平台也算（只靠浏览器登录的 IEEE、TCCT，只有会话令牌的 ScholarOne 期刊）
+/** 有账号、追踪链接、稿件号、平台会话、已添加的网站或成功查询记录，就不再显示首次引导。 */
 export const hasConnection = (s) =>
   !!(Object.values(s.platforms || {}).some((p) => p.lastOkAt) || Object.keys(s.creds.creds).length || s.creds.elsevierCount || Object.values(s.creds.trackCounts || {}).some(Boolean) || Object.values(s.sessions || {}).some(Boolean) || s.web.length);
 

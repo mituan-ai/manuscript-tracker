@@ -12,7 +12,7 @@ export const SLOT = Object.fromEntries([
   { cred: 'tcct', adapter: 'tcct', label: L('TCCT 账号', 'TCCT account'), user: 'PIN' },
 ].map((s) => [s.cred, s]));
 
-/** 凭编号查询、不用登录的平台：Elsevier 追踪链接、IOP 稿件号、APS 稿件号加作者姓。「添加」追加；「管理」把已保存的放进文本框，改完整体保存。 */
+// 按链接或编号查询 Elsevier、AMS、IOP、APS、IEICE 和 cmsworkshops。后两者添加时还需查询密码。
 const manuscriptCount = (n) => L(`已添加 <b>${n}</b> 篇稿件`, `<b>${n}</b> manuscript${n === 1 ? '' : 's'} added`);
 const manuscriptUnit = (n) => L(`${n} 篇稿件`, `${n} manuscript${n === 1 ? '' : 's'}`);
 export const ID_SLOTS = {

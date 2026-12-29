@@ -538,8 +538,7 @@ function webHtml(w) {
     ${credFormHtml(id, w.emIdentity ? SESSION_CRED.emsubmit : L('用户名', 'Username'), L('保存', 'Save'))}</div>`;
 }
 
-/** 申请访问权限：必须在点击或提交的同一时刻发起（之前不能有 await）。已允许时浏览器不会再问。 */
-// 清单里的网站安装时已经允许；只有你在浏览器里限制了网站访问时才需要再申请。先查一下，避免确认框停留太久后申请失败（申请必须紧跟点击）
+// 在点击或提交时先查已有权限。仅缺权限时才调用需要用户手势的 request，避免确认删除后重复申请。
 const askAccess = async (origins) => !origins.length || (await chrome.permissions.contains({ origins })) || chrome.permissions.request({ origins }).catch(() => false);
 
 /** 网站、ScholarOne 期刊改出版社：这一行会移到那张卡里。 */

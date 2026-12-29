@@ -1,7 +1,5 @@
 #!/usr/bin/env bash
-# 把官网发布到服务器（默认 dmit:/var/www/manuscript-tracker）。先上传到 .new 目录，再整体替换，不保留旧版本（需要回滚时用 git 里的旧版本重新发布）。
-# 首次部署前要先配好域名、证书和 nginx，见 deploy/README.md。
-# 用法：npm run deploy:site                      SITE_HOST / SITE_DIR 可用环境变量覆盖
+# npm run deploy:site 构建并发布官网，详见 deploy/README.md。
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 HOST="${SITE_HOST:-dmit}"

@@ -1,8 +1,5 @@
 #!/usr/bin/env bash
-# 把扩展打包成上传到 Edge 加载项和 Chrome 应用商店的 dist/manuscript-tracker-<版本>.zip。
-# 商店不接受 manifest.json 里的 "key"（各商店自己分配扩展 ID），所以打包时去掉它。
-# 仓库里保留 "key"，只是为了开发时 npm run deploy 加载的扩展 ID 固定（dohmncmimffpejlgnfellofohdnngppm）。
-# 用法：bash scripts/package.sh      输出 zip 的路径
+# npm run package 生成商店 ZIP 包，详见 deploy/README.md。
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 VERSION="$(node -p "require('$ROOT/manifest.json').version")"

@@ -25,7 +25,7 @@ import { journalXClassic } from './journalx-classic.mjs';
 import { verification, journalPopup } from './verification.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
-// 与 browser.sh 一样，优先使用当前版本，缺失时可复用已安装的 Chrome for Testing。
+// 优先用 CHROME_BIN 或 Playwright 对应版本，缺失时再查缓存。
 function browserPath() {
   const preferred = process.env.CHROME_BIN || chromium.executablePath();
   if (process.env.CHROME_BIN || existsSync(preferred)) return preferred;
@@ -37,7 +37,7 @@ function browserPath() {
   }
   throw new Error('请安装 Chrome for Testing 或设置 CHROME_BIN');
 }
-// 在一次性副本里预授 ACS、Frontiers、EasyChair、Inderscience、Editorial System、Dove、PeerJ、Science 和 CONNECT 权限，让浏览器实际注入登录脚本、分发带网址的标签页事件。
+// 只给一次性副本预授下列站点（含 SPIE、AME 和知网）的权限，用于注入登录脚本和接收带网址的标签页事件。
 const extension = mkdtempSync(join(tmpdir(), 'tracker-offline-'));
 let ctx;
 try {
@@ -3130,7 +3130,7 @@ try {
   const star = home.locator('.nav .links ' + projectLink);
   assert.equal(await star.innerText(), 'Star');
   assert.equal(await star.locator('svg[aria-hidden=true]').count(), 1);
-  // 19 张出版社卡加 1 张「中文期刊」卡，4 列、2 列都正好排满；知网和 SciCloud 标测试中，玛格泰克不标
+  // 19 张平台卡加 1 张中文期刊卡。知网和 SciCloud 整个平台标测试中，玛格泰克只标电工技术学报。
   assert.equal(await home.locator('.pubs .pub:not(.pub--zh)').count(), 19);
   const zh = home.locator('.pubs .pub--zh');
   assert.equal(await zh.count(), 1);
