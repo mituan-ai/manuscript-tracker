@@ -241,6 +241,24 @@ test('EasyChair 登录页、401 和同网址登录表单仅尝试续登一次，
   }
 });
 
+test('EasyChair 续登标签页请求 25 秒无响应时报告读取超时，后台被拦截时提示验证', async t => {
+  const ctx = context({ [home]: { url: login } });
+  const read = ctx.request;
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  chrome.tabs = { sendMessage: () => new Promise(() => {}) };
+  t.after(() => { delete chrome.tabs; });
+  ctx.request = async target => {
+    if (typeof target !== 'function') return read(target);
+    const pending = target();
+    t.mock.timers.tick(25000);
+    return pending;
+  };
+  ctx.signIn = ({ check }) => check({ tabId: 7 });
+  await assert.rejects(easychair.run(ctx), { code: 'parse-error', message: /读取 EasyChair 页面超时/ });
+  ctx.request = async () => { throw { code: 'blocked' }; };
+  await assert.rejects(easychair.run(ctx), { code: 'need-human', message: /人机验证/ });
+});
+
 test('EasyChair 会议入口直接跳到作者总览，按 View 读取两篇，忽略上传链接', async () => {
   const html = `<table class="header"><tr><td class="rolecell">DEMO 2030 (author)</td></tr></table>
     <div id="content"><div class="subcontent"><div class="ct_tbl"><table class="ct_table">

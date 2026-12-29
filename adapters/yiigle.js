@@ -1,5 +1,6 @@
 // 中华医学会杂志社作者中心。ids 只留在作者页，跨刊列表按页补全状态名。
-import { YIIGLE, yiigleJournal, requireAccess, SESSION_SITES, SITE_PERMISSION } from '../lib/hosts.js';
+import { sessionAdapter } from './session.js';
+import { YIIGLE, yiigleJournal, SESSION_SITES, SITE_PERMISSION } from '../lib/hosts.js';
 import { readDashboardTab } from '../lib/worker.js';
 import { needHuman, parseError } from '../lib/errors.js';
 import { parseDate } from '../lib/normalize.js';
@@ -58,16 +59,21 @@ async function readPage(journal, probe) {
   const failed = { kind: 'failed' };
   try {
     for (const node of probe ? [2] : [0, 2, 3, 4, 5]) {
-      let count = 0;
+      const seen = new Set();
+      let count = 0, total;
       for (let page = 1; ; page++) {
         const data = await api('list/new?nodeType=' + node + '&title=&page=' + page + '&size=20');
         if (!Array.isArray(data?.content) || !Number.isSafeInteger(data.totalElements) ||
             data.number !== page - 1 || typeof data.last !== 'boolean') return failed;
+        total ??= data.totalElements;
         count += data.content.length;
-        if (count > data.totalElements || data.last !== (count === data.totalElements) || (!data.last && !data.content.length)) return failed;
+        if (total !== data.totalElements || count > total || data.last !== (count === total) || (!data.last && !data.content.length)) return failed;
         if (probe) return { kind: 'list' };
         if (node !== 0) {
-          if (data.content.some(r => !r?.id || !['string', 'number'].includes(typeof r.id))) return failed;
+          for (const r of data.content) {
+            if (!r?.id || !['string', 'number'].includes(typeof r.id) || seen.has(String(r.id))) return failed;
+            seen.add(String(r.id));
+          }
           await addStatus(data.content);
           for (const { id, articleNo, submittedJournalName, titleCn, titleEn, editorStatusName, statusName, submittedTime, modifyTime } of data.content)
             rows.push({ node, id, articleNo, submittedJournalName, titleCn, titleEn, status: editorStatusName || statusName, submittedTime, modifyTime });
@@ -111,13 +117,10 @@ function submissions(page, journal) {
   return { items: [...items.values()] };
 }
 
-export default {
+export default sessionAdapter({
   id: 'yiigle', label: '中华系列杂志', openUrlFor: st => home(st.journal),
-  async enabled(ctx) {
-    return !!(await ctx.getState()).connected;
-  },
+  access: B('请允许访问中华医学会杂志社作者中心', 'Allow access to the CMA author center'),
   async run(ctx) {
-    await requireAccess('yiigle', B('请允许访问中华医学会杂志社作者中心', 'Allow access to the CMA author center'));
     const { journal } = await ctx.getState();
     if (!journal) throw expired();
     const pages = SESSION_SITES.yiigle.pages;
@@ -142,4 +145,4 @@ export default {
     if (!result) throw expired();
     return result;
   },
-};
+});

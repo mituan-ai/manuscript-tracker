@@ -1,7 +1,8 @@
-import { SCICLOUD, sciJournalCode, requireAccess } from '../lib/hosts.js';
+import { queryJournals, sessionAdapter } from './session.js';
+import { SCICLOUD, sciJournalCode } from '../lib/hosts.js';
 import { assertCredentialOrigin, formWith } from '../lib/http.js';
 import { needHuman, parseError } from '../lib/errors.js';
-import { B, prefixB } from '../lib/i18n.js';
+import { B } from '../lib/i18n.js';
 
 const id = 'scicloud';
 const journals = (state) => Object.keys(state.sites || {}).filter(sciJournalCode);
@@ -51,7 +52,8 @@ async function query(ctx, code, venue, retry = true) {
       if (page.kind !== 'list') throw invalid();
       const before = rows.size;
       for (const row of page.rows) rows.set(row.manuscriptId, row);
-      if (rows.size === before) break;
+      // 整页草稿没有新稿号。仅在表单确认是请求的这一页时，把草稿计入翻页进度。
+      if (rows.size === before && !(page.drafts && page.fields.some(([k, v]) => k === 'pageNo' && +v === n))) break;
       drafts += page.drafts;
       form = formWith(page.fields, { pageNo: n + 1 });
     }
@@ -62,8 +64,8 @@ async function query(ctx, code, venue, retry = true) {
   return items;
 }
 
-export default {
-  id, label: 'SciCloud', credIds: [id],
+export default sessionAdapter({
+  id, credIds: [id],
   async journalName(ctx, code) {
     try {
       const res = await ctx.request(directory, { redirect: 'manual' });
@@ -77,29 +79,9 @@ export default {
     if (pending) return home(pending) + '/login/index';
     return codes.length ? home(codes[0]) + '/author/newSubmission' : directory;
   },
-  async enabled(ctx) {
-    const state = await ctx.getState();
-    return !!state.connected && journals(state).length > 0;
+  run(ctx) {
+    return queryJournals(ctx, id, async (code, site) => ({
+      site, items: await query(ctx, code, site.journal || code),
+    }));
   },
-  async run(ctx) {
-    await requireAccess(id, B('请允许访问 SciCloud', 'Allow access to SciCloud'));
-    const items = [], checked = {}, warnings = [], pending = [];
-    let failure;
-    const state = await ctx.getState();
-    for (const code of journals(state)) {
-      try {
-        items.push(...await query(ctx, code, state.sites[code].journal || code));
-        checked[code] = { ...state.sites[code], okAt: Date.now() };
-      } catch (e) {
-        if (!['need-human', 'parse-error'].includes(e.code)) throw e;
-        e.message = prefixB(code, e.message);
-        warnings.push(e.message);
-        if (e.code === 'need-human') pending.push(code);
-        if (!failure || e.code === 'need-human') failure = e;
-      }
-    }
-    await ctx.updateState((cur) => ({ ...cur, sites: { ...cur.sites, ...checked }, expired: pending }));
-    if (failure && !Object.keys(checked).length) throw failure;
-    return failure ? { items, warnings } : { items };
-  },
-};
+});

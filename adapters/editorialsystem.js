@@ -1,8 +1,9 @@
 // Editorial System 账号跨刊通用，每本期刊的作者看板、稿号和稿件链接各自独立。
-import { EDITORIAL_SYSTEM, esHome, esJournalCode, esJournal, requireAccess } from '../lib/hosts.js';
-import { authRejected, needHuman, parseError } from '../lib/errors.js';
+import { onBlocked, readWithLoginTab, sessionAdapter } from './session.js';
+import { EDITORIAL_SYSTEM, esHome, esJournalCode, esJournal } from '../lib/hosts.js';
+import { needHuman, parseError } from '../lib/errors.js';
 import { throwIfDown } from '../lib/http.js';
-import { fetchViaTab, SIGN_IN_FAILED } from '../lib/worker.js';
+import { fetchViaTab } from '../lib/worker.js';
 import { B } from '../lib/i18n.js';
 
 const id = 'editorialsystem';
@@ -11,10 +12,7 @@ const journals = (state) => Object.keys(state.sites || {}).filter(esJournalCode)
 const verify = () => needHuman(B('请在 Editorial System 完成人机验证', 'Complete verification on Editorial System'));
 
 async function read(ctx, url, tabId) {
-  const response = await ctx.request(tabId ? () => fetchViaTab(tabId, url) : url, { allowDown: true }).catch((e) => {
-    if (e.code === 'blocked') throw verify();
-    throw e;
-  });
+  const response = await ctx.request(tabId ? () => fetchViaTab(tabId, url) : url, { allowDown: true }).catch(onBlocked(verify));
   const { text, status } = response;
   if (status === 401) return null;
   throwIfDown(response, label);
@@ -61,40 +59,18 @@ async function submissions(ctx, code, tabId) {
   return items;
 }
 
-async function query(ctx, code) {
-  const result = await submissions(ctx, code) || await ctx.signIn({
-    credId: id, site: code, label, url: esHome(code), maxAttempts: 1,
-    ready(w) {
-      if (w.page?.kind === 'rejected' && w.attempts) throw authRejected();
-      if (['missing-form', 'rejected'].includes(w.page?.kind))
-        throw parseError(B('未认出 Editorial System 登录表单', 'Unrecognised Editorial System sign-in form'));
-      return w.page?.kind === 'signed-in' && esJournal(w.page.url) === code;
-    },
-    async check(w) {
-      try {
-        return await submissions(ctx, code, w.tabId) || SIGN_IN_FAILED;
-      } catch (e) {
-        if (e.code === 'need-human') e.keep = true;
-        throw e;
-      }
-    },
-  });
-  if (!result) throw needHuman(B('请登录一次 Editorial System', 'Sign in to Editorial System once'));
-  return result;
+function query(ctx, code) {
+  return readWithLoginTab(ctx, { credId: id, site: code, url: esHome(code) },
+    tabId => submissions(ctx, code, tabId));
 }
 
-export default {
-  id, label, credIds: [id],
+export default sessionAdapter({
+  id, credIds: [id],
   openUrlFor(state) {
     const code = journals(state)[0];
     return code ? esHome(code) : EDITORIAL_SYSTEM + '/';
   },
-  async enabled(ctx) {
-    const state = await ctx.getState();
-    return !!state.connected && journals(state).length > 0;
-  },
   async run(ctx) {
-    await requireAccess(id, B('请允许访问 Editorial System', 'Allow access to Editorial System'));
     const state = await ctx.getState();
     const items = [], warnings = [];
     const ok = [];
@@ -118,4 +94,4 @@ export default {
     });
     return failure ? { items, warnings } : { items };
   },
-};
+});

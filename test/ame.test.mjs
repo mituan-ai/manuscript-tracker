@@ -118,6 +118,18 @@ test('AME 两栏明确为空或只有草稿才报零，缺列、残行、陌生�
     await assert.rejects(ame.run(context(t, [list(), page])), { code: 'parse-error' });
 });
 
+test('AME 共用 OJS 2 分页，核对草稿在内的总数并保留本刊的稿号年份', async (t) => {
+  const first = list(draft + '<tr><td>1 - 1 of 2 Items</td><td><a href="?submissionsPage=2">2</a></td></tr>');
+  const last = list(paper + '<tr><td>2 - 2 of 2 Items</td><td><a href="?submissionsPage=1">1</a></td></tr>');
+  const ctx = context(t, [first, last, list(empty, true)]);
+  const { items } = await ame.run(ctx);
+  assert.deepEqual(ctx.urls, [author, author + '?submissionsPage=2', archive]);
+  assert.equal(items.length, 1);
+  assert.equal(items[0].submittedAt, +new Date(2026, 11, 11));
+  assert.equal(items[0].url, ctx.urls[1]);
+  await assert.rejects(ame.run(context(t, [first, first])), { code: 'parse-error' });
+});
+
 // 续登用真实的 signInTab，只模拟浏览器导航和网络。
 function navigate(t, ctx, tabs, cred) {
   const events = [];

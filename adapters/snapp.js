@@ -1,14 +1,10 @@
-// Springer Nature Snapp（BMC、Nature 系列、Scientific Reports 和迁过去的 Springer 期刊）。
-// 2026-12 用真实账号核实：「Your submissions」列表页 /your-submissions 由服务器渲染（只靠 Cookie），没登录时跳到
-// idp-personal-authenticator.springernature.com 的登录页（先填邮箱，下一页填密码）；没有稿件时列表里是「No records found」；
-// 草稿不在列表里，也没有详情页。登录状态在会话 Cookie（idp_session）里：后台的请求续不上，真实页面里统一登录还记得你时
-// 会自动续上，所以过期时用 signInTab 在后台标签页打开列表页，停在登录页时用保存的账号填表。
-// 稿件详情页 /submission-details/<uuid> 的结构来自用户截图和第三方扩展，列表页有稿件时的样子还没见过：
-// 所以列表页既不是「No records found」、又找不到详情页链接时报「可能改版了」，不当成 0 篇。
-// 只读：只打开列表页和稿件详情页。
+// Snapp 和 Springer Nature 统一后台共用登录，串行查询，避免续登时互相干扰。
+// Snapp 的非空列表缺少实样，只有明确的空列表提示才能确认零篇。
 
+import { trackRef } from './tracked.js';
+import { sessionAdapter } from './session.js';
 import { sleep, signedOutOrThrow } from '../lib/http.js';
-import { requireAccess, SESSION_SITES } from '../lib/hosts.js';
+import { SESSION_SITES } from '../lib/hosts.js';
 import { TrackerError, needCredential, needHuman, parseError } from '../lib/errors.js';
 import { parseDate, stageOf, STAGES } from '../lib/normalize.js';
 import { B, mapB } from '../lib/i18n.js';
@@ -39,19 +35,14 @@ function snappItem(d) {
 const accountHint = { title: 'message', level: 'action' };
 const expired = () => needHuman(B('请登录一次 Springer Nature', 'Sign in to Springer Nature once'));
 
-export default {
+export default sessionAdapter({
   id: 'snapp',
   label: 'Springer Nature Snapp',
   credIds: ['snapp'],
   openUrl: LIST,
   errorHints: { 'need-credential': accountHint },
-
-  async enabled(ctx) {
-    return !!(await ctx.getState()).connected;
-  },
-
+  access: B('请允许访问 springernature.com', 'Allow access to springernature.com'),
   async run(ctx) {
-    await requireAccess('snapp', B('请允许访问 springernature.com', 'Allow access to springernature.com'));
     const open = async (url) => {
       const r = await ctx.request(url).catch((e) => signedOutOrThrow(e, url));
       if (!r) throw expired();
@@ -64,7 +55,7 @@ export default {
     };
     return readSubmissions(ctx, open);
   },
-};
+});
 
 // 串行读取，续登期间不发后台请求。两个列表共用账号，每轮最多打开一个标签页。
 async function readSubmissions(ctx, open) {
@@ -130,6 +121,7 @@ async function snappDetails(ctx, list, open, warnings) {
     try {
       const p = await open(d.url);
       if (!p.detail) throw parseError(B('稿件详情页里没有找到状态，可能改版了', 'No status on the manuscript page; the site may have changed'));
+      if (p.detail.id !== d.id) throw parseError(B('详情页与列表中的稿件不一致', 'The details page belongs to another submission'));
       items.push(snappItem(p.detail));
     } catch (e) {
       if (e.code === 'need-human' || e.code === 'blocked') throw e; // 整个网站的问题，后面的也查不了
@@ -177,8 +169,7 @@ async function dashboardItems(ctx, page, warnings) {
     const index = seen.get(target) || 0;
     seen.set(target, index + 1);
     const key = index ? JSON.stringify([target, index]) : target;
-    const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(key));
-    const id = Array.from(new Uint8Array(hash), (n) => n.toString(16).padStart(2, '0')).join('');
+    const id = await trackRef(key);
     return { platform: 'snapp', key: 'snapp:link:' + id, site: card.site, venue: card.venue, title: card.title,
       manuscriptId: '', status: card.status, updatedAt: parseDate(card.updated), url: DASHBOARD };
   }));

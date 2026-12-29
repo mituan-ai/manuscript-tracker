@@ -1,5 +1,7 @@
 // Submit your manuscript 的看板先核验本刊会话，再从同一份列表中分出本刊和其他期刊。
-import { EM_CORE, EM_SUBMIT, EM_ID, emJournal, emJournalCode, SESSION_SITES, requireAccess } from '../lib/hosts.js';
+import { textField as text } from './pages.js';
+import { sessionAdapter } from './session.js';
+import { EM_CORE, EM_SUBMIT, EM_ID, emJournal, emJournalCode, SESSION_SITES } from '../lib/hosts.js';
 import { SIGN_IN_FAILED } from '../lib/worker.js';
 import { needHuman } from '../lib/errors.js';
 import { parseDate, resolveItems } from '../lib/normalize.js';
@@ -9,7 +11,6 @@ import { B } from '../lib/i18n.js';
 const API = EM_CORE + '/core/v1/user/';
 const dashboard = ({ journal }) => EM_SUBMIT + '/' + (emJournalCode(journal) || 'FOODCHEM') + '/submissions';
 const headers = { Accept: 'application/json' };
-const text = (s) => typeof s === 'string' ? s.trim() : '';
 const date = (v) => typeof v === 'number' || typeof v === 'string' ? parseDate(v) : null;
 const value = (v) => text(v) || text(v?.text) || text(v?.value);
 
@@ -129,16 +130,13 @@ async function read(ctx) {
     `${n} active submission${n === 1 ? ' was' : 's were'} not returned. Previous records kept. Check your submission account.`)] };
 }
 
-export default {
+export default sessionAdapter({
   id: 'emsubmit',
   label: B('Elsevier 新版投稿', 'Elsevier Submit your manuscript'),
   credIds: ['emsubmit'],
   openUrlFor: dashboard,
-  async enabled(ctx) {
-    return !!(await ctx.getState()).connected;
-  },
+  access: B('请允许访问 Elsevier 新版投稿和登录网站', 'Allow access to the Elsevier submission and sign-in sites'),
   async run(ctx) {
-    await requireAccess('emsubmit', B('请允许访问 Elsevier 新版投稿和登录网站', 'Allow access to the Elsevier submission and sign-in sites'));
     const result = await read(ctx);
     if (result) return result;
 
@@ -168,4 +166,4 @@ export default {
     if (!page) throw needHuman(B('请登录 Elsevier 新版投稿服务', 'Sign in to Elsevier Submit your manuscript'));
     return page;
   },
-};
+});

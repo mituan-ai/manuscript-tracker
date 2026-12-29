@@ -1,4 +1,4 @@
-// MDPI 没登录时：稿件页经 /user/login 跳到 auth.mdpi.com，扩展没有那个网站的权限，fetch 直接失败（2026-12 在真实扩展里复现）。
+// 用户限制 auth.mdpi.com 的访问权限时，稿件页跳到登录站可能导致 fetch 失败。
 // 只有这种失败、而且稿件页确实返回跳转时才算没登录；超时、人机验证、网络抖动都原样报错。
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -138,6 +138,35 @@ function site(coPage) {
   };
 }
 const runCtx = { request, log: () => {}, extract: async (name, html, url) => EXTRACTORS[name](parseHTML(html).document, url) };
+
+test('MDPI 令牌和稿件接口的坏响应分别提示，401 仍提示重新登录', async () => {
+  site(assert.fail);
+  const normal = globalThis.fetch;
+  for (const [path, status, code, message] of [
+    ['get_api_jwt', 200, 'parse-error', /没有返回接口令牌/],
+    ['get_api_jwt', 401, 'need-human', /登录一次 MDPI/],
+    ['under_processing', 200, 'parse-error', /列表格式不对/],
+    ['under_processing', 401, 'need-human', /登录一次 MDPI/],
+  ]) {
+    globalThis.fetch = async url => url.includes(path) ? page(url, status, '<html>') : normal(url);
+    await assert.rejects(mdpi.run(runCtx), { code, message });
+  }
+});
+
+test('MDPI 主列表按实际稿件数翻页，接口少给、重复或漏掉稿号不算读全', async t => {
+  t.mock.method(globalThis, 'setTimeout', fn => setImmediate(fn));
+  let tail;
+  const first = { ms_id: 'jcm-1000001', title: 'First', status: 'Under review' };
+  const second = { ...first, ms_id: 'jcm-1000002', title: 'Second' };
+  site(url => page(url, 200, '<div id="maincol">There are no co-authored manuscripts.</div>'));
+  const other = globalThis.fetch;
+  globalThis.fetch = async url => url.includes('under_processing')
+    ? json(url, { success: true, data: { count: '2', results: url.includes('current_page=1&') ? [first] : tail } })
+    : other(url);
+  tail = [second];
+  assert.deepEqual((await mdpi.run(runCtx)).items.map(it => it.title), ['First', 'Second']);
+  for (tail of [[], [first], [{}]]) await assert.rejects(mdpi.run(runCtx), { code: 'parse-error' });
+});
 
 test('MDPI 查询：共同作者页被拦截 → 自己的稿件照常，中英文提示都完整', async () => {
   site((url) => page(url, 403, 'Access Denied'));

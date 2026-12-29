@@ -28,6 +28,14 @@ test('ORCID：不认识的 redirect_uri、不是 orcid.org 的页面都不算', 
   assert.equal(orcidReturnOf('not a url'), null);
 });
 
+test('ORCID 只认已登记的平台和唯一、不带用户信息的回跳地址', () => {
+  const callback = 'https://auth.mdpi.com/orcid/login';
+  for (const url of [signin(callback) + '&redirect_uri=' + encodeURIComponent('https://other.example/'),
+    signin(callback.replace('://', '://demo@')), signin(callback).replace('://', '://demo@')])
+    assert.equal(orcidReturnOf(url), null);
+  for (const id of ['constructor', '__proto__', 'toString']) assert.equal(orcidKeyOf(id, callback), null);
+});
+
 test('ORCID：平台登录页上的记号（SIAM 按期刊，AIP 没有）', () => {
   assert.equal(orcidKeyOf('aip', 'https://simax.siam.org/cgi-bin/main.plex?form_type=home'), 'aip:simax.siam.org');
   assert.equal(orcidKeyOf('aip', 'https://jap.peerx-press.org/cgi-bin/main.plex'), null);

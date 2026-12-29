@@ -1,5 +1,6 @@
 import { B } from '../lib/i18n.js';
 import { qinyunDataUrl } from '../lib/qinyun.js';
+import { pagination, jsonPage } from './pages.js';
 
 const invalid = () => new Error(B('未能读取勤云稿件列表', 'Could not read the Qinyun manuscript list'));
 const clean = value => String(value ?? '').replace(/<\/?[a-z][^>]*>/gi, '').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').trim();
@@ -26,24 +27,24 @@ export async function readQinyun(ctx, page) {
     if (!ui.ok || data?.searchParams.get('jid') !== jid) throw invalid();
     const model = /\bcolModel["']?\s*:\s*\[([^\]]*)\]/.exec(ui.text)?.[1] || '';
     const columns = [...model.matchAll(/\bname["']?\s*:\s*["'](\w+)["']/g)].map(m => m[1]);
-    let count = 0;
+    const pages = pagination(invalid);
     for (let n = 1; ; n++) {
       const r = await ctx.request(data.href, { form: { _search: false, nd: Date.now(), rows: 20, page: n, sidx: '', sord: 'asc' } });
       // 过期时接口可能返回 HTTP 200 和空正文。两栏都读完才更新这本刊。
       if (r.status === 401 || /^\s*(?:<|$)/.test(r.text)) return { rows: null };
-      let list;
-      try { list = JSON.parse(r.text); } catch { throw invalid(); }
+      const list = jsonPage(r, invalid);
       const entries = list?.rows ?? [];
       if (!r.ok || !/^\d+$/.test(list?.records) || !/^\d+$/.test(list.total) || +list.page !== n || !Array.isArray(entries)) throw invalid();
       if (n === 1 && +list.records === 0 && +list.total === 0 && !entries.length) break;
-      count += entries.length;
-      if (!entries.length || n > +list.total || count > +list.records || (n === +list.total) !== (count === +list.records)) throw invalid();
+      if (!entries.length || n > +list.total) throw invalid();
       for (const entry of entries) {
         const row = manuscript(entry, columns, name === 'modify');
+        pages.add(row.id);
         const existing = rows.get(row.id);
         if (!existing) rows.set(row.id, row);
         else if (name === 'modify') existing.status = row.status;
       }
+      if (pages.complete(+list.records) !== (n === +list.total)) throw invalid();
       if (n === +list.total) break;
     }
   }

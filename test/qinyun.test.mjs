@@ -145,6 +145,17 @@ test('勤云翻页中途总数归零不能覆盖已读页或记为查询成功',
   assert.equal(pages[site].status, 'error');
 });
 
+test('勤云同栏翻页重复稿号或中途减少总数，不报读全', async t => {
+  for (const records of [2, 3]) {
+    const { checked, items, pages } = await run(t, (name, page) => name === 'modify' ? empty : page === 1
+      ? { total: records, records, page, rows: [paper] }
+      : { total: 2, records: 2, page, rows: [records === 2 ? paper : { ...paper, real_file_no: 'A-2' }] });
+    assert.equal(checked, false);
+    assert.deepEqual(items, []);
+    assert.equal(pages[site].status, 'error');
+  }
+});
+
 test('勤云只匹配完整作者状态，暂定、申请和未见的措辞交给自动发现', () => {
   for (const [stage, labels] of Object.entries({
     submitted: ['投稿成功', '已投稿', '待编辑部处理'], editor: ['初审', '初审中'], reviewing: ['外审', '外审中', '审稿中'],

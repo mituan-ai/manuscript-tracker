@@ -86,3 +86,17 @@ test('IEICE 只向固定地址回发表单，错误稿号提示核对，报告�
   const fail = async () => { throw new Error(password); };
   await assert.rejects(checkIeice({ ...ctx, request: fail }, [entry]), (e) => e.code === 'error' && !e.message.includes(password));
 });
+
+test('IEICE 全部失败优先提示核对密码，遇到拦截或取消就停止其余查询', async () => {
+  const { checkIeice } = await import('../adapters/ieice.js');
+  let calls = 0;
+  const request = async (_, opts) => ({ text: ++calls === 1 ? '' : opts ? wrong : form });
+  await assert.rejects(checkIeice({ extract, request, alive: () => true }, [entry, entry]), { code: 'need-credential' });
+  for (const code of ['blocked', 'cancelled']) {
+    calls = 0;
+    const error = Object.assign(new Error(code), { code });
+    const ctx = { request: async () => { calls++; throw error; }, alive: () => code !== 'cancelled' };
+    await assert.rejects(checkIeice(ctx, [entry, entry]), e => e === error);
+    assert.equal(calls, 1);
+  }
+});

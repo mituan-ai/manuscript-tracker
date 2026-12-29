@@ -1,5 +1,6 @@
 // ACS Publishing Center 由 ChronosHub 提供作者看板。ACS 的 ScholarOne 站只供审稿人使用。
-import { acsLogin, requireAccess, SESSION_SITES } from '../lib/hosts.js';
+import { sessionAdapter } from './session.js';
+import { acsLogin, SESSION_SITES } from '../lib/hosts.js';
 import { readDashboardTab } from '../lib/worker.js';
 import { needHuman, parseError } from '../lib/errors.js';
 import { parseDate, stageOf } from '../lib/normalize.js';
@@ -175,16 +176,10 @@ function toItem({ lane, manuscriptId, title, venue, status, submitted, updated }
     submittedAt: firstDate(submitted), ...(updated.length && { updatedAt: firstDate(updated) }) };
 }
 
-export default {
-  id: 'acs',
-  label: 'ACS Publishing Center',
-  credIds: ['acs'],
-  openUrl: DASHBOARD,
-  async enabled(ctx) {
-    return !!(await ctx.getState()).connected;
-  },
+export default sessionAdapter({
+  id: 'acs', credIds: ['acs'], openUrl: DASHBOARD,
+  access: B('请允许访问 ACS 投稿和登录网站', 'Allow access to the ACS submission and login sites'),
   async run(ctx) {
-    await requireAccess('acs', B('请允许访问 ACS 投稿和登录网站', 'Allow access to the ACS submission and login sites'));
     const result = await ctx.signIn({
       credId: 'acs', url: DASHBOARD, label: 'ACS', maxAttempts: 1,
       verificationError: () => needHuman(B('ACS：请在登录标签页完成验证', 'ACS: finish verification in the sign-in tab'), { keep: true }),
@@ -226,4 +221,4 @@ export default {
     const warnings = result.truncated.map((key) => B(`ACS 的 ${key} 栏未查全`, `ACS returned an incomplete ${key} list`));
     return { items, warnings, checked: items.length > 0 };
   },
-};
+});
