@@ -32,6 +32,22 @@ const list = (rows, page = 1) => `<form method="post"><input type="hidden" name=
   <table id="dataTable"><thead><tr><th>标题</th><th>投稿日期</th><th>稿件状态</th><th>稿号</th><th>创建日期</th></tr></thead>
   <tbody>${rows}<tr><td colspan="5"><select id="pageSelect"><option value="1">1-10</option></select>
   <input type="hidden" name="pageNo" value="${page}"><input type="hidden" name="pageSize" value="10"></td></tr></tbody></table></form>`;
+const englishMenu = `<ul class="nav nav-primary nav-stacked left-menu">
+  <li name="newSubmission"><a class="left-menu-tab" href="/Demo/author/newSubmission">Start New Submission</a></li></ul>
+  <ul class="nav nav-primary nav-stacked left-menu"><li name="submitted">
+    <a class="left-menu-tab" href="/Demo/author/submitted">Submitted Manuscripts<span class="label-badge">1</span></a>
+  </li></ul>`;
+const englishList = `<table id="dataTable" class="table table-bordered table-word-keep">
+  <thead><tr><th>Status</th><th>Manuscript ID</th><th>Manuscript Title</th><th>Created</th><th>Submitted</th></tr></thead>
+  <tbody><tr>
+    <td><div><p>ED: Test Editor</p><p><i class="icon icon-circle"></i>Awaiting Reviewer Confirmation (ED)</p></div></td>
+    <td><p><a href="#">ABC-2026-0001</a></p><p><a href="#">Contact Editorial Office</a></p></td>
+    <td><p><a href="#">A synthetic example</a></p><p><a href="#">View Submission</a></p></td>
+    <td>2026-01-01 10:00</td><td>2026-01-02 12:30</td>
+  </tr><tr><td colspan="5"><div class="pull-right"><div class="input-group">
+    <select id="pageSelect"><option>1-1</option></select>
+    <input type="hidden" name="pageNo" value="1"><input type="hidden" name="pageSize" value="10">
+  </div></div></td></tr></tbody></table>`;
 
 function context(t, pages, account, codes = ['Demo']) {
   const calls = [], state = { connected: true, sites: Object.fromEntries(codes.map((code) => [code, {}])) };
@@ -96,10 +112,47 @@ test('SciCloud 从菜单发现录用等文件夹，按表头读流程，忽略�
   assert.equal(items[3].status, '未提交修改稿');
 });
 
+test('SciCloud 英文列表按表头读取一篇正式稿，排除操作链接、编辑和分页行', async (t) => {
+  const ctx = context(t, [englishMenu, englishList]);
+  const { items } = await run(ctx);
+  assert.deepEqual(ctx.calls.map(([url]) => url), [navi, author + 'submitted']);
+  assert.equal(items.length, 1);
+  assert.equal(items[0].key, 'scicloud:Demo:ABC-2026-0001');
+  assert.equal(items[0].title, 'A synthetic example');
+  assert.equal(items[0].section, 'Submitted Manuscripts');
+  assert.equal(items[0].status, 'Awaiting Reviewer Confirmation (ED)');
+  assert.equal(stage(items[0]), 'reviewing');
+  assert.equal(items[0].submittedAt, new Date(2026, 0, 2, 12, 30).getTime());
+});
+
+test('SciCloud 英文状态忽略末尾角色，按完整状态归类，保留中文文件夹优先级', () => {
+  for (const [status, expected] of Object.entries({
+    'Submitted Manuscripts': 'submitted', Submitted: 'submitted',
+    'With Editor': 'editor', 'Awaiting Editor Assignment': 'editor', 'Awaiting AE Assignment': 'editor',
+    'Awaiting Reviewer Confirmation': 'reviewing', 'Awaiting Reviewer Invitation (AE)': 'reviewing',
+    'Awaiting Reviewer Assignment': 'reviewing', 'Awaiting Reviewer Selection': 'reviewing',
+    'Awaiting Reviewer Acceptance': 'reviewing', 'Awaiting Reviewer Scores': 'reviewing',
+    'Under Review': 'reviewing', ' IN   REVIEW (ed) ': 'reviewing', 'Under Peer Review': 'reviewing',
+    'Awaiting Decision (EIC)': 'deciding', 'Awaiting AE Recommendation': 'deciding', 'Awaiting EIC Decision': 'deciding',
+    Revision: 'revision', 'Major Revision': 'revision', 'Minor Revision': 'revision', 'Revision Required': 'revision',
+    'Revision Requested': 'revision', 'Awaiting Revision': 'revision',
+    'Accepted (ED)': 'accepted', Rejected: 'rejected', Withdrawn: 'withdrawn',
+    'Recommended for Acceptance': 'unknown', 'Not yet accepted': 'unknown', 'Accepted (TBD)': 'unknown',
+    'Rejection recommended': 'unknown', 'Withdrawal requested': 'unknown', 'Revision submitted': 'unknown',
+  })) assert.equal(stageOf(status, 'Submitted Manuscripts', 'scicloud'), expected, status);
+  assert.equal(stageOf('Under Review (ED)', '待提交修改稿', 'scicloud'), 'revision');
+});
+
+test('SciCloud 英文列表缺少稿号或标题时仍报错，操作链接不能代替缺失的值', async (t) => {
+  for (const missing of ['Manuscript ID', 'Manuscript Title', 'ABC-2026-0001', 'A synthetic example'])
+    await assert.rejects(run(context(t, [englishMenu, englishList.replace(missing, '')])), { code: 'parse-error' });
+});
+
 test('SciCloud 已确认空菜单、仅草稿、空夹跳回投稿页均为零，结构缺失或跨刊链接报解析错误', async (t) => {
   const draft = '<table id="dataTable"><tr><th>操作</th><th>稿号</th><th>评审意见</th><th>标题</th><th>创建日期</th></tr>' +
     '<tr><td>继续</td><td>草稿</td><td></td><td>示例</td><td>2026-01-01</td></tr></table>';
   for (const pages of [[menu()], [menu(folder('unsubmit', '未提交草稿'))], [submitted, draft],
+    [englishMenu, englishList.replace('ABC-2026-0001', 'Draft')],
     [submitted, response(author.replace('https:', 'http:') + 'newSubmission?roleId=fake', 200)],
     [submitted, response(author + 'submitted', 0)], [submitted, response(author + 'submitted', 302)]])
     assert.deepEqual((await run(context(t, pages))).items, []);

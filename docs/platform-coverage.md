@@ -32,7 +32,7 @@
 | Frontiers | Frontiers 期刊 | 🔶 项目接口和登录表单已核实。缺正式稿样本 |
 | SSPH+（测试中） | International Journal of Public Health 等，[SSPH+ 作者中心](https://myfrontiers.ssph-journal.org/overview) | 🔶 已核实登录、空列表、草稿和过期响应。正式稿和扩展续登仅离线验证（#192） |
 | EasyChair | 使用 EasyChair 的会议 | 🔶 实测登录、空列表、超时跳转 `/account/signin_timeout` 和续登。非空表据 #66 离线验证 |
-| 科学出版社 SciCloud（测试中） | 中国科学：信息科学、科学通报等，`www.scicloudcenter.com` | 🔶 实测登录、刊名、菜单、空列表、草稿、过期跳转和续登。首页全是草稿时，有下一页就继续读取。翻页和正式稿仅离线验证（#179） |
+| 科学出版社 SciCloud（测试中） | 中国科学：信息科学、科学通报等，`www.scicloudcenter.com` | 🔶 中文界面实测登录、刊名、菜单、空列表、草稿、过期跳转和续登。首页全是草稿时，有下一页就继续读取。翻页、正式稿和英文列表仅离线验证（#179、#254） |
 | Editorial System | Psychiatria Polska 等（波兰 editorialsystem.com） | 🔶 实测英文版登录、看板计数和四个空列表。非空列表与续登仅离线验证 |
 | PeerJ | PeerJ 期刊 | 🔶 实测登录、空列表、草稿、续登和删账号后过期。正式稿仅离线验证（#142） |
 | Optica Prism | Optica 期刊，`prism.optica.org` | 🔶 实测登录、空列表、草稿和续登（#162）。正式稿状态据用户反馈离线核对（#253、#256），列表完整性未实测 |
