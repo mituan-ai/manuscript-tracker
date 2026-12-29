@@ -77,6 +77,13 @@ html, body { margin: 0; }
    滚动条悬浮在内容上的系统（macOS 默认、手机）不占位，这条规则也就不起作用。不支持的旧浏览器退回到一直显示滚动条。 */
 html { scrollbar-gutter: stable; }
 @supports not (scrollbar-gutter: stable) { html { overflow-y: scroll; } }
+/* 悬浮滚动条（common.js 的 overlayScrollbar）：原生滚动条不占位，滑块叠在内容右侧 */
+.overlay-scroll { scrollbar-width: none; }
+.overlay-scroll::-webkit-scrollbar { display: none; }
+.scroll-thumb { position: fixed; z-index: 10; width: 10px; padding: 0 2px; background: content-box color-mix(in srgb, var(--text) 30%, transparent);
+                border-radius: 99px; opacity: 0; pointer-events: none; transition: opacity .3s, padding .15s; }
+.scroll-thumb.on { opacity: 1; pointer-events: auto; transition-duration: .1s, .15s; }
+.scroll-thumb:hover, .scroll-thumb.drag { padding: 0 1px; background-color: color-mix(in srgb, var(--text) 45%, transparent); }
 body {
   font: 14px/1.6 var(--sans);
   color: var(--text); background-color: var(--bg); -webkit-font-smoothing: antialiased; font-variant-numeric: tabular-nums;

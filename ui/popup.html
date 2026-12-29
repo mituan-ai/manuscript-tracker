@@ -6,7 +6,7 @@
   <script src="theme.js"></script>
   <link rel="stylesheet" href="style.css">
   <style>
-    /* 弹窗宽度固定、内容靠左，滚动条出现时浏览器会把弹窗加宽，内容不会移动；这里不预留滚动条位置，免得右边总空着一条 */
+    /* 弹窗宽度固定，body 自己滚动；滚动条用悬浮滑块（popup.js 调 overlayScrollbar），不占宽度，有无滚动条版面一样 */
     html { scrollbar-gutter: auto; overflow-y: auto; }
     body { width: 460px; max-height: 600px; overflow-x: hidden; }
     /* 顶栏：与页面同一张纸，底部一道细线（同追踪面板） */

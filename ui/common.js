@@ -407,3 +407,44 @@ export function toast(msg, ms = 1800) {
   clearTimeout(t._h);
   t._h = setTimeout(() => t.classList.remove('show'), ms);
 }
+
+/** 悬浮滚动条：藏起原生滚动条，在右侧叠一条细滑块，不占内容宽度。滚动或指针移入时显示，停下约一秒淡出，可拖动。
+ *  触屏设备的原生滚动条本来就悬浮，不接管。 */
+export function overlayScrollbar(el) {
+  if (matchMedia('(hover: none)').matches) return;
+  el.classList.add('overlay-scroll');
+  const thumb = document.createElement('div');
+  thumb.className = 'scroll-thumb';
+  thumb.setAttribute('aria-hidden', 'true');
+  document.body.append(thumb);
+  let timer, drag, frame;
+  const place = () => {
+    frame = 0;
+    const { top, right, height } = el.getBoundingClientRect();
+    const track = height - 4, max = el.scrollHeight - el.clientHeight;
+    if (max < 1) return thumb.classList.remove('on');
+    const size = Math.max(28, track * el.clientHeight / el.scrollHeight);
+    thumb.style.height = size + 'px';
+    thumb.style.top = top + 2 + (track - size) * el.scrollTop / max + 'px';
+    thumb.style.right = innerWidth - right + 'px';
+    thumb.classList.add('on');
+    clearTimeout(timer);
+    if (!drag && !thumb.matches(':hover')) timer = setTimeout(() => thumb.classList.remove('on'), 900);
+  };
+  const show = () => { frame ||= requestAnimationFrame(place); };
+  el.addEventListener('scroll', show, { passive: true });
+  el.addEventListener('pointerenter', show);
+  thumb.addEventListener('pointerleave', show);
+  thumb.addEventListener('pointerdown', (e) => {
+    if (e.button) return;
+    e.preventDefault();
+    thumb.setPointerCapture(e.pointerId);
+    const ratio = (el.scrollHeight - el.clientHeight) / (el.clientHeight - 4 - thumb.offsetHeight);
+    drag = { y: e.clientY, top: el.scrollTop, ratio };
+    thumb.classList.add('drag');
+  });
+  thumb.addEventListener('pointermove', (e) => { if (drag) el.scrollTop = drag.top + (e.clientY - drag.y) * drag.ratio; });
+  const end = () => { drag = null; thumb.classList.remove('drag'); show(); };
+  thumb.addEventListener('pointerup', end);
+  thumb.addEventListener('pointercancel', end);
+}

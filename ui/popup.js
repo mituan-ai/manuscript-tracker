@@ -3,7 +3,7 @@ import { openReport } from './feedback.js';
 import { mountAsk } from './rate.js';
 import { mountReviews } from './reviews.js';
 // 弹窗：一眼看到各期刊里进行中的稿件和未读结果。账号、全部稿件和设置在追踪面板里。
-import { $, watchUnread, send, readLocal, reviewRows, showReadError, problemHtml, esc, ago, prepareItems, isActive, showInPopup, groupByJournal, problems, lastCheckedAt, msRow, journalList, ICON, openPanel, openIssue, BRAND, footerHtml, L, localizeAttrs, setHtml, onlyLogs, hasConnection, isEditorialManager, familyById, ACCOUNT_LABEL } from './common.js';
+import { $, watchUnread, send, readLocal, reviewRows, showReadError, problemHtml, esc, ago, prepareItems, isActive, showInPopup, groupByJournal, problems, lastCheckedAt, msRow, journalList, ICON, openPanel, openIssue, BRAND, footerHtml, L, localizeAttrs, setHtml, overlayScrollbar, onlyLogs, hasConnection, isEditorialManager, familyById, ACCOUNT_LABEL } from './common.js';
 import { editFlowLink, parseAmsEntries } from '../adapters/ams.js';
 import { amsPage, ivyspringPage } from '../lib/extract.js';
 import { trackRef } from '../adapters/elsevier.js';
@@ -17,6 +17,7 @@ import { MSTRACK, S1_HOST, s1SiteOf, s1Pattern, SESSION_SITES, publisherOfPage, 
 import { journalXSite } from '../lib/journalx.js';
 import { ojsSite } from '../lib/ojs.js';
 
+overlayScrollbar(document.body);
 const observeList = watchUnread($('#list'));
 let displayed;
 
