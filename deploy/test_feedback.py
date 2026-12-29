@@ -1,4 +1,5 @@
 import json
+import re
 import tempfile
 import threading
 import time
@@ -8,7 +9,7 @@ from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import patch
 from pathlib import Path
 import report
-from triage import classify, issue, public
+from triage import NAMES, classify, issue, public
 
 
 class Feedback(unittest.TestCase):
@@ -226,6 +227,21 @@ class Feedback(unittest.TestCase):
         self.assertIn('分组：aip/unrecognized', new['body'].splitlines())
         self.assertEqual(dict(new, body=new['body'].replace('\n\n分组：aip/unrecognized', '')), old)
         self.assertEqual(public(r), pub)
+
+    def test_registered_platform_names(self):
+        # background.js 在 ADAPTERS 中用平台 id 同名变量注册，含 css、ras、ssph 等共用文件的适配器。
+        source = (Path(__file__).resolve().parents[1] / 'background.js').read_text(encoding='utf-8')
+        registered = re.search(r'const ADAPTERS\s*=\s*\[([^\]]+)\]', source)
+        self.assertIsNotNone(registered)
+        ids = {name.strip() for name in registered[1].split(',') if name.strip()}
+        self.assertEqual(ids - NAMES.keys(), set())
+
+    def test_single_platform_feedback(self):
+        r = dict(platforms={'edas': dict(status='parse-error', code='unrecognized')})
+        self.assertEqual(classify(r)['site'], 'edas')
+        self.assertEqual(public(r)['title'], 'EDAS：查询异常')
+        self.assertIn('分组：edas/unrecognized', issue('x', r)['body'])
+        self.assertEqual(public(dict(platforms={}, platform='yiigle', category='missing'))['title'], '中华系列杂志：查不到稿件')
 
     def test_public_platform_names(self):
         for platform, host, name in [('aip', 'advances-submit.agu.org', 'eJournalPress（AIP、SIAM、AGU 等）'),
