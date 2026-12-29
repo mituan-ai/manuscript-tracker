@@ -347,7 +347,7 @@ export async function openReport({ state, pages = [], category = 'auto', platfor
     const [adapter] = platformField.value.split(':');
     const publisher = adapter === 'aip' && platformChosen ? platformField.selectedOptions[0].text : '';
     const fields = { category: kind.value, platform: adapter,
-      siteUrl: !siteUrl ? undefined : siteEdited ? siteUrl : reportRedactor(state.items)(scrub(url)),
+      siteUrl: !siteUrl ? undefined : siteEdited ? siteUrl : reportRedactor(state.items, state.removedItems)(scrub(url)),
       note: [note.value, publisher && `[${publisher}]`].filter(Boolean).join('\n'), email: mail.value.trim() || undefined };
     btn.disabled = true;
     q('[data-close]').disabled = true;
