@@ -195,7 +195,6 @@ async function readReviews(s, site, journal, page, role) {
   const warn = (reason) => ctx.log(prefixB(site, reason), 'warn');
   if (!role || role === page.roleId) return warn(B('没有审稿人入口', 'Reviewer link not found'));
   const tasks = [];
-  let skipped = false;
   try {
     for (const queue of ['0', '2']) {
       await sleep(600);
@@ -208,11 +207,11 @@ async function readReviews(s, site, journal, page, role) {
       if (page.review?.queue !== queue || (session && sessionOf(page) !== session) ||
           !page.pairs.some(([k, v]) => k === 'XIK_CUR_ROLE_ID' && v === role))
         return warn(B('未能确认审稿队列', 'Reviewer queue not recognized'));
-      skipped ||= page.review.skipped;
+      // 两个队列共用一份站点缓存，任一队列漏行都保留上次完整结果。
+      if (page.review.skipped) return warn(B('部分审稿任务无法识别', 'Some review tasks could not be read'));
       tasks.push(...page.review.tasks.map((task) => ({ ...task, journal, url })));
     }
     await saveReviews(ctx, site, tasks);
-    if (skipped) await warn(B('部分审稿任务无法识别', 'Some review tasks could not be read'));
   } catch {
     await warn(B('审稿任务读取失败', 'Could not read review tasks'));
   }

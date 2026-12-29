@@ -22,6 +22,11 @@ const reviewRow = (id, due, type = '') => `<tr><td><a href="/private-review">Pri
   <td>${type}</td><td data-label="ID/Title"><b>${id}</b><br>Secret title</td><td></td></tr>`;
 const doc = (html) => parseHTML('<html><body>' + html + '</body></html>').document;
 
+const author = `<a class="brand">Journal</a><a href="javascript:setDataAndNextPage('XIK_CUR_ROLE_ID','author','AUTHOR_VIEW_MANUSCRIPTS')">Author</a>
+    <a href="javascript:setDataAndNextPage('XIK_CUR_ROLE_ID', 'reviewer', 'REVIEWER_VIEW_MANUSCRIPTS');">Review</a>
+    <form><input name="XIK_CUR_USER_ID" value="session"><input name="PAGE_TOKEN" value="author-page">
+    <table id="authorDashboardQueue"><tr><td data-label="id">OWN-1</td></tr></table></form>`;
+
 test('ScholarOne 审稿队列只认明确的空行，按稿号或类型识别再审，跳过无法确认的行', () => {
   assert.deepEqual(s1Page(doc(reviewPage(0))).review.tasks, []);
   assert.ok(!s1Page(doc(reviewPage(0, ''))).review);
@@ -37,10 +42,6 @@ test('ScholarOne 审稿开关隔离请求、令牌、存储与外发，审稿失
   const save = async (patch) => assert.ok((await send('saveSettings', { patch })).ok);
   const state = () => stored['state:scholarone'];
   stored['state:scholarone'] = { tokens: { demo: { pairs: [], roleId: 'author' } } };
-  const author = `<a class="brand">Journal</a><a href="javascript:setDataAndNextPage('XIK_CUR_ROLE_ID','author','AUTHOR_VIEW_MANUSCRIPTS')">Author</a>
-    <a href="javascript:setDataAndNextPage('XIK_CUR_ROLE_ID', 'reviewer', 'REVIEWER_VIEW_MANUSCRIPTS');">Review</a>
-    <form><input name="XIK_CUR_USER_ID" value="session"><input name="PAGE_TOKEN" value="author-page">
-    <table id="authorDashboardQueue"><tr><td data-label="id">OWN-1</td></tr></table></form>`;
   const score = reviewPage(0, reviewRow('EX-26-1234.R1', '05-Mar-2027'));
   let invitations = reviewPage(2, reviewRow('EX-26-1235', ''));
   let duringReview;
@@ -105,6 +106,37 @@ test('ScholarOne 审稿开关隔离请求、令牌、存储与外发，审稿失
   duringReview = { reviews: false };
   await check();
   assert.ok(!('reviews' in stored), '中途关闭后不写回');
+});
+
+test('ScholarOne 审稿日期或稿号无法确认时保留上轮完整列表，两个队列明确为空才清空', async t => {
+  stored.settings = { reviews: true, scholaroneSites: ['demo'] };
+  stored['state:scholarone'] = { tokens: { demo: { pairs: [], roleId: 'author' } } };
+  const queues = { 0: reviewPage(0, reviewRow('ABC-123', '05-Mar-2027')), 2: reviewPage(2) };
+  t.mock.method(console, 'log', () => {});
+  t.mock.method(chrome.runtime, 'sendMessage', async m => ({ ok: true, data: s1Page(doc(m.html), m.url) }));
+  t.mock.method(globalThis, 'setTimeout', fn => setImmediate(fn));
+  t.mock.method(globalThis, 'fetch', async (_, { body }) =>
+    new Response(queues[body.get('MS_LIST_TO_DISPLAY_FOR_REVIEWER')] || author));
+  const check = () => tracker.runPlatform('scholarone');
+  await check();
+  const previous = structuredClone(stored.reviews.demo);
+  assert.deepEqual(previous.tasks.map(task => task.id), ['ABC-123']);
+  const badDate = reviewRow('ABC-456', '12/11/2026');
+  for (const [assigned, invited] of [[badDate], [reviewRow('ABC-789', '06-Mar-2027') + badDate], [undefined, reviewRow('Title', '')]]) {
+    queues[0] = reviewPage(0, assigned);
+    queues[2] = reviewPage(2, invited);
+    await check();
+    assert.deepEqual(stored.reviews.demo, previous);
+    assert.equal(stored.platforms.scholarone.status, 'ok');
+  }
+  const warnings = stored.logs.filter(l => l.level === 'warn');
+  assert.equal(warnings.length, 3);
+  for (const warning of warnings) assert.match(warning.msg, /demo.*部分审稿任务无法识别/);
+  assert.doesNotMatch(JSON.stringify(warnings), /ABC-|Secret title/);
+  queues[0] = reviewPage(0);
+  queues[2] = reviewPage(2);
+  await check();
+  assert.deepEqual(stored.reviews.demo.tasks, []);
 });
 
 test('Reviewer Hub 只读授权源的两队列，翻页、保留旧结果、按稿号合并，移除时只清该站', async t => {
