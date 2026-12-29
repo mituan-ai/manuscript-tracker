@@ -297,7 +297,7 @@ try {
       chrome.permissions.request = async ({ origins }) => { globalThis.requested = origins; return false; };
       await import('./popup.js?edas');
     });
-    assert.match(await p.innerText('#hereSession'), /追踪这些稿件|Track these manuscripts/);
+    assert.match(await p.innerText('#hereSession'), /^(连接|Connect) EDAS$/);
     await p.click('#hereSession');
     await p.waitForSelector('#here .slim');
     assert.deepEqual(await p.evaluate(() => globalThis.requested), ['https://edas.info/*']);
