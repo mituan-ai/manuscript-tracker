@@ -4,7 +4,7 @@ import { buildReport, sendReport, isIssueNumber, REPORT_URL, pagePlatform, submi
 import { ejpFamily, ejpItemSite } from '../lib/ejp.js';
 
 const categories = {
-  auto: ['选择问题类型（选填）', 'Issue type (optional)'],
+  auto: ['问题类型（选填）', 'Issue type (optional)'],
   missing: ['查不到稿件', 'Missing manuscript'],
   stale: ['状态没有更新', 'Outdated status'],
   login: ['登录或账号异常', 'Account or sign-in'],
@@ -36,14 +36,15 @@ function issueLink(number, prefix = '') {
 export async function showReceipts() {
   const { receipts = [] } = await readLocal('receipts').catch(() => ({}));
   const d = dialog(L('反馈进度', 'Feedback status'), `<div data-list></div>${done()}`);
-  d.querySelector('[data-list]').textContent = L('查询中…','Checking…');
+  const list = d.querySelector('[data-list]');
+  list.textContent = L('查询中…','Checking…');
   let result = {};
   try {
     const res = await fetch(REPORT_URL + 'status', { method: 'POST',
       body: JSON.stringify(receipts.map(({ id, key }) => ({ id, key }))), signal: AbortSignal.timeout(6000) });
     if (res.ok) result = await res.json();
   } catch { /* 查不到时照样列出本机记下的日期和编号 */ }
-  d.querySelector('[data-list]').textContent = '';
+  list.textContent = '';
   for (const { id, at, category, issue: localIssue } of receipts) {
     const row = document.createElement('p');
     const { state, issue, reply } = result[id] || {};
@@ -63,15 +64,16 @@ export async function showReceipts() {
     sub.className = 'small';
     sub.innerHTML = isIssueNumber(number) ? issueLink(number) : esc(id);
     row.append(sub);
-    d.querySelector('[data-list]').append(row);
+    list.append(row);
   }
 }
 
 function showReply(text) {
-  const d = dialog(L('mituan 的回复', 'Reply from mituan'), `<p class="reply-text"></p>${done()}`);
+  const title = L('mituan 的回复', 'Reply from mituan');
+  const d = dialog(title, `<p class="reply-text"></p>${done()}`);
   d.classList.add('reply');
   d.removeAttribute('aria-labelledby'); // 叠在进度列表上，标题 id 重复
-  d.setAttribute('aria-label', L('mituan 的回复', 'Reply from mituan'));
+  d.setAttribute('aria-label', title);
   d.querySelector('.reply-text').textContent = text;
 }
 
@@ -131,7 +133,7 @@ function screenshot(d, error) {
     } catch {
       if (mine !== pick) return;
       file.value = '';
-      error.textContent = L('请选择 12 MB 以内的 PNG、JPG 或 WebP 图片。', 'Choose a PNG, JPG or WebP under 12 MB.');
+      error.textContent = L('请选择不超过 12 MB 的 PNG、JPG 或 WebP 图片。', 'Choose a PNG, JPG or WebP up to 12 MB.');
     } finally { if (mine === pick) send.disabled = false; }
   }
   drop.onclick = () => file.click();
@@ -243,12 +245,13 @@ export async function openReport({ state, pages = [], category = 'auto', platfor
       </select>
     </div>
     <select name="focus" aria-label="${L('涉及稿件','Manuscript')}">
-      <option value="">${L('不针对某篇','No specific manuscript')}</option>
+      <option value="">${L('不指定稿件','No specific manuscript')}</option>
       ${items.map((it, i) => `<option value="${i}" ${it.key === context.focus ? 'selected' : ''}>${esc(manuscriptLabel(it))}</option>`).join('')}
     </select>
     <input type="url" name="siteUrl" maxlength="2048" autocomplete="off" hidden
       aria-label="${L('投稿网址','Submission URL')}" placeholder="${L('投稿网址','Submission URL')}" value="${esc(url)}">
-    <textarea autofocus aria-label="${L('问题描述','Description')}" rows="3" maxlength="1000"></textarea>
+    <textarea autofocus aria-describedby="reportHint" aria-label="${L('问题描述','Description')}" rows="3" maxlength="1000"></textarea>
+    <span id="reportHint" class="small">${L('请勿填写密码。', 'Do not enter passwords.')}</span>
     <button type="button" class="screenshot-drop" title="${L('拖入、粘贴或点击', 'Drop, paste or click')}">
       <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
         <rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/>
@@ -257,14 +260,13 @@ export async function openReport({ state, pages = [], category = 'auto', platfor
     </button>
     <input type="file" hidden accept="image/jpeg,image/png,image/webp" aria-label="${L('截图','Screenshot')}">
     <div hidden>
-      <canvas></canvas>
+      <canvas title="${L('拖动可遮挡','Drag to cover')}" aria-label="${L('拖动可遮挡','Drag to cover')}"></canvas>
       <div class="row">
-        <span class="small grow">${L('拖动可遮挡','Drag to cover')}</span>
         <button class="sm ghost" data-undo disabled>${L('撤销','Undo')}</button>
         <button class="sm ghost" data-remove>${L('移除','Remove')}</button>
       </div>
     </div>
-    <input type="email" maxlength="254" autocomplete="off" aria-label="${L('联系邮箱','Contact email')}" placeholder="${L('回复邮箱（选填）', 'Email for replies (optional)')}">
+    <input type="email" maxlength="254" autocomplete="off" aria-label="${L('联系邮箱','Contact email')}" placeholder="${L('联系邮箱（选填）', 'Email (optional)')}">
     <div class="report-options">
       <div class="row">
         <div class="row report-diagnostics">
@@ -272,8 +274,8 @@ export async function openReport({ state, pages = [], category = 'auto', platfor
           <button class="sm ghost" data-preview ${report ? '' : 'hidden'}>${L('预览','Preview')}</button>
         </div>
         <div class="row report-links">
-          <a href="mailto:mituan@eonmaze.com">${L('邮件','Email')}</a> ·
-          <a target="_blank" rel="noopener" href="${BRAND.github}/issues/new/choose">GitHub</a>
+          <a href="mailto:mituan@eonmaze.com">${L('邮件反馈','Email')}</a> ·
+          <a target="_blank" rel="noopener" href="${BRAND.github}/issues/new/choose">${L('GitHub 反馈', 'GitHub')}</a>
         </div>
       </div>
       <pre hidden></pre>
@@ -303,12 +305,13 @@ export async function openReport({ state, pages = [], category = 'auto', platfor
     focus.hidden = kind.value === 'support';
     site.hidden = !focus.hidden;
     syncManuscript();
-    note.placeholder = kind.value === 'support' ? L('期刊名称或补充说明','Journal or additional details') :
-      kind.value === 'other' ? L('请描述问题或建议','Describe the issue or suggestion') :
-      L('问题描述（选填）','Description (optional)');
+    note.placeholder = kind.value === 'support' ? L('期刊、会议或补充说明','Journal, conference or details') :
+      kind.value === 'other' ? L('问题或建议','Issue or suggestion') :
+      L('问题描述','Description');
   };
   kind.onchange();
-  q('[type=checkbox]').onchange = (event) => {
+  const checkbox = q('[type=checkbox]');
+  checkbox.onchange = (event) => {
     q('[data-preview]').hidden = !event.target.checked;
     preview.hidden = true;
   };
@@ -329,7 +332,7 @@ export async function openReport({ state, pages = [], category = 'auto', platfor
   const btn = q('[data-send]');
   btn.onclick = async () => {
     const mail = q('[type=email]');
-    const include = q('[type=checkbox]').checked;
+    const include = checkbox.checked;
     if (!mail.validity.valid) return mail.reportValidity();
     const siteUrl = site.hidden ? '' : site.value;
     if (siteUrl && !submissionUrl(siteUrl)) {
@@ -337,7 +340,7 @@ export async function openReport({ state, pages = [], category = 'auto', platfor
       return site.focus();
     }
     if (!note.value.trim() && ((kind.value === 'support' && !siteUrl && (!include || !pages.length)) || kind.value === 'other' || (!include && kind.value === 'auto'))) {
-      error.textContent = L('请简要描述问题或填写期刊名称。','Describe the issue or name the journal.');
+      error.textContent = L('请描述问题或建议，或填写期刊、会议名称。','Describe the issue or suggestion, or name the journal or conference.');
       return note.focus();
     }
     // 服务端按适配器分诊，共用 aip 的期刊需要一并保留用户选的出版社。
@@ -374,7 +377,7 @@ export async function openReport({ state, pages = [], category = 'auto', platfor
     } catch (e) {
       error.textContent = e.status === 413 ? L('超过 1 MB，请移除截图或取消附带诊断。', 'Over 1 MB. Remove the screenshot or diagnostics.')
         : e.status === 429 ? L('发送过于频繁，请稍后重试。', 'Too many requests. Try later.')
-        : L('发送失败，请重试或使用邮件反馈。', 'Could not send. Retry or email us.');
+        : L('发送失败，请重试或改用邮件反馈。', 'Couldn’t send feedback. Try again or email us.');
       btn.disabled = q('[data-close]').disabled = false;
     } finally { d.oncancel = null; }
   };

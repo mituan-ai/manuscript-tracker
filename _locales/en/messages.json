@@ -4,7 +4,7 @@
     "description": "Extension name"
   },
   "extDescription": {
-    "message": "Tracks manuscripts on IEEE, Elsevier, Springer Nature, Wiley, MDPI and other submission systems, by journal, with change alerts.",
+    "message": "Track submissions to IEEE, Elsevier, Springer Nature and more. See status by journal and get alerts when it changes.",
     "description": "Extension description in the store and on the extensions page"
   },
   "actionTitle": {

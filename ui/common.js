@@ -4,9 +4,11 @@ import { STAGES, stageOf, fmtDate, workId } from '../lib/normalize.js';
 import { prepareItems, isActive, changedAt, PLATFORM_NAME } from '../lib/view.js';
 import { L, loc, getLang, bilingual } from '../lib/i18n.js';
 
-
 export { STAGES, stageOf, fmtDate, L, loc, workId };
 export * from '../lib/view.js';
+
+export const $ = (s, root = document) => root.querySelector(s);
+export const $$ = (s, root = document) => [...root.querySelectorAll(s)];
 
 if (globalThis.document && globalThis.chrome?.runtime?.onMessage) {
   chrome.runtime.onMessage.addListener((msg) => {
@@ -116,7 +118,6 @@ const PLATFORM_LABEL = {
   },
 };
 
-
 export function ago(ms) {
   if (!ms) return L('从未', 'never');
   // 平台只给到天的日期解析成本地零点，只能按天说；按小时算会把"今天"说成"16 小时前"
@@ -135,7 +136,7 @@ export function ago(ms) {
 
 const untitled = () => L('（无标题）', '(Untitled)');
 
-export const days = (ms) => (ms ? Math.max(0, Math.floor((Date.now() - ms) / 86400000)) : null);
+const days = (ms) => (ms ? Math.max(0, Math.floor((Date.now() - ms) / 86400000)) : null);
 
 const DAY = 86400000;
 
@@ -145,7 +146,7 @@ export const cleanStatus = (s) => String(s || '').replace(/\s*\(\d{1,2}-[A-Za-z]
 /** 一篇稿件一行：阶段、标题、稿件号，下面一行是原始状态和时间。
  *  没有标题的（IOP、APS 只给稿件号）用稿件号当标题，右边不再重复。
  *  compact（弹窗）：下面一行只留原始状态和最近一次变化，窄，放不下更多。 */
-export function msRow(it, { interactive = false, compact = false } = {}) {
+export function msRow(it, { interactive = false, compact = false, expanded = false } = {}) {
   const active = isActive(it);
   const waited = days(it.submittedAt);
   const ch = changedAt(it);
@@ -167,7 +168,7 @@ export function msRow(it, { interactive = false, compact = false } = {}) {
   const title = it.title || it.manuscriptId || untitled();
   const tag = compact ? 'a' : 'div';
   const href = compact ? ` href="options.html#ms=${encodeURIComponent(it.key)}"` : '';
-  const attrs = interactive ? ` tabindex="0" role="button" aria-expanded="false"` : '';
+  const attrs = interactive ? ` tabindex="0" role="button" aria-expanded="${expanded}"` : '';
   return `<${tag}${href} class="ms${compact ? ' compact' : ''}${active ? '' : ' done'}${it.unseen ? ' unseen' : ''}" data-key="${esc(it.key)}"${attrs}>
     ${stageBadge(it.stage)}
     <div class="t${idAsTitle ? ' idt' : ''}" title="${esc(title)}">${it.unseen ? `<span class="new">${L('新', 'New')}</span>` : ''}${esc(title)}</div>
@@ -215,10 +216,14 @@ export function watchUnread(root) {
 }
 
 /** 期刊卡片的头部：全名、缩写；同一期刊有多篇时写篇数（每篇的状态在行里，不再写「几篇进行中」）。 */
-export function journalHead(g) {
+function journalHead(g) {
   const n = g.items.length;
   const count = n > 1 ? `<span class="count">${L(`${n} 篇`, `${n} manuscripts`)}</span>` : '';
   return `<header><h3 title="${esc(g.name)}">${esc(g.name)}</h3>${g.abbr ? `<span class="abbr">${esc(g.abbr)}</span>` : ''}${count}</header>`;
+}
+
+export function journalList(groups, row) {
+  return groups.map((g) => `<section class="journal">${journalHead(g)}${g.items.map(row).join('')}</section>`).join('');
 }
 
 /** 线条图标，来自 Lucide（ISC 许可）。 */
@@ -227,7 +232,6 @@ export const ICON = {
   panel: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18M9 21V9"/></svg>',
   external: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg>',
   search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>',
-  lock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>',
   // 浏览器工具栏上的按钮：扩展（拼图，照 Edge / Chrome 的样子画）、在工具栏中显示（Edge 的眼睛）、固定（Chrome 的图钉）
   puzzle: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 7h3V5.25a2.25 2.25 0 0 1 4.5 0V7h3a2 2 0 0 1 2 2v2.75h1.75a2.25 2.25 0 0 1 0 4.5H17.5V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2Z"/></svg>',
   eye: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/></svg>',
@@ -319,16 +323,12 @@ export function toMarkdown(itemsObj) {
 
 export const BRAND = {
   name: 'mituan',
-  get product() {
-    return L('投稿追踪', 'Manuscript Tracker');
-  },
   homepage: 'https://tracker.eonmaze.com/', // 产品官网（顶部 logo 链接）
   author: 'https://mituan-ai.github.io/', // mituan 个人主页
   github: 'https://github.com/mituan-ai/manuscript-tracker',
 };
 
-/** 连接过任何一个平台：填过账号、追踪链接或稿件号，连了 MDPI、Wiley、AIP 或 Springer Nature，或添加过网站。弹窗和稿件页据此决定显示首次引导还是「还没有查到稿件」。 */
-// 查成功过的平台也算（只靠浏览器登录的 IEEE、TCCT，只有会话令牌的 ScholarOne 期刊）
+/** 有账号、追踪链接、稿件号、平台会话、已添加的网站或成功查询记录，就不再显示首次引导。 */
 export const hasConnection = (s) =>
   !!(Object.values(s.platforms || {}).some((p) => p.lastOkAt) || Object.keys(s.creds.creds).length || s.creds.elsevierCount || Object.values(s.creds.trackCounts || {}).some(Boolean) || Object.values(s.sessions || {}).some(Boolean) || s.web.length);
 

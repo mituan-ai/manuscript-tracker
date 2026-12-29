@@ -25,7 +25,7 @@ import { journalXClassic } from './journalx-classic.mjs';
 import { verification, journalPopup } from './verification.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
-// 与 browser.sh 一样，优先使用当前版本，缺失时可复用已安装的 Chrome for Testing。
+// 优先用 CHROME_BIN 或 Playwright 对应版本，缺失时再查缓存。
 function browserPath() {
   const preferred = process.env.CHROME_BIN || chromium.executablePath();
   if (process.env.CHROME_BIN || existsSync(preferred)) return preferred;
@@ -37,7 +37,7 @@ function browserPath() {
   }
   throw new Error('请安装 Chrome for Testing 或设置 CHROME_BIN');
 }
-// 在一次性副本里预授 ACS、Frontiers、EasyChair、Inderscience、Editorial System、Dove、PeerJ、Science 和 CONNECT 权限，让浏览器实际注入登录脚本、分发带网址的标签页事件。
+// 只给一次性副本预授下列站点（含 SPIE、AME 和知网）的权限，用于注入登录脚本和接收带网址的标签页事件。
 const extension = mkdtempSync(join(tmpdir(), 'tracker-offline-'));
 let ctx;
 try {
@@ -234,7 +234,7 @@ try {
     const single = await measure();
     assert.equal(await p.getAttribute('#reviews', 'aria-label'), zh ? '审稿追踪' : 'Reviews');
     await p.hover('[aria-describedby=reviewsTip]');
-    assert.equal(await p.innerText('#reviewsTip'), zh ? '实验功能，目前只支持 ScholarOne、Editorial Manager 和 Elsevier Reviewer Hub。' : 'Experimental. ScholarOne, Editorial Manager and Elsevier Reviewer Hub only for now.');
+    assert.equal(await p.innerText('#reviewsTip'), zh ? '测试中，限 ScholarOne、经典版 Editorial Manager 和 Elsevier Reviewer Hub。' : 'In testing for ScholarOne, classic Editorial Manager and Elsevier Reviewer Hub.');
     await p.click('label:has(#reviews)');
     await waitUntil(async () => (await send('state')).settings.reviews, () => '未开启审稿追踪');
     await popup.waitForSelector('#submissions:not([inert]) #list .ms');
@@ -3130,7 +3130,7 @@ try {
   const star = home.locator('.nav .links ' + projectLink);
   assert.equal(await star.innerText(), 'Star');
   assert.equal(await star.locator('svg[aria-hidden=true]').count(), 1);
-  // 19 张出版社卡加 1 张「中文期刊」卡，4 列、2 列都正好排满；知网和 SciCloud 标测试中，玛格泰克不标
+  // 19 张平台卡加 1 张中文期刊卡。知网和 SciCloud 整个平台标测试中，玛格泰克只标电工技术学报。
   assert.equal(await home.locator('.pubs .pub:not(.pub--zh)').count(), 19);
   const zh = home.locator('.pubs .pub--zh');
   assert.equal(await zh.count(), 1);
@@ -3180,6 +3180,9 @@ try {
     assert.equal(lists.length, 19);
     for (const { lines, max, titles } of lists) assert.ok(lines > 0 && lines <= max, `${width}px 下共 ${lines} 行：\n${titles}`);
     assert.ok(await home.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth));
+    assert.ok(await home.evaluate(() =>
+      document.querySelector('.notice').getBoundingClientRect().top >= document.querySelector('.mock .journal:last-child').getBoundingClientRect().bottom),
+      `${width}px 下官网通知不能遮挡末篇稿件`);
     assert.ok(await band.evaluate((el) => [...el.querySelectorAll('img')].every((img) => img.offsetHeight <= el.offsetHeight &&
       Math.abs(img.getBoundingClientRect().top + img.height / 2 - el.getBoundingClientRect().top - el.offsetHeight / 2) < 1)));
   }

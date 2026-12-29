@@ -1,8 +1,9 @@
 import { hotcrpSite } from '../lib/hotcrp.js';
-import { openReport } from "./feedback.js";
+import { openReport } from './feedback.js';
 import { mountAsk } from './rate.js';
+import { mountReviews } from './reviews.js';
 // 弹窗：一眼看到各期刊里进行中的稿件和未读结果。账号、全部稿件和设置在追踪面板里。
-import { watchUnread, send, readLocal, reviewRows, showReadError, problemHtml, esc, ago, prepareItems, isActive, showInPopup, groupByJournal, problems, lastCheckedAt, msRow, journalHead, ICON, openPanel, openIssue, BRAND, footerHtml, L, localizeAttrs, setHtml, onlyLogs, hasConnection, isEditorialManager, familyById, ACCOUNT_LABEL } from './common.js';
+import { $, watchUnread, send, readLocal, reviewRows, showReadError, problemHtml, esc, ago, prepareItems, isActive, showInPopup, groupByJournal, problems, lastCheckedAt, msRow, journalList, ICON, openPanel, openIssue, BRAND, footerHtml, L, localizeAttrs, setHtml, onlyLogs, hasConnection, isEditorialManager, familyById, ACCOUNT_LABEL } from './common.js';
 import { editFlowLink, parseAmsEntries } from '../adapters/ams.js';
 import { amsPage, ivyspringPage } from '../lib/extract.js';
 import { trackRef } from '../adapters/elsevier.js';
@@ -12,11 +13,9 @@ import { pagesSummary, pagePlatform } from '../lib/report.js';
 import { classicCode, emOrigins } from '../lib/em-login.js';
 import { isReviewerHub, reviewPage } from '../lib/reviews.js';
 import { isCbpt, scanPage, siteOf, originPattern, NATIVE_HOSTS } from '../lib/scan.js';
-import { MSTRACK, S1_HOST, s1SiteOf, s1Pattern, SESSION_SITES, UNSUPPORTED_SITES, publisherOfPage, platformOrigins, connectionOrigins, sessionSiteOf, pxpSite, pxpNeedsGrant, pxpPattern, isSiam, ORCID_PERMISSION, ivyspringJournal, ivyspringHint } from '../lib/hosts.js';
+import { MSTRACK, S1_HOST, s1SiteOf, s1Pattern, SESSION_SITES, publisherOfPage, platformOrigins, connectionOrigins, sessionSiteOf, pxpSite, pxpNeedsGrant, pxpPattern, isSiam, ORCID_PERMISSION, ivyspringJournal, ivyspringHint } from '../lib/hosts.js';
 import { journalXSite } from '../lib/journalx.js';
 import { ojsSite } from '../lib/ojs.js';
-
-const $ = (s) => document.querySelector(s);
 
 const observeList = watchUnread($('#list'));
 let displayed;
@@ -28,75 +27,7 @@ const renderAsk = mountAsk(askBox, {
   below: (el) => $('#summary').after(el),
 });
 
-const switcher = $('#switcher'), submissionTitle = [...switcher.children];
-function mountPages() {
-  const paging = $('#paging').content.cloneNode(true);
-  const pages = paging.querySelector('#pages'), tabs = [...paging.querySelectorAll('button')];
-  tabs[0].append(...submissionTitle);
-  switcher.append(...tabs);
-  switcher.setAttribute('role', 'navigation');
-  $('#summary').before(pages);
-  pages.onscroll = () => switcher.style.setProperty('--progress', pages.scrollLeft / pages.clientWidth);
-  $('#submissions').append(...document.querySelectorAll('body > :is(#summary, #ask, #alerts, #list)'));
-  // 只让当前页决定弹窗高度，并把另一页移出键盘焦点顺序。
-  const select = () => tabs.forEach((tab, i) => {
-    const active = i === Math.round(pages.scrollLeft / pages.clientWidth);
-    tab.setAttribute('aria-pressed', active);
-    pages.children[i].inert = !active;
-  });
-  // 拖到一半停住时也会触发 scrollend，等松手后再调整高度。
-  pages.onscrollend = () => { if (!pages.style.scrollSnapType) select(); };
-  select();
-  const slide = (i) => {
-    const left = i * pages.clientWidth;
-    if (pages.scrollLeft === left) select();
-    pages.scrollTo({ left, behavior: 'smooth' });
-  };
-  tabs.forEach((tab, i) => {
-    pages.children[i].setAttribute('aria-label', tab.innerText);
-    tab.onclick = () => slide(i);
-  });
-
-  // 触控板用原生横滚。鼠标和触摸按这次拖动的方向翻页，避免反向滑动被上次的惯性带回。
-  pages.ondragstart = () => false;
-  pages.onpointerdown = (e) => {
-    if (!e.isPrimary || e.button !== 0) return;
-    const start = e.clientX, left = pages.scrollLeft;
-    pages.onpointermove = (m) => {
-      if (m.pointerId !== e.pointerId || m.buttons !== 1 || Math.abs(start - m.clientX) < 5) return;
-      pages.setPointerCapture(m.pointerId); // 拖动后松手不打开稿件
-      pages.style.scrollSnapType = 'none';
-      pages.scrollLeft = left + start - m.clientX;
-    };
-    pages.onpointerup = pages.onpointercancel = (up) => {
-      if (up.pointerId !== e.pointerId) return;
-      pages.onpointermove = null;
-      if (!pages.style.scrollSnapType) return;
-      pages.style.scrollSnapType = '';
-      const dx = up.type === 'pointerup' ? start - up.clientX : 0;
-      slide(Math.abs(dx) > 40 ? Number(dx > 0) : Math.round(left / pages.clientWidth));
-    };
-  };
-}
-
-function renderReviews(tasks) {
-  const pages = $('#pages');
-  if (!tasks) {
-    if (!pages) return;
-    switcher.replaceChildren(...submissionTitle);
-    switcher.removeAttribute('role');
-    switcher.style.removeProperty('--progress');
-    pages.replaceWith(...$('#submissions').children);
-    return;
-  }
-  if (!pages) mountPages();
-  setHtml($('#reviews'), tasks.length ? `<section class="journal">${tasks.map((t) =>
-    `<a class="ms" href="${esc(t.url)}" target="_blank" rel="noreferrer">
-      <span class="${t.abbr ? 'abbr' : ''}" title="${esc(t.journal)}">${esc(t.abbr || t.journal)}</span>
-      <span class="id">${esc(t.id)}</span><span>${t.revision ? L('再审', 'Re-review') : ''}</span>
-      <span class="${t.overdue ? 'overdue' : t.soon ? 'soon' : ''}">${t.label}</span></a>`).join('')}</section>`
-    : `<div class="empty small">${L('暂无审稿任务', 'No review tasks')}</div>`);
-}
+const renderReviews = mountReviews($('#switcher'));
 
 async function render() {
   const s = await send('ui:state');
@@ -118,17 +49,18 @@ async function render() {
   // 只提示要你动手的；暂时失败的会自动重试，在追踪面板里能看到
   setHtml($('#alerts'), problems(s).filter((p) => p.level === 'action').map((p) => problemHtml(p, s.adapters, 'panel')).join(''));
 
-  if (s.vaultError) setHtml($('#alerts'), `<button data-panel="#settings">${L('账号库无法读取，请到设置恢复备份', 'Cannot read accounts. Restore a backup in Settings.')}</button>`);
+  if (s.vaultError) setHtml($('#alerts'), `<button data-panel="#settings">${L('账号读取失败，请在设置中恢复备份', 'Couldn’t read saved accounts. Restore a backup in Settings.')}</button>`);
   if (s.storageErrors?.length) showReadError($('#alerts'));
   const all = prepareItems(s.items);
   const shown = all.filter(showInPopup);
   const counts = {};
   for (const { stage } of shown) counts[stage] = (counts[stage] || 0) + 1;
   displayed = { state: s, counts };
-  const active = all.filter(isActive).length;
+  const activeItems = all.filter(isActive);
+  const active = activeItems.length;
   const groups = groupByJournal(shown);
   // 摘要只数进行中的：未读结果也列在下面，但不算进「几本期刊」
-  const journals = groupByJournal(all.filter(isActive)).length;
+  const journals = groupByJournal(activeItems).length;
   const checked = lastCheckedAt(s);
   $('#summary').hidden = !all.length;
   if (all.length) {
@@ -144,10 +76,10 @@ async function render() {
     setHtml(
       $('#list'),
       hasConnection(s)
-      ? `<div class="card welcome"><b>${running ? L('正在查询你的稿件…', 'Checking your manuscripts…') : L('还没有查到稿件', 'No manuscripts found yet')}</b><p>${running ? L('首次查询通常需要几十秒。', 'The first check can take up to a minute.') : L('点右上角的刷新按钮立即查询。', 'Click the refresh button at the top right to check now.')}</p></div>`
+      ? `<div class="card welcome"><b>${running ? L('正在查询你的稿件…', 'Checking your manuscripts…') : L('还没有查到稿件', 'No manuscripts found yet')}</b>${running ? '' : `<p>${L('点右上角的刷新按钮重试。', 'Click Refresh at the top right to try again.')}</p>`}</div>`
       : `<div class="card welcome"><img src="logo.svg" alt=""><b>${L('连接投稿账号，开始自动追踪', 'Connect your accounts to start tracking')}</b>
           <button class="primary" data-panel="#accounts">${L('连接投稿账号', 'Connect accounts')}</button>
-          <p class="small">${L('其他网站可在稿件列表页点扩展图标添加。', 'For other sites, open the manuscript list and click the extension icon.')}</p></div>`,
+          <p class="small">${L('其他网站请在稿件列表页点扩展图标。', 'For other sites, click the extension icon on your manuscript list.')}</p></div>`,
     );
     return;
   }
@@ -157,7 +89,7 @@ async function render() {
   }
   setHtml(
     $('#list'),
-    groups.map((g) => `<section class="journal">${journalHead(g)}${g.items.map((it) => msRow(it, { compact: true })).join('')}</section>`).join('') +
+    journalList(groups, (it) => msRow(it, { compact: true })) +
     `<div class="more"><a href="#" data-panel="#all">${L(`查看全部 ${all.length} 篇稿件`, `View all ${all.length} manuscript${all.length === 1 ? '' : 's'}`)}</a></div>`,
   );
   observeList(s.items);
@@ -269,7 +201,7 @@ async function detectHere(s) {
     </div>`);
     $('#hereSession').addEventListener('click', async () => {
       if (origins.length && !await chrome.permissions.request({ origins }).catch(() => false))
-        return slim(L('未授权，暂时无法添加期刊', 'Access denied. No journals added.'), '', '!');
+        return slim(L('未添加期刊，请允许访问后重试', 'No journals added. Allow access and try again.'), '', '!');
       const r = await send('ui:natureSpd', { tabId: tab.id, connect: true });
       return r?.origins?.length === 0 ? tracked() : saveFailed();
     });
@@ -297,7 +229,7 @@ async function detectHere(s) {
     $('#hereS1').addEventListener('click', () => {
       chrome.permissions.request({ origins: [pattern] }).then(
         async (ok) => {
-          if (!ok) return slim(L('未授权，暂时无法追踪这个期刊', 'Not allowed; this journal cannot be tracked yet'), '', '!');
+          if (!ok) return slim(L('请允许访问后重试', 'Allow access and try again'), '', '!');
           await send('ui:s1Add', { site });
           // 给当前页面补上页面脚本：你已在作者中心时，马上就能记下会话
           await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['content/login.js'] }).catch(() => {});
@@ -339,7 +271,7 @@ async function detectHere(s) {
             if (loginObserver) await chrome.scripting.executeScript({ target, world: 'MAIN', files: [loginObserver] }).catch(() => {});
             await chrome.scripting.executeScript({ target, files: ['content/login.js'] }).catch(() => {});
           }
-          slim(L(`已连接 ${name}`, `${name} connected`), r?.checking ? L('正在查询', 'Checking now') : L(`登录 ${site} 后开始查询`, `Checking starts once you sign in at ${site}`));
+          slim(L(`已连接 ${name}`, `${name} connected`), r.checking ? L('正在查询', 'Checking now') : L(`登录 ${site} 后开始查询`, `Checking starts once you sign in at ${site}`));
         },
         () => {},
       );
@@ -353,7 +285,7 @@ async function detectHere(s) {
       const fam = familyById(need[2]);
       here(`<div class="card here">
         <div class="here-head"><span class="ico">${ICON.search}</span><div class="grow"><b>${L(`追踪这个网站上的稿件`, `Track your manuscripts on this site`)}</b><div class="small">${L(`在这里登录一次，或在追踪面板「${esc(fam.name)}」中填写${esc(ACCOUNT_LABEL[platform])}。`, `Sign in here once, or add your ${esc(ACCOUNT_LABEL[platform])} under ${esc(fam.name)} in the dashboard.`)}</div></div></div>
-        <button class="primary" type="button" data-panel="#accounts/${need[2]}">${L('去填写', 'Add it')}</button>
+        <button class="primary" type="button" data-panel="#accounts/${need[2]}">${L('填写账号', 'Add account')}</button>
       </div>`);
     }
     return;
@@ -385,11 +317,6 @@ async function detectHere(s) {
     // Editorial Manager：多半是还没进作者主菜单，或者还没有已提交的稿件
     if (isEditorialManager(tab.url) && !tracked)
       return slim(L('本页没有认出稿件列表', 'No manuscript list found on this page'), L(`请在作者主菜单（Author Main Menu）打开扩展。${reportLink()}`, `Open the extension on the Author Main Menu. ${reportLink()}`), 'i');
-    // 已知暂不支持的投稿系统（又不是你已经在追踪的网站）：说清楚，免得以为是没识别对。
-    const known = !s.web.some((w) => w.site === siteOf(tab.url)) && UNSUPPORTED_SITES.find((x) => x.host.test(host));
-    if (known) {
-      return slim(L(`暂不支持 ${esc(known.name)} 的投稿系统`, `${esc(known.name)} submissions are not supported yet`), `<a href="#" data-report="support">${L('申请支持这个网站','Request support for this site')}</a>`, 'i');
-    }
     // 在追踪的网站、或看起来是投稿网站的稿件页：没认出来就可以发报告
     if (tracked || /manuscript|submission|稿件|投稿/i.test(`${tab.title} ${tab.url}`))
       slim(L('本页没有认出稿件列表', 'No manuscript list found on this page'), reportLink(), 'i');
@@ -418,7 +345,7 @@ function cmsHere(s, { cms, rows, url }) {
     e.preventDefault();
     const form = e.currentTarget;
     const granted = await chrome.permissions.request({ origins: platformOrigins('cmsworkshops') }).catch(() => false);
-    if (!granted) return slim(L('没有允许访问，没有保存', 'Access not allowed. Nothing saved.'), '', '!');
+    if (!granted) return slim(L('未保存，请允许访问后重试', 'Not saved. Allow access and try again.'), '', '!');
     const saved = await send('ui:setIds', { kind: 'cmsworkshops', text: id, password: form.elements.password.value, append: true, row });
     if (!saved?.ok) return saveFailed();
     slim(L('已开始追踪这篇稿件', 'Now tracking this paper'));
@@ -451,12 +378,13 @@ async function offerWeb(s, tab, journalName, rows, truncated, folders = [], fram
   const em = isEditorialManager(tab.url);
   const ivy = ivyspringJournal(tab.url);
   const emFamily = em ? publisherOfPage((frames.find((f) => f.url === tab.url) || frames[0]).html) || 'other-publishers' : null;
+  const notice = hint || (ivy && ivyspringHint()) || limit;
   here(`<div class="card here">
     <div class="here-head"><span class="ico">${ICON.search}</span><div class="grow"><b>${dashboard ? title : L(`本页识别到 ${rows.length} 篇稿件`, `${rows.length} manuscript${rows.length === 1 ? '' : 's'} found on this page`)}</b></div></div>
     <label>${hotcrp ? L('会议名称', 'Conference name') : L('期刊名称', 'Journal name')}<input id="hereJournal" maxlength="120" value="${esc(journalName)}"${ivy ? ' readonly' : ''}></label>
     ${em ? `<label>${L('出版社', 'Publisher')}<select id="hereFamily">${EM_FAMILIES.map((id) => `<option value="${id}"${id === emFamily ? ' selected' : ''}>${esc(familyById(id).name)}</option>`).join('')}</select></label>` : ''}
     <button class="primary" id="hereAdd" type="button">${L('追踪这些稿件', 'Track these manuscripts')}</button>
-    <div class="small faint">${hint || (ivy && ivyspringHint()) || limit || L('状态以投稿网站为准。', 'The site itself is authoritative.')}</div>
+    ${notice ? `<div class="small faint">${notice}</div>` : ''}
   </div>`);
   $('#hereAdd').addEventListener('click', () => {
     const journal = $('#hereJournal').value.trim();
@@ -509,13 +437,13 @@ async function amsHere(s, tab) {
   here(`<div class="card here">
     <b>${L('AMS 期刊', 'AMS journals')}</b>
     ${entry ? '' : `<input id="amsCustomer" placeholder="AMS ID" value="${esc(customer)}"><input id="amsArticle" placeholder="Article ID" value="${esc(article)}">`}
-    <button class="primary" id="hereAdd" type="button">${tracked ? L('允许后台更新', 'Allow background updates') : L('跟踪这篇稿件', 'Track this manuscript')}</button>
+    <button class="primary" id="hereAdd" type="button">${tracked ? L('允许后台更新', 'Allow background updates') : L('追踪这篇稿件', 'Track this manuscript')}</button>
   </div>`);
   $('#hereAdd').addEventListener('click', async () => {
     const text = entry || parseAmsEntries($('#amsCustomer').value.trim() + '|' + $('#amsArticle').value.trim())[0];
     if (!text) return $('#amsCustomer').focus();
     if (!granted && !await chrome.permissions.request({ origins: platformOrigins('ams') }).catch(() => false))
-      return slim(L('没有允许访问，无法追踪', 'Access denied. Cannot track this manuscript.'), '', '!');
+      return slim(L('请允许访问后重试', 'Allow access and try again'), '', '!');
     const r = await send('ui:setIds', { kind: 'ams', text, append: true });
     if (!r?.ok) return saveFailed();
     slim(L('已开始追踪这篇 AMS 稿件', 'Now tracking this AMS manuscript'));
@@ -527,20 +455,20 @@ async function elsevierHere(s, url) {
   if (!id) return;
   if (s.elsevierRefs.includes(await trackRef(id))) return slim(L('这篇 Elsevier 稿件已在追踪', 'This Elsevier manuscript is being tracked'));
   here(`<div class="card here">
-    <div class="here-head"><span class="ico">${ICON.search}</span><div class="grow"><b>${L('这是一篇 Elsevier 稿件的追踪页', 'This is an Elsevier manuscript tracking page')}</b><div class="small">${L('追踪后会定期查询审稿进度，不需要登录', 'Once tracked, review progress is checked regularly; no sign-in needed')}</div></div></div>
+    <div class="here-head"><span class="ico">${ICON.search}</span><div class="grow"><b>${L('Elsevier 审稿进度', 'Elsevier review progress')}</b><div class="small">${L('无需登录', 'No sign-in required')}</div></div></div>
     <button class="primary" id="hereAdd" type="button">${L('追踪这篇稿件', 'Track this manuscript')}</button>
   </div>`);
   $('#hereAdd').addEventListener('click', async () => {
     const r = await send('ui:setElsevier', { text: url, append: true });
     if (!r?.ok) return saveFailed();
-    slim(L('已开始追踪这篇 Elsevier 稿件', 'Now tracking this Elsevier manuscript'), L('正在查询，结果将显示在下方。', 'Checking; results will appear below.'));
+    slim(L('已开始追踪这篇 Elsevier 稿件', 'Now tracking this Elsevier manuscript'), L('正在查询…', 'Checking…'));
   });
 }
 
 $('#here').addEventListener('click', (e) => {
   if (e.target.id !== 'hereGrant') return;
   e.preventDefault();
-  chrome.permissions.request({ origins: grantPatterns }).then((ok) => ok && slim(L('已允许后台更新', 'Background updates allowed'), L('该网站的稿件将在后台自动更新。', 'Manuscripts on this site will be updated in the background.')), () => {});
+  chrome.permissions.request({ origins: grantPatterns }).then((ok) => ok && slim(L('已允许后台更新', 'Background updates allowed')), () => {});
 });
 
 document.title = L('mituan · 投稿追踪', 'mituan · Manuscript Tracker');

@@ -68,7 +68,7 @@ p:last-child:not([data-l="zh"]) { margin-bottom: 0; }
 .hero { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 72px; align-items: center; padding-top: 88px; margin-bottom: 144px; }
 h1 { font: 600 clamp(44px, 5.4vw, 66px)/1.16 var(--display); letter-spacing: .01em; margin: 0 0 26px; }
 html[data-lang="en"] h1 { font-size: clamp(38px, 4.5vw, 56px); line-height: 1.1; letter-spacing: -.022em; }
-/* 中文标题两行各 9 字，按左栏宽度定字号，保证每行不折。 */
+/* 中文标题两行各 6 字，按左栏宽度定字号，保证每行不折。 */
 @media (min-width: 981px) { html[data-lang="zh"] h1 { font-size: min(50px, calc((100vw - 136px) * .048)); } }
 .lead { font-size: 17.5px; color: var(--muted); max-width: 30em; }
 .lead b { color: var(--text); font-weight: 600; }
@@ -81,7 +81,7 @@ html[data-lang="en"] h1 { font-size: clamp(38px, 4.5vw, 56px); line-height: 1.1;
 .facts > span::before { content: ""; display: inline-block; width: 1px; height: 11px; margin: 0 14px; vertical-align: -1px; background: var(--line-strong); }
 
 /* 首屏右侧：弹窗示意（与扩展的真实组件同一套样式），摆正放在纸面上，一层长而柔的落影 */
-.shot { position: relative; padding-bottom: 40px; }
+.shot { display: grid; grid-template-columns: minmax(0, 1fr); }
 .mock { position: relative; background-color: var(--bg); background-image: var(--grain); background-size: 180px 180px; border: 1px solid var(--line-strong); border-radius: 18px; padding: 0 0 14px;
         box-shadow: 0 1px 2px rgba(60, 45, 20, .06), 0 12px 24px -14px rgba(60, 45, 20, .18), 0 60px 100px -48px rgba(40, 30, 10, .5); overflow: hidden; display: grid; gap: 10px; }
 .mock-top { display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--line-strong); }
@@ -103,9 +103,11 @@ html[data-lang="en"] .mock-top .brand .product { font-size: 14px; }
 .mock .ms .t { font-size: 13.5px; -webkit-line-clamp: 1; }
 .mock .ms .meta { font-size: 12px; white-space: normal; }
 .mock .ms .meta [data-l], .mock .ms .meta .hot { white-space: nowrap; }
-.toastcard { position: absolute; display: flex; gap: 12px; align-items: center; background: var(--raise); border: 1px solid var(--line-strong);
+.mock :is(.abbr, .hot, .new) { --gilt: var(--accent-text); --gilt-rgb: var(--accent-rgb); }
+.toastcard { position: relative; display: flex; gap: 12px; align-items: center; background: var(--raise); border: 1px solid var(--line-strong);
              border-radius: 12px; box-shadow: 0 2px 4px rgba(60, 45, 20, .06), 0 22px 44px -18px rgba(40, 30, 10, .45); }
-.notice { right: -22px; bottom: 0; padding: 12px 16px; max-width: 340px; }
+/* 通知按实际行高占位，只叠在小窗底部的留白上。 */
+.notice { justify-self: end; right: -22px; margin-top: -10px; padding: 12px 16px; max-width: 340px; }
 .notice img { width: 38px; height: 38px; border-radius: 10px; }
 .notice b { display: block; font-size: 14px; }
 .notice div > span { font-size: 12.5px; color: var(--muted); }
@@ -115,7 +117,7 @@ html[data-lang="en"] .mock-top .brand .product { font-size: 14px; }
 .flip .stagebox { display: grid; grid-row: span 2; margin-top: 1px; }
 .flip .stagebox > .stage { grid-area: 1 / 1; min-width: 78px; }
 .flip .stage.was, .flip .meta .was { display: none; }
-.flip .new { display: inline-block; overflow: hidden; vertical-align: 2px; max-width: 4em; }
+.flip .new { display: inline-block; white-space: nowrap; overflow: hidden; vertical-align: 2px; max-width: 4em; }
 .flip.unseen::before { transform-origin: top; }
 /* 过渡只在切到变化后时生效，变化前的样子是直接显示的 */
 .shot.changed .flip .stagebox > .stage { transition: opacity .35s, transform .45s var(--ease); }
@@ -123,7 +125,7 @@ html[data-lang="en"] .mock-top .brand .product { font-size: 14px; }
 .shot.changed .flip.unseen::before { transition: transform .5s .15s var(--ease); }
 .shot.changed .notice { transition: opacity .6s .7s, transform .8s .7s var(--ease); }
 /* 扩展里期刊卡片打开时会依次浮现，这里不要：首屏只留状态变化这一处动效 */
-.shot .mock .journal { animation: none; } 
+.shot .mock .journal { animation: none; }
 .shot.playing .flip .stage.was { display: inline-flex; }
 .shot.playing:not(.changed) .flip .stage.now { opacity: 0; transform: translateY(5px); }
 .shot.playing.changed .flip .stage.was { opacity: 0; transform: translateY(-5px); }
@@ -247,7 +249,7 @@ html[data-lang="en"] .mock-top .brand .product { font-size: 14px; }
 .band { --text: #ebe6dc; --muted: #a8a397; --faint: #7a776f; --line: rgba(236, 226, 206, .11); --line-strong: rgba(236, 226, 206, .22);
         --accent-text: #9fb3f6; --accent-rgb: 138, 163, 245; --ok: #7cc4a0; --bad: #e0908b; --card-solid: #1b1e22;
         color-scheme: dark; color: var(--text); margin: 0 0 136px; padding: 112px 0 104px;
-        background: radial-gradient(900px 420px at 12% 0%, rgba(201, 169, 107, .09), transparent 62%), var(--band-bg);
+        background: var(--band-bg);
         border-top: 1px solid rgba(201, 169, 107, .5); border-bottom: 1px solid rgba(201, 169, 107, .5); }
 .band-head { max-width: 760px; }
 .band-head p { color: var(--muted); margin-top: 14px; font-size: 17px; }
@@ -285,7 +287,6 @@ html[data-lang="en"] .mock-top .brand .product { font-size: 14px; }
 .browsers button.na { color: var(--faint); }
 .browsers button.na.on { color: var(--text); }
 .browsers button small { font-size: 13px; font-weight: 400; color: var(--faint); }
-/* 浏览器标志：单色，未选中时浅一些，选中时和文字同色 */
 /* 浏览器 logo 用各自的官方彩色图形（alrra/browser-logos），一眼就能认出来；暂不支持的两个淡一些 */
 .bi { width: 18px; height: 18px; flex: none; }
 .browsers button.na .bi { opacity: .6; }
@@ -324,10 +325,6 @@ html[data-lang="en"] .mock-top .brand .product { font-size: 14px; }
                                                transform: translateY(-3px) rotate(45deg); transition: transform .3s var(--ease); }
 .faq details[open] summary::after { transform: translateY(2px) rotate(-135deg); }
 .faq details p { color: var(--muted); margin: 0; padding: 0 36px 20px 0; max-width: 44em; }
-@media (prefers-reduced-motion: no-preference) {
-  .faq details[open] p { animation: rise .4s var(--ease) both; }
-}
-@keyframes rise { from { opacity: 0; transform: translateY(8px); } }
 
 /* ───── 常见问题：左边标题（随页面滚动停在顶部），右边问答 ───── */
 .faq-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2.2fr); gap: 64px; align-items: start; }
@@ -335,6 +332,7 @@ html[data-lang="en"] .mock-top .brand .product { font-size: 14px; }
 
 /* ───── 隐私政策页（privacy.html） ───── */
 .legal { max-width: 860px; padding-top: 64px; padding-bottom: 104px; }
+.legal :is(h1, h2) { text-wrap: balance; }
 .legal h1 { font-size: clamp(36px, 4.4vw, 48px); margin: 0 0 10px; }
 .legal .updated { color: var(--faint); font-size: 13.5px; margin-bottom: 28px; }
 .legal .summary { margin-bottom: 12px; border-left: 3px solid var(--brand); }
@@ -422,7 +420,7 @@ footer { display: block; border-top: 1px solid var(--line); padding: 28px 0 40px
   .navin #themeSlot { display: none; }
   .panel { padding: 24px 18px; }
   .soon { flex-direction: column; }
-  .notice { right: 0; left: 24px; max-width: none; }
+  .notice { margin-left: 24px; max-width: none; }
 }
 @media (max-width: 400px) {
   .navin { gap: 8px; }

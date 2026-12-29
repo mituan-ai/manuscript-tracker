@@ -1,13 +1,5 @@
 #!/usr/bin/env node
-// 把当前版本上传到 Edge 加载项和 Chrome 应用商店，并提交审核。商店详情页的文字和截图不在这里改，仍在各自的后台改。
-// 凭据放在 ~/.config/mituan/stores.env（不在仓库里，权限 600），格式见 deploy/README.md。
-//
-// 用法：npm run publish:stores                 两个商店都发布
-//       npm run publish:stores -- --edge       只发布 Edge（--chrome 同理）
-//       npm run publish:stores -- --check      只检查凭据和打包，不上传
-//       npm run publish:stores -- --status     查看 Chrome 的审核状态（Edge 没有查询接口，去 Partner Center 看）
-//       npm run publish:stores -- --cancel     撤回 Chrome 正在审核的提交（Edge 没有撤回接口）
-//       npm run publish:stores -- --chrome --submit-only   Chrome 草稿里已经是这一版的包时，只提交审核，不重新上传
+// npm run publish:stores 会上传并提交审核。配置与单店用法见 deploy/README.md。
 import { readFileSync, existsSync, statSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { createSign } from 'node:crypto';
@@ -45,18 +37,14 @@ function need(conf, keys, store) {
 }
 
 const version = JSON.parse(readFileSync(path.join(ROOT, 'manifest.json'), 'utf8')).version;
-const NOTES = `Version ${version}.
+const NOTES = `The extension checks the user’s submissions and alerts them to status changes. Checks run locally. It never submits, edits or withdraws manuscripts.
 
-This extension tracks the user's own manuscripts on academic submission systems. Each supported system needs a real author account (ScholarOne / IEEE Author Portal, PaperCept / PaperPlaza, TCCT, MDPI, Wiley, AIP Publishing, SIAM, Springer Nature, Editorial Manager), a private tracking link from an Elsevier submission email, or the ID of a real manuscript (IOP, APS). These systems do not offer test accounts, so we cannot provide credentials.
+No account is needed to inspect the interface. Open the toolbar popup, then Dashboard to see Manuscripts, Accounts and Settings. To inspect the optional review tracker, turn on Settings → Reviews, reopen the popup and select Reviews. This feature is in testing and off by default.
 
-Without an account you can still review the interface: after installation a welcome page opens. Click the toolbar icon to open the popup, then "Dashboard" to see the Manuscripts, Accounts and Settings tabs. Settings > "Clear all" removes all stored data.
+Live results require the user’s own submission or review access. Some checks open a background tab for sign-in. Optional site permissions cover additional systems, sign-in pages and notification services chosen by the user.
 
-With an account: checks run on a schedule. For IEEE, the extension opens a background tab (not selected, in an existing browser window) to sign in and read the status page, then closes it. It only reads status pages and never submits or changes anything. Credentials are encrypted with a non-exportable AES-GCM key, stored locally, and sent only to the matching submission site. Tracking runs locally with no remote code. Submitting feedback sends selected diagnostics, note, optional screenshot and reply email to report.eonmaze.com. Originals expire after 90 days. The note and a diagnostic summary become a private GitHub issue; only the feedback type, platform and version are posted publicly. unlimitedStorage keeps the browser from evicting the IndexedDB entry that holds the local encryption key.
-
-New in 1.0.0: ORCID sign-in. When a SIAM, MDPI, Springer Nature or Wiley session expires, it signs in via orcid.org in a background tab, so orcid.org, auth.mdpi.com and *.siam.org are now listed hosts. Optional site access is requested only for unlisted sites the user adds.
-
-Source code: https://github.com/mituan-ai/manuscript-tracker
-Privacy policy: https://tracker.eonmaze.com/privacy.html`;
+Privacy policy: https://tracker.eonmaze.com/privacy.html
+Source: https://github.com/mituan-ai/manuscript-tracker`;
 
 // ───── Edge 加载项：Update REST API v1.1（Client ID + API key） ─────
 const EDGE_API = process.env.MITUAN_EDGE_API || 'https://api.addons.microsoftedge.microsoft.com'; // 环境变量只给测试用

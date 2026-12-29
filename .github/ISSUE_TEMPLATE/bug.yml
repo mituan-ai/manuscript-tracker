@@ -1,21 +1,20 @@
-name: 问题反馈 / Report a problem
-description: 查不到稿件、状态不对、报错、提示看不懂…… / Missing manuscripts, wrong status, errors, confusing messages
+name: 反馈问题 / Report a problem
+description: 查不到稿件、状态不对、登录或通知异常 / Missing manuscripts, incorrect status, sign-in or notification issues
 title: "[问题] "
 labels: [bug]
 body:
   - type: markdown
     attributes:
       value: |
-        在扩展里点「反馈」会自动附上诊断。 / Click Feedback in the extension to include diagnostics automatically.
+        **内容公开。** 请隐去账号、密码、姓名、稿件标题、稿件号和私人链接，截图也请遮挡。
+        可在扩展「设置 → 反馈问题」中附带诊断，或发邮件到 mituan@eonmaze.com。
 
-        **这里的内容所有人可见**：不要贴账号、密码、稿件标题、姓名和稿件编号，截图里也请遮住。不想公开请发邮件到 mituan@eonmaze.com。
-
-        **Everything here is public**: don't post accounts, passwords, manuscript titles, names or manuscript IDs, and cover them in screenshots. To report privately, email mituan@eonmaze.com.
+        **This issue is public.** Omit account details, passwords, names, manuscript titles, IDs and private links. Hide them in screenshots too.
+        To include diagnostics, use Settings → Report a problem in the extension. You can also email mituan@eonmaze.com.
   - type: input
     id: site
     attributes:
-      label: 期刊或投稿网站 / Journal or submission site
-      description: 例如 Sensors（susy.mdpi.com）、TII（mc.manuscriptcentral.com/tii）、Editorial Manager 上的 Neurocomputing
+      label: 期刊、会议或投稿网站 / Journal, conference or submission site
       placeholder: Sensors / susy.mdpi.com
     validations:
       required: true
@@ -36,30 +35,26 @@ body:
   - type: textarea
     id: steps
     attributes:
-      label: 怎么出现的 / How it happens
-      description: 你做了哪几步？每次都这样还是偶尔？从什么时候开始的？/ The steps you took. Every time or sometimes? Since when?
-      placeholder: |
-        1. 在账号页点「连接 MDPI」
-        2. 点「立即查询」
-        3. 每次都这样，从安装起就是
+      label: 复现步骤 / Steps to reproduce
+      description: 做了哪些操作？从何时开始？是否每次都出现？ / What did you do? When did it start? Does it happen every time?
+      placeholder: 登录后点「立即查询」，每次都报错。 / Every check fails after I sign in and click Check now.
   - type: textarea
     id: screenshots
     attributes:
       label: 截图 / Screenshots
-      description: 扩展里和投稿网站上各一张，可以直接拖进来 / One of the extension and one of the submission site; drag images here
+      description: 可附扩展和投稿网站的截图 / Attach screenshots of the extension and the submission site.
   - type: input
     id: version
     attributes:
       label: 扩展版本 / Extension version
-      description: 追踪面板底部可以看到，例如 v0.9.1 / Shown at the bottom of the dashboard
-      placeholder: "0.9.1"
+      description: 见追踪面板底部 / See the bottom of the dashboard.
     validations:
       required: true
   - type: input
     id: browser
     attributes:
       label: 浏览器 / Browser
-      placeholder: Edge 142
+      placeholder: Edge 或 Chrome 及版本号 / Browser name and version
     validations:
       required: true
   - type: input
@@ -73,5 +68,5 @@ body:
     id: report
     attributes:
       label: 反馈编号（选填） / Feedback ID (optional)
-      description: 在追踪面板「设置 → 反馈问题」提交后显示 / Shown after you submit in Settings → Report a problem
-      placeholder: 20261208-1a2b3c
+      description: 在扩展里提交过反馈，可填 GitHub 编号或反馈编号 / If you used the extension’s feedback form, enter the GitHub issue number or feedback ID.
+      placeholder: "#123"
