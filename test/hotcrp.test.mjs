@@ -141,6 +141,17 @@ test('HotCRP 联合登录、验证码、跨会议及跨域表单不提交密码'
     assert.equal(extract('hotcrpForm', html, home), null);
 });
 
+test('HotCRP 续登表单只取本会议，表单不匹配时不提交也不记密码被拒', async () => {
+  const calls = [];
+  const { saved } = await run(url => {
+    calls.push(url);
+    return url === api ? expired : { ok: true, url: home, text: login.replace('action="signin"', 'action="../Beta/signin"') };
+  }, { username: 'demo', password: 'offline', savedAt: 4 });
+  assert.deepEqual(calls, [api, home]);
+  assert.equal(saved.status, 'expired');
+  assert.equal(saved.failedLoginAt, undefined);
+});
+
 test('HotCRP 同域两个会议的同名账号分别恢复，续登只取各自密码', async () => {
   const other = site.replace('Alpha', 'Beta');
   const account = (password) => ({ username: 'author@example.org', password, savedAt: 1 });

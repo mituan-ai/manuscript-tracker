@@ -1,12 +1,12 @@
-import { sessionAdapter } from './session.js';
+import { readWithLoginTab, sessionAdapter } from './session.js';
 import { DOVE, SESSION_SITES } from '../lib/hosts.js';
-import { authRejected, needHuman, parseError } from '../lib/errors.js';
+import { needHuman, parseError } from '../lib/errors.js';
 import { throwIfDown } from '../lib/http.js';
-import { fetchViaTab, SIGN_IN_FAILED } from '../lib/worker.js';
+import { fetchViaTab } from '../lib/worker.js';
 import { B } from '../lib/i18n.js';
 
 const LIST = DOVE + '/script_status.php';
-const label = 'Dove Medical Press';
+const label = SESSION_SITES.dove.name;
 const verify = () => needHuman(B('请在 Dove Medical Press 完成验证', 'Complete verification on Dove Medical Press'), { keep: true });
 
 async function submissions(ctx, tabId) {
@@ -35,18 +35,8 @@ async function submissions(ctx, tabId) {
 
 export default sessionAdapter({
   id: 'dove', credIds: ['dove'], openUrl: LIST,
-  async run(ctx) {
-    const result = await submissions(ctx) || await ctx.signIn({
-      credId: 'dove', url: DOVE + '/login.php', label, maxAttempts: 1,
-      ready: (w) => {
-        if (w.page?.kind === 'rejected' && w.attempts) throw authRejected();
-        if (w.page?.kind === 'missing-form' || w.page?.kind === 'rejected')
-          throw parseError(B('未认出 Dove 登录表单', 'Unrecognised Dove sign-in form'));
-        return w.page?.kind === 'signed-in' && SESSION_SITES.dove.pages.test(w.page.url);
-      },
-      check: async (w) => await submissions(ctx, w.tabId) || SIGN_IN_FAILED,
-    });
-    if (!result) throw needHuman(B('请登录一次 Dove Medical Press', 'Sign in to Dove Medical Press once'));
-    return result;
+  run(ctx) {
+    return readWithLoginTab(ctx, { credId: 'dove', url: DOVE + '/login.php', formName: 'Dove' },
+      tabId => submissions(ctx, tabId));
   },
 });

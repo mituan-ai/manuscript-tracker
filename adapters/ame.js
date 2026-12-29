@@ -1,8 +1,8 @@
 // AME 统一登录，各刊的 OJS 会话和稿件列表各自独立。
-import { sessionAdapter } from './session.js';
+import { queryJournals, sessionAdapter } from './session.js';
 import { ameJournal, ameJournalCode, ameLoginJournal } from '../lib/hosts.js';
 import { needHuman, parseError } from '../lib/errors.js';
-import { B, prefixB } from '../lib/i18n.js';
+import { B } from '../lib/i18n.js';
 import { ameSubmittedAt } from '../lib/normalize.js';
 import { readOjs2Lists } from './ojs.js';
 import { SIGN_IN_FAILED } from '../lib/worker.js';
@@ -25,7 +25,7 @@ async function submissions(ctx, code) {
     key: id + ':' + code + ':' + manuscriptId, platform: id, site: code, venue: journal, url,
     manuscriptId, title, status, submittedAt: ameSubmittedAt(submitted, manuscriptId),
   }));
-  return { journal, items };
+  return { site: { journal }, items };
 }
 
 async function query(ctx, code) {
@@ -50,25 +50,7 @@ export default sessionAdapter({
     const code = codes.find((c) => state.expired?.includes(c)) || codes[0];
     return code && author(code);
   },
-  async run(ctx) {
-    const items = [], checked = {}, warnings = [], expired = [];
-    let failure;
-    for (const code of journals(await ctx.getState())) {
-      try {
-        const result = await query(ctx, code);
-        items.push(...result.items);
-        checked[code] = { journal: result.journal, okAt: Date.now() };
-      } catch (e) {
-        // 账号被拒或需要本人验证时不再尝试下一刊。
-        if (e.tabId || !['need-human', 'parse-error'].includes(e.code)) throw e;
-        e.message = prefixB(code.toUpperCase(), e.message);
-        warnings.push(e.message);
-        if (e.code === 'need-human') expired.push(code);
-        if (!failure || e.code === 'need-human') failure = e;
-      }
-    }
-    await ctx.updateState((cur) => ({ ...cur, sites: { ...cur.sites, ...checked }, expired }));
-    if (failure && !Object.keys(checked).length) throw failure;
-    return failure ? { items, warnings } : { items };
+  run(ctx) {
+    return queryJournals(ctx, id, code => query(ctx, code), code => code.toUpperCase());
   },
 });

@@ -330,6 +330,9 @@ test('Dove 跳回 login_required.php 或列表出现登录表单都触发一次�
       assert.equal(opts.credId, 'dove');
       assert.equal(opts.maxAttempts, 1);
       assert.equal(opts.ready({ page: { kind: 'signed-in', url: 'https://other.invalid/' } }), false);
+      assert.equal(opts.ready({ page: { kind: 'signed-in', url: list } }), true);
+      assert.throws(() => opts.ready({ page: { kind: 'rejected' }, attempts: 1 }), { code: 'auth-rejected' });
+      assert.throws(() => opts.ready({ page: { kind: 'rejected' }, attempts: 0 }), { code: 'parse-error' });
       return null;
     };
     await assert.rejects(dove.run(ctx), { code: 'need-human', message: /请登录一次/ });

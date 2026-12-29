@@ -1,3 +1,4 @@
+import { readWithLoginForm } from './session.js';
 import { formWith } from '../lib/http.js';
 import { B } from '../lib/i18n.js';
 
@@ -53,16 +54,9 @@ async function list(ctx, home) {
 
 export async function readHotcrp(ctx, page) {
   const home = page.url;
-  let rows = await list(ctx, home);
-  if (rows) return { rows };
-  const cred = await ctx.getCred('hotcrp:' + page.site);
-  if (!cred || page.failedLoginAt === cred.savedAt) return { rows: null };
-  const r = await ctx.request(home);
-  const pairs = r.ok && r.url === home && await ctx.extract('hotcrpForm', r.text, home);
-  if (!pairs || (ctx.alive && !ctx.alive())) return { rows: null };
-  await ctx.request(home + 'signin', {
-    redirect: 'manual', form: formWith(pairs, { email: cred.username, password: cred.password }),
+  return readWithLoginForm(ctx, page, 'hotcrp:' + page.site, () => list(ctx, home), async cred => {
+    const r = await ctx.request(home);
+    const pairs = r.ok && r.url === home && await ctx.extract('hotcrpForm', r.text, home);
+    return pairs && { url: home + 'signin', form: formWith(pairs, { email: cred.username, password: cred.password }) };
   });
-  rows = await list(ctx, home);
-  return { rows, failedLoginAt: rows ? null : cred.savedAt };
 }

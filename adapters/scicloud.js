@@ -1,8 +1,8 @@
-import { sessionAdapter } from './session.js';
+import { queryJournals, sessionAdapter } from './session.js';
 import { SCICLOUD, sciJournalCode } from '../lib/hosts.js';
 import { assertCredentialOrigin, formWith } from '../lib/http.js';
 import { needHuman, parseError } from '../lib/errors.js';
-import { B, prefixB } from '../lib/i18n.js';
+import { B } from '../lib/i18n.js';
 
 const id = 'scicloud';
 const journals = (state) => Object.keys(state.sites || {}).filter(sciJournalCode);
@@ -79,24 +79,9 @@ export default sessionAdapter({
     if (pending) return home(pending) + '/login/index';
     return codes.length ? home(codes[0]) + '/author/newSubmission' : directory;
   },
-  async run(ctx) {
-    const items = [], checked = {}, warnings = [], pending = [];
-    let failure;
-    const state = await ctx.getState();
-    for (const code of journals(state)) {
-      try {
-        items.push(...await query(ctx, code, state.sites[code].journal || code));
-        checked[code] = { ...state.sites[code], okAt: Date.now() };
-      } catch (e) {
-        if (!['need-human', 'parse-error'].includes(e.code)) throw e;
-        e.message = prefixB(code, e.message);
-        warnings.push(e.message);
-        if (e.code === 'need-human') pending.push(code);
-        if (!failure || e.code === 'need-human') failure = e;
-      }
-    }
-    await ctx.updateState((cur) => ({ ...cur, sites: { ...cur.sites, ...checked }, expired: pending }));
-    if (failure && !Object.keys(checked).length) throw failure;
-    return failure ? { items, warnings } : { items };
+  run(ctx) {
+    return queryJournals(ctx, id, async (code, site) => ({
+      site, items: await query(ctx, code, site.journal || code),
+    }));
   },
 });
