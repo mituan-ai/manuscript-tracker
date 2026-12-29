@@ -1,52 +1,50 @@
-name: 希望支持的期刊 / Request a journal
-description: 你投稿的期刊或投稿系统还不支持 / Your journal or submission system is not supported yet
+name: 申请支持新网站 / Request a site
+description: 申请添加期刊或会议投稿系统 / Request support for a journal or conference submission site
 title: "[希望支持] "
 labels: [enhancement]
 body:
   - type: markdown
     attributes:
       value: |
-        在扩展里点「反馈」会自动附上诊断。 / Click Feedback in the extension to include diagnostics automatically.
+        先在稿件列表页点扩展图标，查看是否有「追踪这些稿件」。
+        **内容公开。** 请隐去账号、密码、姓名、稿件标题、稿件号和私人链接，截图也请遮挡。也可发邮件到 mituan@eonmaze.com。
 
-        先试试：登录投稿网站，打开列出你稿件的页面，点工具栏上的 mituan 图标，选「追踪这些稿件」。
-        **这里的内容所有人可见**，截图里请遮住稿件标题、姓名和稿件编号。不想公开请发邮件到 mituan@eonmaze.com。
-
-        First try: sign in, open the page that lists your manuscripts, click the mituan icon in the toolbar and choose Track these manuscripts.
-        **Everything here is public**; cover titles, names and IDs in screenshots, or email mituan@eonmaze.com.
+        On your manuscript list, click the extension icon and look for Track these manuscripts.
+        **This issue is public.** Omit account details, passwords, names, manuscript titles, IDs and private links. Hide them in screenshots too. You can also email mituan@eonmaze.com.
   - type: input
     id: journal
     attributes:
-      label: 期刊名称 / Journal
-      placeholder: Journal of Clinical Medicine
+      label: 期刊或会议名称 / Journal or conference
+      placeholder: Example Journal
     validations:
       required: true
   - type: input
     id: site
     attributes:
-      label: 投稿网站网址 / Submission site URL
-      description: 登录页或首页即可，不要贴稿件页的网址 / The sign-in or home page; not the address of a manuscript page
-      placeholder: https://susy.mdpi.com/
+      label: 投稿网址 / Submission URL
+      description: 只填公开的首页或登录页 / Use a public home or sign-in page.
+      placeholder: https://example.org/
     validations:
       required: true
   - type: input
     id: publisher
     attributes:
-      label: 出版社 / Publisher
-      placeholder: MDPI
+      label: 出版社或主办方 / Publisher or organizer
+      placeholder: Example Press
   - type: textarea
     id: status
     attributes:
-      label: 你的稿件在这个网站上的情况 / Your manuscripts on this site
-      description: 有几篇、在哪个栏目、现在是什么状态 / How many, under which tab, and in what status
-      placeholder: 1 篇在审（Under review），在「Submissions Being Processed」里
+      label: 稿件情况 / Manuscripts
+      description: 稿件数、所在栏目和当前状态 / Number of submissions, section and current status
+      placeholder: 1 篇在审 / 1 paper under review
   - type: textarea
     id: screenshots
     attributes:
       label: 稿件列表页截图 / Screenshot of the manuscript list
-      description: 可以直接拖进来 / Drag images here
+      description: 请遮住个人和稿件信息 / Hide personal and manuscript details.
   - type: textarea
     id: tried
     attributes:
-      label: 试过点扩展图标吗？/ Did clicking the extension icon work?
-      description: 在稿件列表页点工具栏上的 mituan 图标后，弹窗里写了什么？/ What did the popup say on the manuscript list?
-      placeholder: 弹窗显示「这个页面上没有认出稿件列表」
+      label: 小窗提示 / Popup message
+      description: 在稿件列表页点扩展图标后显示了什么？ / What appeared when you clicked the extension icon on the manuscript list?
+      placeholder: 本页没有认出稿件列表 / No manuscript list found on this page

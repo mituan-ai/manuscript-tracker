@@ -6,10 +6,9 @@ body:
   - type: markdown
     attributes:
       value: |
-        在扩展里点「反馈」会自动附上诊断。 / Click Feedback in the extension to include diagnostics automatically.
+        **内容公开。** 请隐去账号、密码、姓名、稿件标题、稿件号和私人链接，截图也请遮挡。
 
-        这里的内容公开，请隐去账号、姓名、稿件标题和稿件号。
-        This form is public. Omit account details, names, manuscript titles and IDs.
+        **This issue is public.** Omit account details, passwords, names, manuscript titles, IDs and private links. Hide them in screenshots too.
   - type: textarea
     id: question
     attributes:
@@ -20,4 +19,4 @@ body:
   - type: input
     id: site
     attributes:
-      label: 相关期刊或投稿网站（选填） / Journal or submission site (optional)
+      label: 相关期刊、会议或网站（选填） / Journal, conference or website (optional)
