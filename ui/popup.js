@@ -28,10 +28,14 @@ const renderAsk = mountAsk(askBox, {
   below: (el) => $('#summary').after(el),
 });
 
+const switcher = $('#switcher'), submissionTitle = [...switcher.children];
 function mountPages() {
-  $('#summary').before($('#paging').content.cloneNode(true));
-  const pages = $('#pages'), switcher = $('#switcher'), tabs = [...switcher.children];
-  $('#home').after(switcher);
+  const paging = $('#paging').content.cloneNode(true);
+  const pages = paging.querySelector('#pages'), tabs = [...paging.querySelectorAll('button')];
+  tabs[0].append(...submissionTitle);
+  switcher.append(...tabs);
+  switcher.setAttribute('role', 'navigation');
+  $('#summary').before(pages);
   pages.onscroll = () => switcher.style.setProperty('--progress', pages.scrollLeft / pages.clientWidth);
   $('#submissions').append(...document.querySelectorAll('body > :is(#summary, #ask, #alerts, #list)'));
   // 只让当前页决定弹窗高度，并把另一页移出键盘焦点顺序。
@@ -76,12 +80,16 @@ function mountPages() {
 }
 
 function renderReviews(tasks) {
+  const pages = $('#pages');
   if (!tasks) {
-    $('#switcher')?.remove();
-    $('#pages')?.replaceWith(...$('#submissions').children);
+    if (!pages) return;
+    switcher.replaceChildren(...submissionTitle);
+    switcher.removeAttribute('role');
+    switcher.style.removeProperty('--progress');
+    pages.replaceWith(...$('#submissions').children);
     return;
   }
-  if (!$('#pages')) mountPages();
+  if (!pages) mountPages();
   setHtml($('#reviews'), tasks.length ? `<section class="journal">${tasks.map((t) =>
     `<a class="ms" href="${esc(t.url)}" target="_blank" rel="noreferrer">
       <span class="${t.abbr ? 'abbr' : ''}" title="${esc(t.journal)}">${esc(t.abbr || t.journal)}</span>

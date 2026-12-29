@@ -173,7 +173,15 @@ try {
     assert.deepEqual(await askLinks(popup), await askLinks(p));
     assert.equal(await popup.textContent('#ask'), sentence);
     assert.equal(await popup.locator('.top #ask').count(), 0);
-    assert.ok(await popup.isVisible('.top .product'), '小窗副标题不藏');
+    const pageNames = zh ? ['投稿追踪', '审稿追踪'] : ['Submissions', 'Reviews'];
+    const checkSingle = async () => {
+      assert.deepEqual(await popup.locator('.top #switcher > :visible').allInnerTexts(), [pageNames[0]]);
+      assert.equal(await popup.locator('.top .product, #pages, #reviews, #switcher button, #switcher [aria-pressed]').count(), 0);
+      assert.ok(await popup.$$eval('#switcher, #switcher *', (els) => els.every((el) =>
+        el.tabIndex < 0 && !el.onclick && !el.hasAttribute('role') && getComputedStyle(el).cursor !== 'pointer')), '单段标题不可点');
+      assert.equal(await popup.$eval('#switcher', (el) => getComputedStyle(el, '::before').left), '0px');
+    };
+    await checkSingle();
     // 刚装好还没查过时「几分钟前查询」是空的，只看它没被藏
     assert.ok(await popup.$eval('#sumWhen', (el) => getComputedStyle(el).display !== 'none'), '查询时间不藏');
     assert.ok(await tidy(popup, '.top', '#summary'), '小窗标题栏和统计行不溢出');
@@ -217,18 +225,26 @@ try {
     await waitUntil(async () => (await send('state')).settings.ratePrompted === true, () => '未记住点了 ×');
     await open('settings');
     assert.ok(!await p.isChecked('#reviews'));
-    assert.equal(await popup.locator('#switcher, #pages, #reviews').count(), 0);
+    await checkSingle();
+    const measure = async () => ({
+      ...await popup.locator('#switcher').boundingBox(),
+      textLeft: (await popup.locator('#switcher [data-l]:visible').first().boundingBox()).x,
+      headerHeight: (await popup.locator('.top').boundingBox()).height,
+    });
+    const single = await measure();
     assert.equal(await p.getAttribute('#reviews', 'aria-label'), zh ? '审稿追踪' : 'Reviews');
     await p.hover('[aria-describedby=reviewsTip]');
     assert.equal(await p.innerText('#reviewsTip'), zh ? '实验功能，目前只支持 ScholarOne、Editorial Manager 和 Elsevier Reviewer Hub。' : 'Experimental. ScholarOne, Editorial Manager and Elsevier Reviewer Hub only for now.');
     await p.click('label:has(#reviews)');
     await waitUntil(async () => (await send('state')).settings.reviews, () => '未开启审稿追踪');
     await popup.waitForSelector('#submissions:not([inert]) #list .ms');
-    const pageNames = zh ? ['投稿追踪', '审稿追踪'] : ['Submissions', 'Reviews'];
     assert.deepEqual(await popup.locator('.top #switcher button').allInnerTexts(), pageNames);
     assert.deepEqual(await popup.$$eval('#pages > div', (pages) => pages.map((page) => page.getAttribute('aria-label'))), pageNames);
-    assert.ok(await popup.isHidden('.top .product'));
-    const capsule = await popup.locator('#switcher').boundingBox();
+    assert.equal(await popup.locator('.top .product').count(), 0);
+    const capsule = await measure();
+    for (const key of ['x', 'y', 'height', 'textLeft', 'headerHeight'])
+      assert.ok(Math.abs(single[key] - capsule[key]) <= .5, `胶囊 ${key} 从 ${single[key]} 变为 ${capsule[key]}`);
+    assert.ok(Math.abs(single.width - (await popup.locator('#switcher button').first().boundingBox()).width) <= .5);
     assert.ok(capsule.height <= 26 && (await popup.locator('#refresh').boundingBox()).x - capsule.x - capsule.width >= 10);
     await popup.click('#switcher [aria-controls=reviews]');
     await popup.waitForSelector('#reviews:not([inert]) .empty');
@@ -247,8 +263,9 @@ try {
     assert.ok(await tidy(popup, '#reviews a') && await popup.isVisible('#list .ms'));
     await p.click('label:has(#reviews)');
     await popup.waitForSelector('#pages', { state: 'detached' });
-    assert.equal(await popup.locator('#switcher, #reviews').count(), 0);
-    assert.ok(await popup.isVisible('#list .ms') && await popup.isVisible('.top .product'));
+    await checkSingle();
+    assert.deepEqual(await measure(), single);
+    assert.ok(await popup.isVisible('#list .ms'));
     assert.deepEqual(await sw.evaluate(() => chrome.storage.local.get('reviews')), {});
     await Promise.all([panel.close(), popup.close()]);
     await restore(['items', 'settings']);
