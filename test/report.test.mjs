@@ -217,3 +217,13 @@ test('反馈报告对分刊错误和刊名同样脱敏，保留诊断状态，�
   assert.equal(aip.checks[site].message, message);
   assert.equal(aip.sites[0][1], journal);
 });
+
+test('暂停追踪后反馈仍隐去页面和旧日志中出现的标题与短稿号', async () => {
+  const removedItems = [{ title: 'Paused Paper', manuscriptId: 'EX-7' }];
+  const logs = [{ source: 'Tracker', msg: 'Paused Paper EX-7' }];
+  globalThis.chrome = { runtime: { getManifest: () => ({ version: '1' }) }, storage: { local: { get: async () => ({ logs }) } } };
+  const state = { items: {}, removedItems, settings: {}, adapters: [], platforms: {} };
+  const report = await buildReport(state, [{ outline: 'Paused%20Paper EX-7' }]);
+  assert.doesNotMatch(JSON.stringify(report), /Paused|EX-7/);
+  assert.deepEqual(report.manuscripts, []);
+});
