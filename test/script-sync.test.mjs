@@ -1042,3 +1042,28 @@ test('弹窗和页面识别更新同一网站，保留同源文件夹，移除�
   assert.equal(stored.items['web:' + site + ':EX-7'], undefined);
   assert.deepEqual(removed, [{ origins: ['https://' + site + '/*'] }]);
 });
+
+test('ReX 确认期间换账号不保存后来提交的登录，归属只用本次确认的用户编号', async t => {
+  const pending = mockLoginStorage(t);
+  t.after(() => { delete stored['state:rex']; delete stored.accountLinks; });
+  const first = { platform: 'ieee', username: 'first@example.invalid', password: 'offline', at: Date.now() };
+  const next = { ...first, username: 'second@example.invalid' };
+  pending['capture:7'] = first;
+  const hello = () => new Promise(resolve => events.message({ type: 'tracker:hello', platform: 'rex' },
+    { tab: { id: 7 }, url: rex.openUrl }, resolve));
+  const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json({ userId: 'other' }));
+  fetch.mock.mockImplementationOnce(async () => {
+    pending['capture:7'] = next;
+    return Response.json({ userId: 'first' });
+  });
+  await hello();
+  assert.equal((await getCredential('ieee'))?.username, undefined);
+  assert.equal(pending['capture:7'], next);
+  fetch.mock.mockImplementationOnce(async () => Response.json({ userId: 'second' }));
+  await hello();
+  assert.equal((await getCredential('ieee')).username, next.username);
+  const { rexOwner, loginOwner } = await import('../lib/accounts.js');
+  const owner = await rexOwner('second', await loginOwner('ieee', next.username));
+  assert.deepEqual(stored.accountLinks, { [owner.accountId]: owner });
+  assert.equal(fetch.mock.callCount(), 2);
+});
