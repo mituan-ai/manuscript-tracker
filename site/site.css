@@ -103,6 +103,7 @@ html[data-lang="en"] .mock-top .brand .product { font-size: 14px; }
 .mock .ms .t { font-size: 13.5px; -webkit-line-clamp: 1; }
 .mock .ms .meta { font-size: 12px; white-space: normal; }
 .mock .ms .meta [data-l], .mock .ms .meta .hot { white-space: nowrap; }
+.mock :is(.abbr, .hot, .new) { --gilt: var(--accent-text); --gilt-rgb: var(--accent-rgb); }
 .toastcard { position: relative; display: flex; gap: 12px; align-items: center; background: var(--raise); border: 1px solid var(--line-strong);
              border-radius: 12px; box-shadow: 0 2px 4px rgba(60, 45, 20, .06), 0 22px 44px -18px rgba(40, 30, 10, .45); }
 /* 通知按实际行高占位，只叠在小窗底部的留白上。 */
@@ -308,6 +309,7 @@ html[data-lang="en"] .mock-top .brand .product { font-size: 14px; }
 
 /* ───── 隐私政策页（privacy.html） ───── */
 .legal { max-width: 860px; padding-top: 64px; padding-bottom: 104px; }
+.legal :is(h1, h2) { text-wrap: balance; }
 .legal h1 { font-size: clamp(36px, 4.4vw, 48px); margin: 0 0 10px; }
 .legal .updated { color: var(--faint); font-size: 13.5px; margin-bottom: 28px; }
 .legal .summary { margin: 24px 0; }
