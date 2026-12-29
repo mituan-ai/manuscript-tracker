@@ -2,7 +2,7 @@
 
 「支持哪些期刊」的唯一底稿，供网站、扩展、README 和宣传文案取用。按投稿系统接入，表里只列代表期刊。实现细节以代码为准，这里只记读代码不易知道的事。
 
-最后更新：2026-12-28
+最后更新：2026-12-29
 
 **对外只说三种：支持、测试中、适配中。**「验证情况」只给自己看，用来决定宣传时点不点名、出问题先查哪里，不出现在网站和扩展里。
 
@@ -17,6 +17,7 @@
 | IFAC PaperPlaza | Automatica、IFAC 世界大会等 | 填一次账号 | ✅ |
 | IEEE EDS / IES Conferences Community | EDTM 等会议（confcomm.ieee-eds.org、confcomm.ieee-ies.org） | 登录后点扩展图标连接，或填写账号并自动续登 | 🔶 EDS 真实账号核实登录、空列表、过期 403 和自动续登。IES 仅核实未登录 403，续登仅离线验证。两站非空列表均仅离线验证（#88） |
 | TCCT 会议系统 | CCDC、CCC | 填一次账号 | ✅ |
+| EDAS（测试中） | IEEE ISIT 等会议 | 在 [edas.info](https://edas.info/) 登录后点扩展图标连接。每次登录都要人机验证，不记账号、不自动续登 | 🔶 真实稿件列表样本只有空列表。按表头推断非空稿件表，字段和状态仅用合成样本离线验证。读取全部稿件（含已结束的会议），截止日期不算投稿日期（#242） |
 | HotCRP（测试中） | hotcrp.com 各会议及自建站 | 在会议网站点扩展图标 →「追踪这些稿件」。本地账号可按会议填写并续登，联合登录请在网页登录后再点图标 | 🔶 适配器仅离线验证。依据 3.5 测试站首页、稿件页、草稿、匿名 401 和登录表单样本，正式稿状态、日期按源码 paperexport.php 推断。未验证真实续登及自建站 |
 | OpenReview | ICLR、NeurIPS、ICML、TMLR | 在 openreview.net 点扩展图标连接 | 🔶 真实账号仅核实登录和空列表；字段依据 [API v2 定义](https://api2.openreview.net/docs/api.yml) |
 | Elsevier 新版投稿 | Food Chemistry 等使用 `submit.editorialmanager.com` 的期刊 | 登录后打开 Submissions 自动连接，跨刊查询 | 🔶 草稿和接口已核实，续登 Edge 实测；正式稿字段仅离线 |
@@ -73,7 +74,7 @@
 
 还支持 The BMJ、Wolters Kluwer、AMS、SIAM、AGU、ASM、GSA、A&A、Inderscience、Editorial System、Dove Medical Press、Ivyspring（IJMS、Theranostics 等）、PeerJ、Optica、JCI（含 JCI Insight）、玛格泰克（地理学报、机械工程学报等）、TCCT（中国控制会议）、EasyChair、IEEE EDS/IES 会议、SciELO 和 Duke UP。
 
-**测试中**　知网采编平台、科学出版社 SciCloud、中华系列杂志、勤云（中国软科学）、电工技术学报（玛格泰克 JournalX3）、IEICE、SPIE、OAE Publishing、SSPH+（International Journal of Public Health 等）、AME、Scholastica、OJS 2.x（Journal of Environmental Informatics 等）、Tech Science Press IJS（CMC 等）、cmsworkshops（ICASSP 等）
+**测试中**　知网采编平台、科学出版社 SciCloud、中华系列杂志、勤云（中国软科学）、电工技术学报（玛格泰克 JournalX3）、IEICE、SPIE、OAE Publishing、SSPH+（International Journal of Public Health 等）、AME、Scholastica、OJS 2.x（Journal of Environmental Informatics 等）、Tech Science Press IJS（CMC 等）、cmsworkshops（ICASSP 等）、EDAS（IEEE ISIT 等）
 
 Sage、Oxford、Cambridge、The BMJ、SciELO 和 Duke UP 限使用 ScholarOne 的期刊。PLOS、Cell Press 和 Wolters Kluwer 限使用 Editorial Manager 的期刊。
 
@@ -100,7 +101,7 @@ Sage、Oxford、Cambridge、The BMJ、SciELO 和 Duke UP 限使用 ScholarOne �
 
 改了这份清单，同步改这几处：
 
-- 官网 `site/index.html` 的 `#support`：19 张出版社和平台卡（带代表期刊）和 1 张「中文期刊」卡（玛格泰克下的电工技术学报、知网采编平台、科学出版社 SciCloud 标测试中），4 列正好排满；下方 21 个「还支持」标识（PNAS 及其余还支持的平台，会议系统排最后，每行 7 个、窄屏 3 个）；末尾一行测试中（中华系列杂志、勤云（中国软科学）、IEICE、SPIE、OAE Publishing、SSPH+、AME、Scholastica、OJS 2.x（Journal of Environmental Informatics 等）、Tech Science Press IJS（CMC 等）、cmsworkshops），一句怎么申请新网站。卡片或标识增减时保持各断点排满。
+- 官网 `site/index.html` 的 `#support`：19 张出版社和平台卡（带代表期刊）和 1 张「中文期刊」卡（玛格泰克下的电工技术学报、知网采编平台、科学出版社 SciCloud 标测试中），4 列正好排满；下方 21 个「还支持」标识（PNAS 及其余还支持的平台，会议系统排最后，每行 7 个、窄屏 3 个）；末尾一行测试中（中华系列杂志、勤云（中国软科学）、IEICE、SPIE、OAE Publishing、SSPH+、AME、Scholastica、OJS 2.x（Journal of Environmental Informatics 等）、Tech Science Press IJS（CMC 等）、cmsworkshops、EDAS），一句怎么申请新网站。卡片或标识增减时保持各断点排满。
 - 扩展首次引导、账号页「添加平台」和反馈下拉框共用 `lib/view.js` 的 12 家主要出版社：IEEE、Elsevier、Springer Nature、Science、Frontiers、Wiley、MDPI、Taylor & Francis、ACS、PNAS、AIP、APS。「添加平台」按 `ADD_GROUPS` 分「出版社」「会议」「中文期刊」三组全部显示，Sage、Oxford、Cambridge、PLOS、Cell Press、Wolters Kluwer、The BMJ、知网采编、玛格泰克、勤云是只给添加步骤的格子（`ADD_GUIDES`）。悬停时标「测试中」的平台由 `ui/options.js` 的 `TESTING` 指定。反馈下拉框其余按「会议」和「更多平台」分组。
 - `README.md`、`README.en.md`（官网分组、连接方法、期刊限制）。
 - 商店介绍 `dist/chrome-store/listing.md`、`dist/edge-store/listing.md`（含权限说明，适配中清单与网站一致）。
