@@ -21,19 +21,23 @@ const events = {};
 const event = (name) => ({ addListener(fn) { events[name] = fn; } });
 const tabRemoved = [];
 const alarms = new Set();
-const stored = {};
+let stored = {};
 const scripts = new Map();
 globalThis.self = { addEventListener() {} };
-globalThis.chrome = {
+const mockChrome = () => ({
   runtime: {
-    onInstalled: ignore, onStartup: event('startup'), onMessage: event('message'),
-    sendMessage: async () => {},
+    onInstalled: event('installed'), onStartup: event('startup'), onMessage: event('message'),
+    sendMessage: async () => {}, getContexts: async () => [{}],
     getManifest: () => ({ content_scripts: [] }), id: 'test', getURL: (path) => 'chrome-extension://test/' + path,
   },
   i18n: { getMessage: () => '' },
   action: { setTitle() {}, setBadgeBackgroundColor() {}, setBadgeText() {} },
-  alarms: { onAlarm: event('alarm'), get: async () => ({}), create: (name) => alarms.add(name) },
-  storage: { onChanged: event('changed'), local: { setAccessLevel() {}, get: async () => stored, set: async (patch) => Object.assign(stored, patch) } },
+  alarms: { onAlarm: event('alarm'), getAll: async () => [], get: async () => ({}), create: (name) => alarms.add(name) },
+  storage: {
+    onChanged: event('changed'),
+    local: { setAccessLevel() {}, get: async () => stored, set: async patch => Object.assign(stored, patch), remove: async key => delete stored[key] },
+    session: { get: async () => ({}), remove() {} },
+  },
   notifications: { onClicked: event('clicked'), clear() {} },
   tabs: { onActivated: ignore, onRemoved: { addListener(fn) { tabRemoved.push(fn); } }, onUpdated: event('updated') },
   permissions: { onAdded: event('added'), onRemoved: event('removed'), contains: async () => true },
@@ -43,16 +47,21 @@ globalThis.chrome = {
     updateContentScripts: async ([def]) => scripts.set(def.id, def),
     unregisterContentScripts: async ({ ids: [id] }) => scripts.delete(id),
   },
-};
+});
+globalThis.chrome = mockChrome();
 await import('../background.js');
+
+const sendFrom = page => (type, args) => new Promise(resolve =>
+  events.message({ type: 'ui:' + type, ...args }, { id: 'test', url: chrome.runtime.getURL('ui/' + page) }, resolve));
+const send = sendFrom('options.html');
+const popup = sendFrom('popup.html');
 
 test.beforeEach(() => {
   scripts.clear();
   alarms.clear();
-  delete stored.settings;
-  delete stored.platforms;
-  stored.logs = [];
-  stored['state:web'] = {};
+  // 后台只注册一次监听器，每个用例独立模拟浏览器接口和存储。
+  globalThis.chrome = mockChrome();
+  stored = { logs: [], 'state:web': {} };
 });
 
 const reviewPage = (queue, rows = '<tr><td data-label="NoResults" colspan="5">There are no submissions in this queue</td></tr>') =>
@@ -78,8 +87,6 @@ test('ScholarOne 审稿队列只认明确的空行，按稿号或类型识别再
 
 test('ScholarOne 审稿开关隔离请求、令牌、存储与外发，审稿失败不影响下一轮作者查询', async (t) => {
   const url = 'https://mc.manuscriptcentral.com/demo';
-  const sender = { id: 'test', url: chrome.runtime.getURL('ui/options.html') };
-  const send = (type, args) => new Promise(resolve => events.message({ type: 'ui:' + type, ...args }, sender, resolve));
   const save = async (patch) => assert.ok((await send('saveSettings', { patch })).ok);
   const state = () => stored['state:scholarone'];
   stored['state:scholarone'] = { tokens: { demo: { pairs: [], roleId: 'author' } } };
@@ -91,16 +98,7 @@ test('ScholarOne 审稿开关隔离请求、令牌、存储与外发，审稿失
   let invitations = reviewPage(2, reviewRow('EX-26-1235', ''));
   let duringReview;
   const requests = [], notices = [];
-  chrome.runtime.getContexts = async () => [{}];
   chrome.notifications.create = (...args) => notices.push(args);
-  chrome.alarms.getAll = async () => [];
-  chrome.storage.session = { get: async () => ({}), remove() {} };
-  chrome.storage.local.remove = async (key) => delete stored[key];
-  t.after(() => {
-    delete chrome.runtime.getContexts; delete chrome.notifications.create; delete chrome.alarms.getAll;
-    delete chrome.storage.local.remove; delete chrome.storage.session;
-    for (const key of ['state:scholarone', 'items', 'reviews']) delete stored[key];
-  });
   t.mock.method(chrome.runtime, 'sendMessage', async (m) => ({ ok: true, data: s1Page(doc(m.html), m.url) }));
   t.mock.method(globalThis, 'setTimeout', (fn) => setImmediate(fn));
   const fetch = t.mock.method(globalThis, 'fetch', async (target, { body }) => {
@@ -165,15 +163,8 @@ test('ScholarOne 审稿开关隔离请求、令牌、存储与外发，审稿失
 test('Reviewer Hub 只读授权源的两队列，翻页、保留旧结果、按稿号合并，移除时只清该站', async t => {
   t.mock.method(console, 'log', () => {}); // 断言仍检查 stored.logs，不向 node:test 的子进程通信流写日志
   const site = 'reviewerhub.elsevier.com', hub = 'https://' + site, root = EM_CLASSIC + '/demo/';
-  const em = 'editorialmanager.com/demo', sender = { id: 'test', url: chrome.runtime.getURL('ui/popup.html') };
-  const send = (type, args) => new Promise(resolve => events.message({ type: 'ui:' + type, ...args }, sender, resolve));
-  chrome.alarms.getAll = async () => [];
+  const em = 'editorialmanager.com/demo';
   chrome.permissions.remove = async () => true;
-  chrome.storage.local.remove = async key => delete stored[key];
-  t.after(() => {
-    delete chrome.alarms.getAll; delete chrome.permissions.remove; delete chrome.storage.local.remove;
-    for (const k of ['reviews', 'items', 'removedItems']) delete stored[k];
-  });
   let allowed = false, failure = 0, empty = false;
   t.mock.method(chrome.permissions, 'contains', async ({ origins }) => allowed && origins.length === 1 && origins[0] === hub + '/*');
   stored.settings = { reviews: true, push: { on: true, key: 'SCTtest' }, phones: { bark: { on: true, key: 'test' } } };
@@ -201,7 +192,7 @@ test('Reviewer Hub 只读授权源的两队列，翻页、保留旧结果、按�
     }
     return Response.json({ reviewCount: 11, reviews });
   });
-  assert.ok((await send('webAdd', { url: hub + '/private/path?token=x', journal: 'Elsevier Reviewer Hub', review: true })).ok);
+  assert.ok((await popup('webAdd', { url: hub + '/private/path?token=x', journal: 'Elsevier Reviewer Hub', review: true })).ok);
   assert.equal(stored['state:web'].pages[site].url, hub + '/');
   await tracker.runPlatform('web');
   assert.equal(calls.length, 0);
@@ -238,26 +229,24 @@ test('Reviewer Hub 只读授权源的两队列，翻页、保留旧结果、按�
     return pageSummary(html, url);
   });
   const report = await buildReport({ ...stored, adapters: [{ id: 'web' }] }, pages);
-  const backup = await openBackup((await send('exportBackup', { password: 'test-only' })).text, 'test-only');
+  const backup = await openBackup((await popup('exportBackup', { password: 'test-only' })).text, 'test-only');
   assert.doesNotMatch(JSON.stringify([stored.logs, report, backup, toMarkdown(stored.items || {})]), /DEMO-26|123-0|Private title|private-action|private\/path/);
   failure = 0;
   empty = true;
   await tracker.runPlatform('web');
   assert.deepEqual(stored.reviews[site].tasks, []);
-  assert.ok((await send('webRemove', { site })).ok);
+  assert.ok((await popup('webRemove', { site })).ok);
   assert.deepEqual(Object.keys(stored.reviews), [em]);
-  assert.ok((await send('saveSettings', { patch: { reviews: false } })).ok);
+  assert.ok((await popup('saveSettings', { patch: { reviews: false } })).ok);
   assert.ok(!('reviews' in stored));
 });
 
 test('删除单刊账号时清理该刊审稿任务，保留其他期刊', async (t) => {
   stored['state:scholarone'] = { connected: true };
   await manualLogin(t, 'scholarone', 'https://mc.manuscriptcentral.com/demo');
-  t.after(() => { for (const key of ['reviews', 'removedAccounts', 'items', 'removedItems']) delete stored[key]; });
   await setCredential('scholarone:demo', 'demo', 'offline', 'manual');
   stored.reviews = { demo: { tasks: [] }, other: { tasks: [] } };
-  const sender = { id: 'test', url: chrome.runtime.getURL('ui/options.html') };
-  const result = await new Promise(resolve => events.message({ type: 'ui:deleteCred', id: 'scholarone:demo' }, sender, resolve));
+  const result = await send('deleteCred', { id: 'scholarone:demo' });
   await tracker.enqueue('web');
   assert.ok(result.ok);
   assert.deepEqual(Object.keys(stored.reviews), ['other']);
@@ -351,7 +340,6 @@ test('查询频率：上一轮还没结束时，定时闹钟不再给同一平�
 function expiredRex(t, count) {
   stored.platforms = { rex: { status: 'need-credential', lastOkAt: 1, count } };
   stored['state:rex'] = { noSession: false };
-  t.after(() => { delete stored['state:rex']; delete chrome.storage.session; });
   const signIn = t.mock.fn(async () => null);
   const run = rex.run;
   t.mock.method(rex, 'run', (ctx) => run({ ...ctx, signIn }));
@@ -368,7 +356,6 @@ test('ReX 无账号且上次成功为 0 篇，续登失败后暂停，用户再�
   await tracker.runPlatform('rex');
   assert.equal(signIn.mock.callCount(), 1);
 
-  chrome.storage.session = { get: async () => ({}) };
   const open = () => new Promise((resolve) => events.message({ type: 'tracker:hello', platform: 'rex' }, { tab: { id: 7 }, url: rex.openUrl }, resolve));
   await open();
   assert.equal(stored['state:rex'].noSession, true);
@@ -388,7 +375,7 @@ test('ReX 无账号但上次查到过稿件，下一轮仍尝试续登', async (
   assert.equal(signIn.mock.callCount(), 2);
 });
 
-test('通知和面板按验证标签页聚焦当前所在窗口，只还原最小化窗口', async (t) => {
+test('通知和面板按验证标签页聚焦当前所在窗口，只还原最小化窗口', async () => {
   const calls = [];
   const tab = { id: 7, windowId: 20 };
   let state = 'minimized';
@@ -396,12 +383,10 @@ test('通知和面板按验证标签页聚焦当前所在窗口，只还原最�
   chrome.tabs.get = async () => tab;
   chrome.tabs.update = async (id, opts) => { calls.push([id, opts]); return tab; };
   chrome.windows = { get: async () => ({ state }), update: async (id, opts) => calls.push([id, opts]) };
-  t.after(() => { delete chrome.storage.session; delete chrome.tabs.get; delete chrome.tabs.update; delete chrome.windows; });
   await events.clicked('tab:7');
   tab.windowId = 30;
   state = 'maximized';
-  const sender = { id: 'test', url: chrome.runtime.getURL('ui/options.html') };
-  const result = await new Promise((resolve) => events.message({ type: 'ui:focusTab', tabId: 7 }, sender, resolve));
+  const result = await send('focusTab', { tabId: 7 });
   assert.ok(result.ok);
   assert.deepEqual(calls, [
     [7, { active: true }], [20, { state: 'normal', focused: true }],
@@ -409,13 +394,12 @@ test('通知和面板按验证标签页聚焦当前所在窗口，只还原最�
   ]);
 });
 
-test('同窗关闭一个验证标签页只清理它的状态，整窗关闭也按标签页处理', async (t) => {
+test('同窗关闭一个验证标签页只清理它的状态，整窗关闭也按标签页处理', async () => {
   const session = { handed: { 7: { platform: 'acs' }, 8: { platform: 'aip', site: 'simax.siam.org' } } };
   chrome.storage.session = { get: async () => structuredClone(session), set: async (patch) => Object.assign(session, patch), remove() {} };
   const waiting = (tabId) => ({ tabId, status: 'need-human', message: '验证' });
   stored.platforms = { acs: waiting(7), aip: waiting(8) };
   stored['state:aip'] = { sites: { 'simax.siam.org': { check: waiting(8) } } };
-  t.after(() => { delete stored.platforms; delete stored['state:aip']; delete chrome.storage.session; });
   const remove = (id, isWindowClosing) => Promise.all(tabRemoved.map((fn) => fn(id, { windowId: 20, isWindowClosing })));
   await remove(9, false);
   assert.deepEqual(stored.platforms, { acs: waiting(7), aip: waiting(8) });
@@ -430,11 +414,10 @@ test('同窗关闭一个验证标签页只清理它的状态，整窗关闭也�
   assert.deepEqual(session.handed, {});
 });
 
-test('启动时清除旧版的验证窗口提示，不把旧窗口编号当作标签页编号', async (t) => {
+test('启动时清除旧版的验证窗口提示，不把旧窗口编号当作标签页编号', async () => {
   const old = { status: 'need-human', windowId: 7, message: '请在登录窗口里完成验证' };
   stored.platforms = { acs: { ...old } };
   stored['state:aip'] = { sites: { 'simax.siam.org': { check: { ...old } } } };
-  t.after(() => { delete stored.platforms; delete stored['state:aip']; });
   await events.startup();
   const cleared = { status: 'need-human', tabId: null, message: null };
   assert.deepEqual(stored.platforms.acs, cleared);
@@ -495,10 +478,10 @@ test('SSPH+ 首次登录，401 不连接，204 自动连接、保存账号并查
   assert.deepEqual(fetch.mock.calls.map((c) => c.arguments[0]), Array(3).fill('https://ebhub-api.ssph-journal.org/v2/projects'));
 });
 
-async function manualLogin(t, platform, url) {
+function mockLoginStorage(t, platform) {
   t.mock.method(console, 'log', () => {}); // 后台日志仍写入 stored.logs，不混入 node:test 的子进程输出
   const pending = {};
-  chrome.storage.session = { get: async () => pending, set: async (patch) => Object.assign(pending, patch), remove: async (key) => delete pending[key] };
+  chrome.storage.session = { get: async () => pending, set: async (patch) => Object.assign(pending, patch), remove: async keys => { for (const key of [keys].flat()) delete pending[key]; } };
   // 只模拟设备密钥存储，账号沿用实际凭据库。
   globalThis.indexedDB = { open() {
     const req = { result: { close() {}, transaction() {
@@ -511,15 +494,15 @@ async function manualLogin(t, platform, url) {
   } };
   const set = chrome.storage.local.set;
   t.mock.method(chrome.storage.local, 'set', (patch) => {
-    if (patch.vault) assert.equal(stored['state:' + platform]?.connected, true, '连接后才能保存账号');
+    if (platform && patch.vault) assert.equal(stored['state:' + platform]?.connected, true, '连接后才能保存账号');
     return set(patch);
   });
-  t.after(() => {
-    delete chrome.storage.session;
-    delete globalThis.indexedDB;
-    delete stored.vault;
-    delete stored['state:' + platform];
-  });
+  t.after(() => { delete globalThis.indexedDB; });
+  return pending;
+}
+
+async function manualLogin(t, platform, url) {
+  const pending = mockLoginStorage(t, platform);
   const msg = { type: 'tracker:capture', platform, username: 'test@example.invalid', password: 'offline' };
   const capture = await new Promise((resolve) => events.message(msg, { tab: { id: 7 }, url }, resolve));
   return { pending, capture, username: msg.username };
@@ -577,8 +560,7 @@ test('权限变动时 EM 脚本更新连续失败，保留旧注册并在下一�
 test('手动连接时登录脚本重试仍失败，界面能收到错误', async (t) => {
   const error = 'Invalid match pattern';
   const register = t.mock.method(chrome.scripting, 'registerContentScripts', async () => { throw new Error(error); });
-  const sender = { id: 'test', url: chrome.runtime.getURL('ui/options.html') };
-  const result = await new Promise((resolve) => events.message({ type: 'ui:session', id: 'frontiers', connect: true }, sender, resolve));
+  const result = await send('session', { id: 'frontiers', connect: true });
   assert.equal(register.mock.callCount(), 2);
   assert.equal(result.ok, false);
   assert.equal(result.error, error);
@@ -629,7 +611,6 @@ test('AME 首次登录等本刊作者列表确认后自动加刊、保存账号�
     const { document } = parseHTML('<html><body>' + html + '</body></html>');
     return [{ result: await runInNewContext('(' + func + ')', { document, location: new URL(args[1]) })(...args) }];
   };
-  t.after(() => { delete chrome.scripting.executeScript; });
   const { capture, username, pending } = await manualLogin(t, 'ame', ameLogin);
   assert.ok(capture.pending);
   await load('tlcr');
@@ -675,12 +656,7 @@ test('AME 续登只给工作标签页内回跳本刊的顶层登录页填密码'
   chrome.tabs.remove = async () => {};
   const worker = await openWorker({ platform: 'ame', credId: 'ame', site: 'tlcr', url: 'https://tlcr.amegroups.org/author' });
   worker.credential = { username: 'demo@example.invalid', password: 'offline' };
-  t.after(async () => {
-    await closeWorker(worker);
-    delete chrome.windows;
-    delete chrome.tabs.create;
-    delete chrome.tabs.remove;
-  });
+  t.after(() => closeWorker(worker));
   const hello = (code, frameId = 0) => {
     const service = 'https://' + code + '.amegroups.org/login?source=%2Fauthor';
     const url = 'https://auth.amegroups.cn/sign-in?service=' + encodeURIComponent(service);
@@ -692,7 +668,7 @@ test('AME 续登只给工作标签页内回跳本刊的顶层登录页填密码'
   assert.ok(!(await hello('tlcr', 1)).password);
 });
 
-test('JournalX 经典版小写目录只注册本刊三条登录脚本路径，回到作者桌面可重查', async (t) => {
+test('JournalX 经典版小写目录只注册本刊三条登录脚本路径，回到作者桌面可重查', async () => {
   const site = 'journals.example/journalx_demo';
   const base = 'https://' + site + '/';
   const url = base + 'author/Author.action';
@@ -700,8 +676,6 @@ test('JournalX 经典版小写目录只注册本刊三条登录脚本路径，�
   await events.added({});
   assert.deepEqual(scripts.get('journalx-login')?.matches, [base + 'authorLogOn.action*', base + 'Login.action*', url + '*']);
   assert.ok(!scripts.has('web-capture'));
-  chrome.storage.session = { get: async () => ({}) };
-  t.after(() => { delete chrome.storage.session; });
   await new Promise((resolve) => events.message({ type: 'tracker:hello', platform: 'journalx', authorPage: true }, { tab: { id: 7 }, url }, resolve));
   assert.ok(alarms.has('soon:web'));
 });
@@ -771,11 +745,10 @@ test('勤云按站授权后才查询，连接不记会话参数、不注入脚�
   const site = 'journals.example/alpha';
   const url = 'https://journals.example/mainx.aspx?psu=demo&jid=alpha&login_flag=author';
   const pattern = 'https://journals.example/*';
-  const sender = { id: 'test', url: chrome.runtime.getURL('ui/popup.html') };
   let allowed = false;
   t.mock.method(chrome.permissions, 'contains', async ({ origins }) => allowed && origins.length === 1 && origins[0] === pattern);
   const fetch = t.mock.method(globalThis, 'fetch', async () => new Response(''));
-  const added = await new Promise(resolve => events.message({ type: 'ui:webAdd', url, journal: '示例刊' }, sender, resolve));
+  const added = await popup('webAdd', { url, journal: '示例刊' });
   assert.ok(added.ok);
   const page = () => stored['state:web'].pages[site];
   assert.equal(page().url, url.replace('psu=demo&', ''));
@@ -799,8 +772,7 @@ test('勤云按站授权后才查询，连接不记会话参数、不注入脚�
 
 test('EDAS 按站授权，登录后自动连接即查，过期手动登录后重查，断开后不再自动连接', async t => {
   const base = 'https://edas.info', url = base + '/index.php';
-  const sender = { id: 'test', url: chrome.runtime.getURL('ui/popup.html') };
-  const connect = on => new Promise(resolve => events.message({ type: 'ui:session', id: 'edas', connect: on, url }, sender, resolve));
+  const connect = on => popup('session', { id: 'edas', connect: on, url });
   const load = () => events.updated(7, { status: 'complete' }, { id: 7, url });
   let allowed = false, signed = true;
   const title = 'EDAS (73821 - demo@example.invalid):';
@@ -808,16 +780,10 @@ test('EDAS 按站授权，登录后自动连接即查，过期手动登录后重
     <body><div id="main"><p>All papers and proposals are shown.</p></div></body></html>`;
   t.mock.method(console, 'log', () => {});
   t.mock.method(chrome.permissions, 'contains', async ({ origins }) => allowed && origins.length === 1 && origins[0] === base + '/*');
-  chrome.storage.session = { get: async () => ({}) };
   chrome.scripting.executeScript = async ({ func, args }) => {
     const { document } = parseHTML(`<html><head><title>Home ${title}</title></head><body>${signed ? '<a href="logout.php"></a>' : ''}</body></html>`);
     return [{ result: await runInNewContext('(' + func + ')', { document, location: new URL(url) })(...args) }];
   };
-  chrome.runtime.getContexts = async () => [{}];
-  t.after(() => {
-    delete chrome.storage.session; delete chrome.scripting.executeScript; delete chrome.runtime.getContexts;
-    delete stored['state:edas']; delete stored.items;
-  });
   t.mock.method(chrome.runtime, 'sendMessage', async m => m.target === 'offscreen' &&
     { ok: true, data: EXTRACTORS[m.name](parseHTML(m.html).document, m.url) });
   const fetch = t.mock.method(globalThis, 'fetch', async () => new Response(list));
@@ -925,8 +891,7 @@ test('Scholastica 首次登录后在单篇页核对邮箱、自动连接并查�
 
 test('Scholastica 手动连接即查，只有群投时保留上次数量，单篇页诊断能看到平台和警告', async t => {
   const url = 'https://app.scholasticahq.com/manuscripts/845673';
-  const sender = { id: 'test', url: chrome.runtime.getURL('ui/popup.html') };
-  const connect = () => new Promise(resolve => events.message({ type: 'ui:session', id: 'scholastica', connect: true, url }, sender, resolve));
+  const connect = () => popup('session', { id: 'scholastica', connect: true, url });
   const fetch = t.mock.method(globalThis, 'fetch', async target => target.endsWith('/submissions')
     ? Response.json({ submission_history: [{ type: 'manuscript_group' }], law_review_submissions_only: [] })
     : Response.json({ success: true, data: { id: 42 } }));
@@ -935,8 +900,6 @@ test('Scholastica 手动连接即查，只有群投时保留上次数量，单�
   assert.equal(fetch.mock.callCount(), 0);
   access.mock.restore();
   t.mock.method(console, 'log', () => {});
-  chrome.alarms.getAll = async () => [];
-  t.after(() => { delete chrome.alarms.getAll; delete stored['state:scholastica']; });
   stored.platforms = { scholastica: { status: 'ok', count: 2, lastOkAt: 12 } };
   assert.ok((await connect()).checking);
   await tracker.enqueue('web');
@@ -953,8 +916,6 @@ test('Scholastica 登录过期后不靠暂存账号，手动登录经接口确�
   const base = 'https://app.scholasticahq.com';
   stored['state:scholastica'] = { connected: true };
   stored.platforms = { scholastica: { status: 'need-human', lastRunAt: Date.now() } };
-  chrome.storage.session = { get: async () => ({}) };
-  t.after(() => { delete chrome.storage.session; delete stored['state:scholastica']; });
   t.mock.method(console, 'log', () => {});
   const alarm = t.mock.method(chrome.alarms, 'create');
   const fetch = t.mock.method(globalThis, 'fetch', async url => url.endsWith('/submissions')
@@ -970,4 +931,121 @@ test('Scholastica 登录过期后不靠暂存账号，手动登录经接口确�
   await tracker.enqueue('web');
   assert.equal(stored.platforms.scholastica.status, 'ok');
   assert.equal(fetch.mock.calls.at(-1).arguments[0], base + '/api/v1/users/42/submissions');
+});
+
+test('SSPH+ 旧会话的确认结果不能保存同一标签页后来提交的账号', async t => {
+  stored['state:ssph'] = { connected: true };
+  const { pending } = await manualLogin(t, 'ssph', ssphLogin);
+  const next = { ...pending['capture:7'], username: 'next@example.invalid', at: Date.now() + 1 };
+  const board = () => events.updated(7, { status: 'complete' }, { id: 7, url: 'https://myfrontiers.ssph-journal.org/overview' });
+  t.mock.method(globalThis, 'fetch', async () => {
+    pending['capture:7'] = next;
+    return new Response(null, { status: 204 });
+  });
+  await board();
+  assert.equal((await getCredential('ssph'))?.username, undefined);
+  assert.equal(pending['capture:7'], next);
+  await board();
+  assert.equal((await getCredential('ssph')).username, next.username);
+});
+
+test('扩展更新保留稿件和归属，备份恢复合并本机设置，面板只读账号摘要', async t => {
+  mockLoginStorage(t);
+  chrome.tabs.query = async () => [];
+  const fetch = t.mock.method(globalThis, 'fetch', async () => { throw new Error('unexpected request'); });
+  const run = t.mock.method(ame, 'run', async () => ({ items: [] }));
+  stored.items = { 'rex:42': { key: 'rex:42', platform: 'rex', status: 'Submitted', rexOwners: ['a'.repeat(64)] } };
+  stored['state:ame'] = { connected: true, sites: { tlcr: { journal: 'TLCR' } } };
+  await events.installed({ reason: 'update' });
+  assert.ok(alarms.has('installed'));
+  assert.deepEqual(stored.items['rex:42'].owners, [{ accountId: 'a'.repeat(64) }]);
+  await setCredential('ame', 'reader', 'offline-only');
+  await send('saveSettings', { patch: { interval: 30, push: { on: true, key: 'local' } } });
+  const password = 'test-only';
+  const backup = await send('exportBackup', { password });
+  assert.ok(backup.ok);
+  const data = await openBackup(backup.text, password);
+  assert.ok(!data.settings.push && !data.settings.phones);
+  assert.deepEqual(data.sessions.ame.journals, ['tlcr']);
+  delete stored.vault;
+  delete stored.items;
+  delete stored['state:ame'];
+  stored.settings = { captureLogins: false, push: { key: 'keep' } };
+  const restored = await send('importBackup', { text: backup.text, password });
+  assert.ok(restored.ok, restored.error);
+  assert.deepEqual([restored.items, restored.accounts], [1, 1]);
+  await tracker.enqueue('web');
+  const state = await send('state');
+  assert.equal(state.creds.creds.ame.username, 'reader');
+  assert.ok(!JSON.stringify(state).includes('offline-only'));
+  assert.equal(state.items['rex:42'].status, 'Submitted');
+  assert.deepEqual(state.sessions.ame.sites, [['tlcr', 'TLCR']]);
+  assert.deepEqual([state.settings.interval, state.settings.captureLogins, state.settings.push.key], [30, false, 'keep']);
+  assert.deepEqual(state.running, []);
+  assert.equal(run.mock.callCount(), 1);
+  assert.equal(fetch.mock.callCount(), 0);
+});
+
+test('页面脚本不能发面板消息，离屏解析消息不由后台响应', () => {
+  const sender = { id: 'test', url: 'https://example.org/', tab: { id: 7 } };
+  assert.equal(events.message({ type: 'ui:state' }, sender, assert.fail), false);
+  assert.equal(events.message({ type: 'tracker:hello', target: 'offscreen' }, sender, assert.fail), false);
+});
+
+test('删除单账号后，晚到的作者页不能重新保存删除前暂存的登录', async t => {
+  stored['state:ssph'] = { connected: true };
+  const { pending, username } = await manualLogin(t, 'ssph', ssphLogin);
+  await setCredential('ssph', username, 'offline');
+  pending['capture:8'] = { platform: 'frontiers' };
+  pending['capture:9'] = { ...pending['capture:7'] };
+  t.mock.method(globalThis, 'fetch', async () => new Response(null, { status: 204 }));
+  assert.ok((await send('deleteCred', { id: 'ssph' })).ok);
+  await tracker.enqueue('web');
+  await events.updated(7, { status: 'complete' }, { id: 7, url: 'https://myfrontiers.ssph-journal.org/overview' });
+  assert.equal((await getCredential('ssph'))?.username, undefined);
+  assert.deepEqual(Object.keys(pending), ['capture:8']);
+});
+
+test('弹窗和页面识别更新同一网站，保留同源文件夹，移除站点后撤权', async t => {
+  const site = 'journal.example.org', url = 'https://' + site + '/author';
+  const row = { id: 'EX-7', status: 'Submitted' };
+  const removed = [];
+  chrome.permissions.remove = async options => removed.push(options);
+  t.mock.method(console, 'log', () => {});
+  t.mock.method(chrome.runtime, 'sendMessage', async () => ({ ok: true, data: { rows: [row] } }));
+  const result = await popup('webAdd', { url, journal: 'Demo', rows: [row], folders: [url + '/2', 'https://other.example.org/'] });
+  assert.deepEqual(result, { ok: true, first: true, journal: 'Demo' });
+  await new Promise(resolve => events.message({ type: 'tracker:webpage', html: '<table></table>' },
+    { tab: { id: 7 }, url: url + '/3#anchor' }, resolve));
+  const [page] = (await send('state')).web;
+  assert.deepEqual(page.more, [url + '/2', url + '/3']);
+  assert.equal(page.count, 1);
+  assert.ok(stored.items['web:' + site + ':EX-7']);
+  assert.ok((await send('webRemove', { site })).ok);
+  assert.equal(stored.items['web:' + site + ':EX-7'], undefined);
+  assert.deepEqual(removed, [{ origins: ['https://' + site + '/*'] }]);
+});
+
+test('ReX 确认期间换账号不保存后来提交的登录，归属只用本次确认的用户编号', async t => {
+  const pending = mockLoginStorage(t);
+  const first = { platform: 'ieee', username: 'first@example.invalid', password: 'offline', at: Date.now() };
+  const next = { ...first, username: 'second@example.invalid' };
+  pending['capture:7'] = first;
+  const hello = () => new Promise(resolve => events.message({ type: 'tracker:hello', platform: 'rex' },
+    { tab: { id: 7 }, url: rex.openUrl }, resolve));
+  const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json({ userId: 'other' }));
+  fetch.mock.mockImplementationOnce(async () => {
+    pending['capture:7'] = next;
+    return Response.json({ userId: 'first' });
+  });
+  await hello();
+  assert.equal((await getCredential('ieee'))?.username, undefined);
+  assert.equal(pending['capture:7'], next);
+  fetch.mock.mockImplementationOnce(async () => Response.json({ userId: 'second' }));
+  await hello();
+  assert.equal((await getCredential('ieee')).username, next.username);
+  const { rexOwner, loginOwner } = await import('../lib/accounts.js');
+  const owner = await rexOwner('second', await loginOwner('ieee', next.username));
+  assert.deepEqual(stored.accountLinks, { [owner.accountId]: owner });
+  assert.equal(fetch.mock.callCount(), 2);
 });

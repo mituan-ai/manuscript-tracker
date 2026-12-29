@@ -163,3 +163,26 @@ test('移除账号的删除键随备份合并，不能跨刊拦截或复活旧�
   const rows = { items: { [old]: { platform: 'scholarone', status: 'Submitted' } } };
   assert.deepEqual(restoreItems(state, rows, new Set(['scholarone']), {}).add, {});
 });
+
+test('恢复备份过滤已删账号的主记录后，另一来源的暂停稿仍可单独恢复', async () => {
+  const { restoreItems } = await import('../lib/backup.js');
+  const accountId = 'b'.repeat(64);
+  const local = { removedAccounts: { [accountId]: { id: 'scholarone:demo', keys: ['scholarone:demo:7'] } } };
+  const backup = { removedItems: {
+    'scholarone:demo:7': { platform: 'scholarone', status: 'Submitted', owners: [{ accountId }] },
+    'rex:7': { platform: 'rex', status: 'Submitted', removedWith: 'scholarone:demo:7' },
+  } };
+  const { removedItems } = restoreItems(local, backup, new Set(['rex', 'scholarone']), {});
+  assert.deepEqual(Object.keys(removedItems), ['rex:7']);
+  assert.equal(removedItems['rex:7'].removedWith, undefined);
+});
+
+test('恢复 SciCloud 时保留能决定阶段的文件夹，忽略未知栏目', () => {
+  const sections = ['未提交修改稿', '待提交修改稿', '已录用稿件', '已驳回稿件', '未知栏目'];
+  const items = Object.fromEntries(sections.map((section, i) =>
+    ['scicloud:Demo:' + i, { platform: 'scicloud', section, status: '外审中' }]));
+  const restored = newItems({}, items, new Set(['scicloud']));
+  assert.deepEqual(resolveItems(restored).map(it => it.stage),
+    ['revision', 'revision', 'accepted', 'withdrawn', 'reviewing']);
+  assert.equal(restored['scicloud:Demo:4'].section, undefined);
+});
