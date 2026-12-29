@@ -117,7 +117,7 @@ html[data-lang="en"] .mock-top .brand .product { font-size: 14px; }
 .flip .stagebox { display: grid; grid-row: span 2; margin-top: 1px; }
 .flip .stagebox > .stage { grid-area: 1 / 1; min-width: 78px; }
 .flip .stage.was, .flip .meta .was { display: none; }
-.flip .new { display: inline-block; overflow: hidden; vertical-align: 2px; max-width: 4em; }
+.flip .new { display: inline-block; white-space: nowrap; overflow: hidden; vertical-align: 2px; max-width: 4em; }
 .flip.unseen::before { transform-origin: top; }
 /* 过渡只在切到变化后时生效，变化前的样子是直接显示的 */
 .shot.changed .flip .stagebox > .stage { transition: opacity .35s, transform .45s var(--ease); }
