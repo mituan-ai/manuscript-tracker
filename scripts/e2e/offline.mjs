@@ -1563,8 +1563,8 @@ try {
   await openReview({ ctx, sw, base, p, send, idle });
   await optica({ sw, send, idle });
   await nestor({ ctx, sw, base, p, send, idle });
-  await rex({ sw, base, p, open, send, waitUntil, idle });
-  await pnas({ ctx, sw, p, open, send, waitUntil, idle });
+  await rex({ sw, base, p, open, send, waitUntil, idle, password });
+  await pnas({ ctx, sw, p, open, send, waitUntil, idle, password });
   await welcome({ sw, p, open, send, root, extension, projectLink, checkEdges, platform });
   assert.deepEqual(errors.filter((e) => e !== 'e2e-crash'), []); // 上面故意触发的异常
   console.log('✓ 设置页、可见版本已读、稿件定位和弹窗键盘访问');

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { journalPopup } from './verification.mjs';
 
-export async function pnas({ ctx, sw, p, open, send, waitUntil, idle }) {
+export async function pnas({ ctx, sw, p, open, send, waitUntil, idle, password }) {
   const peer = 'jap.peerx-press.org', pnas = 'www.pnascentral.org';
   const pnasUrl = 'https://' + pnas + '/cgi-bin/main.plex?form_type=home';
   const pnasKey = 'aip:' + pnas + ':P1';

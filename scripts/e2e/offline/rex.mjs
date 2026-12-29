@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 
-export async function rex({ sw, base, p, open, send, waitUntil, idle }) {
+export async function rex({ sw, base, p, open, send, waitUntil, idle, password }) {
   await open('settings');
   await sw.evaluate(async () => {
     await chrome.storage.local.clear();
