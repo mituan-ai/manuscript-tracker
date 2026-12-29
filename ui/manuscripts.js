@@ -43,8 +43,8 @@ function renderAlerts(list) {
   const told = warn.find((w) => (w.status === 'blocked' || w.status === 'parse-error') && w.detail);
   if (warn.length)
     html += warning(warn.map((w) => w.title).join(L('；', '; ')),
-      told ? told.detail : L('稍后将自动重试，通常无需处理。', 'It will be retried automatically; usually no action is needed.'), warn[0].family);
-  if (state.vaultError) html += `<div class="banner"><div class="grow">${L('账号库暂时无法读取。请重试，或在设置中恢复备份。', 'Cannot read saved accounts. Retry or restore a backup in Settings.')}</div><button data-goto="#settings">${L('设置', 'Settings')}</button></div>`;
+      told ? told.detail : L('稍后自动重试。', 'Will retry automatically.'), warn[0].family);
+  if (state.vaultError) html += `<div class="banner"><div class="grow">${L('账号读取失败，请重新加载或从备份恢复。', 'Couldn’t read saved accounts. Reload or restore a backup.')}</div><button data-goto="#settings">${L('设置', 'Settings')}</button></div>`;
   setHtml($('#alerts'), html);
 }
 
@@ -191,7 +191,7 @@ export function renderManuscripts() {
     const why = q || (filter === 'ended' && endedFilter !== 'all')
       ? L('没有匹配的稿件', 'No matching manuscripts')
       : !all.length
-        ? state.running.length ? L('正在查询稿件，首次查询通常需要几十秒…', 'Checking manuscripts. The first check can take up to a minute…') : L('尚未查到稿件，可点击右上角「立即查询」', 'No manuscripts found yet. Click Check now at the top right.')
+        ? state.running.length ? L('正在查询稿件…', 'Checking manuscripts…') : L('尚未查到稿件，点「立即查询」重试', 'No manuscripts found. Click Check now to try again.')
         : { active: L('没有进行中的稿件', 'No manuscripts in progress'), revision: L('没有需要修改的稿件', 'No manuscripts awaiting revision'), ended: L('还没有结束的稿件', 'No ended manuscripts yet'), all: '' }[filter];
     setHtml($('#journals'), `<div class="card empty">${esc(why)}</div>`);
     return;

@@ -234,7 +234,7 @@ try {
     const single = await measure();
     assert.equal(await p.getAttribute('#reviews', 'aria-label'), zh ? '审稿追踪' : 'Reviews');
     await p.hover('[aria-describedby=reviewsTip]');
-    assert.equal(await p.innerText('#reviewsTip'), zh ? '实验功能，目前只支持 ScholarOne、Editorial Manager 和 Elsevier Reviewer Hub。' : 'Experimental. ScholarOne, Editorial Manager and Elsevier Reviewer Hub only for now.');
+    assert.equal(await p.innerText('#reviewsTip'), zh ? '测试中，限 ScholarOne、经典版 Editorial Manager 和 Elsevier Reviewer Hub。' : 'In testing for ScholarOne, classic Editorial Manager and Elsevier Reviewer Hub.');
     await p.click('label:has(#reviews)');
     await waitUntil(async () => (await send('state')).settings.reviews, () => '未开启审稿追踪');
     await popup.waitForSelector('#submissions:not([inert]) #list .ms');

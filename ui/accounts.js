@@ -320,8 +320,8 @@ function renderOrcid() {
     ${credFormHtml('orcid', L('邮箱或 ORCID iD', 'Email or ORCID iD'), L('保存', 'Save'))}
   </div>`;
   const bad = [
-    o.rejected && L('密码被拒绝，请更新', 'Password rejected; please update it'),
-    o.twoFactor && L('需要验证码，无法自动登录', 'Needs a verification code; automatic sign-in is not possible'),
+    o.rejected && L('密码被拒绝，请更新', 'Password rejected. Update your password.'),
+    o.twoFactor && L('需要验证码，请在网站上登录', 'Verification code required. Sign in on the website.'),
     !o.granted && L('允许访问 orcid.org，才能自动登录', 'Allow access to orcid.org for automatic sign-in'),
   ].filter(Boolean);
   const who = c ? `<b>${esc(c.username)}</b>` : '';
@@ -348,7 +348,7 @@ function renderIdSlot(blk, kind) {
 }
 
 function accountText(c, rejected) {
-  const message = rejected ? ' · ' + badText(L('密码被拒绝，请更新', 'Password rejected; please update it')) : '';
+  const message = rejected ? ' · ' + badText(L('密码被拒绝，请更新', 'Password rejected. Update your password.')) : '';
   return `<b>${esc(c.username)}</b>${message}`;
 }
 
@@ -404,7 +404,7 @@ function renderSession(blk, id, family) {
     ? `${id === 'aip' ? L('AIP 通用账号：', 'AIP shared account: ') : ''}${accountText(c, rejected)}`
     : '';
   const ownLine = own.length
-    ? `${L('各期刊的账号：', 'Per-journal accounts: ')}${own.map(([k, x]) => `<code>${esc(k.slice(id.length + 1))}</code> ${esc(x.username)}${rejectedSites.includes(k.slice(id.length + 1)) ? ` ${badText(L('密码被拒绝，在该期刊网站登录一次即可更新', 'Password rejected; sign in on the journal site once to update it'))}` : ''} <button class="link danger" type="button" data-delete="${esc(k)}">${L('删除', 'Delete')}</button>`).join('；')}`
+    ? `${L('各期刊的账号：', 'Per-journal accounts: ')}${own.map(([k, x]) => `<code>${esc(k.slice(id.length + 1))}</code> ${esc(x.username)}${rejectedSites.includes(k.slice(id.length + 1)) ? ` ${badText(L('密码被拒绝，请在期刊网站重新登录', 'Password rejected. Sign in again on the journal site.'))}` : ''} <button class="link danger" type="button" data-delete="${esc(k)}">${L('删除', 'Delete')}</button>`).join('；')}`
     : '';
   const loginHost = loginBlocked && id !== 'aip' && new URL(loginPermission).host;
   const blockedLine = loginBlocked ? badText(id === 'aip'
@@ -511,13 +511,13 @@ function webHtml(w) {
   // 统一登录在同一张卡只列一份，单刊的站点操作仍留在原处。
   const sharedList = multiple && id === 'emsubmit' && familyOfPage(w).blocks.includes('session:emsubmit');
   const when =
-    account?.rejected ? badText(L('密码被拒绝，请更新', 'Password rejected. Please update it.')) :
+    account?.rejected ? badText(L('密码被拒绝，请更新', 'Password rejected. Update your password.')) :
     !w.granted ? ''
     : hotcrp && w.status === 'expired' ? badText(L('需要登录。联合登录请在网页登录后再点扩展图标。', 'Sign in required. For federated sign-in, sign in on the web and click the extension icon again.'))
     : (journalX || ojs) && w.status === 'expired' ? badText(L('需要登录', 'Sign in required'))
     : w.status === 'expired' && qinyun ? badText(qinyunHint())
     : w.status === 'expired' && ivyspringJournal(w.url) ? badText(ivyspringHint())
-    : w.status === 'expired' ? `<span class="bad">${L('登录已过期，打开一次该页面即可恢复', 'Sign-in expired; open the page once to resume')}</span>`
+    : w.status === 'expired' ? `<span class="bad">${L('登录过期，请在网站上重新登录', 'Sign-in expired. Sign in again on the website.')}</span>`
     : w.status === 'error' ? `<span class="bad">${esc(loc(w.message) || L('查询失败', 'Check failed'))}</span>`
     : w.lastOkAt ? L(`${ago(w.lastOkAt)}更新`, `updated ${ago(w.lastOkAt)}`) : '';
   const n = w.count ?? 0;
@@ -583,7 +583,7 @@ async function onSubmit(e, render) {
   } else {
     if (SLOT[id]?.perm) origins = [SLOT[id].perm];
   }
-  if (!(await askAccess(origins))) return toast(L('没有允许访问，没有保存', 'Access not allowed; nothing was saved'));
+  if (!(await askAccess(origins))) return toast(L('未保存，请允许访问后重试', 'Not saved. Allow access and try again.'));
   const res = await send('ui:saveCred', { id, emSite, username: String(fd.get('username')), password: String(fd.get('password')) });
   if (!res?.ok) return toast(res?.error || L('保存失败', 'Save failed'));
   closeForm(form);
@@ -622,9 +622,9 @@ async function saveIds(form, render) {
   }
   // 单纯删除时即使撤销了网站权限，也能清掉本机的链接。
   const allowed = await askAccess((fam === 'ams' || withPassword) && adding ? platformOrigins(fam) : cfg.perm ? [cfg.perm] : []);
-  if (!allowed) return toast(L('没有允许访问，没有保存', 'Access not allowed; nothing was saved'));
+  if (!allowed) return toast(L('未保存，请允许访问后重试', 'Not saved. Allow access and try again.'));
   const res = await send(fam === 'elsevier' ? 'ui:setElsevier' : 'ui:setIds', { kind: fam, text, password, append, before });
-  if (res?.code === 'stale') return toast(L('列表已有更新，请重新打开管理后再修改。', 'List changed. Reopen Manage to edit it.'));
+  if (res?.code === 'stale') return toast(L('列表已更新，请重新打开「管理」。', 'List changed. Reopen Manage.'));
   if (res?.error) return toast(L('保存失败，请查看设置', 'Save failed. Check Settings.'));
   // 有认不出的行、或一条都没认出来时什么都不改
   if (!res?.ok)
@@ -636,7 +636,7 @@ async function saveIds(form, render) {
   if (append && !paper) {
     if (!n) return toast(L('已在追踪', 'Already tracked'));
     toast(L(`已添加 ${cfg.unit(n)}，正在查询…`, `Added ${cfg.unit(n)}. Checking…`));
-  } else toast(paper || n ? L('已保存，正在查询…', 'Saved. Checking…') : L('已清空，不再追踪', 'Cleared; nothing is tracked here now'));
+  } else toast(paper || n ? L('已保存，正在查询…', 'Saved. Checking…') : L('已清空，追踪已停止', 'List cleared. Tracking stopped.'));
   render();
 }
 
@@ -678,7 +678,7 @@ async function onAccountClick(e, render) {
     const row = t.closest('.web');
     const page = state.web.find((w) => w.site === row.dataset.site);
     const granted = await chrome.permissions.request({ origins: classicPageCode(page) ? emOrigins(page.emIdentity) : [row.dataset.pattern] }).catch(() => false);
-    toast(granted ? L('已允许，之后会在后台自动更新', 'Allowed. It will be updated in the background.') : L('没有允许访问：只在你打开此页、点扩展图标时更新', 'Access not allowed: updates only when you open this page and click the extension icon'));
+    toast(granted ? L('已允许后台更新', 'Background updates allowed') : L('没有允许访问：只在你打开此页、点扩展图标时更新', 'Access not allowed: updates only when you open this page and click the extension icon'));
     return render();
   }
   if (t.matches('[data-remove-web]')) {
@@ -719,7 +719,7 @@ async function onAccountClick(e, render) {
     const cred = t.dataset.accountId ? [entry, ...(entry?.others || [])].find((x) => x?.accountId === t.dataset.accountId) : entry;
     if (!cred) return;
     if (cred.exclusive != null) confirmRemoval(id, cred, render);
-    else if (confirm(L('删除此账号？之后将不再使用它自动查询。', 'Delete this account? It will no longer be used for automatic checks.'))) await send('ui:deleteCred', { id });
+    else if (confirm(L('删除此账号并停止用它查询？', 'Delete this account and stop using it for checks?'))) await send('ui:deleteCred', { id });
   } else if (t.matches('[data-ids-add], [data-ids-edit]')) {
     const form = $('form[data-ids]', t.closest('.blk'));
     const edit = t.matches('[data-ids-edit]');
@@ -768,7 +768,7 @@ async function onAccountClick(e, render) {
     if (confirm(L(`断开 ${name}？它的稿件记录和账号会一起删除。`, `Disconnect ${name}? Its manuscript records and account will be deleted.`))) await send('ui:session', { id, family, connect: false });
   } else if (t.matches('[data-grant-s1]')) {
     const ok = await askAccess([s1Pattern(t.dataset.grantS1)]);
-    toast(ok ? L('已允许，正在查询', 'Allowed. Checking now.') : L('未授权，这个期刊暂时无法查询', 'Not allowed; this journal cannot be checked yet'));
+    toast(ok ? L('已允许，正在查询', 'Allowed. Checking now.') : L('请允许访问后重试', 'Allow access and try again'));
     render();
   } else if (t.matches('[data-save-sites]')) {
     const raw = $('[data-manual-sites]', card).value.split(/[,，\s]+/).map((s) => s.trim()).filter(Boolean);
@@ -781,7 +781,7 @@ async function onAccountClick(e, render) {
     toast(
       bad.length ? L(`已保存；没有认出：${bad.join('、')}`, `Saved; not recognised: ${bad.join(', ')}`)
       : allowed ? L('已保存，下次查询时生效', 'Saved. Takes effect at the next check.')
-      : L('已保存，但没有允许访问部分服务器，这些期刊暂时无法查询', 'Saved, but access to some servers was not allowed, so those journals cannot be checked yet'),
+      : L('已保存，请为未授权的期刊点「允许」', 'Saved. Click Allow for journals that need access.'),
     );
     render();
   }

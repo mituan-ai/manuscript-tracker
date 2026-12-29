@@ -121,7 +121,7 @@ $('#refreshAll').addEventListener('click', async () => {
     $('#refreshAll').disabled = false;
     return showReadError($('#readError'));
   }
-  toast(L('已开始查询，结果将自动显示', 'Check started. Results will appear automatically.'));
+  toast(L('已开始查询', 'Check started'));
 });
 
 /** 语言偏好以本页的 localStorage 为准（theme.js 绘制前读它），同步给后台用于通知。 */

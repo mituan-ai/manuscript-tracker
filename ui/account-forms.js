@@ -18,7 +18,7 @@ const manuscriptUnit = (n) => L(`${n} 篇稿件`, `${n} manuscript${n === 1 ? ''
 export const ID_SLOTS = {
   elsevier: {
     label: L('投稿追踪链接', 'Tracking links'),
-    none: L('没认出链接。链接以 https://track.authorhub.elsevier.com 开头', 'No links recognised. They start with https://track.authorhub.elsevier.com'),
+    none: L('请粘贴以 https://track.authorhub.elsevier.com 开头的追踪链接', 'Paste a tracking link starting with https://track.authorhub.elsevier.com'),
     placeholder: 'https://track.authorhub.elsevier.com/?uuid=…',
     count: (n) => L(`已添加 <b>${n}</b> 条链接`, `<b>${n}</b> link${n === 1 ? '' : 's'} added`),
     unit: (n) => L(`${n} 条链接`, `${n} link${n === 1 ? '' : 's'}`),
@@ -26,7 +26,7 @@ export const ID_SLOTS = {
   iop: {
     perm: PERMISSION.iop,
     label: L('稿件号', 'Manuscript IDs'),
-    none: L('没认出稿件号。格式如 JPCM-123456', 'No manuscript IDs recognised. The format is like JPCM-123456'),
+    none: L('请核对稿件号，如 JPCM-123456', 'Check the manuscript ID, e.g. JPCM-123456'),
     placeholder: 'JPCM-123456',
     count: manuscriptCount,
     unit: manuscriptUnit,
@@ -51,7 +51,7 @@ export const ID_SLOTS = {
   aps: {
     perm: PERMISSION.aps,
     label: L('稿件号和作者姓', 'Codes and surnames'),
-    none: L('没认出来。每行写稿件号和作者姓，如 LL12345 Smith', 'Nothing recognised. Write the code and a surname on each line, e.g. LL12345 Smith'),
+    none: L('每行填稿件号和前三位作者之一的姓，如 LL12345 Smith', 'Enter an ID and the surname of one of the first three authors per line, e.g. LL12345 Smith'),
     placeholder: 'LL12345 Smith',
     count: manuscriptCount,
     unit: manuscriptUnit,
@@ -176,11 +176,11 @@ const askLine = () => `<a href="#" data-support>${L('申请支持新网站', 'Re
 
 function howToAdd(other) {
   const first = other
-    ? L('登录投稿网站，打开列出你稿件的页面；', 'Sign in to the submission website and open the page that lists your manuscripts.')
-    : L('在 Editorial Manager 登录你投稿的期刊，打开作者主菜单（Author Main Menu）；', 'Sign in to the journal on Editorial Manager and open the Author Main Menu.');
+    ? L('登录投稿网站，打开稿件列表。', 'Sign in and open your manuscript list.')
+    : L('登录期刊的 Editorial Manager，打开作者主菜单（Author Main Menu）。', 'Sign in to the journal on Editorial Manager and open the Author Main Menu.');
   return `<details class="howto"><summary>${L('添加方法', 'How to add')}</summary><ol>
     <li>${first}</li>
-    <li>${L('点浏览器工具栏上的 mituan 图标，选「追踪这些稿件」。', 'Click the mituan icon in the browser toolbar and choose Track these manuscripts.')}</li></ol></details>`;
+    <li>${L('点扩展图标，选「追踪这些稿件」。', 'Click the extension icon and choose Track these manuscripts.')}</li></ol></details>`;
 }
 
 /**
@@ -286,7 +286,7 @@ export function buildFamilies() {
   $('#parked').insertAdjacentHTML('beforeend', `<button class="platform-row shortcut" type="button" data-papercept aria-controls="papercept-forms" title="IEEE PaperCept">
     <span class="platform-name">ICRA · IROS · CDC · ACC</span></button>` +
     Object.entries(ADD_GUIDES).map(([id, g]) => guideHtml(id, g)).join(''));
-  $('#accountFoot').innerHTML = L('没找到？登录投稿网站后，在稿件列表页点工具栏的 mituan 图标', 'Not listed? Sign in to the submission site and click the mituan icon on your manuscript list') + ' · ' + askLine();
+  $('#accountFoot').innerHTML = L('没找到？在稿件列表页点 mituan 图标', 'Not listed? Click the mituan icon on your manuscript list.') + ' · ' + askLine();
   const root = $('#view-accounts');
   for (const form of $$('form[data-ids]', root)) idMode(form, 'add', false);
 }

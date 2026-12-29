@@ -65,7 +65,7 @@ export async function renderLogs() {
 }
 
 const pushOn = $('#pushOn'), wechatResult = $('#wechatResult');
-const accessNeeded = L('需要允许访问', 'Access needed');
+const accessNeeded = L('请允许访问后重试', 'Allow access and try again');
 const testResult = (sent) => sent ? L('测试消息已发送', 'Test sent') : L('测试消息未能发送', 'Test didn’t send');
 let wechatLink;
 
@@ -101,7 +101,7 @@ function renderPush() {
     wechatLink = undefined;
     chrome.storage.session.remove('wechatLink');
   }
-  $('#wechatText').textContent = waiting ? L('在新页面用微信扫码', 'Scan with WeChat on the new page') : manual ? L('未能自动绑定', 'Couldn’t link automatically') : '';
+  $('#wechatText').textContent = waiting ? L('用微信扫描新页面上的二维码', 'Scan the code on the new page with WeChat') : manual ? L('自动绑定失败', 'Automatic linking failed') : '';
   $('#wechatCancel').hidden = !waiting && !manual;
   $('#wechatActions').hidden = !on || !key || !!wechatResult.textContent;
   $('#sendKey').hidden = !manual;
@@ -151,12 +151,12 @@ const phoneRows = {};
 const guides = {
   bark: {
     service: 'Bark',
-    hint: L('扫码安装 Bark，把 App 首页的推送地址用微信发到电脑，粘贴到这里', 'Scan to install Bark, send the push address on its home screen to this computer (e.g. by WeChat), and paste it here'),
+    hint: L('扫码安装 Bark，粘贴 App 首页的推送地址', 'Scan to install Bark, then paste the push URL from its home screen.'),
     read: barkKey, error: L('没有找到 Bark 地址', 'No Bark address found'),
   },
   ntfy: {
     service: 'ntfy',
-    hint: L('在 ntfy App 点 +，填入下面的订阅名（可扫码复制），然后点', 'In the ntfy app, tap + and enter the topic below (or scan to copy it), then click'),
+    hint: L('在 ntfy 中点 +，输入下方订阅名（可扫码复制），再点', 'Tap + in ntfy, enter the topic below or scan to copy it, then click'),
   },
 };
 
@@ -276,7 +276,7 @@ function openBackupForm(mode) {
   const exp = mode === 'export';
   $('#backupHint').hidden = !exp;
   $('#backupHint').textContent = exp
-    ? L(`至少 ${MIN_PASSWORD} 位，忘记无法找回`, `At least ${MIN_PASSWORD} characters; it can’t be recovered`)
+    ? L(`至少 ${MIN_PASSWORD} 位，忘记无法找回`, `At least ${MIN_PASSWORD} characters. Lost passwords can’t be recovered.`)
     : '';
   f.elements.password.placeholder = L('备份密码', 'Backup password');
   f.elements.confirm.hidden = !exp;
@@ -301,14 +301,14 @@ async function submitBackup(render) {
     if (!r?.ok) return toast(L('没能导出备份', 'Could not export the backup'));
     download(r.text, 'application/json', `mituan-${L('备份', 'backup')}`, 'json');
     closeBackupForm();
-    return toast(L('备份已下载，请妥善保管文件和密码', 'Backup downloaded. Keep the file and its password safe.'));
+    return toast(L('备份已下载', 'Backup downloaded'));
   }
   if (state?.vaultError && !confirm(L('本机账号库无法读取。用此备份替换账号库？', 'Replace the unreadable account vault with this backup?'))) return;
   const r = await send('ui:importBackup', { text: backupText, password: password.value, replace: !!state?.vaultError });
   if (!r?.ok)
     return toast(
-      r?.code === 'bad-password' ? L('备份密码不对，或者文件已损坏', 'Wrong backup password, or the file is damaged')
-      : r?.code === 'bad-file' ? L('这不是 mituan 的备份文件，或者文件已损坏', 'This is not a mituan backup file, or it is damaged')
+      r?.code === 'bad-password' ? L('请检查备份密码和文件', 'Check the backup password and file')
+      : r?.code === 'bad-file' ? L('文件无效，请选择 mituan 备份', 'Invalid file. Choose a mituan backup.')
       : L('没能恢复备份', 'Could not restore the backup'),
     );
   closeBackupForm();
@@ -359,7 +359,7 @@ export function initSettings(render) {
   $('#theme').addEventListener('change', (e) => setTheme(e.target.value));
   $('#lang').addEventListener('change', (e) => setLangPref(e.target.value));
   $('#openBgSetting').addEventListener('click', () =>
-    chrome.tabs.create({ url: IS_EDGE ? 'edge://settings/system' : 'chrome://settings/system' }).catch(() => toast(L('没能打开，请从浏览器菜单进入「设置 → 系统」', 'Could not open it; go to Settings → System from the browser menu'))),
+    chrome.tabs.create({ url: IS_EDGE ? 'edge://settings/system' : 'chrome://settings/system' }).catch(() => toast(L('无法打开，请在浏览器中进入「设置 → 系统」', 'Couldn’t open settings. Go to Settings → System in your browser.'))),
   );
   $('#logsBox').addEventListener('toggle', () => $('#logsBox').open && renderLogs());
 
