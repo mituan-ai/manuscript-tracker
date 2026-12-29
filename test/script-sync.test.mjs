@@ -21,19 +21,23 @@ const events = {};
 const event = (name) => ({ addListener(fn) { events[name] = fn; } });
 const tabRemoved = [];
 const alarms = new Set();
-const stored = {};
+let stored = {};
 const scripts = new Map();
 globalThis.self = { addEventListener() {} };
-globalThis.chrome = {
+const mockChrome = () => ({
   runtime: {
     onInstalled: event('installed'), onStartup: event('startup'), onMessage: event('message'),
-    sendMessage: async () => {},
+    sendMessage: async () => {}, getContexts: async () => [{}],
     getManifest: () => ({ content_scripts: [] }), id: 'test', getURL: (path) => 'chrome-extension://test/' + path,
   },
   i18n: { getMessage: () => '' },
   action: { setTitle() {}, setBadgeBackgroundColor() {}, setBadgeText() {} },
-  alarms: { onAlarm: event('alarm'), get: async () => ({}), create: (name) => alarms.add(name) },
-  storage: { onChanged: event('changed'), local: { setAccessLevel() {}, get: async () => stored, set: async (patch) => Object.assign(stored, patch) } },
+  alarms: { onAlarm: event('alarm'), getAll: async () => [], get: async () => ({}), create: (name) => alarms.add(name) },
+  storage: {
+    onChanged: event('changed'),
+    local: { setAccessLevel() {}, get: async () => stored, set: async patch => Object.assign(stored, patch), remove: async key => delete stored[key] },
+    session: { get: async () => ({}), remove() {} },
+  },
   notifications: { onClicked: event('clicked'), clear() {} },
   tabs: { onActivated: ignore, onRemoved: { addListener(fn) { tabRemoved.push(fn); } }, onUpdated: event('updated') },
   permissions: { onAdded: event('added'), onRemoved: event('removed'), contains: async () => true },
@@ -43,7 +47,8 @@ globalThis.chrome = {
     updateContentScripts: async ([def]) => scripts.set(def.id, def),
     unregisterContentScripts: async ({ ids: [id] }) => scripts.delete(id),
   },
-};
+});
+globalThis.chrome = mockChrome();
 await import('../background.js');
 
 const sendFrom = page => (type, args) => new Promise(resolve =>
@@ -54,10 +59,9 @@ const popup = sendFrom('popup.html');
 test.beforeEach(() => {
   scripts.clear();
   alarms.clear();
-  delete stored.settings;
-  delete stored.platforms;
-  stored.logs = [];
-  stored['state:web'] = {};
+  // 后台只注册一次监听器，每个用例独立模拟浏览器接口和存储。
+  globalThis.chrome = mockChrome();
+  stored = { logs: [], 'state:web': {} };
 });
 
 const reviewPage = (queue, rows = '<tr><td data-label="NoResults" colspan="5">There are no submissions in this queue</td></tr>') =>
@@ -94,16 +98,7 @@ test('ScholarOne 审稿开关隔离请求、令牌、存储与外发，审稿失
   let invitations = reviewPage(2, reviewRow('EX-26-1235', ''));
   let duringReview;
   const requests = [], notices = [];
-  chrome.runtime.getContexts = async () => [{}];
   chrome.notifications.create = (...args) => notices.push(args);
-  chrome.alarms.getAll = async () => [];
-  chrome.storage.session = { get: async () => ({}), remove() {} };
-  chrome.storage.local.remove = async (key) => delete stored[key];
-  t.after(() => {
-    delete chrome.runtime.getContexts; delete chrome.notifications.create; delete chrome.alarms.getAll;
-    delete chrome.storage.local.remove; delete chrome.storage.session;
-    for (const key of ['state:scholarone', 'items', 'reviews']) delete stored[key];
-  });
   t.mock.method(chrome.runtime, 'sendMessage', async (m) => ({ ok: true, data: s1Page(doc(m.html), m.url) }));
   t.mock.method(globalThis, 'setTimeout', (fn) => setImmediate(fn));
   const fetch = t.mock.method(globalThis, 'fetch', async (target, { body }) => {
@@ -169,13 +164,7 @@ test('Reviewer Hub 只读授权源的两队列，翻页、保留旧结果、按�
   t.mock.method(console, 'log', () => {}); // 断言仍检查 stored.logs，不向 node:test 的子进程通信流写日志
   const site = 'reviewerhub.elsevier.com', hub = 'https://' + site, root = EM_CLASSIC + '/demo/';
   const em = 'editorialmanager.com/demo';
-  chrome.alarms.getAll = async () => [];
   chrome.permissions.remove = async () => true;
-  chrome.storage.local.remove = async key => delete stored[key];
-  t.after(() => {
-    delete chrome.alarms.getAll; delete chrome.permissions.remove; delete chrome.storage.local.remove;
-    for (const k of ['reviews', 'items', 'removedItems']) delete stored[k];
-  });
   let allowed = false, failure = 0, empty = false;
   t.mock.method(chrome.permissions, 'contains', async ({ origins }) => allowed && origins.length === 1 && origins[0] === hub + '/*');
   stored.settings = { reviews: true, push: { on: true, key: 'SCTtest' }, phones: { bark: { on: true, key: 'test' } } };
@@ -255,7 +244,6 @@ test('Reviewer Hub 只读授权源的两队列，翻页、保留旧结果、按�
 test('删除单刊账号时清理该刊审稿任务，保留其他期刊', async (t) => {
   stored['state:scholarone'] = { connected: true };
   await manualLogin(t, 'scholarone', 'https://mc.manuscriptcentral.com/demo');
-  t.after(() => { for (const key of ['reviews', 'removedAccounts', 'items', 'removedItems']) delete stored[key]; });
   await setCredential('scholarone:demo', 'demo', 'offline', 'manual');
   stored.reviews = { demo: { tasks: [] }, other: { tasks: [] } };
   const result = await send('deleteCred', { id: 'scholarone:demo' });
@@ -352,7 +340,6 @@ test('查询频率：上一轮还没结束时，定时闹钟不再给同一平�
 function expiredRex(t, count) {
   stored.platforms = { rex: { status: 'need-credential', lastOkAt: 1, count } };
   stored['state:rex'] = { noSession: false };
-  t.after(() => { delete stored['state:rex']; delete chrome.storage.session; });
   const signIn = t.mock.fn(async () => null);
   const run = rex.run;
   t.mock.method(rex, 'run', (ctx) => run({ ...ctx, signIn }));
@@ -369,7 +356,6 @@ test('ReX 无账号且上次成功为 0 篇，续登失败后暂停，用户再�
   await tracker.runPlatform('rex');
   assert.equal(signIn.mock.callCount(), 1);
 
-  chrome.storage.session = { get: async () => ({}) };
   const open = () => new Promise((resolve) => events.message({ type: 'tracker:hello', platform: 'rex' }, { tab: { id: 7 }, url: rex.openUrl }, resolve));
   await open();
   assert.equal(stored['state:rex'].noSession, true);
@@ -389,7 +375,7 @@ test('ReX 无账号但上次查到过稿件，下一轮仍尝试续登', async (
   assert.equal(signIn.mock.callCount(), 2);
 });
 
-test('通知和面板按验证标签页聚焦当前所在窗口，只还原最小化窗口', async (t) => {
+test('通知和面板按验证标签页聚焦当前所在窗口，只还原最小化窗口', async () => {
   const calls = [];
   const tab = { id: 7, windowId: 20 };
   let state = 'minimized';
@@ -397,7 +383,6 @@ test('通知和面板按验证标签页聚焦当前所在窗口，只还原最�
   chrome.tabs.get = async () => tab;
   chrome.tabs.update = async (id, opts) => { calls.push([id, opts]); return tab; };
   chrome.windows = { get: async () => ({ state }), update: async (id, opts) => calls.push([id, opts]) };
-  t.after(() => { delete chrome.storage.session; delete chrome.tabs.get; delete chrome.tabs.update; delete chrome.windows; });
   await events.clicked('tab:7');
   tab.windowId = 30;
   state = 'maximized';
@@ -409,13 +394,12 @@ test('通知和面板按验证标签页聚焦当前所在窗口，只还原最�
   ]);
 });
 
-test('同窗关闭一个验证标签页只清理它的状态，整窗关闭也按标签页处理', async (t) => {
+test('同窗关闭一个验证标签页只清理它的状态，整窗关闭也按标签页处理', async () => {
   const session = { handed: { 7: { platform: 'acs' }, 8: { platform: 'aip', site: 'simax.siam.org' } } };
   chrome.storage.session = { get: async () => structuredClone(session), set: async (patch) => Object.assign(session, patch), remove() {} };
   const waiting = (tabId) => ({ tabId, status: 'need-human', message: '验证' });
   stored.platforms = { acs: waiting(7), aip: waiting(8) };
   stored['state:aip'] = { sites: { 'simax.siam.org': { check: waiting(8) } } };
-  t.after(() => { delete stored.platforms; delete stored['state:aip']; delete chrome.storage.session; });
   const remove = (id, isWindowClosing) => Promise.all(tabRemoved.map((fn) => fn(id, { windowId: 20, isWindowClosing })));
   await remove(9, false);
   assert.deepEqual(stored.platforms, { acs: waiting(7), aip: waiting(8) });
@@ -430,11 +414,10 @@ test('同窗关闭一个验证标签页只清理它的状态，整窗关闭也�
   assert.deepEqual(session.handed, {});
 });
 
-test('启动时清除旧版的验证窗口提示，不把旧窗口编号当作标签页编号', async (t) => {
+test('启动时清除旧版的验证窗口提示，不把旧窗口编号当作标签页编号', async () => {
   const old = { status: 'need-human', windowId: 7, message: '请在登录窗口里完成验证' };
   stored.platforms = { acs: { ...old } };
   stored['state:aip'] = { sites: { 'simax.siam.org': { check: { ...old } } } };
-  t.after(() => { delete stored.platforms; delete stored['state:aip']; });
   await events.startup();
   const cleared = { status: 'need-human', tabId: null, message: null };
   assert.deepEqual(stored.platforms.acs, cleared);
@@ -514,12 +497,7 @@ function mockLoginStorage(t, platform) {
     if (platform && patch.vault) assert.equal(stored['state:' + platform]?.connected, true, '连接后才能保存账号');
     return set(patch);
   });
-  t.after(() => {
-    delete chrome.storage.session;
-    delete globalThis.indexedDB;
-    delete stored.vault;
-    if (platform) delete stored['state:' + platform];
-  });
+  t.after(() => { delete globalThis.indexedDB; });
   return pending;
 }
 
@@ -633,7 +611,6 @@ test('AME 首次登录等本刊作者列表确认后自动加刊、保存账号�
     const { document } = parseHTML('<html><body>' + html + '</body></html>');
     return [{ result: await runInNewContext('(' + func + ')', { document, location: new URL(args[1]) })(...args) }];
   };
-  t.after(() => { delete chrome.scripting.executeScript; });
   const { capture, username, pending } = await manualLogin(t, 'ame', ameLogin);
   assert.ok(capture.pending);
   await load('tlcr');
@@ -679,12 +656,7 @@ test('AME 续登只给工作标签页内回跳本刊的顶层登录页填密码'
   chrome.tabs.remove = async () => {};
   const worker = await openWorker({ platform: 'ame', credId: 'ame', site: 'tlcr', url: 'https://tlcr.amegroups.org/author' });
   worker.credential = { username: 'demo@example.invalid', password: 'offline' };
-  t.after(async () => {
-    await closeWorker(worker);
-    delete chrome.windows;
-    delete chrome.tabs.create;
-    delete chrome.tabs.remove;
-  });
+  t.after(() => closeWorker(worker));
   const hello = (code, frameId = 0) => {
     const service = 'https://' + code + '.amegroups.org/login?source=%2Fauthor';
     const url = 'https://auth.amegroups.cn/sign-in?service=' + encodeURIComponent(service);
@@ -696,7 +668,7 @@ test('AME 续登只给工作标签页内回跳本刊的顶层登录页填密码'
   assert.ok(!(await hello('tlcr', 1)).password);
 });
 
-test('JournalX 经典版小写目录只注册本刊三条登录脚本路径，回到作者桌面可重查', async (t) => {
+test('JournalX 经典版小写目录只注册本刊三条登录脚本路径，回到作者桌面可重查', async () => {
   const site = 'journals.example/journalx_demo';
   const base = 'https://' + site + '/';
   const url = base + 'author/Author.action';
@@ -704,8 +676,6 @@ test('JournalX 经典版小写目录只注册本刊三条登录脚本路径，�
   await events.added({});
   assert.deepEqual(scripts.get('journalx-login')?.matches, [base + 'authorLogOn.action*', base + 'Login.action*', url + '*']);
   assert.ok(!scripts.has('web-capture'));
-  chrome.storage.session = { get: async () => ({}) };
-  t.after(() => { delete chrome.storage.session; });
   await new Promise((resolve) => events.message({ type: 'tracker:hello', platform: 'journalx', authorPage: true }, { tab: { id: 7 }, url }, resolve));
   assert.ok(alarms.has('soon:web'));
 });
@@ -778,16 +748,10 @@ test('EDAS 按站授权，登录后自动连接即查，过期手动登录后重
     <body><div id="main"><p>All papers and proposals are shown.</p></div></body></html>`;
   t.mock.method(console, 'log', () => {});
   t.mock.method(chrome.permissions, 'contains', async ({ origins }) => allowed && origins.length === 1 && origins[0] === base + '/*');
-  chrome.storage.session = { get: async () => ({}) };
   chrome.scripting.executeScript = async ({ func, args }) => {
     const { document } = parseHTML(`<html><head><title>Home ${title}</title></head><body>${signed ? '<a href="logout.php"></a>' : ''}</body></html>`);
     return [{ result: await runInNewContext('(' + func + ')', { document, location: new URL(url) })(...args) }];
   };
-  chrome.runtime.getContexts = async () => [{}];
-  t.after(() => {
-    delete chrome.storage.session; delete chrome.scripting.executeScript; delete chrome.runtime.getContexts;
-    delete stored['state:edas']; delete stored.items;
-  });
   t.mock.method(chrome.runtime, 'sendMessage', async m => m.target === 'offscreen' &&
     { ok: true, data: EXTRACTORS[m.name](parseHTML(m.html).document, m.url) });
   const fetch = t.mock.method(globalThis, 'fetch', async () => new Response(list));
@@ -904,8 +868,6 @@ test('Scholastica 手动连接即查，只有群投时保留上次数量，单�
   assert.equal(fetch.mock.callCount(), 0);
   access.mock.restore();
   t.mock.method(console, 'log', () => {});
-  chrome.alarms.getAll = async () => [];
-  t.after(() => { delete chrome.alarms.getAll; delete stored['state:scholastica']; });
   stored.platforms = { scholastica: { status: 'ok', count: 2, lastOkAt: 12 } };
   assert.ok((await connect()).checking);
   await tracker.enqueue('web');
@@ -922,8 +884,6 @@ test('Scholastica 登录过期后不靠暂存账号，手动登录经接口确�
   const base = 'https://app.scholasticahq.com';
   stored['state:scholastica'] = { connected: true };
   stored.platforms = { scholastica: { status: 'need-human', lastRunAt: Date.now() } };
-  chrome.storage.session = { get: async () => ({}) };
-  t.after(() => { delete chrome.storage.session; delete stored['state:scholastica']; });
   t.mock.method(console, 'log', () => {});
   const alarm = t.mock.method(chrome.alarms, 'create');
   const fetch = t.mock.method(globalThis, 'fetch', async url => url.endsWith('/submissions')
@@ -959,14 +919,7 @@ test('SSPH+ 旧会话的确认结果不能保存同一标签页后来提交的�
 
 test('扩展更新保留稿件和归属，备份恢复合并本机设置，面板只读账号摘要', async t => {
   mockLoginStorage(t);
-  chrome.storage.local.remove = async key => delete stored[key];
   chrome.tabs.query = async () => [];
-  t.after(() => {
-    delete chrome.tabs.query;
-    delete chrome.storage.local.remove;
-    delete stored['state:ame'];
-    for (const key of ['items', 'removedItems', 'removedAccounts', 'state:scholarone', 'state:rex', 'state:aip']) delete stored[key];
-  });
   const fetch = t.mock.method(globalThis, 'fetch', async () => { throw new Error('unexpected request'); });
   const run = t.mock.method(ame, 'run', async () => ({ items: [] }));
   stored.items = { 'rex:42': { key: 'rex:42', platform: 'rex', status: 'Submitted', rexOwners: ['a'.repeat(64)] } };
@@ -1026,10 +979,8 @@ test('弹窗和页面识别更新同一网站，保留同源文件夹，移除�
   const row = { id: 'EX-7', status: 'Submitted' };
   const removed = [];
   chrome.permissions.remove = async options => removed.push(options);
-  chrome.runtime.getContexts = async () => [{}];
   t.mock.method(console, 'log', () => {});
   t.mock.method(chrome.runtime, 'sendMessage', async () => ({ ok: true, data: { rows: [row] } }));
-  t.after(() => { delete chrome.permissions.remove; delete chrome.runtime.getContexts; delete stored.items; });
   const result = await popup('webAdd', { url, journal: 'Demo', rows: [row], folders: [url + '/2', 'https://other.example.org/'] });
   assert.deepEqual(result, { ok: true, first: true, journal: 'Demo' });
   await new Promise(resolve => events.message({ type: 'tracker:webpage', html: '<table></table>' },
@@ -1045,7 +996,6 @@ test('弹窗和页面识别更新同一网站，保留同源文件夹，移除�
 
 test('ReX 确认期间换账号不保存后来提交的登录，归属只用本次确认的用户编号', async t => {
   const pending = mockLoginStorage(t);
-  t.after(() => { delete stored['state:rex']; delete stored.accountLinks; });
   const first = { platform: 'ieee', username: 'first@example.invalid', password: 'offline', at: Date.now() };
   const next = { ...first, username: 'second@example.invalid' };
   pending['capture:7'] = first;
