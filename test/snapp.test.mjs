@@ -91,6 +91,21 @@ test('Snapp：没有稿件 → 0 篇；有稿件 → 读详情页', async () => 
   assert.equal(it.url, `${ORIGIN}/submission-details/${ID}`);
 });
 
+test('Snapp：详情重定向到同站另一稿时不混入另一稿，保留匹配的稿件', async () => {
+  const other = ID.replace('9', '7');
+  const path = '/submission-details/' + ID;
+  const list = LIST.replace('</article>', `<a href="/submission-details/${other}">Second</a></article>`);
+  mock({
+    '/your-submissions': [ORIGIN + '/your-submissions', 200, list],
+    [path]: [ORIGIN + '/submission-details/' + ID.toUpperCase(), 200, DETAIL],
+    ['/submission-details/' + other]: [ORIGIN + path, 200, DETAIL],
+    '/home/submissions': ['https://link.springernature.com/home/submissions', 200, page('<div class="rp-c-research-content-empty-state--submissions"></div>')],
+  });
+  const { items, warnings } = await snapp.run(ctx);
+  assert.deepEqual(items.map(it => it.key), ['snapp:' + ID]);
+  assert.equal(warnings.length, 1);
+});
+
 test('Snapp：列表页认不出来（既不是空列表也没有稿件链接）→ 报改版，不当成 0 篇', async () => {
   mock({ '/your-submissions': [`${ORIGIN}/your-submissions`, 200, page('<div class="c-submissions-list"><div class="card">something new</div></div>')] });
   await assert.rejects(snapp.run(ctx), (e) => e.code === 'parse-error');

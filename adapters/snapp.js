@@ -120,6 +120,7 @@ async function snappDetails(ctx, list, open, warnings) {
     try {
       const p = await open(d.url);
       if (!p.detail) throw parseError(B('稿件详情页里没有找到状态，可能改版了', 'No status on the manuscript page; the site may have changed'));
+      if (p.detail.id !== d.id) throw parseError(B('详情页与列表中的稿件不一致', 'The details page belongs to another submission'));
       items.push(snappItem(p.detail));
     } catch (e) {
       if (e.code === 'need-human' || e.code === 'blocked') throw e; // 整个网站的问题，后面的也查不了
