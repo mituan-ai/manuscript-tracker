@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { runInNewContext } from 'node:vm';
-import { mockWorkerTab } from './fake.mjs';
+import { mockWorkerTab } from './helpers/fake.mjs';
 import yiigle, { yiigleSignedIn } from '../adapters/yiigle.js';
 import { yiigleJournal, connectionOrigins, sessionSiteOf } from '../lib/hosts.js';
 import { NATIVE_HOSTS } from '../lib/scan.js';

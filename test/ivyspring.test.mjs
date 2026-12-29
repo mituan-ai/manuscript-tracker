@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseHTML } from 'linkedom';
-import { response } from './fake.mjs';
+import { response } from './helpers/fake.mjs';
 import web from '../adapters/web.js';
 import { EXTRACTORS } from '../lib/extract.js';
 import { ivyspringJournal } from '../lib/hosts.js';

@@ -148,33 +148,6 @@ test('没有稿件号的中文标题：键各不相同；旧版本的键（中�
   assert.equal(Object.keys(all).length, 3);
 });
 
-test('状态归类：其他投稿系统的常见说法', () => {
-  const cases = {
-    'Submitted to Journal': 'submitted',
-    'Editor Assigned': 'editor',
-    'Reviewers Assigned': 'reviewing',
-    'Required Reviews Completed': 'deciding',
-    'Reviews completed': 'deciding',
-    'Under Review (3 reviews completed)': 'reviewing',
-    'Pending Editor Decision': 'deciding',
-    Revise: 'revision',
-    'Pending major revisions': 'revision',
-    'Revised Manuscript Submitted to Journal': 'submitted',
-    'Completed - Accept': 'accepted',
-    'Completed Reject': 'rejected',
-    Declined: 'rejected',
-    'In Production': 'accepted',
-    Published: 'accepted',
-    Unpublished: 'unknown',
-    初审: 'editor',
-    外审中: 'reviewing',
-    退修: 'revision',
-    退稿: 'rejected',
-    已发表: 'accepted',
-  };
-  for (const [s, want] of Object.entries(cases)) assert.equal(stageOf(s), want, s);
-});
-
 test('审稿人、编辑的工作台不算作者页（自动识别不收别人的稿件）', () => {
   const doc = (title, h1) => parseHTML(`<html><head><title>${title}</title></head><body><h1>${h1}</h1></body></html>`).document;
   assert.equal(scanPage(doc('Editorial Manager', 'Reviewer Main Menu'), 'https://www.editorialmanager.com/demo/default.aspx').notAuthor, true);

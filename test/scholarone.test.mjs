@@ -1,13 +1,14 @@
 // 用虚构页面验证三种读取路径共用的成功判定，不登录真实平台。
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { s1SiteOf, parseS1Site, s1Url, s1Pattern, S1_SITE } from '../lib/hosts.js';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { parseHTML } from 'linkedom';
 import { loginOwner } from '../lib/accounts.js';
 import { applyResults } from '../lib/store.js';
 import { s1Page } from '../lib/extract.js';
-import { mockWorkerTab } from './fake.mjs';
+import { mockWorkerTab } from './helpers/fake.mjs';
 import { ROTATION } from '../lib/rotation.js';
 import { onWorkerAttempt, onWorkerPage } from '../lib/worker.js';
 import scholarone, * as adapter from '../adapters/scholarone.js';
@@ -273,3 +274,45 @@ for (const id of ['scholarone', 'scholarone:demo']) {
     assert.deepEqual(mem.accountLinks || {}, {});
   });
 }
+
+test('ScholarOne：侧栏的 Start New Submission、Legacy Instructions 不当稿件队列读', () => {
+  const link = (n, name) => `<a href="javascript:setDataAndNextPage('MS_LIST_TO_DISPLAY',${n},'AUTHOR_VIEW_MANUSCRIPTS');">${name}</a>`;
+  const html = `<html><body><form><input name="MS_LIST_TO_DISPLAY" value="1"></form>${link(1, 'Submitted Manuscripts')}${link(4, 'Manuscripts with Decisions')}${link(9, 'Start New Submission')}${link(12, 'Legacy Instructions')}</body></html>`;
+  const p = s1Page(parseHTML(html).document, 'https://mc03.manuscriptcentral.com/ieee-jas');
+  assert.deepEqual(p.queues.map((q) => [q.name, q.skip]), [['Manuscripts with Decisions', false], ['Start New Submission', true], ['Legacy Instructions', true]]);
+});
+
+test('ScholarOne 站点：mc 上只写路径，其他服务器带服务器名', () => {
+  assert.equal(s1SiteOf('https://mc.manuscriptcentral.com/tii'), 'tii');
+  assert.equal(s1SiteOf('https://mc03.manuscriptcentral.com/ieee-jas'), 'mc03/ieee-jas');
+  assert.equal(s1SiteOf('https://mc04.manuscriptcentral.com/DUP-JAS?PARAMS=x'), 'mc04/dup-jas');
+  assert.equal(s1SiteOf('https://mc03.manuscriptcentral.com/'), null);
+  // 新版登录、重设密码页面在 /site/<期刊>/ 下，不能把 site 当成期刊
+  assert.equal(s1SiteOf('https://mc03.manuscriptcentral.com/site/ieee-jas/auth/reset-password'), 'mc03/ieee-jas');
+  assert.equal(s1SiteOf('https://mc.manuscriptcentral.com/site/t-ase/auth/login'), 't-ase');
+  assert.equal(s1SiteOf('https://mc.manuscriptcentral.com/site/'), null);
+  assert.equal(s1SiteOf('https://evil.example.com/tii'), null);
+  assert.equal(s1Url('tii'), 'https://mc.manuscriptcentral.com/tii');
+  assert.equal(s1Url('mc03/ieee-jas'), 'https://mc03.manuscriptcentral.com/ieee-jas');
+  assert.equal(s1Pattern('mc03/ieee-jas'), 'https://mc03.manuscriptcentral.com/*');
+  assert.equal(s1Pattern('tii'), 'https://mc.manuscriptcentral.com/*');
+  assert.ok(S1_SITE.test('mc03/ieee-jas') && S1_SITE.test('t-ase') && !S1_SITE.test('../x'));
+});
+
+test('账号页填的站点：路径、整段网址、服务器/路径都能认', () => {
+  assert.equal(parseS1Site(' TII '), 'tii');
+  assert.equal(parseS1Site('https://mc03.manuscriptcentral.com/ieee-jas'), 'mc03/ieee-jas');
+  assert.equal(parseS1Site('mc03.manuscriptcentral.com/ieee-jas'), 'mc03/ieee-jas');
+  assert.equal(parseS1Site('mc03/ieee-jas'), 'mc03/ieee-jas');
+  assert.equal(parseS1Site('mc/tii'), 'tii');
+  assert.equal(parseS1Site('not a site!'), null);
+  assert.equal(parseS1Site(''), null);
+});
+
+test('ScholarOne 站点名：有长度上限，不接受对象的保留名', () => {
+  assert.equal(parseS1Site('__proto__'), null);
+  assert.equal(parseS1Site('constructor'), null);
+  assert.equal(parseS1Site('a'.repeat(65)), null);
+  assert.equal(parseS1Site(`mc${'1'.repeat(5)}/x`), null);
+  assert.equal(parseS1Site('mc04/abc'), 'mc04/abc');
+});

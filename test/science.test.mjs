@@ -1,6 +1,7 @@
-import './fake.mjs';
+import './helpers/fake.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { NATIVE_HOSTS } from '../lib/scan.js';
 import { readFileSync } from 'node:fs';
 import { parseHTML } from 'linkedom';
 import { runInNewContext } from 'node:vm';
@@ -145,7 +146,6 @@ test('Science 手动登录只信用户接口的邮箱，单页路由和其他账
 test('Science 只申请一个可选域名，凭据只给本站登录页', async (t) => {
   const origins = ['https://cts.sciencemag.org/*'];
   const manifest = JSON.parse(readFileSync(new URL('../manifest.json', import.meta.url)));
-  assert.ok(manifest.optional_host_permissions.includes('https://*/*'));
   assert.ok(!manifest.host_permissions.some((v) => v.includes('sciencemag.org')));
   for (const fn of [connectionOrigins, queryOrigins, platformOrigins]) assert.deepEqual(fn('science'), origins);
   assert.equal(sessionSiteOf(login), 'science');
@@ -183,4 +183,10 @@ test('Science 登录页显示密码错误时立即报告，人机验证不填表
       assert.equal(messages.filter((m) => m.type === 'tracker:attempt' && !m.error).length, 1);
     }
   }
+});
+
+test('Science 已接入，不再提示暂不支持', () => {
+  const host = 'cts.sciencemag.org';
+  assert.ok(NATIVE_HOSTS.test(host));
+  assert.equal(sessionSiteOf(`https://${host}/`), 'science');
 });

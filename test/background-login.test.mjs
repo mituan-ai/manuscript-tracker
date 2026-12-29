@@ -1,0 +1,520 @@
+// 验证站点连接、登录确认、账号保存和重新查询的顺序。
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { runInNewContext } from 'node:vm';
+import { parseHTML } from 'linkedom';
+import ame from '../adapters/ame.js';
+import { closeWorker, openWorker } from '../lib/worker.js';
+import { getCredential, setCredential } from '../lib/vault.js';
+import { EXTRACTORS } from '../lib/extract.js';
+import { buildReport, pageSummary } from '../lib/report.js';
+import { problems } from '../lib/view.js';
+import { scanPage } from '../lib/scan.js';
+import rex from '../adapters/rex.js';
+import { events, alarms, stored, scripts, send, popup, mockLoginStorage } from './helpers/background.mjs';
+
+async function manualLogin(t, platform, url) {
+  const pending = mockLoginStorage(t);
+  const set = chrome.storage.local.set;
+  t.mock.method(chrome.storage.local, 'set', (patch) => {
+    if (patch.vault) assert.equal(stored['state:' + platform]?.connected, true, '连接后才能保存账号');
+    return set(patch);
+  });
+  const msg = { type: 'tracker:capture', platform, username: 'test@example.invalid', password: 'offline' };
+  const capture = await new Promise((resolve) => events.message(msg, { tab: { id: 7 }, url }, resolve));
+  return { pending, capture, username: msg.username };
+}
+
+test('删除单刊账号时清理该刊审稿任务，保留其他期刊', async (t) => {
+  stored['state:scholarone'] = { connected: true };
+  await manualLogin(t, 'scholarone', 'https://mc.manuscriptcentral.com/demo');
+  await setCredential('scholarone:demo', 'demo', 'offline', 'manual');
+  stored.reviews = { demo: { tasks: [] }, other: { tasks: [] } };
+  const result = await send('deleteCred', { id: 'scholarone:demo' });
+  await tracker.enqueue('web');
+  assert.ok(result.ok);
+  assert.deepEqual(Object.keys(stored.reviews), ['other']);
+});
+
+function expiredRex(t, count) {
+  stored.platforms = { rex: { status: 'need-credential', lastOkAt: 1, count } };
+  stored['state:rex'] = { noSession: false };
+  const signIn = t.mock.fn(async () => null);
+  const run = rex.run;
+  t.mock.method(rex, 'run', (ctx) => run({ ...ctx, signIn }));
+  const fetch = t.mock.method(globalThis, 'fetch', async () => new Response(null, { status: 401 }));
+  return { signIn, fetch };
+}
+
+test('ReX 无账号且上次成功为 0 篇，续登失败后暂停，用户再打开已登录的看板才恢复', async (t) => {
+  const { signIn, fetch } = expiredRex(t, 0);
+  await tracker.runPlatform('rex');
+  assert.equal(stored.platforms.rex.status, 'disabled');
+  assert.match(stored.platforms.rex.message, /未配置/);
+  assert.equal(stored['state:rex'].noSession, true);
+  await tracker.runPlatform('rex');
+  assert.equal(signIn.mock.callCount(), 1);
+
+  const open = () => new Promise((resolve) => events.message({ type: 'tracker:hello', platform: 'rex' }, { tab: { id: 7 }, url: rex.openUrl }, resolve));
+  await open();
+  assert.equal(stored['state:rex'].noSession, true);
+  fetch.mock.mockImplementationOnce(async () => Response.json({ userId: 'demo' }));
+  await open();
+  assert.equal(stored['state:rex'].noSession, false);
+  assert.ok(alarms.has('soon:rex'));
+  await tracker.runPlatform('rex');
+  assert.equal(signIn.mock.callCount(), 2);
+});
+
+test('ReX 无账号但上次查到过稿件，下一轮仍尝试续登', async (t) => {
+  const { signIn } = expiredRex(t, 1);
+  await tracker.runPlatform('rex');
+  assert.equal(stored.platforms.rex.status, 'need-credential');
+  await tracker.runPlatform('rex');
+  assert.equal(signIn.mock.callCount(), 2);
+});
+
+const ssphLogin = 'https://www.ssph-journal.org/people/login';
+
+test('SSPH+ 首次登录，401 不连接，204 自动连接、保存账号并查到零篇，断开后不再自动连回', async (t) => {
+  const board = 'https://myfrontiers.ssph-journal.org/overview';
+  const load = (url) => events.updated(7, { url }, { id: 7, status: 'complete', url });
+  const fetch = t.mock.method(globalThis, 'fetch', async () => new Response(null, { status: 204 }));
+  fetch.mock.mockImplementationOnce(async () => new Response(null, { status: 401 }));
+  const access = t.mock.method(chrome.permissions, 'contains', async () => true);
+  access.mock.mockImplementationOnce(async () => false);
+  const { capture, username } = await manualLogin(t, 'ssph', ssphLogin);
+  assert.ok(capture.pending);
+  await load(board);
+  await load('https://www.ssph-journal.org/register/link-account');
+  assert.equal(fetch.mock.callCount(), 0);
+  await load(board);
+  assert.ok(!stored['state:ssph']?.connected);
+  assert.equal(await getCredential('ssph'), null);
+  await load('https://myfrontiers.ssph-journal.org/projects');
+  await tracker.enqueue('web');
+  assert.equal(stored['state:ssph'].connected, true);
+  assert.equal((await getCredential('ssph')).username, username);
+  assert.equal(stored.platforms.ssph.status, 'ok');
+  assert.equal(stored.platforms.ssph.count, 0);
+  stored['state:ssph'] = { connected: false, off: true };
+  await load(board);
+  assert.deepEqual(fetch.mock.calls.map((c) => c.arguments[0]), Array(3).fill('https://ebhub-api.ssph-journal.org/v2/projects'));
+});
+
+test('SSPH+ 手动登录等本站接口确认才保存，关联页、Frontiers 和 401 不能提前确认', async (t) => {
+  stored['state:ssph'] = { connected: true };
+  const { pending, capture, username } = await manualLogin(t, 'ssph', ssphLogin);
+  assert.ok(capture.pending);
+  const load = (url) => events.updated(7, { status: 'complete' }, { id: 7, url });
+  const fetch = t.mock.method(globalThis, 'fetch', async () => new Response(null, { status: 204 }));
+  fetch.mock.mockImplementationOnce(async () => new Response(null, { status: 401 }));
+  await load('https://www.ssph-journal.org/register/link-account');
+  await load('https://myfrontiers.frontiersin.org/overview');
+  assert.equal(fetch.mock.callCount(), 0);
+  await load('https://myfrontiers.ssph-journal.org/overview');
+  assert.ok(pending['capture:7']);
+  assert.equal(await getCredential('ssph'), null);
+  await load('https://myfrontiers.ssph-journal.org/projects');
+  assert.ok(!pending['capture:7']);
+  assert.equal((await getCredential('ssph')).username, username);
+  assert.equal(await getCredential('frontiers'), null);
+  assert.ok(alarms.has('soon:ssph'));
+});
+
+const ameLogin = 'https://auth.amegroups.cn/sign-in?service=' + encodeURIComponent('https://tlcr.amegroups.org/login?source=%2Fauthor');
+
+test('AME 首次登录等本刊作者列表确认后自动加刊、保存账号并立即查询', async (t) => {
+  const load = (code) => events.updated(7, { status: 'complete' }, { id: 7, url: 'https://' + code + '.amegroups.org/author' });
+  const queries = [];
+  t.mock.method(ame, 'run', async (ctx) => {
+    queries.push(Object.keys((await ctx.getState()).sites));
+    return { items: [] };
+  });
+  let html = '<p>Loading</p>';
+  chrome.scripting.executeScript = async ({ func, args }) => {
+    const { document } = parseHTML('<html><body>' + html + '</body></html>');
+    return [{ result: await runInNewContext('(' + func + ')', { document, location: new URL(args[1]) })(...args) }];
+  };
+  const { capture, username, pending } = await manualLogin(t, 'ame', ameLogin);
+  assert.ok(capture.pending);
+  await load('tlcr');
+  html = '<table class="listing"><tr><td class="nodata">Error</td></tr></table>';
+  await load('tlcr');
+  html = '<table class="listing"><tr><td class="nodata">No Submissions</td></tr></table>';
+  const access = t.mock.method(chrome.permissions, 'contains', async () => false);
+  await load('tlcr');
+  assert.ok(!stored['state:ame']?.connected);
+  assert.equal(pending['capture:7'].site, 'tlcr');
+  assert.equal(await getCredential('ame'), null);
+  access.mock.restore();
+  await load('tlcr');
+  assert.ok(!pending['capture:7']);
+  assert.equal((await getCredential('ame')).username, username);
+  await tracker.enqueue('web');
+  for (const code of ['tlcr', 'qims']) {
+    await load(code);
+    await tracker.enqueue('web');
+  }
+  assert.deepEqual(queries, [['tlcr'], ['tlcr', 'qims']]);
+  stored['state:ame'] = { off: true, connected: false };
+  await load('jtd');
+  assert.equal(stored['state:ame'].connected, false);
+});
+
+for (const [name, id, url] of [
+  ['已断开的 AME', 'ame', ameLogin],
+  ['尚未手动连接的 Frontiers', 'frontiers', 'https://www.frontiersin.org/people/login'],
+]) {
+  test(name + ' 不暂存账号', async (t) => {
+    if (id === 'ame') stored['state:ame'] = { off: true, connected: false };
+    const { capture, pending } = await manualLogin(t, id, url);
+    assert.equal(capture.ok, false);
+    assert.deepEqual(pending, {});
+    assert.equal(await getCredential(id), null);
+  });
+}
+
+test('AME 续登只给工作标签页内回跳本刊的顶层登录页填密码', async (t) => {
+  chrome.windows = { getLastFocused: async () => ({ id: 1, type: 'normal' }) };
+  chrome.tabs.create = async () => ({ id: 7 });
+  chrome.tabs.remove = async () => {};
+  const worker = await openWorker({ platform: 'ame', credId: 'ame', site: 'tlcr', url: 'https://tlcr.amegroups.org/author' });
+  worker.credential = { username: 'demo@example.invalid', password: 'offline' };
+  t.after(() => closeWorker(worker));
+  const hello = (code, frameId = 0) => {
+    const service = 'https://' + code + '.amegroups.org/login?source=%2Fauthor';
+    const url = 'https://auth.amegroups.cn/sign-in?service=' + encodeURIComponent(service);
+    return new Promise((resolve) => events.message({ type: 'tracker:hello', platform: 'ame', loginForm: true },
+      { tab: { id: worker.tabId }, url, frameId }, resolve));
+  };
+  assert.equal((await hello('tlcr')).password, 'offline');
+  assert.ok(!(await hello('qims')).password);
+  assert.ok(!(await hello('tlcr', 1)).password);
+});
+
+test('JournalX 经典版小写目录只注册本刊三条登录脚本路径，回到作者桌面可重查', async () => {
+  const site = 'journals.example/journalx_demo';
+  const base = 'https://' + site + '/';
+  const url = base + 'author/Author.action';
+  stored['state:web'] = { pages: { [site]: { site, url, status: 'expired' } } };
+  await events.added({});
+  assert.deepEqual(scripts.get('journalx-login')?.matches, [base + 'authorLogOn.action*', base + 'Login.action*', url + '*']);
+  assert.ok(!scripts.has('web-capture'));
+  await new Promise((resolve) => events.message({ type: 'tracker:hello', platform: 'journalx', authorPage: true }, { tab: { id: 7 }, url }, resolve));
+  assert.ok(alarms.has('soon:web'));
+});
+
+test('JournalX3 登录过期后本人在网页上回到工作桌面，一分钟后重查；经典版、别的路径和未过期都不触发', async () => {
+  const home = 'https://alphaauthor.manuscriptcloud.com/userInfo/common/userMain';
+  const classic = 'https://example.org/Journalx_demo/author/Author.action';
+  stored['state:web'] = { pages: {
+    'alphaauthor.manuscriptcloud.com': { site: 'alphaauthor.manuscriptcloud.com', url: home, status: 'expired' },
+    'beta.example.org': { site: 'beta.example.org', url: 'https://beta.example.org/userInfo/common/userMain', status: 'ok' },
+    'example.org/Journalx_demo': { site: 'example.org/Journalx_demo', url: classic, status: 'expired' },
+  } };
+  const load = (url) => events.updated(7, { status: 'complete' }, { id: 7, windowId: 1, status: 'complete', url });
+  for (const url of [home.replace('common/userMain', 'author/handlingManus'), 'https://beta.example.org/userInfo/common/userMain?v=1', classic])
+    await load(url);
+  assert.deepEqual([...alarms], []);
+  await load(home + '?version=2');
+  assert.deepEqual([...alarms], ['soon:web']);
+});
+
+test('JournalX3 子路径不注入脚本，手动登录回到本目录的桌面才重查', async () => {
+  const site = 'journals.example/webm';
+  const url = 'https://' + site + '/userInfo/common/userMain';
+  stored['state:web'] = { pages: { [site]: { site, url, status: 'expired' } } };
+  await events.added({});
+  assert.ok(!scripts.has('web-capture') && !scripts.has('journalx-login'));
+  const load = (url) => events.updated(7, { status: 'complete' }, { id: 7, windowId: 1, status: 'complete', url });
+  await load(url.replace('/webm', '/other'));
+  assert.ok(!alarms.has('soon:web'));
+  await load(url + '?version=2');
+  assert.ok(alarms.has('soon:web'));
+});
+
+async function connectOjs2(t, secondTotal = 2) {
+  t.mock.method(console, 'log', () => {});
+  const site = 'journals.example/index.php/alpha';
+  const author = 'https://' + site + '/author', url = author + '?submissionsPage=2';
+  const page = (n, total = 2) => '<html><head><meta name="generator" content="Open Journal Systems 2.4"></head><body>' +
+    '<table class="listing"><tr><td>ID</td><td>MM-DD Submit</td><td>Title</td><td>Status</td></tr>' +
+    (n ? `<tr><td>${n}</td><td>03-01</td><td>Paper ${n}</td><td>In Review</td></tr>
+      <tr><td>${n} - ${n} of ${total} Items</td><td><a href="?submissionsPage=${3 - n}">Other</a></td></tr>`
+      : '<tr><td class="nodata">No Submissions</td></tr>') + '</table></body></html>';
+  const scan = scanPage(parseHTML(page(2)).document, url);
+  assert.equal(scan.ojs, site);
+  const finished = Promise.withResolvers();
+  t.mock.method(chrome.runtime, 'sendMessage', async m => {
+    if (m.type === 'checks-finished') finished.resolve();
+    if (m.target === 'offscreen') return { ok: true, data: EXTRACTORS[m.name](parseHTML(m.html).document, m.url) };
+  });
+  const fetch = t.mock.method(globalThis, 'fetch', async target =>
+    Object.defineProperty(new Response(target === url ? page(2, secondTotal) : page(target === author ? 1 : 0)), 'url', { value: target }));
+  const added = await popup('webAdd', { url, ...scan });
+  assert.ok(added.ok && added.first);
+  await finished.promise;
+  return { site, author, url, calls: fetch.mock.calls.map(c => c.arguments[0]), saved: stored['state:web'].pages[site] };
+}
+
+test('OJS 2 从第二页首次连接，保存本刊入口并立即从第一页读完两栏', async t => {
+  const { site, author, url, calls, saved } = await connectOjs2(t);
+  assert.deepEqual(calls, [author, url, author + '/index/completed']);
+  assert.deepEqual([saved.url, saved.status, saved.count], [author, 'ok', 2]);
+  assert.deepEqual(Object.values(stored.items).filter(it => it.site === site).map(it => it.manuscriptId).sort(), ['1', '2']);
+});
+
+test('OJS 2 首次连接时两页总数不一致，登记期刊后本轮查询报读取失败', async t => {
+  const { author, url, calls, saved } = await connectOjs2(t, 3);
+  assert.deepEqual(calls, [author, url]);
+  assert.equal(saved.status, 'error');
+  assert.match(saved.message, /没有读到 OJS 作者列表/);
+});
+
+test('勤云按站授权后才查询，连接不记会话参数、不注入脚本，重新登录同刊才触发重查', async t => {
+  t.mock.method(console, 'log', () => {});
+  const site = 'journals.example/alpha';
+  const url = 'https://journals.example/mainx.aspx?psu=demo&jid=alpha&login_flag=author';
+  const pattern = 'https://journals.example/*';
+  let allowed = false;
+  t.mock.method(chrome.permissions, 'contains', async ({ origins }) => allowed && origins.length === 1 && origins[0] === pattern);
+  const fetch = t.mock.method(globalThis, 'fetch', async () => new Response(''));
+  const added = await popup('webAdd', { url, journal: '示例刊' });
+  assert.ok(added.ok);
+  const page = () => stored['state:web'].pages[site];
+  assert.equal(page().url, url.replace('psu=demo&', ''));
+  assert.equal(page().count, undefined);
+  assert.equal(fetch.mock.callCount(), 0);
+  allowed = true;
+  await events.added({ origins: [pattern] });
+  await new Promise(setImmediate);
+  assert.equal(fetch.mock.callCount(), 1);
+  assert.equal(page().status, 'expired');
+  assert.ok(stored.logs.some(entry => entry.msg.includes('登录已过期')));
+  assert.ok(!stored.logs.some(entry => entry.msg.includes('本次查到 0 篇')));
+  assert.equal(scripts.size, 0);
+  const load = url => events.updated(7, { status: 'complete' }, { id: 7, status: 'complete', url });
+  await load(url.replace('alpha', 'beta'));
+  await load(url.replace('author', 'editor'));
+  assert.ok(!alarms.has('soon:web'));
+  await load(url);
+  assert.ok(alarms.has('soon:web'));
+});
+
+test('EDAS 按站授权，登录后自动连接即查，过期手动登录后重查，断开后不再自动连接', async t => {
+  const base = 'https://edas.info', url = base + '/index.php';
+  const connect = on => popup('session', { id: 'edas', connect: on, url });
+  const load = () => events.updated(7, { status: 'complete' }, { id: 7, url });
+  let allowed = false, signed = true;
+  const title = 'EDAS (73821 - demo@example.invalid):';
+  const list = `<html><head><title>Conferences, journals, and grants containing my submissions ${title}</title></head>
+    <body><div id="main"><p>All papers and proposals are shown.</p></div></body></html>`;
+  t.mock.method(console, 'log', () => {});
+  t.mock.method(chrome.permissions, 'contains', async ({ origins }) => allowed && origins.length === 1 && origins[0] === base + '/*');
+  chrome.scripting.executeScript = async ({ func, args }) => {
+    const { document } = parseHTML(`<html><head><title>Home ${title}</title></head><body>${signed ? '<a href="logout.php"></a>' : ''}</body></html>`);
+    return [{ result: await runInNewContext('(' + func + ')', { document, location: new URL(url) })(...args) }];
+  };
+  t.mock.method(chrome.runtime, 'sendMessage', async m => m.target === 'offscreen' &&
+    { ok: true, data: EXTRACTORS[m.name](parseHTML(m.html).document, m.url) });
+  const fetch = t.mock.method(globalThis, 'fetch', async () => new Response(list));
+  assert.equal((await connect(true)).ok, false);
+  await load();
+  allowed = true;
+  signed = false;
+  await load();
+  assert.ok(!stored['state:edas']?.connected);
+  assert.equal(fetch.mock.callCount(), 0);
+  signed = true;
+  await load();
+  await tracker.enqueue('web');
+  assert.deepEqual(stored['state:edas'], { connected: true, off: false });
+  assert.equal(stored.platforms.edas.status, 'ok');
+  assert.equal(stored.platforms.edas.count, 0);
+  fetch.mock.mockImplementationOnce(async () => new Response('<form id="login-form"></form>'));
+  await tracker.runPlatform('edas');
+  assert.equal(stored.platforms.edas.status, 'need-human');
+  await load();
+  assert.ok(alarms.has('soon:edas'));
+  events.alarm({ name: 'soon:edas' });
+  await tracker.enqueue('web');
+  assert.equal(stored.platforms.edas.status, 'ok');
+  assert.ok((await connect(false)).ok);
+  await load();
+  assert.equal(fetch.mock.callCount(), 5);
+  let content = '<table><tr><th>Title</th><th>ID</th><th>Status</th></tr><tr><td>Example</td><td>42</td><td>active</td></tr></table>';
+  fetch.mock.mockImplementation(async () => new Response(list.replace('</div>', content + '</div>')));
+  assert.ok((await connect(true)).checking);
+  await tracker.enqueue('web');
+  assert.equal(fetch.mock.callCount(), 7);
+  assert.equal(stored.platforms.edas.count, 1);
+  const { lastOkAt } = stored.platforms.edas;
+  content = content.replace('Status', 'Stage code');
+  await tracker.runPlatform('edas');
+  const [issue] = problems({ ...stored, adapters: [{ id: 'edas' }], running: [] });
+  assert.deepEqual([issue.family, issue.status, issue.level], ['edas', 'parse-error', 'warn']);
+  assert.deepEqual([stored.platforms.edas.count, stored.platforms.edas.lastOkAt], [1, lastOkAt]);
+  assert.equal(stored.items['edas:42'].status, 'active');
+  assert.ok(!scripts.has('login-extra'));
+  assert.doesNotMatch(JSON.stringify(stored.logs), /73821|demo@example/);
+});
+
+test('IJS 授权后打开 Submitted，只有接口确认会话才自动连接、保存账号并查询', async (t) => {
+  const app = 'https://ijs.tspsubmission.com/page/index.html#';
+  const load = (route) => events.updated(7, { url: app + route }, { id: 7, url: app + route, status: 'complete' });
+  const fetch = t.mock.method(globalThis, 'fetch', async (url) => Response.json({
+    code: 2000, data: url.endsWith('/drafts') ? [] : { list: [], total: 0, allowPage: true },
+  }));
+  fetch.mock.mockImplementationOnce(async () => Response.json({ code: 4004, data: null }));
+  const { capture, username } = await manualLogin(t, 'ijs', app + '/c/login');
+  assert.ok(capture.pending);
+  await load('/v2/home/co-authored');
+  assert.equal(fetch.mock.callCount(), 0);
+  await load('/v2/home/submitted');
+  assert.ok(!stored['state:ijs']?.connected);
+  assert.equal(await getCredential('ijs'), null);
+  await load('/v2/home/submitted');
+  await tracker.enqueue('web');
+  assert.equal(stored['state:ijs'].connected, true);
+  assert.equal((await getCredential('ijs')).username, username);
+  assert.equal(stored.platforms.ijs.status, 'ok');
+  assert.equal(stored.platforms.ijs.count, 0);
+  stored['state:ijs'] = { off: true };
+  await load('/v2/home/submitted');
+  assert.equal(fetch.mock.callCount(), 6);
+});
+
+test('Scholastica 首次登录后在单篇页核对邮箱、自动连接并查询，断开后不再自动连接', async t => {
+  const base = 'https://app.scholasticahq.com';
+  const load = path => events.updated(7, { status: 'complete' }, { id: 7, url: base + path });
+  let granted = false;
+  t.mock.method(chrome.permissions, 'contains', async ({ origins }) => granted && origins.length === 1 && origins[0] === base + '/*');
+  const fetch = t.mock.method(globalThis, 'fetch', async url => url.endsWith('/submissions')
+    ? Response.json({ submission_history: [], law_review_submissions_only: [] })
+    : Response.json({ success: true, data: { id: 42, email: username } }));
+  fetch.mock.mockImplementationOnce(async () => new Response(null, { status: 401 }));
+  await load('/manuscripts/84');
+  granted = true;
+  await events.startup();
+  assert.deepEqual(scripts.get('login-extra').matches, [base + '/*']);
+  const { capture, username, pending } = await manualLogin(t, 'scholastica', base + '/login');
+  assert.ok(capture.pending);
+  await load('/login');
+  assert.equal(fetch.mock.callCount(), 0);
+  await load('/');
+  assert.ok(!stored['state:scholastica']?.connected);
+  fetch.mock.mockImplementationOnce(async () => Response.json({ success: true, data: { id: 47, email: 'other@example.invalid' } }));
+  await load('/my-manuscripts/47');
+  assert.ok(!stored['state:scholastica']?.connected);
+  assert.equal(await getCredential('scholastica'), null);
+  await load('/manuscripts/84');
+  await tracker.enqueue('web');
+  assert.ok(!pending['capture:7']);
+  assert.equal((await getCredential('scholastica')).username, username);
+  assert.equal(stored.platforms.scholastica.status, 'ok');
+  assert.equal(stored.platforms.scholastica.count, 0);
+  stored['state:scholastica'] = { off: true, connected: false };
+  await load('/');
+  assert.deepEqual(fetch.mock.calls.map(c => c.arguments[0]), [
+    ...Array(4).fill(base + '/api/auth/validate_token.json'), base + '/api/v1/users/42/submissions',
+  ]);
+});
+
+test('Scholastica 手动连接即查，只有群投时保留上次数量，单篇页诊断能看到平台和警告', async t => {
+  const url = 'https://app.scholasticahq.com/manuscripts/845673';
+  const connect = () => popup('session', { id: 'scholastica', connect: true, url });
+  const fetch = t.mock.method(globalThis, 'fetch', async target => target.endsWith('/submissions')
+    ? Response.json({ submission_history: [{ type: 'manuscript_group' }], law_review_submissions_only: [] })
+    : Response.json({ success: true, data: { id: 42 } }));
+  const access = t.mock.method(chrome.permissions, 'contains', async () => false);
+  assert.equal((await connect()).ok, false);
+  assert.equal(fetch.mock.callCount(), 0);
+  access.mock.restore();
+  t.mock.method(console, 'log', () => {});
+  stored.platforms = { scholastica: { status: 'ok', count: 2, lastOkAt: 12 } };
+  assert.ok((await connect()).checking);
+  await tracker.enqueue('web');
+  const page = pageSummary(parseHTML('<html><body><table><tr></tr><tr></tr></table><table><tr></tr><tr></tr><tr></tr></table></body></html>').document, url);
+  const report = await buildReport({ ...stored, items: {}, settings: {}, adapters: [{ id: 'scholastica' }] }, [page]);
+  const p = report.platforms.scholastica;
+  assert.deepEqual([p.status, p.count, p.lastOkAt], ['error', 2, 12]);
+  assert.match(p.message, /群投|group submissions/);
+  assert.deepEqual(report.pages.map(x => [x.platform, x.tables, x.rows]), [['scholastica', 2, 5]]);
+  assert.ok(!JSON.stringify(report).includes('845673'));
+});
+
+test('Scholastica 登录过期后不靠暂存账号，手动登录经接口确认后一分钟自动重查', async t => {
+  const base = 'https://app.scholasticahq.com';
+  stored['state:scholastica'] = { connected: true };
+  stored.platforms = { scholastica: { status: 'need-human', lastRunAt: Date.now() } };
+  t.mock.method(console, 'log', () => {});
+  const alarm = t.mock.method(chrome.alarms, 'create');
+  const fetch = t.mock.method(globalThis, 'fetch', async url => url.endsWith('/submissions')
+    ? Response.json({ submission_history: [], law_review_submissions_only: [] })
+    : Response.json({ success: true, data: { id: 42 } }));
+  fetch.mock.mockImplementationOnce(async () => new Response(null, { status: 401 }));
+  const open = () => events.updated(7, { status: 'complete' }, { id: 7, url: base + '/' });
+  await open();
+  assert.equal(alarm.mock.callCount(), 0);
+  await open();
+  assert.deepEqual(alarm.mock.calls.map(c => c.arguments), [['soon:scholastica', { delayInMinutes: 1 }]]);
+  events.alarm({ name: 'soon:scholastica' });
+  await tracker.enqueue('web');
+  assert.equal(stored.platforms.scholastica.status, 'ok');
+  assert.equal(fetch.mock.calls.at(-1).arguments[0], base + '/api/v1/users/42/submissions');
+});
+
+test('SSPH+ 旧会话的确认结果不能保存同一标签页后来提交的账号', async t => {
+  stored['state:ssph'] = { connected: true };
+  const { pending } = await manualLogin(t, 'ssph', ssphLogin);
+  const next = { ...pending['capture:7'], username: 'next@example.invalid', at: Date.now() + 1 };
+  const board = () => events.updated(7, { status: 'complete' }, { id: 7, url: 'https://myfrontiers.ssph-journal.org/overview' });
+  t.mock.method(globalThis, 'fetch', async () => {
+    pending['capture:7'] = next;
+    return new Response(null, { status: 204 });
+  });
+  await board();
+  assert.equal((await getCredential('ssph'))?.username, undefined);
+  assert.equal(pending['capture:7'], next);
+  await board();
+  assert.equal((await getCredential('ssph')).username, next.username);
+});
+
+test('删除单账号后，晚到的作者页不能重新保存删除前暂存的登录', async t => {
+  stored['state:ssph'] = { connected: true };
+  const { pending, username } = await manualLogin(t, 'ssph', ssphLogin);
+  await setCredential('ssph', username, 'offline');
+  pending['capture:8'] = { platform: 'frontiers' };
+  pending['capture:9'] = { ...pending['capture:7'] };
+  t.mock.method(globalThis, 'fetch', async () => new Response(null, { status: 204 }));
+  assert.ok((await send('deleteCred', { id: 'ssph' })).ok);
+  await tracker.enqueue('web');
+  await events.updated(7, { status: 'complete' }, { id: 7, url: 'https://myfrontiers.ssph-journal.org/overview' });
+  assert.equal((await getCredential('ssph'))?.username, undefined);
+  assert.deepEqual(Object.keys(pending), ['capture:8']);
+});
+
+test('ReX 确认期间换账号不保存后来提交的登录，归属只用本次确认的用户编号', async t => {
+  const pending = mockLoginStorage(t);
+  const first = { platform: 'ieee', username: 'first@example.invalid', password: 'offline', at: Date.now() };
+  const next = { ...first, username: 'second@example.invalid' };
+  pending['capture:7'] = first;
+  const hello = () => new Promise(resolve => events.message({ type: 'tracker:hello', platform: 'rex' },
+    { tab: { id: 7 }, url: rex.openUrl }, resolve));
+  const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json({ userId: 'other' }));
+  fetch.mock.mockImplementationOnce(async () => {
+    pending['capture:7'] = next;
+    return Response.json({ userId: 'first' });
+  });
+  await hello();
+  assert.equal((await getCredential('ieee'))?.username, undefined);
+  assert.equal(pending['capture:7'], next);
+  fetch.mock.mockImplementationOnce(async () => Response.json({ userId: 'second' }));
+  await hello();
+  assert.equal((await getCredential('ieee')).username, next.username);
+  const { rexOwner, loginOwner } = await import('../lib/accounts.js');
+  const owner = await rexOwner('second', await loginOwner('ieee', next.username));
+  assert.deepEqual(stored.accountLinks, { [owner.accountId]: owner });
+  assert.equal(fetch.mock.callCount(), 2);
+});

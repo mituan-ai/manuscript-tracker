@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { parseHTML } from 'linkedom';
-import { mockWorkerTab, response } from './fake.mjs';
+import { mockWorkerTab, response } from './helpers/fake.mjs';
 import scholastica from '../adapters/scholastica.js';
 import { cleanVault } from '../lib/backup.js';
 import { credentialOriginOk, trackedRequest } from '../lib/http.js';

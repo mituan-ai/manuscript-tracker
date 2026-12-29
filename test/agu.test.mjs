@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseHTML } from 'linkedom';
-import './fake.mjs';
+import './helpers/fake.mjs';
 import aip, { readSite, migrateEjp, pxpHome } from '../adapters/aip.js';
 import { EXTRACTORS } from '../lib/extract.js';
 

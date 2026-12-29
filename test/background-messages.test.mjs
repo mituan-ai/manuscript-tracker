@@ -1,0 +1,70 @@
+// 验证后台消息来源、备份恢复及面板和弹窗的读写。
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import ame from '../adapters/ame.js';
+import { setCredential } from '../lib/vault.js';
+import { openBackup } from '../lib/backup.js';
+import { events, alarms, stored, send, popup, mockLoginStorage } from './helpers/background.mjs';
+
+test('扩展更新保留稿件和归属，备份恢复合并本机设置，面板只读账号摘要', async t => {
+  mockLoginStorage(t);
+  chrome.tabs.query = async () => [];
+  const fetch = t.mock.method(globalThis, 'fetch', async () => { throw new Error('unexpected request'); });
+  const run = t.mock.method(ame, 'run', async () => ({ items: [] }));
+  stored.items = { 'rex:42': { key: 'rex:42', platform: 'rex', status: 'Submitted', rexOwners: ['a'.repeat(64)] } };
+  stored['state:ame'] = { connected: true, sites: { tlcr: { journal: 'TLCR' } } };
+  await events.installed({ reason: 'update' });
+  assert.ok(alarms.has('installed'));
+  assert.deepEqual(stored.items['rex:42'].owners, [{ accountId: 'a'.repeat(64) }]);
+  await setCredential('ame', 'reader', 'offline-only');
+  await send('saveSettings', { patch: { interval: 30, push: { on: true, key: 'local' } } });
+  const password = 'test-only';
+  const backup = await send('exportBackup', { password });
+  assert.ok(backup.ok);
+  const data = await openBackup(backup.text, password);
+  assert.ok(!data.settings.push && !data.settings.phones);
+  assert.deepEqual(data.sessions.ame.journals, ['tlcr']);
+  delete stored.vault;
+  delete stored.items;
+  delete stored['state:ame'];
+  stored.settings = { captureLogins: false, push: { key: 'keep' } };
+  const restored = await send('importBackup', { text: backup.text, password });
+  assert.ok(restored.ok, restored.error);
+  assert.deepEqual([restored.items, restored.accounts], [1, 1]);
+  await tracker.enqueue('web');
+  const state = await send('state');
+  assert.equal(state.creds.creds.ame.username, 'reader');
+  assert.ok(!JSON.stringify(state).includes('offline-only'));
+  assert.equal(state.items['rex:42'].status, 'Submitted');
+  assert.deepEqual(state.sessions.ame.sites, [['tlcr', 'TLCR']]);
+  assert.deepEqual([state.settings.interval, state.settings.captureLogins, state.settings.push.key], [30, false, 'keep']);
+  assert.deepEqual(state.running, []);
+  assert.equal(run.mock.callCount(), 1);
+  assert.equal(fetch.mock.callCount(), 0);
+});
+
+test('页面脚本不能发面板消息，离屏解析消息不由后台响应', () => {
+  const sender = { id: 'test', url: 'https://example.org/', tab: { id: 7 } };
+  assert.equal(events.message({ type: 'ui:state' }, sender, assert.fail), false);
+  assert.equal(events.message({ type: 'tracker:hello', target: 'offscreen' }, sender, assert.fail), false);
+});
+
+test('弹窗和页面识别更新同一网站，保留同源文件夹，移除站点后撤权', async t => {
+  const site = 'journal.example.org', url = 'https://' + site + '/author';
+  const row = { id: 'EX-7', status: 'Submitted' };
+  const removed = [];
+  chrome.permissions.remove = async options => removed.push(options);
+  t.mock.method(console, 'log', () => {});
+  t.mock.method(chrome.runtime, 'sendMessage', async () => ({ ok: true, data: { rows: [row] } }));
+  const result = await popup('webAdd', { url, journal: 'Demo', rows: [row], folders: [url + '/2', 'https://other.example.org/'] });
+  assert.deepEqual(result, { ok: true, first: true, journal: 'Demo' });
+  await new Promise(resolve => events.message({ type: 'tracker:webpage', html: '<table></table>' },
+    { tab: { id: 7 }, url: url + '/3#anchor' }, resolve));
+  const [page] = (await send('state')).web;
+  assert.deepEqual(page.more, [url + '/2', url + '/3']);
+  assert.equal(page.count, 1);
+  assert.ok(stored.items['web:' + site + ':EX-7']);
+  assert.ok((await send('webRemove', { site })).ok);
+  assert.equal(stored.items['web:' + site + ':EX-7'], undefined);
+  assert.deepEqual(removed, [{ origins: ['https://' + site + '/*'] }]);
+});

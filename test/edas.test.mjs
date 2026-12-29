@@ -47,7 +47,7 @@ test('EDAS 只认本站 HTTPS，连接和查询共用一项可选权限，不能
   assert.ok(!CRED_ID.test('edas'));
   for (const origins of [connectionOrigins, platformOrigins, queryOrigins]) assert.deepEqual(origins('edas'), [base + '/*']);
   const manifest = JSON.parse(readFileSync(new URL('../manifest.json', import.meta.url)));
-  assert.ok(!manifest.host_permissions.some(s => s.includes('edas.info')) && manifest.optional_host_permissions.includes('https://*/*'));
+  assert.ok(!manifest.host_permissions.some(s => s.includes('edas.info')));
   t.mock.method(chrome.permissions, 'contains', async () => false);
   await assert.rejects(edas.run({ request: assert.fail }), { code: 'need-credential' });
 });

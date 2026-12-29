@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { runInNewContext } from 'node:vm';
 import { parseHTML } from 'linkedom';
 import { isNatureSpd, NATURE_SPD, readNatureSites } from '../lib/nature.js';
-import { naturePage } from './nature-page.mjs';
+import { naturePage } from './helpers/nature-page.mjs';
 
 const spd = 'https://mts-spd.nature.com/apps/spd.plex?example=1';
 const main = 'https://mts-test-1.nature.com/cgi-bin/main.plex';

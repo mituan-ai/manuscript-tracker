@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { publisherOfPage } from '../lib/hosts.js';
 import { parseHTML } from 'linkedom';
-import { mockWorkerTab } from './fake.mjs';
+import { mockWorkerTab } from './helpers/fake.mjs';
 import web from '../adapters/web.js';
 import { EXTRACTORS } from '../lib/extract.js';
-import { siteOf } from '../lib/scan.js';
+import { siteOf, scanPage } from '../lib/scan.js';
 
 const root = 'https://www.editorialmanager.com/DemoJ/';
 const menu = 'AuthorMainMenu.aspx';
@@ -183,4 +184,46 @@ test('非 EM 网站仍读原地址和已存的其他列表', async (t) => {
   const run = fixture(t, { url, more: [other], html: { [url]: shell, [other]: list('Submitted') } });
   const { items, page, events } = await run();
   assert.deepEqual([items[0]?.status, page.status, events], ['Submitted', 'ok', [url, other]]);
+});
+
+const doc = (body) => parseHTML(`<!doctype html><html><body>${body}</body></html>`).document;
+
+test('Editorial Manager：外层页面跟进 iframe，菜单数字在旁边的 span 里，0 篇的文件夹不跟', () => {
+  const outer = scanPage(doc('<iframe src="AuthorMainMenu.aspx?fromLogin=true&isOrcid=false"></iframe>'), 'https://www.editorialmanager.com/xyz/default2.aspx');
+  assert.deepEqual(outer.frames, ['https://www.editorialmanager.com/xyz/AuthorMainMenu.aspx']);
+  const menu = scanPage(
+    doc(`<div><span>Submissions Being Processed</span><span class="count"> &nbsp;(0)</span></div>
+      <div><a href="auth_compSubmissions.asp?currentPage=1">Submissions with a Decision</a><span class="count"> &nbsp;(2)</span></div>
+      <div><a href="auth_incomplete.asp">Incomplete Submissions</a><span class="count"> (1)</span></div>`),
+    'https://www.editorialmanager.com/xyz/AuthorMainMenu.aspx',
+  );
+  assert.equal(menu.menu, true);
+  assert.deepEqual(menu.folders.map((f) => [f.name, f.count]), [['Submissions with a Decision', 2]]);
+  const empty = scanPage(doc('<div><span>Submissions Being Processed</span><span class="count">(0)</span></div><div><span>Submissions with a Decision</span><span class="count">(0)</span></div>'), 'https://www.editorialmanager.com/xyz/AuthorMainMenu.aspx');
+  assert.equal(empty.menu, true); // 没有稿件也不是「登录过期」
+  assert.equal(empty.folders.length, 0);
+});
+
+test('Editorial Manager：文件夹页的稿件表', () => {
+  const page = scanPage(
+    doc(`<table id="datatable"><thead><tr><th>Action</th><th>Manuscript Number</th><th>Title</th><th>Authorship</th><th>Initial Date Submitted</th><th>Status Date</th><th>Current Status</th><th>Date Final Disposition Set</th><th>Final Disposition</th></tr></thead>
+      <tbody><tr><td>Action Links</td><td>XYZ-D-26-00001</td><td>A Synthetic Title For Testing</td><td>Corresponding</td><td>Jul 26 2026</td><td>Aug 04 2026</td><td>Completed - Reject</td><td>Aug 04 2026</td><td>Reject</td></tr></tbody></table>`),
+    'https://www.editorialmanager.com/xyz/auth_compSubmissions.asp?currentPage=1',
+  );
+  assert.equal(page.rows.length, 1);
+  assert.equal(page.rows[0].id, 'XYZ-D-26-00001');
+  assert.equal(page.rows[0].status, 'Completed - Reject');
+});
+
+test('Editorial Manager 页面识别出版社：只认出版社自己的网站，认不准就不猜', () => {
+  assert.equal(publisherOfPage('<a href="https://www.elsevier.com/legal">Terms</a>'), 'elsevier');
+  assert.equal(publisherOfPage('<img src="https://media.springernature.com/logo.png">'), 'springer-nature');
+  assert.equal(publisherOfPage('<a href="https://www.biomedcentral.com/">BMC</a>'), 'springer-nature');
+  assert.equal(publisherOfPage('<a href="https://www.ariessys.com/">Aries</a> <p>Elsevier</p>'), null); // 只是文字、Aries 链接
+  assert.equal(publisherOfPage('<a href="https://www.elsevier.com/">x</a><a href="https://link.springer.com/">y</a>'), null);
+  assert.equal(publisherOfPage('<a href="https://notelsevier.com.evil.org/">x</a>'), null);
+  assert.equal(publisherOfPage('<a href="https://elsevier.com.evil.org/">x</a>'), null);
+  assert.equal(publisherOfPage('<a href="https://www.nature.com-proxy.edu/">x</a>'), null);
+  assert.equal(publisherOfPage('<a href="https://www.elsevier.com">x</a>'), 'elsevier');
+  assert.equal(publisherOfPage(''), null);
 });

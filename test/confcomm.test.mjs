@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { response } from './fake.mjs';
+import { response } from './helpers/fake.mjs';
 import * as confcomm from '../adapters/confcomm.js';
 import { connectionOrigins, sessionSiteOf } from '../lib/hosts.js';
 import { credentialOriginOk, request } from '../lib/http.js';

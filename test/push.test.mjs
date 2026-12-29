@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { response } from './fake.mjs';
+import { response } from './helpers/fake.mjs';
 import { parseHTML } from 'linkedom';
 import { PHONE_NAMES, barkKey, hasPush, ntfyTopic, pushPermission, pushRequest, pushTitle, readSendKey, removeWeChatNotice, sendPush, sendPushes, sendWeChatTest } from '../lib/push.js';
 import { B, setLang } from '../lib/i18n.js';

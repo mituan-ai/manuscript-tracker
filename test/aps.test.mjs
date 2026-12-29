@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import './fake.mjs';
+import { apsStatus } from '../lib/extract.js';
+import { parseHTML } from 'linkedom';
+import './helpers/fake.mjs';
 import aps, { apsVenue, parseApsEntries, statusUrl } from '../adapters/aps.js';
 import { cleanVault } from '../lib/backup.js';
 import { buildReport } from '../lib/report.js';
@@ -75,4 +77,46 @@ test('APS 首次添加有错行时只记形状，未启用也能反馈，取消�
     assert.doesNotMatch(JSON.stringify(report), /Demo|LL12345|XY12345|ZZ12345|示例|Fake|example|invalid/);
     assert.deepEqual((await buildReport(state, [], { include: false })).platforms, {});
   }
+});
+
+test('APS：稿件号加作者姓', () => {
+  assert.deepEqual(parseApsEntries('LL12345 Smith\nbx10001, van der Waals；XQ20002'), ['LL12345|Smith', 'BX10001|van der Waals']);
+  // 备份、恢复时把存好的格式再解析一遍：不能每次多一个「|」；旧版本弄坏的也修好
+  assert.deepEqual(parseApsEntries(['LL12345|Smith', 'BX10001|||van der Waals'].join('\n')), ['LL12345|Smith', 'BX10001|van der Waals']);
+});
+
+const doc = (body) => parseHTML(`<!doctype html><html><body>${body}</body></html>`).document;
+
+test('APS 结果页：查不到', () => {
+  assert.equal(apsStatus(doc('<p>No match found</p><form></form>'), 'u').found, false);
+});
+
+test('APS 结果页：刊名可紧跟在标签后的文本里，保留原样的状态和事件', () => {
+  for (const [field, journal] of [
+    ['<p><strong>Journal:</strong> Physical Review Materials</p>', 'Physical Review Materials'],
+    ['<p>Journal: Physical Review Research</p>', 'Physical Review Research'],
+    ['<div>Journal:</div><div>PRX Quantum</div>', 'PRX Quantum'],
+    ['<span>Journal</span>: <span>Physical Review Accelerators and Beams</span>', 'Physical Review Accelerators and Beams'],
+  ]) {
+    const p = apsStatus(doc(field + '<dl><dt>Status</dt><dd>Accepted, in production</dd></dl>' +
+      '<table><tr><td>2026-12-10</td><td>Accepted</td></tr></table>'), 'u');
+    assert.equal(p.journal, journal);
+    assert.equal(p.status, 'Accepted, in production');
+    assert.deepEqual(p.events, [{ date: '2026-12-10', text: 'Accepted' }]);
+  }
+});
+
+test('APS 结果页：带日期的事件表（虚构的样式）', () => {
+  const p = apsStatus(
+    doc(`<dl><dt>Title</dt><dd>A Synthetic Result</dd><dt>Journal</dt><dd>Physical Review Letters</dd></dl>
+      <table><tr><th>Date</th><th>Event</th></tr>
+      <tr><td>2026-11-20</td><td>Referee report received</td></tr>
+      <tr><td>2026-10-02</td><td>Sent to referee</td></tr></table>`),
+    'u',
+  );
+  assert.equal(p.found, true);
+  assert.equal(p.title, 'A Synthetic Result');
+  assert.equal(p.journal, 'Physical Review Letters');
+  assert.deepEqual(p.events.map((e) => e.date), ['2026-11-20', '2026-10-02']);
+  assert.equal(p.events[0].text, 'Referee report received');
 });

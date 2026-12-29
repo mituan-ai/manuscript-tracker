@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { parseHTML } from 'linkedom';
-import { mockWorkerTab } from './fake.mjs';
+import { mockWorkerTab } from './helpers/fake.mjs';
 import nestor from '../adapters/nestor.js';
 import { EXTRACTORS } from '../lib/extract.js';
 import { connectionOrigins, nestorJournal, orcidKeyOf, orcidReturnOf, platformOrigins, sessionSiteOf } from '../lib/hosts.js';

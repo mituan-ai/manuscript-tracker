@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { parseHTML } from 'linkedom';
-import './fake.mjs';
+import './helpers/fake.mjs';
 import easychair from '../adapters/easychair.js';
 import { EXTRACTORS } from '../lib/extract.js';
 import { connectionOrigins, sessionSiteOf, platformOrigins, queryOrigins } from '../lib/hosts.js';

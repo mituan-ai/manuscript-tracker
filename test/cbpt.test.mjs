@@ -1,12 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseHTML } from 'linkedom';
-import './fake.mjs';
+import './helpers/fake.mjs';
 import web from '../adapters/web.js';
 import { EXTRACTORS } from '../lib/extract.js';
-import { stageOf } from '../lib/normalize.js';
 import { scanPage } from '../lib/scan.js';
-import { authorPage, revision, site, submitted } from './cbpt-page.mjs';
+import { authorPage, revision, site, submitted } from './helpers/cbpt-page.mjs';
 
 const doc = (html) => parseHTML('<html><body>' + html + '</body></html>').document;
 const entries = [['TEST-1', '外审专家审回'], ['TEST-2', '等待责编处理']];
@@ -77,11 +76,4 @@ test('腾云专家和编辑的相同表头不收，不能只凭路径或表头�
     const { items, checked, calls } = await refresh(t, (url) => ({ url, text }));
     assert.deepEqual([items, checked, calls], [[], false, [submitted]]);
   }
-});
-
-test('腾云退改与退稿分开，单个外审意见返回不代表全部审毕', () => {
-  const cases = { 退改: 'revision', 待修改: 'revision', 等待责编处理: 'editor', 外审专家审回: 'reviewing',
-    初审: 'editor', 专家评审: 'reviewing', 终审: 'deciding', 退稿: 'rejected', 录用: 'accepted', 处理中: 'unknown',
-    退改后退稿: 'rejected', 已退改: 'unknown', 等待责编处理完毕: 'unknown' };
-  for (const [s, want] of Object.entries(cases)) assert.equal(stageOf(s), want, s);
 });

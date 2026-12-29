@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseHTML } from 'linkedom';
-import { response } from './fake.mjs';
+import { response } from './helpers/fake.mjs';
 import { EXTRACTORS } from '../lib/extract.js';
 import { connectionOrigins, sessionSiteOf } from '../lib/hosts.js';
 import { credentialOriginOk, request } from '../lib/http.js';
