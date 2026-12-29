@@ -8,7 +8,7 @@ mkdir -p "$ROOT/dist"
 python3 -I - "$ROOT" "$OUT" "${1:-}" <<'PY'
 import json, os, sys, zipfile
 root, out, mode = sys.argv[1:]
-include = ['manifest.json', 'background.js', 'offscreen.html', 'offscreen.js', 'LICENSE', 'README.md',
+include = ['manifest.json', 'background.js', 'offscreen.html', 'offscreen.js', 'LICENSE',
            '_locales', 'adapters', 'content', 'lib', 'ui', 'icons']
 if mode == '--files':
     print(*include, sep='\n')
