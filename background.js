@@ -47,6 +47,7 @@ import { qinyunPage } from './lib/qinyun.js';
 import { ojs2Route, ojsPage, ojsSite } from './lib/ojs.js';
 import { siteOf, listUrl, isJournalX, NATIVE_HOSTS } from './lib/scan.js';
 import { EM_CLASSIC, classicCode, classicPageCode, classicIdentityCode, emAccount, emOrigins, readEmIdentity } from './lib/em-login.js';
+import { isReviewerHub } from './lib/reviews.js';
 import { isSubmitUrl, manuscriptIdOf } from './lib/em-match.js';
 import { emSite, migrateEm } from './lib/em.js';
 import { s1Sites, s1SiteOf, parseS1Site, S1_SITE, s1Ungranted, PERMISSION, SITE_PERMISSION, SESSION_SITES, LOGIN_PERMISSION, platformOrigins, queryOrigins, connectionOrigins, pxpSite, PXP_SITE, pxpNeedsGrant, pxpPattern, ORCID_PERMISSION, SIAM_PERMISSION, MSUBMIT_PERMISSION, orcidKeyOf, orcidReturnOf, nestorJournal, emJournal, emJournalCode, ameJournal, ameLoginJournal, ivyspringJournal } from './lib/hosts.js';
@@ -1515,7 +1516,7 @@ const granted = async (patterns) => (await Promise.all(patterns.map(async (o) =>
 async function syncWebScripts(options) {
   const { pages = {} } = await getPlatformState('web');
   // GEMS 同一页可能有多种身份，不能用只含表格的页面快照更新。
-  const matches = await granted([...new Set(Object.values(pages).filter((p) => !pxpSite(p.url) && !isSubmitUrl(p.url) && !ivyspringJournal(p.url)
+  const matches = await granted([...new Set(Object.values(pages).filter((p) => !pxpSite(p.url) && !isSubmitUrl(p.url) && !ivyspringJournal(p.url) && !isReviewerHub(p.url)
     && !isJournalX(p.url) && !qinyunPage(p.url) && !hotcrpPage(p)).map((p) => originPattern(p.url)))]);
   await syncScript({ id: WEB_SCRIPT, matches, js: ['content/capture.js'], runAt: 'document_idle', allFrames: true }, options);
   const classic = matches.filter((o) => o === EM_CLASSIC + '/*');
@@ -1655,6 +1656,7 @@ async function removeWebSite(site) {
     const { [site]: _, ...pages } = cur.pages || {};
     return { ...cur, pages };
   });
+  if (code || isReviewerHub(page.url)) await serial(() => clearReviews([site]));
   if (code) {
     await clearEmPending((c) => c.emSite === site);
     await setEmLogin(site, null);
@@ -2049,7 +2051,7 @@ async function onUiMessage(msg) {
       invalidate(pid);
       if (supportsOwners(id)) {
         if (!await removeAccount(id, msg.savedAt, msg.removePapers !== false, msg.accountId)) return { ok: false };
-        if (pid === 'scholarone') await serial(() => clearReviews(id === pid ? undefined : [id.slice(11).toLowerCase()]));
+        if (pid === 'scholarone') await serial(() => clearReviews(id === pid ? pid : [id.slice(11).toLowerCase()]));
       } else await removeCredential(id);
       await log(B('账号', 'Account'), B(`已删除 ${id} 的账号`, `Removed ${id} account`));
       // 删掉了这个平台的最后一个账号、又不是靠连接查询的平台：当作不再用它，以后缺账号时不再提醒（见 runPlatform）
@@ -2196,17 +2198,20 @@ async function onUiMessage(msg) {
         else u.search = '';
       }
       const first = !(await getPlatformState('web')).pages?.[site];
+      const review = isReviewerHub(u.href) || (msg.review && classicCode(u.href));
       // 这几类网站的稿件数以后台读到的列表为准，连接时不把桌面空表记为查询成功。
-      if (hotcrp || qinyun || (msg.journalX && isJournalX(u.href))) {
+      if (review || hotcrp || qinyun || (msg.journalX && isJournalX(u.href))) {
         const journal = cut(msg.journal, 120) || site;
         await updatePlatformState('web', (cur) => {
           if (!alive()) return cur;
-          const page = { journal, addedAt: Date.now(), ...cur.pages?.[site], site, url: qinyun?.home || u.origin + u.pathname };
+          const url = isReviewerHub(u.href) ? u.origin + '/' : qinyun?.home || u.origin + u.pathname;
+          const page = { journal, addedAt: Date.now(), ...cur.pages?.[site], site, url };
+          if (review && !page.family && FAMILY_CHOICES.web.includes(msg.family)) page.family = msg.family;
           return { ...cur, pages: { ...cur.pages, [site]: page } };
         });
-        if (journalXSite(u.href)) await syncWebScripts();
+        if (journalXSite(u.href) || classicCode(u.href)) await syncWebScripts();
         if (alive() && await chrome.permissions.contains({ origins: [originPattern(u.href)] }))
-          enqueue('web', { reason: hotcrp ? '打开 HotCRP 会议页' : qinyun ? '打开勤云作者页' : '打开 JournalX 作者页' });
+          enqueue('web', { reason: review ? '连接审稿网站' : hotcrp ? '打开 HotCRP 会议页' : qinyun ? '打开勤云作者页' : '打开 JournalX 作者页' });
         return { ok: alive(), first, journal };
       }
       const page = await mergeWebRows(site, Array.isArray(msg.rows) ? msg.rows : [], { url: u.href.split('#')[0], journal: cut(msg.journal, 120), family: msg.family, first, alive });

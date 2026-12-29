@@ -8,9 +8,11 @@ import { EM_CLASSIC } from '../lib/em-login.js';
 import { LOGIN_PERMISSION } from '../lib/hosts.js';
 import { getCredential, setCredential } from '../lib/vault.js';
 import { s1Page } from '../lib/extract.js';
-import { buildReport, pageSummary } from '../lib/report.js';
+import { buildReport, pageSummary, submissionUrl } from '../lib/report.js';
 import { cleanSettings, openBackup } from '../lib/backup.js';
 import { toMarkdown } from '../ui/common.js';
+import { reviewRows } from '../lib/view.js';
+import { scanPage } from '../lib/scan.js';
 import rex from '../adapters/rex.js';
 
 // 直接调用后台事件监听器，监听器返回的 Promise 若被拒绝，在扩展里就会报 unhandledrejection。
@@ -158,6 +160,82 @@ test('ScholarOne 审稿开关隔离请求、令牌、存储与外发，审稿失
   duringReview = { reviews: false };
   await check();
   assert.ok(!('reviews' in stored), '中途关闭后不写回');
+});
+
+test('Reviewer Hub 只读授权源的两队列，翻页、保留旧结果、按稿号合并，移除时只清该站', async t => {
+  t.mock.method(console, 'log', () => {}); // 断言仍检查 stored.logs，不向 node:test 的子进程通信流写日志
+  const site = 'reviewerhub.elsevier.com', hub = 'https://' + site, root = EM_CLASSIC + '/demo/';
+  const em = 'editorialmanager.com/demo', sender = { id: 'test', url: chrome.runtime.getURL('ui/popup.html') };
+  const send = (type, args) => new Promise(resolve => events.message({ type: 'ui:' + type, ...args }, sender, resolve));
+  chrome.alarms.getAll = async () => [];
+  chrome.permissions.remove = async () => true;
+  chrome.storage.local.remove = async key => delete stored[key];
+  t.after(() => {
+    delete chrome.alarms.getAll; delete chrome.permissions.remove; delete chrome.storage.local.remove;
+    for (const k of ['reviews', 'items', 'removedItems']) delete stored[k];
+  });
+  let allowed = false, failure = 0, empty = false;
+  t.mock.method(chrome.permissions, 'contains', async ({ origins }) => allowed && origins.length === 1 && origins[0] === hub + '/*');
+  stored.settings = { reviews: true, push: { on: true, key: 'SCTtest' }, phones: { bark: { on: true, key: 'test' } } };
+  const due = +new Date(2027, 2, 10);
+  const calls = [];
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    calls.push([url, init.method, init.credentials, init.redirect]);
+    const q = new URL(url).searchParams, invited = q.get('status') === 'Invited', offset = +q.get('offset');
+    if (!invited && failure) return new Response('', { status: failure });
+    if (empty) return Response.json({ reviewCount: 0, reviews: [] });
+    const reviews = Array.from({ length: offset ? 1 : 10 }, (_, i) => ({
+      journal: { title: 'Example journal', acronym: 'ABC' }, revision: invited ? 0 : 1,
+      manuscript: { number: invited ? '123-' + (i + offset) : 'DEMO-26-' + (i + offset) + 'R1', title: 'Private title',
+        emAssignmentsUrl: root + 'reviewer_current.asp', emInvitationsUrl: root + 'Reviewer_NewInvitations.aspx' },
+      ...(!invited && { dueDate: due }),
+    }));
+    return Response.json({ reviewCount: 11, reviews });
+  });
+  assert.ok((await send('webAdd', { url: hub + '/private/path?token=x', journal: 'Elsevier Reviewer Hub', review: true })).ok);
+  assert.equal(stored['state:web'].pages[site].url, hub + '/');
+  await tracker.runPlatform('web');
+  assert.equal(calls.length, 0);
+  allowed = true;
+  await events.added({ origins: [hub + '/*'] });
+  await new Promise(setImmediate);
+  assert.ok(!scripts.has('web-capture'));
+  const expected = ['Invited&order=Descending&sort=startDate', 'InProgress&order=Ascending&sort=dueDate'].flatMap(status =>
+    [0, 10].map(offset => [hub + '/api/v1/sessionUser/reviews?limit=10&offset=' + offset + '&status=' + status, 'GET', 'include', 'manual']));
+  assert.deepEqual(calls, expected, '无推送或其他请求');
+  const previous = stored.reviews[site];
+  assert.equal(previous.tasks.length, 22);
+  assert.deepEqual(previous.tasks[0], { id: '123-0', journal: 'Example journal', acronym: 'ABC', revision: false,
+    due: null, invited: true, url: root + 'Reviewer_NewInvitations.aspx' });
+  assert.deepEqual(previous.tasks.at(-1), { id: 'DEMO-26-10R1', journal: 'Example journal', acronym: 'ABC', revision: true,
+    due, invited: false, url: root + 'reviewer_current.asp' });
+  stored.reviews[em] = { at: previous.at - 1, tasks: [{ ...previous.tasks[11], invited: true }] };
+  const rows = reviewRows(stored.reviews);
+  assert.equal(rows.length, 22);
+  assert.deepEqual([rows[0].abbr, rows[0].invited, rows.at(-1).abbr], ['DEMO', false, 'ABC']);
+  for (failure of [401, 302]) {
+    await tracker.runPlatform('web');
+    assert.deepEqual(stored.reviews[site], previous);
+    assert.ok(!['error', 'partial'].includes(stored.platforms.web.status));
+  }
+  const html = doc('<h2>Private title</h2><table><tr><th>Manuscript Number</th><th>Status</th></tr>' +
+    '<tr><td>DEMO-26-10R1</td><td><a href="/private-action">Under Review</a></td></tr></table>');
+  const pages = [hub + '/DEMO-26-10R1', root + 'reviewer_current.asp', root + 'Reviewer_NewInvitations.aspx'].map(url => {
+    assert.ok(scanPage(html, url).notAuthor);
+    assert.equal(submissionUrl(url), new URL(url).origin + '/');
+    return pageSummary(html, url);
+  });
+  const report = await buildReport({ ...stored, adapters: [{ id: 'web' }] }, pages);
+  const backup = await openBackup((await send('exportBackup', { password: 'test-only' })).text, 'test-only');
+  assert.doesNotMatch(JSON.stringify([stored.logs, report, backup, toMarkdown(stored.items || {})]), /DEMO-26|123-0|Private title|private-action|private\/path/);
+  failure = 0;
+  empty = true;
+  await tracker.runPlatform('web');
+  assert.deepEqual(stored.reviews[site].tasks, []);
+  assert.ok((await send('webRemove', { site })).ok);
+  assert.deepEqual(Object.keys(stored.reviews), [em]);
+  assert.ok((await send('saveSettings', { patch: { reviews: false } })).ok);
+  assert.ok(!('reviews' in stored));
 });
 
 test('删除单刊账号时清理该刊审稿任务，保留其他期刊', async (t) => {

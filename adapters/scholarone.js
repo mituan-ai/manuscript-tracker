@@ -18,7 +18,7 @@ import { B, prefixB } from '../lib/i18n.js';
 import { formWith, assertCredentialOrigin, sleep, throwIfDown } from '../lib/http.js';
 import { openWorker, navigateWorker, waitWorker, closeWorker, fetchViaTab, isWorkerTab } from '../lib/worker.js';
 import { parseDate, fillDuplicateFields, manualEndOf } from '../lib/normalize.js';
-import { serial } from '../lib/store.js';
+import { saveReviews } from '../lib/store.js';
 import { s1ItemKey, s1SiteKey, s1Sites, s1Url, s1Ungranted } from '../lib/hosts.js';
 
 const ORIGIN = 'https://mc.manuscriptcentral.com';
@@ -220,12 +220,7 @@ async function readReviews(s, site, journal, page, role) {
       skipped ||= page.review.skipped;
       tasks.push(...page.review.tasks.map((task) => ({ ...task, journal, url })));
     }
-    await serial(async () => {
-      const { settings, reviews = {} } = await chrome.storage.local.get(['settings', 'reviews']);
-      if (!ctx.alive() || settings?.reviews !== true) return;
-      if (ctx.settings.scholaroneSites.includes(site) && !settings.scholaroneSites.includes(site)) return;
-      await chrome.storage.local.set({ reviews: { ...reviews, [site]: { at: Date.now(), tasks } } });
-    });
+    await saveReviews(ctx, site, tasks);
     if (skipped) await warn(B('部分审稿任务无法识别', 'Some review tasks could not be read'));
   } catch {
     await warn(B('审稿任务读取失败', 'Could not read review tasks'));

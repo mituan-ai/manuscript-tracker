@@ -8,6 +8,9 @@ import { renewalCredential, confirmedLogin } from '../lib/rotation.js';
 import { EM_CLASSIC, classicCode, classicPageCode, classicLogin, emAccount, emOrigins, readEmIdentity } from '../lib/em-login.js';
 import { needHuman } from '../lib/errors.js';
 import { sleep } from '../lib/http.js';
+import { openWorker, waitWorker, closeWorker } from '../lib/worker.js';
+import { saveReviews } from '../lib/store.js';
+import { REVIEWER_HUB, isReviewerHub, emReviewTable } from '../lib/reviews.js';
 import { isSubmitUrl } from '../lib/em-match.js';
 import { parseDate } from '../lib/normalize.js';
 import { isCbpt, isJournalX, originPattern } from '../lib/scan.js';
@@ -134,7 +137,62 @@ async function renew(ctx, page, status, previous) {
   });
 }
 
-const authorMenu = (page) => EM_CLASSIC + '/' + new URL(page.url).pathname.split('/')[1] + '/AuthorMainMenu.aspx';
+const emRoot = (page) => EM_CLASSIC + '/' + new URL(page.url).pathname.split('/')[1] + '/';
+
+async function hubReviews(ctx, page) {
+  const tasks = [];
+  for (const [status, order, sort] of [['Invited', 'Descending', 'startDate'], ['InProgress', 'Ascending', 'dueDate']]) {
+    const invited = status === 'Invited';
+    for (let offset = 0; ; ) {
+      if (!ctx.alive()) return;
+      const query = new URLSearchParams({ limit: 10, offset, status, order, sort });
+      const r = await ctx.request(REVIEWER_HUB + '/api/v1/sessionUser/reviews?' + query, { redirect: 'manual' });
+      if (!r.ok) return;
+      const { reviewCount, reviews } = JSON.parse(r.text);
+      if (!Number.isInteger(reviewCount) || !Array.isArray(reviews)) return;
+      for (const { manuscript, journal, dueDate, revision } of reviews) {
+        const url = invited ? manuscript.emInvitationsUrl : manuscript.emAssignmentsUrl;
+        if (!classicCode(url) || !manuscript.number || (!invited && !Number.isFinite(dueDate))) return;
+        tasks.push({ id: manuscript.number, journal: journal.title, acronym: journal.acronym,
+          url, revision: revision > 0, due: dueDate ?? null, invited });
+      }
+      offset += reviews.length;
+      if (offset === reviewCount) break;
+      if (!reviews.length || offset > reviewCount) return;
+    }
+  }
+  await saveReviews(ctx, page.site, tasks);
+  return true;
+}
+
+async function emReviews(ctx, page) {
+  const current = emRoot(page) + 'reviewer_current.asp', invitations = emRoot(page) + 'Reviewer_NewInvitations.aspx';
+  const r = await ctx.request(current, { redirect: 'manual' });
+  const assigned = r.ok && await ctx.extract('emCurrent', r.text, r.url);
+  if (!assigned || !ctx.alive()) return;
+  const w = await openWorker({ platform: 'web', url: invitations, label: page.journal });
+  w.alive = ctx.alive;
+  try {
+    const pending = await waitWorker(w, async (_, tab) => {
+      if (tab.status !== 'complete') return;
+      if (tab.url !== invitations) throw new Error('EM redirect');
+      const [frame] = await chrome.scripting.executeScript({ target: { tabId: w.tabId }, func: emReviewTable });
+      return frame.result;
+    }, 15000, () => new Error('EM timeout'));
+    const tasks = [];
+    for (const [rows, invited, url] of [[assigned, false, current], [pending, true, invitations]]) {
+      for (const { id, date } of rows) {
+        const due = parseDate(date);
+        if (!id || (!invited && due == null)) return;
+        tasks.push({ id, journal: page.journal, url, revision: /R\d+$/i.test(id), due, invited });
+      }
+    }
+    await saveReviews(ctx, page.site, tasks);
+    return true;
+  } finally {
+    await closeWorker(w);
+  }
+}
 
 export default {
   id: 'web',
@@ -143,7 +201,8 @@ export default {
   openUrl: null,
 
   async enabled(ctx) {
-    return Object.values((await ctx.getState()).pages || {}).some((page) => !isSubmitUrl(page.url));
+    return Object.values((await ctx.getState()).pages || {}).some((page) =>
+      isReviewerHub(page.url) ? ctx.settings.reviews : !isSubmitUrl(page.url));
   },
 
   async run(ctx) {
@@ -153,8 +212,14 @@ export default {
     const status = {};
     const expired = [];
     async function read(page, retry = false) {
+      const hub = isReviewerHub(page.url);
+      if (hub && !ctx.settings.reviews) return;
       if (!(await chrome.permissions.contains({ origins: [originPattern(page.url)] }))) {
-        status[page.site] = { status: 'no-permission' };
+        if (!hub) status[page.site] = { status: 'no-permission' };
+        return;
+      }
+      if (hub) {
+        if (await hubReviews(ctx, page).catch(() => false)) status[page.site] = { status: 'ok', lastOkAt: Date.now() };
         return;
       }
       try {
@@ -190,13 +255,14 @@ export default {
         // 每轮直接读当前作者菜单，保留原路径的刊代码大小写，账号和稿件仍用原来的键。
         const journal = classicPageCode(page);
         // 腾云每个文件夹都带本轮菜单，不再重读添加时记下的旧文件夹。
-        const urls = journal ? [authorMenu(page)] : isCbpt(page.site) ? [page.url] : [page.url, ...(page.more || [])].slice(0, 6);
+        const urls = journal ? [emRoot(page) + 'AuthorMainMenu.aspx'] : isCbpt(page.site) ? [page.url] : [page.url, ...(page.more || [])].slice(0, 6);
         const findPublisher = !page.family && isEditorialManager(page.url);
         let publisher = null;
         for (const url of urls) {
           if (done.has(url)) continue;
           const r = await scan(ctx, url, done, 0, findPublisher && url === urls[0]);
           if (r.skipped) {
+            if (journal && ctx.settings?.reviews) break;
             if (url === urls[0]) throw new Error(B('请打开作者投稿列表', 'Open your author dashboard'));
             continue;
           }
@@ -209,12 +275,14 @@ export default {
           missed ||= r.missed;
           await sleep(600);
         }
+        // 只审稿的账号可能没有作者菜单。两个审稿队列均可读时也能确认已登录。
+        const reviewed = journal && ctx.settings?.reviews && !login && await emReviews(ctx, page).catch(() => false);
         // 菜单明确有稿件但文件夹没读全：保留已读到的稿件，不报零篇或重复登录。
         if (journal && missed) {
           const message = B('部分稿件文件夹未能读取', 'Some manuscript folders could not be read');
           if (!rows.length) throw new Error(message);
           warnings.push(prefixB(page.journal, message));
-        } else if ((!tables && !menu) || missed) {
+        } else if ((!tables && !menu && !reviewed) || missed) {
           // 打开的是登录页或别的页面：多半是登录过期了
           status[page.site] = { ...status[page.site], status: 'expired' };
           if (!retry && journal) {
@@ -264,6 +332,7 @@ export default {
         if (next[site]) next[site] = { ...next[site], message: null, lastRunAt: Date.now(), ...s, ...(family && !next[site].family && { family }) };
       return { ...st, pages: next };
     });
-    return { items, warnings, checked: Object.values(status).some((s) => s.status === 'ok'), note: pages.length ? B(`${pages.length} 个网站`, `${pages.length} site${pages.length > 1 ? 's' : ''}`) : B('还没有添加网站', 'No sites added yet') };
+    return { items, warnings, skipped: !Object.keys(status).length && pages.length === 1 && isReviewerHub(pages[0].url),
+      checked: Object.values(status).some((s) => s.status === 'ok'), note: pages.length ? B(`${pages.length} 个网站`, `${pages.length} site${pages.length > 1 ? 's' : ''}`) : B('还没有添加网站', 'No sites added yet') };
   },
 };

@@ -10,6 +10,7 @@ import { ejpFamily } from '../lib/ejp.js';
 import { isNatureSpd } from '../lib/nature.js';
 import { pagesSummary, pagePlatform } from '../lib/report.js';
 import { classicCode, emOrigins } from '../lib/em-login.js';
+import { isReviewerHub, reviewPage } from '../lib/reviews.js';
 import { isCbpt, scanPage, siteOf, originPattern, NATIVE_HOSTS } from '../lib/scan.js';
 import { MSTRACK, S1_HOST, s1SiteOf, s1Pattern, SESSION_SITES, UNSUPPORTED_SITES, publisherOfPage, platformOrigins, connectionOrigins, sessionSiteOf, pxpSite, pxpNeedsGrant, pxpPattern, isSiam, ORCID_PERMISSION, ivyspringJournal, ivyspringHint } from '../lib/hosts.js';
 import { journalXSite } from '../lib/journalx.js';
@@ -163,7 +164,9 @@ const slim = (title, sub, ico = '✓') => here(`<div class="card here slim"><spa
 
 /** 当前页和同源框架（Editorial Manager 的稿件菜单在 iframe 里）的 HTML。浏览器自带页面、扩展商店等不允许读取时抛错。 */
 async function readFrames(tab) {
-  const res = await chrome.scripting.executeScript({ target: { tabId: tab.id, allFrames: true }, func: () => ({ html: document.documentElement.outerHTML, url: location.href }) });
+  const res = await chrome.scripting.executeScript({ target: { tabId: tab.id, allFrames: true }, func: () => ({
+    html: document.documentElement.outerHTML, url: location.href, reviewer: document.querySelector('select#RoleDropdown')?.value.toLowerCase() === 'reviewer',
+  }) });
   const origin = new URL(tab.url).origin;
   return res.map((r) => r.result).filter((r) => r?.url && /^https?:/.test(r.url) && new URL(r.url).origin === origin);
 }
@@ -203,6 +206,26 @@ function uniqueRows(rows) {
   });
 }
 
+function offerConnection(name, connect) {
+  here(`<div class="card here">
+    <div class="here-head"><span class="ico">${ICON.search}</span><div class="grow"><b>${L(`追踪你的 ${name} 稿件`, `Track your ${name} manuscripts`)}</b></div></div>
+    <button class="primary" id="hereSession" type="button">${L(`连接 ${name}`, `Connect ${name}`)}</button>
+  </div>`);
+  $('#hereSession').addEventListener('click', connect);
+}
+
+function reviewHere(s, url, family) {
+  if (!s.settings.reviews) return;
+  const name = isReviewerHub(url) ? 'Elsevier Reviewer Hub' : classicCode(url).toUpperCase();
+  if (s.web.some(w => w.site === siteOf(url) && w.granted)) return slim(L(`${name} 已在追踪`, `Tracking ${name}`));
+  offerConnection(name, async () => {
+    if (!await chrome.permissions.request({ origins: [originPattern(url)] }).catch(() => false)) return;
+    const r = await send('ui:webAdd', { url, journal: name, family, review: true });
+    if (!r?.ok) return saveFailed();
+    slim(L(`已连接 ${name}`, `${name} connected`), L('正在查询', 'Checking now'));
+  });
+}
+
 async function detectHere(s) {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true }).catch(() => []);
   if (!tab?.url || !/^https?:/.test(tab.url)) return; // 没有 activeTab 时看不到网址
@@ -211,6 +234,7 @@ async function detectHere(s) {
   const matched = pagePlatform(tab.url);
   const platform = matched === 'web' ? '' : matched;
   bindReport(s, tab, platform);
+  if (isReviewerHub(tab.url)) return reviewHere(s, new URL(tab.url).origin + '/', 'elsevier');
   if (platform === 'ams') return amsHere(s, tab);
   const ivy = ivyspringJournal(tab.url);
   if (ivy) {
@@ -295,11 +319,7 @@ async function detectHere(s) {
         return slim(L('请先在网站完成登录或验证', 'Finish signing in or verifying on the site'), '', 'i');
       return slim(L(`${name} 已在追踪`, `Tracking ${name}`));
     }
-    here(`<div class="card here">
-      <div class="here-head"><span class="ico">${ICON.search}</span><div class="grow"><b>${L(`追踪你的 ${name} 稿件`, `Track your ${name} manuscripts`)}</b></div></div>
-      <button class="primary" id="hereSession" type="button">${L(`连接 ${name}`, `Connect ${name}`)}</button>
-    </div>`);
-    $('#hereSession').addEventListener('click', () => {
+    offerConnection(name, () => {
       chrome.permissions.request({ origins }).then(
         async (ok) => {
           // 登录页（auth.mdpi.com）不允许也照样连接，只是记不下账号
@@ -335,6 +355,9 @@ async function detectHere(s) {
   const parse = (html, url = tab.url) => scanPage(new DOMParser().parseFromString(html || '', 'text/html'), url);
   const frames = await readFrames(tab).catch(() => []);
   if (!frames.length) return;
+  const em = classicCode(tab.url);
+  if (em && frames.some(f => classicCode(f.url) === em && (f.reviewer || reviewPage(f.url))))
+    return reviewHere(s, new URL('./', tab.url).href, publisherOfPage(frames[0].html));
   const scans = frames.map((f) => ({ ...parse(f.html, f.url), url: f.url }));
   const scan = scans.find((x) => x.url === tab.url) || scans[0]; // 最外层页面：期刊名取它的
   if (scan.cms) return cmsHere(s, scan);

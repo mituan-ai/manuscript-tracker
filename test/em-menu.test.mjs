@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseHTML } from 'linkedom';
-import './fake.mjs';
+import { mockWorkerTab } from './fake.mjs';
 import web from '../adapters/web.js';
 import { EXTRACTORS } from '../lib/extract.js';
 import { siteOf } from '../lib/scan.js';
@@ -15,12 +15,13 @@ const folders = (active, decided) => '<h1>Author Main Menu</h1>' +
 const list = (status) => '<table><tr><th>Manuscript ID</th><th>Status</th></tr>' +
   (status ? `<tr><td>DJ-12</td><td>${status}</td></tr>` : '') + '</table>';
 
-function fixture(t, { url = root + 'Default.aspx', more = [], expired = false, html }) {
+function fixture(t, { url = root + 'Default.aspx', more = [], expired = false, html, settings }) {
   t.mock.method(globalThis, 'setTimeout', (fn) => setImmediate(fn));
   const site = siteOf(url);
   let state = { pages: { [site]: { site, url, journal: 'Demo', more } } };
   const events = [];
   const ctx = {
+    settings, alive: () => true,
     log() {}, getState: async () => state, updateState: async (fn) => { state = fn(state); },
     extract: async (name, body, url) => EXTRACTORS[name](parseHTML('<html><body>' + body + '</body></html>').document, url),
     request: async (url) => {
@@ -41,6 +42,58 @@ function fixture(t, { url = root + 'Default.aspx', more = [], expired = false, h
     return { ...result, events: [...events], page: state.pages[site] };
   };
 }
+
+test('经典 EM 只读两个审稿列表，按表头取在审日期和异步邀请，审稿行不算投稿', async t => {
+  const current = 'reviewer_current.asp', invitations = root + 'Reviewer_NewInvitations.aspx';
+  const site = siteOf(root), stored = { settings: { reviews: true } };
+  chrome.storage = { local: { get: async () => stored, set: async patch => Object.assign(stored, patch) } };
+  const html = {
+    [menu]: '<h1>Reviewer Main Menu</h1>' + list('Submitted'),
+    [current]: `<table id="datatable"><thead><tr><th>Date<br>Review<br>Due</th><th>Action</th><th>Manuscript<br>Number</th></tr></thead>
+      <tbody><tr><td>Jan 17, 2027</td><td><button>Submit</button></td><td>DJ-26-1111R1</td></tr></tbody></table>`,
+  };
+  const run = fixture(t, { html, settings: stored.settings });
+  const opened = [], closed = [];
+  let url = invitations, reads = 0, empty = false;
+  mockWorkerTab(t, 47, { onCreate: opts => opened.push(opts), get: async () => ({ url, status: 'complete' }), remove: async id => closed.push(id) });
+  const grid = `<div class="fg-fixed-data"><table><thead><tr><th>Action</th></tr></thead></table></div>
+    <div class="fg-nonfixed-data"><table class="fg-cols-table"><thead><tr><th>Article Title</th><th>Manuscript Number</th></tr></thead></table>
+    <table class="fg-rows-table"><tbody><tr><td>Private title</td><td>DJ-26-2222R2</td></tr></tbody></table></div>`;
+  chrome.scripting = { executeScript: async ({ func }) => {
+    const { document } = parseHTML('<html><body><div id="PnlGridSection"><div class="loading"></div>' +
+      '<div class="fg-empty-bar"></div>' + (empty ? '' : grid) + '</div></body></html>');
+    document.querySelector('.loading').getClientRects = () => ++reads === 1 ? [{}] : [];
+    document.querySelector('.fg-empty-bar').getClientRects = () => reads === 1 || empty ? [{}] : [];
+    return [{ result: func(document) }];
+  } };
+  t.after(() => { delete chrome.scripting; delete chrome.storage; });
+  const result = await run();
+  assert.deepEqual(result.events, [menu, current]);
+  assert.deepEqual([result.items, result.warnings, result.page.status, result.page.count], [[], [], 'ok', 0]);
+  assert.deepEqual(opened, [{ windowId: 1, url: invitations, active: false }]);
+  assert.deepEqual([reads, closed], [2, [47]]);
+  const previous = stored.reviews[site];
+  assert.deepEqual(previous.tasks, [
+    { id: 'DJ-26-1111R1', journal: 'Demo', invited: false, revision: true, due: +new Date(2027, 0, 17), url: root + current },
+    { id: 'DJ-26-2222R2', journal: 'Demo', invited: true, revision: true, due: null, url: invitations },
+  ]);
+  html[menu] = folders(0, 0);
+  html[current] = 'There are no documents currently assigned to you for review.';
+  url = root + 'login.asp';
+  assert.deepEqual((await run()).warnings, []);
+  assert.deepEqual(closed, [47, 47]);
+  assert.deepEqual(stored.reviews[site], previous);
+  html[current] = '<form><input type=password></form>';
+  assert.equal((await run()).page.status, 'ok');
+  assert.deepEqual(stored.reviews[site], previous);
+  html[current] = 'There are no documents currently assigned to you for review.';
+  url = invitations;
+  empty = true;
+  await run();
+  assert.deepEqual(stored.reviews[site].tasks, []);
+  stored.settings.reviews = false;
+  assert.deepEqual((await run()).events, [menu]);
+});
 
 test('无 src 的经典 EM 外壳改从同刊作者菜单读取，保留刊代码大小写和原稿件链接', async (t) => {
   const url = root + 'Default.aspx?pg=home';
