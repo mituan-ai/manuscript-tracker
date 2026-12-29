@@ -30,12 +30,21 @@
     #alerts .banner { padding: 10px 12px; }
     #alerts .banner .ico { width: 26px; height: 26px; }
     #list { display: grid; gap: 12px; padding: 10px 14px 6px; }
-    #reviews:empty { display: none; }
-    #reviews { margin: 4px 14px; padding: 8px 12px; font-size: 12.5px; }
-    #reviews a { display: flex; gap: 6px; padding: 3px 0; color: var(--text); overflow-wrap: anywhere; }
-    #reviews a:hover { background: var(--hover); text-decoration: none; }
-    #reviews .grow { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+    #tabs { padding: 3px 2px 0; }
+    #tabs button { font-size: 13px; }
+    #tabs button::after { bottom: 0; transition: none; }
+    #pages { display: flex; overflow: auto hidden; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain; user-select: none;
+             touch-action: pan-y pinch-zoom; padding-bottom: 16px; margin-bottom: -16px; } /* 留出卡片阴影 */
+    #pages > div { flex: 0 0 100%; min-width: 0; scroll-snap-align: start; }
+    #pages > [inert] { contain: size; }
+    #reviews .journal { display: grid; grid-template-columns: fit-content(90px) minmax(0, 1fr) auto auto; margin: 10px 14px; }
+    #reviews a { grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; font-size: 12px; color: var(--muted); }
+    #reviews a:first-child { border-top: none; }
+    #reviews .id { color: var(--text); }
+    #reviews a > :first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    #reviews a > :last-child { text-align: right; }
     #reviews .overdue { color: var(--bad); }
+    #reviews .soon { color: var(--warn); }
     .journal > header h3 { font-size: 14.5px; }
     .journal .count { display: none; }
     .ms { cursor: pointer; }
@@ -73,8 +82,14 @@
   <div id="summary" hidden><span id="sumCount"></span><div class="ask" id="ask" hidden></div><span class="when" id="sumWhen"></span></div>
   <div id="alerts"></div>
   <main id="list"><div class="empty"><span data-l="zh">加载中…</span><span data-l="en">Loading…</span></div></main>
-  <section id="reviews" class="card"></section>
   <footer id="footer"></footer>
+  <template id="paging">
+    <nav id="tabs" class="seg">
+      <button aria-controls="submissions"><span data-l="zh">投稿</span><span data-l="en">Submissions</span></button>
+      <button aria-controls="reviews"><span data-l="zh">审稿追踪</span><span data-l="en">Reviews</span></button>
+    </nav>
+    <div id="pages"><div id="submissions"></div><div id="reviews"></div></div>
+  </template>
   <script type="module" src="popup.js"></script>
 </body>
 </html>

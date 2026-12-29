@@ -8,17 +8,22 @@ import { problemHtml } from '../ui/common.js';
 const D = 86400000;
 const now = Date.now();
 
-test('审稿任务跨刊按本地截止日排序，今晚到期仍是 0 天，邀请放最后', (t) => {
+test('审稿追踪跨刊按本地截止日排序，今晚到期仍是 0 天，邀请放最后', (t) => {
   const lang = getLang();
   t.after(() => setLang(lang));
-  const task = (d, invited = false) => ({ due: +new Date(2027, 2, d), invited });
-  const sites = { a: { tasks: [task(12, true), task(16)] }, b: { tasks: [task(14), task(13)] } };
+  const task = (d, id) => ({ id, due: +new Date(2027, 2, d), invited: false });
+  const sites = {
+    a: { tasks: [{ invited: true, due: null, id: 'CYB-E-26-1011' }, task(17, 'T-ASE-26-0456'), task(13)] },
+    b: { tasks: [task(18), task(14), task(16), task(10, 'TII-26-1234.R1'), task(15)] },
+  };
   const rows = () => reviewRows(sites, +new Date(2027, 2, 14, 23, 59));
   setLang('zh');
-  assert.deepEqual(rows().map((r) => r.label), ['逾期 1 天', '还剩 0 天', '还剩 2 天', '待接受']);
-  assert.deepEqual(rows().filter((r) => r.overdue).map((r) => r.due), [task(13).due]);
+  assert.deepEqual(rows().map((r) => r.label), ['逾期 4 天', '逾期 1 天', '还剩 0 天', '还剩 1 天', '还剩 2 天', '还剩 3 天', '还剩 4 天', '待回复']);
+  assert.deepEqual(rows().filter((r) => r.overdue).map((r) => r.due), [task(10).due, task(13).due]);
+  assert.deepEqual(rows().filter((r) => r.soon).map((r) => r.due), [14, 15, 16, 17].map((d) => task(d).due));
+  assert.deepEqual(rows().map((r) => r.abbr), ['TII', null, null, null, null, 'T-ASE', null, 'TCYB']);
   setLang('en');
-  assert.deepEqual(rows().map((r) => r.label), ['1 day overdue', '0 days left', '2 days left', 'Awaiting acceptance']);
+  assert.deepEqual(rows().map((r) => r.label), ['4 days overdue', '1 day overdue', '0 days left', '1 day left', '2 days left', '3 days left', '4 days left', 'Invited']);
 });
 
 test('最近变化仅使用最后一次非初始记录的网站日期，缺失时回退到本地变化时间', () => {
