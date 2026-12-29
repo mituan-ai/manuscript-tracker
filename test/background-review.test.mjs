@@ -219,3 +219,42 @@ test('Reviewer Hub 只读授权源的两队列，翻页、保留旧结果、按�
   assert.ok((await popup('saveSettings', { patch: { reviews: false } })).ok);
   assert.ok(!('reviews' in stored));
 });
+
+for (const [issue, repeat, firstCount] of [['重复返回首屏 10 行', true, 20], ['翻页时总数从 21 变成 20', false, 21]]) {
+  test('Reviewer Hub ' + issue + '，报告读取失败并保留上轮审稿任务', async t => {
+    const site = 'reviewerhub.elsevier.com', url = 'https://' + site + '/';
+    const previous = { at: 1, tasks: [{ id: 'PREV-1', journal: 'Demo', invited: true, url }] };
+    stored.settings = { reviews: true };
+    stored.reviews = { [site]: structuredClone(previous) };
+    stored['state:web'] = { pages: { [site]: { site, url, journal: 'Reviewer Hub', status: 'ok', lastOkAt: 1 } } };
+    const offsets = [];
+    let retry = false;
+    t.mock.method(console, 'log', () => {});
+    t.mock.method(globalThis, 'fetch', async target => {
+      const q = new URL(target).searchParams;
+      if (q.get('status') === 'Invited') return Response.json({ reviewCount: 0, reviews: [] });
+      const offset = Number(q.get('offset'));
+      offsets.push(offset);
+      const second = offset === 10 && (retry || !repeat);
+      const reviews = Array.from({ length: 10 }, (_, i) => ({
+        id: i < 5 ? i + (second ? 10 : 0) : undefined,
+        manuscript: { number: 'MS-' + i }, journal: { title: second ? 'Beta' : 'Alpha' }, dueDate: +new Date(2027, 2, 5),
+      }));
+      return Response.json({ reviewCount: retry || offset ? 20 : firstCount, reviews });
+    });
+    await tracker.runPlatform('web');
+    assert.deepEqual(offsets, [0, 10]);
+    assert.equal(stored.reviews[site].tasks.length, 1);
+    assert.deepEqual(stored.reviews[site], previous);
+    const page = stored['state:web'].pages[site];
+    assert.equal(page.status, 'error');
+    assert.equal(stored.platforms.web.status, 'error');
+    assert.equal(page.lastOkAt, 1);
+    assert.match(page.message, /审稿/);
+    assert.doesNotMatch(JSON.stringify(stored.logs), /PREV-1|MS-\d/);
+    retry = true;
+    await tracker.runPlatform('web');
+    assert.equal(stored['state:web'].pages[site].status, 'ok');
+    assert.equal(reviewRows(stored.reviews).length, 20, '不同刊各 10 条同号任务，两页都保留');
+  });
+}
