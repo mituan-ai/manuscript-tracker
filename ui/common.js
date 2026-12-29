@@ -31,8 +31,8 @@ export async function readLocal(key) {
 }
 
 export function showReadError(root) {
-  setHtml(root, `<div class="banner" role="alert"><b class="grow">${L('读取不到插件数据', 'Cannot read extension data')}</b>
-    <button class="sm" type="button">${L('重新加载插件', 'Reload extension')}</button></div>`);
+  setHtml(root, `<div class="banner" role="alert"><b class="grow">${L('读取不到扩展数据', 'Cannot read extension data')}</b>
+    <button class="sm" type="button">${L('重新加载扩展', 'Reload extension')}</button></div>`);
   root.querySelector('button').onclick = () => chrome.runtime.reload();
 }
 

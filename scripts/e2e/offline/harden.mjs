@@ -110,17 +110,17 @@ export async function harden(ctx, waitUntil) {
   check('账号库打开超时', stalled.vaultError && stalled.vaultErrorType === 'TimeoutError' && ms >= 4900 && ms < 7000);
   check('网站读取挂起', stalled.storageErrors?.includes('state:web') && stalled.items.demo && !stalled.web.length);
 
-  const reload = (p) => p.getByRole('button', { name: '重新加载插件' });
+  const reload = (p) => p.getByRole('button', { name: '重新加载扩展' });
   for (const [name, p] of [['弹窗', popup], ['面板', panel], ['后台报错', rejected]]) {
     await reload(p).waitFor({ timeout: 6000 }).catch(() => {});
     const body = await p.innerText('body');
-    check(name, body.includes('读取不到插件数据') && !body.includes('加载中') && await reload(p).isVisible());
+    check(name, body.includes('读取不到扩展数据') && !body.includes('加载中') && await reload(p).isVisible());
   }
   const dir = process.env.TRACKER_SCREENSHOTS || tmpdir();
   await popup.locator('body').screenshot({ path: join(dir, 't7-light.png') });
   await panel.screenshot({ path: join(dir, 't7-dark.png') });
   if (await reload(popup).isVisible()) await reload(popup).click();
-  check('重新加载插件', await popup.evaluate(() => reloads === 1));
+  check('重新加载扩展', await popup.evaluate(() => reloads === 1));
   check('追踪面板和反馈不请求后台开页', await popup.evaluate(() => panelMessages === 0));
   check('追踪面板只创建一次', await popup.evaluate(() => opened).then((urls) => urls.filter((u) => u === base + 'options.html').length === 1));
   check('弹窗反馈', await popup.evaluate(() => opened).then((urls) => urls.includes(issue)));
