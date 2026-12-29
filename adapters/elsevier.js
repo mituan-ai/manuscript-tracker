@@ -2,7 +2,7 @@
 // 只覆盖审稿阶段；状态码映射取自 track.authorhub.elsevier.com 的前端代码。
 
 import { isDown, throwIfDown } from '../lib/http.js';
-import { getElsevierIds } from '../lib/vault.js';
+import { trackedAdapter, requestTracked, trackRef } from './tracked.js';
 import { B } from '../lib/i18n.js';
 
 const API = 'https://tnlkuelk67.execute-api.us-east-1.amazonaws.com/tracker/';
@@ -22,32 +22,18 @@ export function parseTrackId(s) {
   return /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i.exec(s || '')?.[0]?.toLowerCase() || null;
 }
 
-// 普通稿件记录只留不可逆的关联值，完整链接仅存在加密库中。
-export async function trackRef(id) {
-  const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(id));
-  return Array.from(new Uint8Array(hash), (n) => n.toString(16).padStart(2, '0')).join('');
-}
+export { trackRef };
 
-export default {
+export default trackedAdapter({
   id: 'elsevier',
   label: 'Elsevier',
-  credIds: [],
   openUrl: 'https://track.authorhub.elsevier.com/',
-
-  async enabled() {
-    return (await getElsevierIds()).length > 0;
-  },
-
-  async run(ctx) {
+  async run(ctx, entries) {
     const items = [];
     const errors = [];
     let down = null;
-    for (const id of await getElsevierIds()) {
-      const r = await ctx.request(API + id, { headers: { Accept: 'application/json' }, allowDown: true }).catch((e) => {
-        if (e.code === 'blocked' || !ctx.alive()) throw e;
-        errors.push(e.message);
-        return null;
-      });
+    for (const id of entries) {
+      const r = await requestTracked(ctx, errors, API + id, { headers: { Accept: 'application/json' }, allowDown: true });
       if (!r) continue;
       // 服务器出错：不是稿件查不到
       if (isDown(r)) {
@@ -81,4 +67,4 @@ export default {
     for (const e of errors) ctx.log(e, 'error');
     return { items, checked: items.length > 0, warnings: errors };
   },
-};
+});

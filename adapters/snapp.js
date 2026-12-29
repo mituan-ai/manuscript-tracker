@@ -1,6 +1,7 @@
 // Snapp 和 Springer Nature 统一后台共用登录，串行查询，避免续登时互相干扰。
 // Snapp 的非空列表缺少实样，只有明确的空列表提示才能确认零篇。
 
+import { trackRef } from './tracked.js';
 import { sessionAdapter } from './session.js';
 import { sleep, signedOutOrThrow } from '../lib/http.js';
 import { SESSION_SITES } from '../lib/hosts.js';
@@ -168,8 +169,7 @@ async function dashboardItems(ctx, page, warnings) {
     const index = seen.get(target) || 0;
     seen.set(target, index + 1);
     const key = index ? JSON.stringify([target, index]) : target;
-    const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(key));
-    const id = Array.from(new Uint8Array(hash), (n) => n.toString(16).padStart(2, '0')).join('');
+    const id = await trackRef(key);
     return { platform: 'snapp', key: 'snapp:link:' + id, site: card.site, venue: card.venue, title: card.title,
       manuscriptId: '', status: card.status, updatedAt: parseDate(card.updated), url: DASHBOARD };
   }));

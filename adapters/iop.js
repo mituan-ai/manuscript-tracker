@@ -2,9 +2,7 @@
 // 个别阶段名补全为统一归类能识别的说法，如 Revision requested。
 
 import { isDown } from '../lib/http.js';
-import { getTrackIds } from '../lib/vault.js';
-import { PERMISSION } from '../lib/hosts.js';
-import { needCredential } from '../lib/errors.js';
+import { trackedAdapter, requestTracked } from './tracked.js';
 import { B } from '../lib/i18n.js';
 
 const API = 'https://oh0l6sxf16.execute-api.eu-west-1.amazonaws.com/prod?articleId=';
@@ -46,28 +44,17 @@ export function iopStatus(d) {
   return IOP_STAGES[code] || IOP_STAGES[`${stage}.1`] || `Stage ${code}`;
 }
 
-export default {
+export default trackedAdapter({
   id: 'iop',
   label: 'IOP Publishing',
-  credIds: [],
   openUrl: PAGE,
-
-  async enabled() {
-    return (await getTrackIds('iop')).length > 0;
-  },
-
-  async run(ctx) {
-    if (!(await chrome.permissions.contains({ origins: [PERMISSION.iop] })))
-      throw needCredential(B('请允许访问 IOP 的查询服务：在账号页重新添加一次稿件号', "Allow access to IOP's tracking service: add the manuscript IDs again on the Accounts tab"));
+  access: B('请允许访问 IOP 的查询服务：在账号页重新添加一次稿件号', "Allow access to IOP's tracking service: add the manuscript IDs again on the Accounts tab"),
+  async run(ctx, entries) {
     const items = [];
     const warnings = [];
     let down = 0;
-    for (const id of await getTrackIds('iop')) {
-      const r = await ctx.request(API + encodeURIComponent(id), { headers: { Accept: 'application/json' }, allowDown: true }).catch((e) => {
-        if (e.code === 'blocked' || !ctx.alive()) throw e;
-        warnings.push(e.message);
-        return null;
-      });
+    for (const id of entries) {
+      const r = await requestTracked(ctx, warnings, API + encodeURIComponent(id), { headers: { Accept: 'application/json' }, allowDown: true });
       if (!r) continue;
       let d = null;
       try {
@@ -99,4 +86,4 @@ export default {
     if (down && !items.length) throw new Error(B('IOP 查询服务暂时不可用，稍后自动重试', 'The IOP tracking service is temporarily unavailable; it will be retried automatically'));
     return { items, checked: items.length > 0, warnings };
   },
-};
+});

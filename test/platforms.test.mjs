@@ -144,6 +144,52 @@ import { wileyItems } from '../adapters/wiley.js';
 import { aipItem } from '../adapters/aip.js';
 import { SESSION_SITES, connectionOrigins } from '../lib/hosts.js';
 
+test('按稿号查询先检查权限，空库不启用，部分请求失败时保留其他稿，拦截时立即停下', async t => {
+  const stored = {};
+  let granted = false;
+  globalThis.chrome = {
+    storage: { local: { get: async () => stored, set: async patch => Object.assign(stored, patch) } },
+    permissions: { contains: async ({ origins }) => {
+      assert.deepEqual(origins, connectionOrigins(id));
+      return granted;
+    } },
+  };
+  globalThis.indexedDB = { open() {
+    const req = { result: { close() {}, transaction() {
+      const tx = { objectStore: () => ({ get: () => ({}), put: () => ({}) }) };
+      queueMicrotask(() => tx.oncomplete());
+      return tx;
+    } } };
+    queueMicrotask(() => req.onsuccess());
+    return req;
+  } };
+  t.after(() => { delete globalThis.chrome; delete globalThis.indexedDB; });
+  const { updateVault } = await import('../lib/vault.js');
+  const track = { aps: ['LX12345|Demo', 'LX12346|Example'], iop: ['JPCM-123456', 'JPCM-123457'] };
+  let id;
+  for (id of ['ieice', 'cmsworkshops', 'ams', 'aps', 'iop']) {
+    const { default: adapter } = await import('../adapters/' + id + '.js');
+    assert.equal(await adapter.enabled(), false, id);
+    assert.deepEqual(adapter.credIds, []);
+    await assert.rejects(adapter.run({ request: assert.fail }), { code: 'need-credential' });
+  }
+  granted = true;
+  await updateVault(() => ({ track, elsevier: ['first', 'second'] }));
+  for (id of ['aps', 'iop', 'elsevier']) {
+    const { default: adapter } = await import('../adapters/' + id + '.js');
+    assert.equal(await adapter.enabled(), true, id);
+    let calls = 0;
+    const ctx = { alive: () => true, log: () => {}, request: async () => {
+      if (++calls === 1) throw new Error('offline');
+      return { ok: true, status: 200, text: JSON.stringify({ stage: 2, sub_stage: 2, PubdNumber: 'MS-2', Status: 3 }) };
+    }, extract: () => ({ found: true, events: [], status: 'Submitted' }) };
+    const { items, warnings } = await adapter.run(ctx);
+    assert.deepEqual(warnings, ['offline']);
+    assert.deepEqual(items.map(it => it.key), [{ aps: 'aps:LX12346', iop: 'iop:JPCM-123457', elsevier: 'elsevier:MS-2' }[id]]);
+    await assert.rejects(adapter.run({ ...ctx, request: async () => { throw Object.assign(new Error(), { code: 'blocked' }); } }), { code: 'blocked' });
+  }
+});
+
 test('会话站点按连接开关和刊代码启用，权限不足时不发请求，免密码站点不登记账号', async t => {
   const calls = [];
   globalThis.chrome = { permissions: { contains: async ({ origins }) => { calls.push(origins); return false; } } };
