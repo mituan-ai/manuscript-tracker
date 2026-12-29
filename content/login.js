@@ -194,7 +194,7 @@
     }, 400);
   }
 
-  // ───────── 登录表单：Wiley、MDPI、AIP、Springer Nature ─────────
+  // ───────── 登录表单 ─────────
   // 工作标签页里自动填，你自己的标签页里记下你填的。Wiley、Springer Nature 是两步：先填邮箱点「继续」，再出现密码框
   // （Wiley 是单页应用，同一页面里变；Springer Nature 跳到下一页）。spa：表单可能稍后才出现，要轮询。
   // orcid：登录页上「用 ORCID 登录」的入口（2026-12 实测；SIAM 的在期刊登录页上）。ORCID 自己的登录页（orcid.org）也是单页应用。
@@ -237,7 +237,7 @@
     editorialsystem: {
       user: '#loginForm input[name=email]', pass: '#loginForm input[name=password][type=password]',
       submit: 'a[onclick*="loginForm"], #loginForm input[type=image], #loginForm [type=submit]', formSelector: '#loginForm',
-      valid: esForm, worker: workerEditorialSystem,
+      valid: esForm, classify: esPage, worker: workerLoginForm,
     },
     peerj: {
       user: '#pw-login input[name="_username"]', pass: '#pw-login input[type=password][name="_password"]',
@@ -279,12 +279,12 @@
     dove: {
       user: 'form[name=login] input[name=email]', pass: 'form[name=login] input[name=password][type=password]',
       submit: 'form[name=login] input[type=submit][name=submit][value=Login]', formSelector: 'form[name=login]',
-      valid: doveForm, worker: workerDove,
+      valid: doveForm, classify: dovePage, worker: workerLoginForm,
     },
     inderscience: {
       user: 'input[name=txtUsername]', pass: 'input[type=password][name=txtPassword]',
       submit: 'input[type=submit][name=cmdSubmit][value="Log in"]', formSelector: 'form:has(input[name=txtPassword])',
-      requirePassword: true, valid: inderscienceForm, beforeLogin: beforeInderscienceLogin,
+      requirePassword: true, valid: inderscienceForm, classify: indersciencePage,
     },
     nestor: {
       orcidPath: '/redirect/orcid/auth', beforeLogin: beforeNestorLogin,
@@ -353,17 +353,20 @@
     return esForm() ? 'login' : 'missing-form';
   }
 
-  async function workerEditorialSystem(info, f) {
-    const report = (kind) => send({ type: 'tracker:page', page: { kind, url: location.href } });
-    await report(esKind);
-    if (esKind !== 'login' || !info.username || !(await send({ type: 'tracker:attempt' }))?.ok) return;
-    if (!esForm()) return report(esPage());
+  // 两站均提交原表单，每次写入前重验。Dove 的 login_required.php 只允许手动输入，
+  // 收到后台角色后重新判断。Editorial System 的登录按钮在表单外，不能让它改写目标地址。
+  async function workerLoginForm(info, f, report) {
+    const dove = platform === 'dove';
+    const kind = dove ? f.classify() : pageKind;
+    await report(kind);
+    if (kind !== 'login' || !info.username || !(await send({ type: 'tracker:attempt' }))?.ok) return;
+    if (!f.valid()) return report(f.classify());
     setValue($(f.user), info.username);
-    if (!esForm()) return report(esPage());
+    if (!f.valid()) return report(f.classify());
     setValue($(f.pass), info.password);
-    // 公开页的登录按钮在表单外，用原表单提交，保留隐藏字段且不跟随按钮改写的地址。
-    if (esForm()) $('form#loginForm').requestSubmit();
-    else await report(esPage());
+    if (!f.valid()) return report(f.classify());
+    if (dove) $(f.formSelector).requestSubmit($(f.submit));
+    else $('form#loginForm').requestSubmit();
   }
 
   // 两个明文框和按钮都在表单外。只点本站按钮，由页面脚本生成 j_username 和 j_password。
@@ -431,19 +434,6 @@
     return doveForm() ? 'login' : 'missing-form';
   }
 
-  async function workerDove(info, f) {
-    const report = (kind) => send({ type: 'tracker:page', page: { kind, url: location.href } });
-    const kind = dovePage();
-    await report(kind);
-    if (kind !== 'login' || !info.username || !(await send({ type: 'tracker:attempt' }))?.ok) return;
-    if (!doveForm()) return report(dovePage());
-    setValue($(f.user), info.username);
-    if (!doveForm()) return report(dovePage());
-    setValue($(f.pass), info.password);
-    if (!doveForm()) return report(dovePage());
-    $(f.formSelector).requestSubmit($(f.submit));
-  }
-
   function inderscienceForm() {
     const f = FORMS.inderscience;
     const pass = shown($(f.pass));
@@ -463,12 +453,6 @@
     const visible = (document.body?.innerText || '').replace(/\s+/g, ' ');
     if (/(?:invalid|incorrect|wrong|unrecognised|unknown).{0,40}(?:user ?name|password|login|credentials)|(?:user ?name|password|login|log in|credentials).{0,60}(?:incorrect|invalid|wrong|failed|not (?:match|correct|recogni[sz]ed|valid|found))/i.test(visible)) return 'rejected';
     return inderscienceForm() ? 'login' : 'missing-form';
-  }
-
-  function beforeInderscienceLogin(info, report) {
-    if (indPage === 'login') return true;
-    report(indPage);
-    return false;
   }
 
   function scienceButton() {
@@ -624,7 +608,8 @@
     // CONNECT 同一页面也可能从登录变成授权。每次填表、点击前重看路径，绝不代点 Confirm。
     const leftLogin = () => linking || (f.guardPath && !f.guardPath.test(location.pathname)) || (f.guardHash && !f.guardHash.test(location.hash));
     if (ejpChallenge) return report('between');
-    if (f.worker) return f.worker(info, f);
+    if (f.worker) return f.worker(info, f, report);
+    if (pageKind && pageKind !== 'login') return report(pageKind);
     if (f.beforeLogin && !f.beforeLogin(info, report)) return;
     // 这次用 ORCID 登录：点一次「用 ORCID 登录」（每个标签页只点一次，绕回来时不再点，免得来回跳）
     if (info.via === 'orcid' && f.orcid && !sessionStorage.getItem('tracker-orcid-entry')) {
@@ -772,12 +757,12 @@
       if (!capture || (f?.valid && !f.valid())) return;
       const v = getValues();
       const twoStep = f?.twoStep;
-      if (!v || (twoStep ? !v.username && !v.password : !v.username || !v.password)) return;
+      if (twoStep ? !v.username && !v.password : !v.username || !v.password) return;
       // 同一次提交会同时触发点击和回车：同样的账号密码 3 秒内只发一次；改了密码再提交时照发
       const sig = `${v.username}\n${v.password}`;
       if (sent === sig) return;
       sent = sig;
-      send({ type: 'tracker:capture', platform: v.platform || platform, journal: v.journal, username: v.username, password: v.password });
+      send({ type: 'tracker:capture', platform, journal: v.journal, username: v.username, password: v.password });
       // 单页应用（Wiley、T&F）密码错了不跳转：几秒后出现错误提示，就丢掉刚记下的账号（免得你改用 Google 登录后把错的密码存下）
       if (f?.spa) {
         const failed = () => loginErrorText() && send({ type: 'tracker:loginError', platform });
@@ -837,9 +822,8 @@
   }
 
   // ───────── 启动 ─────────
-  const esKind = platform === 'editorialsystem' && esPage();
-  const doveKind = platform === 'dove' && dovePage();
-  const indPage = platform === 'inderscience' && indersciencePage();
+  const pageKind = FORMS[platform]?.classify?.();
+  const needsLoginForm = pageKind || platform === 'peerj' || platform === 'optica';
   const nestorChallenge = platform === 'nestor' && /captcha-delivery\.com|geo\.captcha|datadome.*(?:captcha|challenge)|(?:captcha|challenge).*datadome/i.test(document.documentElement.outerHTML);
   // 原表单提交，保留站点的防伪令牌。重设密码页和其他站点的表单不参与。
   const login = platform === 'nestor' && /^\/login(?:\/|$)/.test(location.pathname) && $('#inputPassword')?.closest('form');
@@ -847,11 +831,9 @@
     login.querySelector(FORMS.nestor.submit) && new URL(login.getAttribute('action') || location.href, location.href).origin === pageUrl.origin;
   // ORCID 的登录表单晚于页面出现：看网址
   const loginForm = platform === 'spie' ? !!spieForm()
-    : esKind ? esKind === 'login' || (esKind === 'rejected' && esForm())
+    : pageKind ? pageKind === 'login' || (pageKind === 'rejected' && FORMS[platform].valid())
     : platform === 'journalx' ? journalXForm()
     : platform === 'peerj' ? !!$('form#pw-login')
-    : doveKind ? doveKind === 'login' || (doveKind === 'rejected' && doveForm())
-    : indPage ? indPage === 'login' || (indPage === 'rejected' && inderscienceForm())
     : platform === 'orcid' ? location.pathname.startsWith('/signin') : [...document.querySelectorAll('input[type=password]')].some((el) => el.offsetParent || el.getClientRects().length);
   // 登录失败后的错误页（PaperPlaza 是一个没有密码框的 "Error message" 页），不能当成登录成功
   const easychairChallenge = platform === 'easychair' && FORMS.easychair.verify();
@@ -865,9 +847,7 @@
   const loginError = platform === 'easychair' ? !signedIn && !easychairChallenge && (!!loginErrorText() ||
     /(?:incorrect|invalid|wrong|unknown|bad) (?:user\s*name|email|e-mail|password|credentials|login)|(?:password|user\s*name|email|e-mail).{0,50}(?:incorrect|invalid|wrong|not (?:found|match|correct|recognised|recognized))|(?:sign.in|login|authentication) failed/i.test(textOf(document.body))) :
     platform === 'journalx' ? pageUrl.searchParams.has('login_error') :
-    esKind ? esKind === 'rejected' :
-    doveKind ? doveKind === 'rejected' :
-    indPage ? indPage === 'rejected' :
+    pageKind ? pageKind === 'rejected' :
     /^\s*error/i.test(document.title) ||
     !!loginErrorText() ||
     /login information is incorrect|incorrect (user|password|pin)|invalid (user ?id|password|login)|密码错误|用户名或密码/i.test((document.body?.textContent || '').slice(0, 20000));
@@ -877,18 +857,17 @@
   const authorPage = platform === 'em' ? !challenge && !loginForm && !loginError && emAuthorPage()
     : platform === 'journalx' ? pageUrl.pathname.endsWith('/author/Author.action') && !loginForm &&
       !!$('a[href$="/Logout.action"]') && textOf(document.body).includes('需要您进行操作的稿件')
-    : esKind ? esKind === 'signed-in'
+    : pageKind ? pageKind === 'signed-in'
     : platform === 'peerj' ? !loginForm && !loginError && !!$('.isLoggedIn, .dashboard-items, form[action="/manuscripts/new/"]')
     : platform === 'optica' ? !loginForm && !loginError && !!$('a[href="/Account/LogOff"], #tabs-1 table.queue tbody')
-    : doveKind ? doveKind === 'signed-in'
-    : indPage ? indPage === 'signed-in'
     : platform === 'nestor' ? !nestorChallenge && [...document.querySelectorAll('.card .card-header h4')].some((h) => textOf(h) === 'To-do list') && !!$('.card ul.list-group')
     : platform === 'tcct' ? !!$('a[href*="logout"]') || /投稿编号/.test(textOf(document.body))
     : platform === 'scholarone' && ['dashboard', 'menu'].includes(s1Info().kind);
   send({ type: 'tracker:hello', platform, loginForm, loginError, authorPage, signedIn,
     ...(platform === 'em' && { challenge, emIdentity: emMode() }) }).then((info) => {
     if (!info) {
-      if (esKind || doveKind || indPage || platform === 'peerj' || platform === 'optica' || platform === 'nestor' || platform === 'easychair' || platform === 'science' || platform === 'ijs' || platform === 'scholastica') delete window.__submissionTracker; // 断开后在当前页重新连接时允许补注入
+      // 断开后在当前页重新连接时允许补注入。
+      if (needsLoginForm || ['nestor', 'easychair', 'science', 'ijs', 'scholastica'].includes(platform)) delete window.__submissionTracker;
       return;
     }
     role = info.role;
@@ -905,7 +884,7 @@
       return;
     }
     if (platform === 'easychair' && !easychairForm()) return;
-    if ((esKind || doveKind || indPage || platform === 'peerj' || platform === 'optica') && !loginForm) return;
+    if (needsLoginForm && !loginForm) return;
     if (platform === 'nestor' && (!nestorForm || nestorChallenge)) return;
     capture = info.capture;
     setupCapture();
