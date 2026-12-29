@@ -736,6 +736,7 @@ test('JournalX3 子路径不注入脚本，手动登录回到本目录的桌面�
 });
 
 test('OJS 2 从第二页首次连接，保存本刊入口并立即从第一页读完两栏', async t => {
+  t.mock.method(console, 'log', () => {});
   const site = 'journals.example/index.php/alpha';
   const author = 'https://' + site + '/author', url = author + '?submissionsPage=2';
   const page = n => '<html><head><meta name="generator" content="Open Journal Systems 2.4"></head><body>' +
@@ -749,13 +750,16 @@ test('OJS 2 从第二页首次连接，保存本刊入口并立即从第一页�
   chrome.runtime.getContexts = async () => [{}];
   chrome.alarms.getAll = async () => [];
   t.after(() => { delete chrome.runtime.getContexts; delete chrome.alarms.getAll; delete stored.items; });
-  t.mock.method(chrome.runtime, 'sendMessage', async m => m.target === 'offscreen' &&
-    { ok: true, data: EXTRACTORS[m.name](parseHTML(m.html).document, m.url) });
+  const finished = Promise.withResolvers();
+  t.mock.method(chrome.runtime, 'sendMessage', async m => {
+    if (m.type === 'checks-finished') finished.resolve();
+    if (m.target === 'offscreen') return { ok: true, data: EXTRACTORS[m.name](parseHTML(m.html).document, m.url) };
+  });
   const fetch = t.mock.method(globalThis, 'fetch', async target =>
     Object.defineProperty(new Response(page(target === url ? 2 : target === author ? 1 : 0)), 'url', { value: target }));
   const added = await new Promise(resolve => events.message({ type: 'ui:webAdd', url, ...scan }, sender, resolve));
   assert.ok(added.ok && added.first);
-  await new Promise(setImmediate);
+  await finished.promise;
   assert.deepEqual(fetch.mock.calls.map(c => c.arguments[0]), [author, url, author + '/index/completed']);
   const saved = stored['state:web'].pages[site];
   assert.deepEqual([saved.url, saved.status, saved.count], [author, 'ok', 2]);
@@ -763,6 +767,7 @@ test('OJS 2 从第二页首次连接，保存本刊入口并立即从第一页�
 });
 
 test('勤云按站授权后才查询，连接不记会话参数、不注入脚本，重新登录同刊才触发重查', async t => {
+  t.mock.method(console, 'log', () => {});
   const site = 'journals.example/alpha';
   const url = 'https://journals.example/mainx.aspx?psu=demo&jid=alpha&login_flag=author';
   const pattern = 'https://journals.example/*';
