@@ -33,18 +33,18 @@
 </header>
 
 <main id="top">
-  <!-- 首屏：小窗示意与状态变化通知。 -->
+  <!-- 首屏：左边一句话和安装按钮，右边是弹窗示意。打开页面后示意里的 TPAMI 稿件从“审稿中”变成“需修改”，随后弹出桌面通知（site.js 加 .playing 播放；不运行脚本或要求减少动效时直接显示变化后的样子） -->
   <section class="wrap hero">
     <div class="pitch">
       <h1 data-l="zh">论文投稿状态<br>自动查询追踪</h1>
       <h1 data-l="en">Submission status, tracked automatically</h1>
-      <p class="lead" data-l="zh">在 Edge 或 Chrome 中按期刊查看稿件。扩展定时查询，状态变化时通知你。</p>
-      <p class="lead" data-l="en">See your submissions by journal in Edge or Chrome. The extension checks for updates on a schedule and alerts you when a status changes.</p>
+      <p class="lead" data-l="zh">告别繁杂的期刊投稿系统。登录一次，即可自动识别你的论文投稿，此后在后台运行，状态变化自动通知。</p>
+      <p class="lead" data-l="en">No more logging in to one submission system after another. Sign in once and your manuscripts are found automatically, checked in the background, and you are notified whenever a status changes.</p>
       <div class="cta">
         <a class="btn primary lg" href="#install"><span data-l="zh">安装</span><span data-l="en">Install</span></a>
         <a class="more" href="#support"><span data-l="zh">查看支持的期刊和会议</span><span data-l="en">Journals and conferences</span></a>
       </div>
-      <p class="facts"><span><span data-l="zh">免费，源码公开</span><span data-l="en">Free, source available</span></span><span><span data-l="zh">无需注册</span><span data-l="en">No sign-up</span></span><span><span data-l="zh">也适用于其他 Chromium 浏览器</span><span data-l="en">Also works in other Chromium browsers</span></span></p>
+      <p class="facts"><span><span data-l="zh">免费，源码公开</span><span data-l="en">Free, source available</span></span><span><span data-l="zh">无需注册</span><span data-l="en">No sign-up</span></span><span><span data-l="zh">适用于 Edge 和 Chrome 等 Chromium 内核浏览器</span><span data-l="en">For Edge, Chrome and other Chromium browsers</span></span></p>
     </div>
 
     <div class="shot" aria-hidden="true">
@@ -56,7 +56,7 @@
         <div class="mock-sum"><b>3</b> <span data-l="zh">篇进行中 · 2 本期刊</span><span data-l="en">in progress · 2 journals</span><span class="when"><span data-l="zh">刚刚查询</span><span data-l="en">Checked just now</span></span></div>
         <section class="journal">
           <header><h3>IEEE Transactions on Pattern Analysis and Machine Intelligence</h3><span class="abbr">TPAMI</span></header>
-          <div class="ms compact unseen"><span class="stage" style="--sc:#b7791f"><span data-l="zh">需修改</span><span data-l="en">Revision</span></span><div class="t"><span class="new"><span data-l="zh">新</span><span data-l="en">New</span></span>Self-Supervised Scene Graphs for Long-Horizon Video Reasoning</div><div class="meta">Major Revision · <span class="hot"><span data-l="zh">刚刚有变化</span><span data-l="en">Changed just now</span></span></div></div>
+          <div class="ms compact unseen flip"><span class="stagebox"><span class="stage now" style="--sc:#b7791f"><span data-l="zh">需修改</span><span data-l="en">Revision</span></span><span class="stage was" style="--sc:#3b6ea5"><span data-l="zh">审稿中</span><span data-l="en">In review</span></span></span><div class="t"><span class="new"><span data-l="zh">新</span><span data-l="en">New</span></span>Self-Supervised Scene Graphs for Long-Horizon Video Reasoning</div><div class="meta"><span class="now">Major Revision · <span class="hot"><span data-l="zh">刚刚有变化</span><span data-l="en">Changed just now</span></span></span><span class="was">Under Review · <span data-l="zh">已投 41 天</span><span data-l="en">Submitted 41 days ago</span></span></div></div>
           <div class="ms compact"><span class="stage" style="--sc:#3b6ea5"><span data-l="zh">审稿中</span><span data-l="en">In review</span></span><div class="t">Uncertainty-Aware Diffusion Models for Open-World Detection</div><div class="meta">Under Review · <span data-l="zh">已投 34 天</span><span data-l="en">Submitted 34 days ago</span></div></div>
         </section>
         <section class="journal">
@@ -65,7 +65,7 @@
         </section>
         <section class="journal">
           <header><h3>Automatica</h3></header>
-          <div class="ms compact unseen"><span class="stage" style="--sc:#2f7d5b"><span data-l="zh">接收</span><span data-l="en">Accepted</span></span><div class="t"><span class="new"><span data-l="zh">新</span><span data-l="en">New</span></span>Distributed Event-Triggered Control of Multi-Agent Systems</div><div class="meta">Accept · <span data-l="zh">1 天前有变化</span><span data-l="en">Changed 1 day ago</span></div></div>
+          <div class="ms compact"><span class="stage" style="--sc:#2f7d5b"><span data-l="zh">接收</span><span data-l="en">Accepted</span></span><div class="t">Distributed Event-Triggered Control of Multi-Agent Systems</div><div class="meta">Accept · <span data-l="zh">1 天前有变化</span><span data-l="en">Changed 1 day ago</span></div></div>
         </section>
       </div>
       <div class="toastcard notice">

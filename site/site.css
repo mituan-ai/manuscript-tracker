@@ -1,6 +1,6 @@
 /* 官网专用样式；变量、按钮、期刊卡片和稿件行来自扩展的 ui/style.css（构建时复制为 base.css），保证两边长得一样。
    风格：期刊排版。暖纸白底、衬线标题、细线分隔；只有能看能点的“物件”（弹窗示意、安装面板）才是卡片，文字内容直接排在纸面上。
-   古金色只用在细线上；只让标识带滚动。 */
+   古金色只用在细线上；首屏动效包括稿件状态变化、桌面通知和滚动标识带。 */
 
 /* 标题字体：西文用 Mituan Serif，中文用 Mituan Serif SC（思源宋体里只保留标题用到的字，scripts/make-font-sc.py 生成）。
    只用在 h1、h2、h3、summary、dt、th、strong 上，这些元素里的中文改了要重新生成字体 */
@@ -112,8 +112,30 @@ html[data-lang="en"] .mock-top .brand .product { font-size: 14px; }
 .notice b { display: block; font-size: 14px; }
 .notice div > span { font-size: 12.5px; color: var(--muted); }
 
-/* 覆盖扩展共用样式中的期刊卡片入场动效。 */
+/* 状态变化：TPAMI 这一行叠着变化前后两套内容，默认显示变化后的。
+   site.js 给 .shot 加 .playing 时先显示变化前，再加 .changed 切到变化后：阶段标签换色、出现“新”和左侧细线、整行闪一下暖色，随后桌面通知升起 */
+.flip .stagebox { display: grid; grid-row: span 2; margin-top: 1px; }
+.flip .stagebox > .stage { grid-area: 1 / 1; min-width: 78px; }
+.flip .stage.was, .flip .meta .was { display: none; }
+.flip .new { display: inline-block; overflow: hidden; vertical-align: 2px; max-width: 4em; }
+.flip.unseen::before { transform-origin: top; }
+/* 过渡只在切到变化后时生效，变化前的样子是直接显示的 */
+.shot.changed .flip .stagebox > .stage { transition: opacity .35s, transform .45s var(--ease); }
+.shot.changed .flip .new { transition: max-width .45s var(--ease), padding .45s var(--ease), margin .45s var(--ease), opacity .3s .1s; }
+.shot.changed .flip.unseen::before { transition: transform .5s .15s var(--ease); }
+.shot.changed .notice { transition: opacity .6s .7s, transform .8s .7s var(--ease); }
+/* 扩展里期刊卡片打开时会依次浮现，这里不要：首屏只留状态变化这一处动效 */
 .shot .mock .journal { animation: none; }
+.shot.playing .flip .stage.was { display: inline-flex; }
+.shot.playing:not(.changed) .flip .stage.now { opacity: 0; transform: translateY(5px); }
+.shot.playing.changed .flip .stage.was { opacity: 0; transform: translateY(-5px); }
+.shot.playing:not(.changed) .flip .meta .now { display: none; }
+.shot.playing:not(.changed) .flip .meta .was { display: inline; }
+.shot.playing:not(.changed) .flip .new { max-width: 0; padding-left: 0; padding-right: 0; margin-right: 0; opacity: 0; }
+.shot.playing:not(.changed) .flip.unseen::before { transform: scaleY(0); }
+.shot.playing:not(.changed) .notice { opacity: 0; transform: translateY(16px); }
+.shot.changed .flip { animation: flash 1.8s ease-out; }
+@keyframes flash { from { background-color: rgba(var(--gilt-rgb), .16); } }
 
 /* ───── 功能：四栏，栏间细线 ───── */
 .feats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-top: 1px solid var(--line-strong); }
