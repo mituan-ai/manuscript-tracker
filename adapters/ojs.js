@@ -77,18 +77,43 @@ async function list(ctx, page, base) {
   }
 }
 
-async function list2(ctx, route) {
-  const rows = [];
-  for (const url of [route.author, route.archive]) {
-    const r = await ctx.request(url);
-    const dest = r.url && ojs2Route(new URL(r.url));
-    if ([401, 403].includes(r.status) || (dest?.page === 'login' && dest.login === route.login)) return null;
-    if (!r.ok || r.url !== url) throw invalid();
-    const list = await ctx.extract('ojs2Page', r.text, url);
-    if (!list) throw invalid();
-    for (const row of list) rows.push({ ...row, url });
+// OJS 2.4 AuthorHandler 用 getRangeInfo('submissions')。只改本刊页码，不跟页内链接。
+export async function readOjs2Lists(ctx, urls, { extractor, options, expired, invalid }) {
+  const rows = [], seen = new Set();
+  let journal;
+  for (const base of urls) {
+    const u = new URL(base);
+    let last = 0, total;
+    for (let page = 1; ; page++) {
+      if (page > 1) u.searchParams.set('submissionsPage', page);
+      const r = await ctx.request(u.href, options);
+      if (expired(r)) return null;
+      if (!r.ok || r.url !== u.href) throw invalid();
+      const list = await ctx.extract(extractor, r.text, u.href);
+      if (!list || list.first !== last + 1 || (page > 1 && list.total !== total)) throw invalid();
+      journal ||= list.journal;
+      for (const row of list.rows) {
+        if (seen.has(row.id)) throw invalid();
+        seen.add(row.id);
+        rows.push({ ...row, url: u.href });
+      }
+      last = list.last;
+      total = list.total;
+      if (last === total) break;
+    }
   }
-  return rows;
+  return { journal, rows };
+}
+
+async function list2(ctx, route) {
+  const result = await readOjs2Lists(ctx, [route.author, route.archive], {
+    extractor: 'ojs2Page', invalid,
+    expired(r) {
+      const dest = r.url && ojs2Route(new URL(r.url));
+      return [401, 403].includes(r.status) || (dest?.page === 'login' && dest.login === route.login);
+    },
+  });
+  return result && result.rows;
 }
 
 export async function readOjs(ctx, page) {

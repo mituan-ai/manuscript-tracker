@@ -2,6 +2,8 @@
 import { ameJournal, ameJournalCode, ameLoginJournal, requireAccess } from '../lib/hosts.js';
 import { needHuman, parseError } from '../lib/errors.js';
 import { B, prefixB } from '../lib/i18n.js';
+import { ameSubmittedAt } from '../lib/normalize.js';
+import { readOjs2Lists } from './ojs.js';
 import { SIGN_IN_FAILED } from '../lib/worker.js';
 
 const id = 'ame';
@@ -10,22 +12,19 @@ const author = (code) => 'https://' + code + '.amegroups.org/author';
 const invalid = () => parseError(B('未能读全 AME 稿件列表', 'Could not read the full AME manuscript list'));
 
 async function submissions(ctx, code) {
-  const items = [];
-  let journal;
-  for (const url of [author(code), author(code) + '/index/completed']) {
-    // /author 就是 active。会话过期时会跨站跳转，交给浏览器走单点登录。
-    const res = await ctx.request(url, { redirect: 'manual' });
-    if (res.status === 0 || res.status === 302 || res.status === 401) return null;
-    if (!res.ok || res.url !== url) throw invalid();
-    const page = await ctx.extract('amePage', res.text, url);
-    if (!page) throw invalid();
-    journal ||= page.journal;
-    for (const row of page.rows) items.push({
-      ...row, key: id + ':' + code + ':' + row.manuscriptId, platform: id, site: code, url,
-    });
-  }
-  journal ||= code.toUpperCase();
-  return { journal, items: items.map((it) => ({ ...it, venue: journal })) };
+  const active = author(code);
+  const result = await readOjs2Lists(ctx, [active, active + '/index/completed'], {
+    extractor: 'amePage', invalid, options: { redirect: 'manual' },
+    // 会话过期时会跨站跳转，交给浏览器走单点登录。
+    expired: (r) => [0, 302, 401].includes(r.status),
+  });
+  if (!result) return null;
+  const journal = result.journal || code.toUpperCase();
+  const items = result.rows.map(({ id: manuscriptId, title, status, submitted, url }) => ({
+    key: id + ':' + code + ':' + manuscriptId, platform: id, site: code, venue: journal, url,
+    manuscriptId, title, status, submittedAt: ameSubmittedAt(submitted, manuscriptId),
+  }));
+  return { journal, items };
 }
 
 async function query(ctx, code) {
