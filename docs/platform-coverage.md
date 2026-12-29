@@ -41,6 +41,7 @@
 | SPIE AuthorHub（测试中） | SPIE 期刊与会议，`authorhub.spie.org` | 🔶 实测登录、空列表、草稿、两步密码续登。正式稿仅离线验证（#167） |
 | AME（测试中） | Translational Lung Cancer Research 等（`*.amegroups.org`） | 🔶 有空列表、草稿和登录页样本。正式稿、日期补年和续登仅离线验证（#201、#202） |
 | Tech Science Press IJS（测试中） | Computers, Materials & Continua（CMC）等，[Submitted](https://ijs.tspsubmission.com/page/index.html#/v2/home/submitted) | 🔶 实测草稿、刷新、记账号和续登。正式稿字段据前端推断，翻页仅离线验证（#218） |
+| ManuscriptManager（测试中） | [Annals, Academy of Medicine, Singapore](https://aams.manuscriptmanager.net/aams) 等，`*.manuscriptmanager.net` | 🔶 aams 有登录、空表、草稿和过期样本。扩展续登和正式稿仅离线验证，稿号位置、各分类标签和 v4 作者页待核实（#247） |
 | Scholastica（测试中） | [Scholastica](https://app.scholasticahq.com/) 上的期刊 | 🔶 实测连接、空列表、草稿、记账号和续登。正式稿字段据前端推断，缺单篇页和群投样本（#239） |
 | JCI / JCI Insight | The Journal of Clinical Investigation、JCI Insight，`www.the-jci.org` | 🔶 实测登录、空列表、草稿和续登。正式稿仅离线验证 |
 | Inderscience Submissions | Inderscience 期刊 | 🔶 实测登录、空列表、草稿和跳转到裸域后的续登。正式稿仅离线验证 |
@@ -86,10 +87,10 @@
 
 ## 三、对外呈现在哪里
 
-- **官网**　`site/index.html` 的 `#support` 有 19 张出版社和平台卡、1 张中文期刊卡，下方有 21 个标识。16 项「测试中」里，电工技术学报、知网采编平台、科学出版社 SciCloud 在中文卡内标注，其余 13 项在 `.tiers`（含 HotCRP 和 EDAS）。
+- **官网**　`site/index.html` 的 `#support` 有 19 张出版社和平台卡、1 张中文期刊卡，下方有 21 个标识。17 项「测试中」里，电工技术学报、知网采编平台、科学出版社 SciCloud 在中文卡内标注，其余 14 项在 `.tiers`（含 HotCRP 和 EDAS）。
 - **顶部滚动带**　`.logo-set` 使用支持区的 36 个图标，`site/site.js` 复制一组用于滚动。增减卡片或标识时，核对 `site/site.css` 各宽度的网格是否排满，以及 `scripts/e2e/offline.mjs` 的双语名单、数量和排版断言。
 - **首次引导**　`ui/account-forms.js` 的 `#picks` 取 `lib/view.js` 中 `FAMILIES` 的 12 家主要出版社（`main`），包括 IEEE、Elsevier、Springer Nature、Science、Frontiers、Wiley、MDPI、Taylor & Francis、ACS、PNAS、AIP、APS。
-- **账号 → 添加平台**　`lib/view.js` 的 `ADD_GROUPS` 分出版社、会议、中文期刊三组。出版社组以这 12 家开头。`ADD_GUIDES` 的 10 格只显示添加方法。悬停标记由 `ui/account-forms.js` 的 `TESTING` 控制，其中列出 12 个独立入口。SSPH+ 归在 Frontiers 下，电工技术学报归在玛格泰克下，OJS 2.x 和 HotCRP 从网站添加。
+- **账号 → 添加平台**　`lib/view.js` 的 `ADD_GROUPS` 分出版社、会议、中文期刊三组。出版社组以这 12 家开头。`ADD_GUIDES` 的 10 格只显示添加方法。悬停标记由 `ui/account-forms.js` 的 `TESTING` 控制，其中列出 13 个独立入口。SSPH+ 归在 Frontiers 下，电工技术学报归在玛格泰克下，OJS 2.x 和 HotCRP 从网站添加。
 - **反馈问题**　`ui/feedback.js` 的 `platformOptions` 按接入方式展开主要出版社，另列「会议」「更多平台」，再按可用适配器筛选。反馈分类见 [triage.py](../deploy/triage.py)。
 - **用户说明**　[中文](../README.md#支持范围)和[英文](../README.en.md#supported-platforms)同步更新分组、期刊限制和连接方法。涉及联网、权限或存储时核对 [隐私政策](../site/privacy.html)。[商店介绍](../deploy/README.md#发布扩展新版本)在两个商店后台维护。
 
@@ -109,6 +110,7 @@
 - **Inderscience**　未登录时常从 www 跳到裸域，两边会话独立，途中可能有 Imperva 验证。
 - **Taylor & Francis**　投稿门户和登录页使用不同域名，看板由浏览器渲染。
 - **HotCRP**　同一个主机可按目录部署多个会议。能用联合登录的账号未必设了本站密码。3.0 的 `api/papers` 返回 404 时，改用 `api/paper` 搜索本人稿件。两种接口在 HTTP 200 正文里返回 401 都按登录过期处理。2.x 没有可替代的接口，仍报读取失败。
+- **ManuscriptManager**　每刊独立注册和登录。入口用 `https://<code>.manuscriptmanager.net/<code>`，由网站跳到带 `paramScreen` 的登录页。直接开 `login.php` 会报链接失效。aams、jaapl 用 `sLib/v5`，jus、jgar 用 `sLib/v4`，按实际网址取版本。登录页隐藏的 `dbName`、`debug` 和 `router[0]` 要连同 context 和 routers 字段一起以 multipart 提交给同刊 `router.php/login/auth`。成功后会更换只对本刊主机有效的会话 Cookie `PHPSESSID`，再从 `role.php` 选 Author。限流后不重试。过期时页面可能跳到 HTTP 登录页，后台不跟随，XHR 则返回 401。
 
 ### 作者页和状态
 
@@ -122,6 +124,7 @@
 - **OpenReview**　会议名后跟 Submission 时，作者可能已能看到正式评审。空列表响应可能只有 `notes`，没有 `count`。
 - **EasyChair**　新版会议列表可能不列角色，`/my/roles` 可核对。行颜色不能用来判断决定。
 - **Microsoft CMT**　决定公布前可能没有 Status 列，Track 是投稿方向。
+- **ManuscriptManager**　`authordash2.php` 的 `table#submissions-list` 一次返回全部稿件。DataTables 在浏览器里分页、填左栏计数和空表文案。原始空表有完整表头、空表体及空计数节点。渲染后各计数为零，表内显示 No data available in table。按 `data-monitor-category` 排除 drafts，区分 in-review、awaiting-revision 和 decided，用首列 `span.label` 显示状态。首列还藏有撤稿提示，不能据此判撤稿。`data-submission-id` 每次加载都变，按刊用稿号或标题与日期的摘要去重。列表已有状态，无需带 CSRF 和上下文请求详情。
 - **EDAS**　默认列表不含已结束的会议。表里的截止日不能当作投稿日期。
 - **Editorial System**　[账号跨刊通用](https://www.editorialsystem.com/ppen/register/)，看板和稿号按刊独立。目前只识别英文栏目名。空列表可能没有 `(0)`，退修列表只有退修日和截止日。
 - **PeerJ**　与 Taylor & Francis 门户独立。稿件页跳到 `/new/` 表示无稿，跳到 `/login` 表示登录过期。决定用词参考[审稿流程研究第 8 页](https://peerj.com/articles/11999.pdf#page=8)。

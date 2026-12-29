@@ -103,7 +103,7 @@ export function credFormHtml(id, user, submit = L('保存并验证', 'Save and v
   const site = L('期刊网址（可选）', 'Journal URL (optional)');
   return `<form data-id="${esc(id)}" autocomplete="off" hidden>
       ${id === 'scholarone' ? `<input name="site" aria-label="${site}" placeholder="${site}" hidden>` : ''}
-      ${id === 'aip' ? `<select name="site" aria-label="${L('期刊', 'Journal')}"></select>` : ''}
+      ${['aip', 'manuscriptmanager'].includes(id) ? `<select name="site" aria-label="${L('期刊', 'Journal')}"></select>` : ''}
       ${id === 'jci' ? `<div class="small muted">${L('填 JCI 用户名，不是邮箱', 'Enter your JCI username, not your email address.')}</div>` : ''}
       <div class="two"><input name="username" aria-label="${esc(user)}" placeholder="${esc(user)}" autocomplete="off" required><input name="password" aria-label="${L('密码', 'Password')}" type="password" placeholder="${L('密码', 'Password')}" autocomplete="new-password" required></div>
       <div class="row"><button class="primary sm" type="submit">${submit}</button><button class="sm ghost" type="button" data-cancel>${L('取消', 'Cancel')}</button></div>
@@ -131,6 +131,7 @@ export const SESSION_CRED = {
   optica: L('邮箱', 'Email'),
   jci: L('用户名', 'Username'),
   ijs: L('邮箱', 'Email'),
+  manuscriptmanager: L('邮箱', 'Email'),
   scholastica: L('邮箱', 'Email'),
   ame: L('邮箱', 'Email'),
   science: L('邮箱', 'Email'),
@@ -247,7 +248,7 @@ export const accountRows = [...FAMILIES, orcid];
 const chevron = '<svg class="chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 5.75 8 10.25 12.5 5.75"/></svg>';
 /** 格子上写会议名时，悬停显示投稿系统名；OpenReview 悬停列出常见会议。 */
 /** 对外「测试中」的平台：格子上不加字，悬停写全称和「测试中」。 */
-const TESTING = new Set(['scicloud', 'yiigle', 'ieice', 'spie', 'oae', 'ijs', 'ame', 'cnki', 'cmsworkshops', 'qinyun', 'scholastica', 'edas']);
+const TESTING = new Set(['scicloud', 'yiigle', 'ieice', 'spie', 'oae', 'ijs', 'ame', 'cnki', 'cmsworkshops', 'qinyun', 'manuscriptmanager', 'scholastica', 'edas']);
 export const tileTitle = (id, name) => id === 'openreview' ? 'ICLR · NeurIPS · ICML · TMLR' : TESTING.has(id) ? `${name} · ${L('测试中', 'in testing')}` : name;
 
 /** 只说怎么添加的格子（ADD_GUIDES）：点开是一句添加方法。 */

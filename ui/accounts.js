@@ -403,8 +403,10 @@ function renderSession(blk, id, family) {
   const account = multiple ? accountList([id]) : c
     ? `${id === 'aip' ? L('AIP 通用账号：', 'AIP shared account: ') : ''}${accountText(c, rejected)}`
     : '';
+  const rejectedHint = id === 'manuscriptmanager' ? L('请在期刊网站重新登录', 'Sign in again on the journal site.')
+    : L('密码被拒绝，请在期刊网站重新登录', 'Password rejected. Sign in again on the journal site.');
   const ownLine = own.length
-    ? `${L('各期刊的账号：', 'Per-journal accounts: ')}${own.map(([k, x]) => `<code>${esc(k.slice(id.length + 1))}</code> ${esc(x.username)}${rejectedSites.includes(k.slice(id.length + 1)) ? ` ${badText(L('密码被拒绝，请在期刊网站重新登录', 'Password rejected. Sign in again on the journal site.'))}` : ''} <button class="link danger" type="button" data-delete="${esc(k)}">${L('删除', 'Delete')}</button>`).join('；')}`
+    ? `${L('各期刊的账号：', 'Per-journal accounts: ')}${own.map(([k, x]) => `<code>${esc(k.slice(id.length + 1))}</code> ${esc(x.username)}${rejectedSites.includes(k.slice(id.length + 1)) ? ` ${badText(rejectedHint)}` : ''} <button class="link danger" type="button" data-delete="${esc(k)}">${L('删除', 'Delete')}</button>`).join('；')}`
     : '';
   const loginHost = loginBlocked && id !== 'aip' && new URL(loginPermission).host;
   const blockedLine = loginBlocked ? badText(id === 'aip'
@@ -423,10 +425,10 @@ function renderSession(blk, id, family) {
   const form = $('form', blk);
   if (!form || editingForm(form)) return;
   const pick = $('select[name=site]', form);
-  // eJournalPress：AIP 以外的站点只能用各期刊自己的账号，默认选还没有账号的那本
+  // 各刊独立账号默认选还没保存账号的期刊，只有 AIP 可以填通用账号。
   if (pick) {
-    const sites = ejp.sites;
-    const first = sites.find(([x]) => pxpNeedsGrant(x) && !state.creds.creds[`aip:${x}`])?.[0] || '';
+    const sites = session?.sites || [];
+    const first = sites.find(([x]) => (!ejp || pxpNeedsGrant(x)) && !state.creds.creds[`${id}:${x}`])?.[0] || '';
     const shared = family === 'aip' ? [['', L('AIP 通用账号', 'AIP shared account')]] : [];
     pick.innerHTML = [...shared, ...sites.map(([x, j]) => [x, `${j}（${x}）`])]
       .map(([v, t]) => `<option value="${esc(v)}" ${v === first ? 'selected' : ''}>${esc(t)}</option>`).join('');
@@ -570,6 +572,11 @@ async function onSubmit(e, render) {
     if (!site) return toast(L('没认出投稿网址', 'Submission URL not recognised'));
     id = `scholarone:${site}`;
     origins = [s1Pattern(site)];
+  } else if (id === 'manuscriptmanager') {
+    const site = fd.get('site');
+    if (!state.sessions[id].sites.some(([code]) => code === site)) return;
+    origins = platformOrigins(id);
+    id += ':' + site;
   } else if (SESSION_CRED[id]) {
     const site = id === 'aip' && String(fd.get('site') || '');
     if (id === 'aip' && (site ? ejpFamily(site) : 'aip') !== form.closest('.fam').dataset.family) return;

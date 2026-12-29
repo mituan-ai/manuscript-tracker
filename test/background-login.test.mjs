@@ -518,3 +518,72 @@ test('ReX 确认期间换账号不保存后来提交的登录，归属只用本�
   assert.deepEqual(stored.accountLinks, { [owner.accountId]: owner });
   assert.equal(fetch.mock.callCount(), 2);
 });
+
+test('ManuscriptManager 同刊作者表确认后才保存账号，手动连接其他刊立即查询', async t => {
+  const id = 'manuscriptmanager';
+  const root = 'https://aams.manuscriptmanager.net/sLib/v5/';
+  const author = root + 'authordash2.php';
+  const adapter = (await import('../adapters/manuscriptmanager.js')).default;
+  const queries = [];
+  t.mock.method(adapter, 'run', async ctx => {
+    queries.push(Object.keys((await ctx.getState()).sites));
+    return { items: [] };
+  });
+  let html = '<p>Loading</p>';
+  chrome.scripting.executeScript = async ({ func, args }) => {
+    const { document } = parseHTML('<html><body>' + html + '</body></html>');
+    return [{ result: await runInNewContext('(' + func + ')', { document, location: new URL(args[1]) })(...args) }];
+  };
+  const { capture, username, pending } = await manualLogin(t, id, root + 'login.php?paramScreen=x');
+  assert.ok(capture.pending);
+  const load = url => events.updated(7, { status: 'complete' }, { id: 7, url });
+  await load(author);
+  assert.ok(!stored['state:' + id]?.connected);
+  html = '<table id="submissions-list"><tbody></tbody></table>';
+  await load(author.replace('aams.', 'other.'));
+  assert.ok(pending['capture:7']);
+  assert.equal(await getCredential(id + ':other'), null);
+  await load(author);
+  await tracker.enqueue('web');
+  assert.equal((await getCredential(id + ':aams')).username, username);
+  assert.ok(!pending['capture:7']);
+  const url = author.replace('aams.', 'jus.').replace('v5', 'v4');
+  assert.ok((await popup('session', { id, connect: true, url })).checking);
+  await tracker.enqueue('web');
+  assert.equal(stored['state:' + id].sites.jus.version, 'v4');
+  assert.deepEqual(queries.at(-1), ['other', 'aams', 'jus']);
+  assert.ok(scripts.get('login-extra').matches.includes('https://*.manuscriptmanager.net/*'));
+});
+
+test('ManuscriptManager 同邮箱分刊保存，备份恢复保留版本和分类，删除只影响该刊', async t => {
+  const id = 'manuscriptmanager';
+  mockLoginStorage(t);
+  chrome.tabs.query = async () => [];
+  const adapter = (await import('../adapters/manuscriptmanager.js')).default;
+  t.mock.method(adapter, 'run', async () => ({ items: [] }));
+  stored['state:' + id] = { connected: true, sites: { aams: { version: 'v5' }, jus: { version: 'v4' } } };
+  for (const site of ['aams', 'jus']) {
+    const saved = await send('saveCred', { id: id + ':' + site, username: 'user@example.invalid', password: 'offline-' + site });
+    assert.ok(saved.ok);
+    await tracker.enqueue('web');
+  }
+  const key = id + ':jus:B-7';
+  stored.items = { [key]: { key, platform: id, status: 'Pending', section: 'awaiting-revision' } };
+  const password = 'test-only';
+  const backup = await send('exportBackup', { password });
+  assert.ok(backup.ok);
+  delete stored.vault;
+  delete stored.items;
+  delete stored['state:' + id];
+  const restored = await send('importBackup', { text: backup.text, password });
+  assert.equal(restored.accounts, 2);
+  await tracker.enqueue('web');
+  assert.equal(stored.items[key].section, 'awaiting-revision');
+  assert.equal(stored['state:' + id].sites.jus.version, 'v4');
+  assert.equal(stored['state:' + id].sites.aams.version, 'v5');
+  assert.equal((await getCredential(id + ':jus')).password, 'offline-jus');
+  assert.ok((await send('deleteCred', { id: id + ':jus' })).ok);
+  await tracker.enqueue('web');
+  assert.equal(await getCredential(id + ':jus'), null);
+  assert.equal((await getCredential(id + ':aams')).password, 'offline-aams');
+});

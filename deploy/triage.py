@@ -27,7 +27,7 @@ NAMES = {'ams': 'AMS 美国数学会', 'aip': 'eJournalPress（AIP、SIAM、AGU 
          'frontiers': 'Frontiers', 'inderscience': 'Inderscience', 'editorialsystem': 'Editorial System', 'dove': 'Dove Medical Press', 'tandf': 'Taylor & Francis', 'openreview': 'OpenReview', 'easychair': 'EasyChair',
          'ame': 'AME', 'cmsworkshops': 'cmsworkshops', 'edas': 'EDAS', 'eds': 'IEEE EDS', 'ieice': 'IEICE',
          'ies': 'IEEE IES', 'ijs': 'Tech Science Press IJS', 'jci': 'JCI / JCI Insight', 'oae': 'OAE Publishing',
-         'optica': 'Optica Prism', 'peerj': 'PeerJ', 'scholastica': 'Scholastica', 'scicloud': 'SciCloud',
+         'optica': 'Optica Prism', 'peerj': 'PeerJ', 'manuscriptmanager': 'ManuscriptManager', 'scholastica': 'Scholastica', 'scicloud': 'SciCloud',
          'spie': 'SPIE AuthorHub', 'ssph': 'SSPH+', 'yiigle': '中华系列杂志'}
 SHORT = dict(vault='账号库', empty='空列表', missing='缺稿', stale='状态', login='登录',
              notify='通知', support='申请支持', failure='查询异常', other='建议或其他')
