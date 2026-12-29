@@ -163,3 +163,16 @@ test('移除账号的删除键随备份合并，不能跨刊拦截或复活旧�
   const rows = { items: { [old]: { platform: 'scholarone', status: 'Submitted' } } };
   assert.deepEqual(restoreItems(state, rows, new Set(['scholarone']), {}).add, {});
 });
+
+test('恢复备份过滤已删账号的主记录后，另一来源的暂停稿仍可单独恢复', async () => {
+  const { restoreItems } = await import('../lib/backup.js');
+  const accountId = 'b'.repeat(64);
+  const local = { removedAccounts: { [accountId]: { id: 'scholarone:demo', keys: ['scholarone:demo:7'] } } };
+  const backup = { removedItems: {
+    'scholarone:demo:7': { platform: 'scholarone', status: 'Submitted', owners: [{ accountId }] },
+    'rex:7': { platform: 'rex', status: 'Submitted', removedWith: 'scholarone:demo:7' },
+  } };
+  const { removedItems } = restoreItems(local, backup, new Set(['rex', 'scholarone']), {});
+  assert.deepEqual(Object.keys(removedItems), ['rex:7']);
+  assert.equal(removedItems['rex:7'].removedWith, undefined);
+});
