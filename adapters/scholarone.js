@@ -381,7 +381,7 @@ export default {
         for (const scope of retryScopes.get(site) || ['check']) deferred.push({ site, scope });
         return;
       }
-      warnings.push(prefixB(site, e.message));
+      if (!e.tabId) warnings.push(prefixB(site, e.message)); // 交接页单独提示验证
       ctx.log(prefixB(site, e.message), 'error');
       firstError ||= e;
     };

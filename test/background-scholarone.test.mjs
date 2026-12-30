@@ -215,3 +215,13 @@ test('ScholarOne 短周期等待和恢复时保留另一服读取失败，不误
   assert.equal(issues()[0]?.status, 'partial');
   assert.match(issues()[0].detail, /mc04\/d/);
 });
+
+test('ScholarOne 验证页挡住同服查询时，另一服的权限提示仍可见', async t => {
+  const { check, issues, notes } = await pending(t, ['a', 'mc03/c']);
+  chrome.permissions.contains = async ({ origins }) => !origins[0].includes('mc03.');
+  await check();
+  const list = issues();
+  assert.equal(list.find(i => i.level === 'action')?.tabId, 9);
+  assert.match(list.find(i => i.level === 'warn')?.detail || '', /mc03\.manuscriptcentral\.com.*允许/);
+  assert.deepEqual(notes, []);
+});
