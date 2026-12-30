@@ -80,7 +80,7 @@ def clean(r):
         for key, limit in [('journal', 1000), ('abbr', 32)]:
             value = r[key]
             if (not isinstance(value, str) or not value.strip() or len(value) > limit
-                    or re.search(r'[\r\n@]|://|\bwww\.', value, re.I)):
+                    or re.search(r'[\x00-\x1f\x7f-\x9f\u2028\u2029@]|%40|//|\bwww\.|[a-z0-9-]\.[a-z]{2,}\b', value, re.I | re.ASCII)):
                 raise ValueError()
         r = dict(category='abbreviation', journal=r['journal'].strip(), abbr=r['abbr'].strip(), platforms={})
     elif not isinstance(r.get('platforms'), dict) or r.get('category') == 'abbreviation':

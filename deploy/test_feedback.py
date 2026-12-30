@@ -49,6 +49,14 @@ class Feedback(unittest.TestCase):
                 self.call('', bad)
             self.assertEqual(e.exception.code, 400)
 
+    def test_abbreviation_private_values(self):
+        pair = dict(journal='Journal of Examples', abbr='JoE')
+        for value in ['//example.org/paper', 'See example.org/a', 'demo.org:80', 'alias%40example.org',
+                      'alias%40intranet', 'A\tB', 'A\x00B', 'A\x7fB', 'A\x85B', 'A\u2028B']:
+            for field in pair:
+                with self.subTest(value=value, field=field), self.assertRaises(ValueError):
+                    report.clean({**pair, field: value})
+
     def test_submit(self):
         start = time.monotonic()
         token = json.loads(self.call('', dict(schema=2, platforms={}, note='<script>alert(1)</script>', password='private')))

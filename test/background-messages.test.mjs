@@ -8,6 +8,53 @@ import { setCredential } from '../lib/vault.js';
 import { openBackup } from '../lib/backup.js';
 import { events, alarms, stored, send, popup, mockLoginStorage } from './helpers/background.mjs';
 
+test('简称建议在本机排除其他稿件、停追记录与多账号信息，只返回可预览的两项', async t => {
+  mockLoginStorage(t);
+  await setCredential('ieee', 'firstLogin', 'offline-only');
+  await setCredential('ieee', 'nextLogin', 'offline-only');
+  await setCredential('ame', 'soloLogin', 'offline-only');
+  const key = 'rex:53', journal = 'Example Journal';
+  stored.items = {
+    [key]: { key, platform: 'rex', venue: journal, status: 'Submitted', manuscriptId: 'DEMO-53' },
+    'rex:54': { key: 'rex:54', platform: 'rex', status: 'Submitted', manuscriptId: 'DEMO-54',
+      title: 'Second Private Study', edits: { title: 'Local Revision' }, people: [{ name: 'Demo Editor' }] },
+    'rex:55': { key: 'rex:55', platform: 'rex', status: 'Submitted', manuscriptId: 'DEMO-55',
+      title: 'Paused Study', edits: { title: 'Former Title' }, people: 'Other Editor', owners: [{ shortName: 'oldLogin' }] },
+  };
+  assert.ok((await send('trackItem', { key: 'rex:55' })).ok);
+  stored.accountLinks = { link: { shortName: 'linkedLogin' } };
+  const leaked = [];
+  for (const value of ['DEMO-54', 'Second Private Study', 'Local Revision', 'Demo Editor', 'DEMO-55',
+    'Paused Study', 'Former%20Title', 'Other Editor', 'FIRSTLOGIN', 'nextLogin', 'soloLogin', 'oldLogin', 'linkedLogin', 'New Title']) {
+    for (const [venue, abbr] of [[journal, value], ['Test ' + value, 'Private']]) {
+      const result = await send('editItem', { key, title: 'New Title', venue, journal: venue, abbr });
+      assert.ok(result.ok);
+      if (result.suggestion) leaked.push(result.suggestion);
+    }
+  }
+  assert.deepEqual(leaked, []);
+  assert.ok(!stored.askedAbbrs);
+  const saved = await send('editItem', { key, venue: journal, journal, abbr: 'EJ' });
+  assert.deepEqual(saved.suggestion, { journal, abbr: 'EJ' });
+});
+
+test('简称和刊名含链接、编码邮箱或控制字符时仅本地保存', async () => {
+  const key = 'rex:53', journal = 'Example Journal';
+  stored.items = { [key]: { key, platform: 'rex', venue: journal, status: 'Submitted' } };
+  const leaked = [];
+  for (const value of ['//example.org/paper', 'See example.org/a', 'demo.org:80', 'alias%40example.org',
+    'alias%40intranet', 'A\tB', 'A\x00B', 'A\x7fB', 'A\x85B', 'A\u2028B']) {
+    for (const [venue, abbr] of [[journal, value], [value, 'Local']]) {
+      const result = await send('editItem', { key, venue, journal: venue, abbr });
+      assert.ok(result.ok);
+      if (venue === journal) assert.equal(stored.journalAbbrs.examplejournal, value);
+      if (result.suggestion) leaked.push(result.suggestion);
+    }
+  }
+  assert.deepEqual(leaked, []);
+  assert.ok(!stored.askedAbbrs);
+});
+
 test('改题后停追前后，反馈页面和日志都隐去原题与改题', async () => {
   const key = 'elsevier:53', title = 'Peer Review of Synthetic Records', edited = 'Review of Private Cases';
   stored.items = { [key]: { key, platform: 'elsevier', title, status: 'Submitted', manuscriptId: 'EX-53' } };
