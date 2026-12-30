@@ -110,3 +110,108 @@ test('ScholarOne 首次和手动刷新均按服提示推迟，保留成功时间
   assert.equal(requests.length, 3);
   assert.deepEqual(notes, []);
 });
+
+function schedule(t, sites, interval = 720) {
+  const now = Date.UTC(2026, 0, 1);
+  t.mock.timers.enable({ apis: ['Date'], now });
+  t.mock.method(Math, 'random', () => 0.5);
+  const f = setup(t, sites);
+  stored.settings.interval = interval;
+  const tick = async minutes => {
+    t.mock.timers.setTime(now + minutes * 60000);
+    await tracker.runDue();
+    await tracker.enqueue('web');
+    return f.requests.splice(0);
+  };
+  return { ...f, tick };
+}
+
+test('ScholarOne 短周期仅补被挡的刊，不重查正常服，不推迟原到期时间', async t => {
+  const { tabs, check, requests, tick, notes, issues } = schedule(t, ['a', 'b', 'mc03/c']);
+  const c = s1Url('mc03/c');
+  await check();
+  assert.deepEqual(requests.splice(0), [c]);
+  assert.deepEqual(issues(), []);
+  assert.deepEqual(await tick(16), []);
+  tabs.pop();
+  assert.deepEqual(await tick(32), [s1Url('a'), s1Url('b')]);
+  assert.deepEqual(stored.platforms.scholarone.deferred, []);
+  assert.deepEqual(await tick(719), []);
+  assert.deepEqual(await tick(720), [s1Url('a'), s1Url('b'), c]);
+  assert.deepEqual(notes, []);
+});
+
+test('ScholarOne 十分钟档正常服按期查询，手动刷新不受补查范围限制', async t => {
+  const { check, requests, tick } = schedule(t, ['a', 'mc03/c'], 10);
+  const c = s1Url('mc03/c');
+  await check();
+  assert.deepEqual(requests.splice(0), [c]);
+  assert.deepEqual(await tick(11), [c]);
+  await check(false);
+  assert.deepEqual(requests, [c]);
+});
+
+test('ScholarOne 短周期碰到跨服轮换仍被挡时，不重查原账号', async t => {
+  const { tick, tabs } = schedule(t, ['mc03/c']);
+  const now = Date.now();
+  stored.platforms = { scholarone: { status: 'ok', lastRunAt: now, lastOkAt: now, retryAt: now + 900000,
+    deferred: [{ site: 'mc03/c', scope: 'rotation' }] } };
+  chrome.tabs.query = async ({ url }) => url.includes('*.') ? tabs : [];
+  assert.deepEqual(await tick(16), []);
+  assert.deepEqual(stored.platforms.scholarone.deferred, [{ site: 'mc03/c', scope: 'rotation' }]);
+  tabs.pop();
+  assert.deepEqual(await tick(32), [s1Url('mc03/c')]);
+  assert.deepEqual(stored.platforms.scholarone.deferred, []);
+});
+
+test('ScholarOne 短周期恢复后仍提示另一服缺权限', async t => {
+  const { check, tick, tabs, issues } = schedule(t, ['a', 'mc03/c']);
+  chrome.permissions.contains = async ({ origins }) => !origins[0].includes('mc03.');
+  await check();
+  await tick(16);
+  assert.match(issues()[0].detail, /mc03\.manuscriptcentral\.com/);
+  tabs.pop();
+  assert.deepEqual(await tick(32), [s1Url('a')]);
+  assert.match(issues()[0].detail, /mc03\.manuscriptcentral\.com/);
+});
+
+test('ScholarOne 短周期补审稿从作者入口进入，不重复读取已查过的作者队列', async t => {
+  const { tick, tabs } = schedule(t, ['a']);
+  tabs.pop();
+  const now = Date.now();
+  stored.settings.reviews = true;
+  stored.platforms = { scholarone: { status: 'ok', lastRunAt: now, lastOkAt: now, retryAt: now + 900000,
+    deferred: [{ site: 'a', scope: 'reviews' }] } };
+  const calls = [];
+  let queue;
+  t.mock.method(globalThis, 'setTimeout', fn => setImmediate(fn));
+  t.mock.method(globalThis, 'fetch', async (_, { body }) => {
+    queue = body.get('MS_LIST_TO_DISPLAY_FOR_REVIEWER');
+    calls.push(queue || body.get('MS_LIST_TO_DISPLAY') || 'author');
+    return new Response('ok');
+  });
+  chrome.runtime.sendMessage = async () => ({ ok: true, data: queue
+    ? { pairs: [['XIK_CUR_ROLE_ID', 'reviewer']], review: { queue, tasks: [] } }
+    : { kind: 'dashboard', roleId: 'r', reviewerRoleId: 'reviewer', queues: [{ value: 'old' }], rows: [], pairs: [['PAGE_TOKEN', 't']] } });
+  await tick(16);
+  assert.deepEqual(calls, ['author', '0', '2']);
+  assert.deepEqual(stored.reviews.a.tasks, []);
+  assert.deepEqual(stored.platforms.scholarone.deferred, []);
+});
+
+test('ScholarOne 短周期等待和恢复时保留另一服读取失败，不误报全部成功', async t => {
+  const { check, tick, tabs, issues } = schedule(t, ['a', 'mc03/c', 'mc04/d']);
+  chrome.runtime.sendMessage = async m => {
+    if (m.html === 'failed') throw new Error('unreadable');
+    return { ok: true, data: { kind: 'dashboard', rows: [], queues: [], pairs: [] } };
+  };
+  t.mock.method(globalThis, 'fetch', async url => new Response(url === s1Url('mc04/d') ? 'failed' : 'ok'));
+  await check();
+  assert.equal(issues()[0]?.status, 'partial');
+  await tick(16);
+  assert.equal(issues()[0]?.status, 'partial');
+  tabs.pop();
+  await tick(32);
+  assert.equal(issues()[0]?.status, 'partial');
+  assert.match(issues()[0].detail, /mc04\/d/);
+});
