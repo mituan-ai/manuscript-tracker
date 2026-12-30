@@ -1,10 +1,32 @@
 // 验证后台消息来源、备份恢复及面板和弹窗的读写。
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { parseHTML } from 'linkedom';
+import { buildReport, pageSummary } from '../lib/report.js';
 import ame from '../adapters/ame.js';
 import { setCredential } from '../lib/vault.js';
 import { openBackup } from '../lib/backup.js';
 import { events, alarms, stored, send, popup, mockLoginStorage } from './helpers/background.mjs';
+
+test('改题后停追前后，反馈页面和日志都隐去原题与改题', async () => {
+  const key = 'elsevier:53', title = 'Peer Review of Synthetic Records', edited = 'Review of Private Cases';
+  stored.items = { [key]: { key, platform: 'elsevier', title, status: 'Submitted', manuscriptId: 'EX-53' } };
+  assert.ok((await send('editItem', { key, title: edited })).ok);
+  const { document } = parseHTML(`<html><body><div>${title}</div><div>${edited}</div></body></html>`);
+  const page = pageSummary(document, 'https://track.authorhub.elsevier.com/');
+  assert.ok(page.outline.includes(title) && page.outline.includes(edited));
+  stored.logs = [{ source: 'Tracker', msg: title + ' / ' + encodeURIComponent(edited) }];
+  const snapshots = [];
+  for (const paused of [false, true]) {
+    if (paused) assert.ok((await send('trackItem', { key })).ok);
+    const state = await send('state');
+    const report = await buildReport(state, [page]);
+    snapshots.push([report.pages[0].outline, report.logs[0].msg]);
+    if (paused) assert.deepEqual(report.manuscripts, []);
+  }
+  const redacted = ['body\n  div "…"\n  div "…"', '… / …'];
+  assert.deepEqual(snapshots, [redacted, redacted]);
+});
 
 test('扩展更新保留稿件和归属，备份恢复合并本机设置，面板只读账号摘要', async t => {
   mockLoginStorage(t);
