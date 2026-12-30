@@ -76,7 +76,7 @@
 | Tech Science Press IJS（CMC 等） | 打开 Submitted 列表，点图标 |
 | OAE Publishing、EDAS（IEEE ISIT 等） | 分别在 `www.oaecenter.com`、`edas.info` 登录并完成验证，再点图标。过期后需重新登录 |
 | ManuscriptManager | 在[Annals, Academy of Medicine, Singapore](https://aams.manuscriptmanager.net/aams)等期刊登录，选 Author，在作者主页点图标。各刊分别连接、保存账号 |
-| IMR Press（ProPub Submit） | 在「账号 → IMR Press」保存账号即可自动登录。也可登录[投稿网站](https://submit.imrpress.com/author/submitted-manuscripts)后点图标连接，未保存账号时需保持网页打开。各刊共用一个账号 |
+| IMR Press（ProPub Submit） | 登录[投稿网站](https://submit.imrpress.com/author/submitted-manuscripts)后点图标连接。各刊共用一个账号，扩展优先沿用网页登录。可在「账号 → IMR Press」保存账号，登录过期且已关闭所有 IMR 投稿页面时自动续登 |
 | Scholastica | 在 `app.scholasticahq.com` 登录后点图标 |
 | HotCRP | 在会议网站点图标，允许后台更新。可在面板填写本地账号。使用联合登录时，在网站登录后再点图标 |
 | IEICE | 在「账号」页填 Receipt of Manuscript 邮件里的稿件号和密码 |
