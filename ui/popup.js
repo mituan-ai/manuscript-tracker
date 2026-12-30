@@ -3,7 +3,7 @@ import { openReport } from './feedback.js';
 import { mountAsk } from './rate.js';
 import { mountReviews } from './reviews.js';
 // 弹窗：一眼看到各期刊里进行中的稿件和未读结果。账号、全部稿件和设置在追踪面板里。
-import { $, watchUnread, send, readLocal, reviewRows, showReadError, problemHtml, esc, ago, prepareItems, isActive, showInPopup, groupByJournal, problems, lastCheckedAt, msRow, journalList, ICON, openPanel, openIssue, BRAND, footerHtml, L, localizeAttrs, setHtml, overlayScrollbar, onlyLogs, hasConnection, isEditorialManager, familyById, ACCOUNT_LABEL } from './common.js';
+import { $, watchUnread, send, readLocal, reviewRows, showReadError, problemHtml, esc, ago, prepareItems, isActive, showInPopup, groupByJournal, problems, lastCheckedAt, msRow, journalList, ICON, openPanel, openIssue, BRAND, footerHtml, L, localizeAttrs, setHtml, overlayScrollbar, onlyLogs, onlyElsevierCN, hasConnection, isEditorialManager, familyById, elsevierCNHint, PLATFORM_NAME, ACCOUNT_LABEL } from './common.js';
 import { editFlowLink, parseAmsEntries } from '../adapters/ams.js';
 import { amsPage, ivyspringPage } from '../lib/extract.js';
 import { trackRef } from '../adapters/elsevier.js';
@@ -13,7 +13,7 @@ import { pagesSummary, pagePlatform } from '../lib/report.js';
 import { classicCode, emOrigins } from '../lib/em-login.js';
 import { isReviewerHub, reviewPage } from '../lib/reviews.js';
 import { isCbpt, scanPage, siteOf, originPattern, NATIVE_HOSTS } from '../lib/scan.js';
-import { MSTRACK, S1_HOST, s1SiteOf, s1Pattern, SESSION_SITES, publisherOfPage, platformOrigins, connectionOrigins, sessionSiteOf, pxpSite, pxpNeedsGrant, pxpPattern, isSiam, ORCID_PERMISSION, ivyspringJournal, ivyspringHint } from '../lib/hosts.js';
+import { ELSEVIER_CN_QUERY, ELSEVIER_CN_STATUS, MSTRACK, S1_HOST, s1SiteOf, s1Pattern, SESSION_SITES, publisherOfPage, platformOrigins, connectionOrigins, sessionSiteOf, pxpSite, pxpNeedsGrant, pxpPattern, isSiam, ORCID_PERMISSION, ivyspringJournal, ivyspringHint } from '../lib/hosts.js';
 import { journalXSite } from '../lib/journalx.js';
 import { ojsSite } from '../lib/ojs.js';
 
@@ -77,7 +77,7 @@ async function render() {
     setHtml(
       $('#list'),
       hasConnection(s)
-      ? `<div class="card welcome"><b>${running ? L('正在查询你的稿件…', 'Checking your manuscripts…') : L('还没有查到稿件', 'No manuscripts found yet')}</b>${running ? '' : `<p>${L('点右上角的刷新按钮重试。', 'Click Refresh at the top right to try again.')}</p>`}</div>`
+      ? `<div class="card welcome"><b>${running ? L('正在查询你的稿件…', 'Checking your manuscripts…') : L('还没有查到稿件', 'No manuscripts found yet')}</b>${running ? '' : `<p>${onlyElsevierCN(s) ? elsevierCNHint() : L('点右上角的刷新按钮重试。', 'Click Refresh at the top right to try again.')}</p>`}</div>`
       : `<div class="card welcome"><img src="logo.svg" alt=""><b>${L('连接投稿账号，开始自动追踪', 'Connect your accounts to start tracking')}</b>
           <button class="primary" data-panel="#accounts">${L('连接投稿账号', 'Connect accounts')}</button>
           <p class="small">${L('其他网站请在稿件列表页点扩展图标。', 'For other sites, click the extension icon on your manuscript list.')}</p></div>`,
@@ -175,6 +175,24 @@ async function detectHere(s) {
   const platform = matched === 'web' ? '' : matched;
   bindReport(s, tab, platform);
   if (s.settings.reviews && isReviewerHub(tab.url)) return reviewHere(s, new URL(tab.url).origin + '/', 'elsevier');
+  if ([ELSEVIER_CN_QUERY, ELSEVIER_CN_STATUS].includes(tab.url.split(/[?#]/)[0])) {
+    const name = PLATFORM_NAME.elsevierCN;
+    if (s.granted.elsevierCN) {
+      if (s.platforms.elsevierCN?.status === 'parse-error' && tab.url.startsWith(ELSEVIER_CN_STATUS))
+        return slim(L('没能读出稿件状态', "Couldn't read the manuscript status"), reportLink(), '!');
+      return slim(name, elsevierCNHint(), 'i');
+    }
+    here(`<div class="card here">
+      <div class="here-head"><span class="ico">${ICON.search}</span><div class="grow"><b>${name}</b><div class="small">${elsevierCNHint()}</div></div></div>
+      <button class="primary" id="hereCN" type="button">${L('允许并追踪', 'Allow and track')}</button>
+    </div>`);
+    $('#hereCN').addEventListener('click', async () => {
+      const allowed = await chrome.permissions.request({ origins: platformOrigins('elsevierCN') }).catch(() => false);
+      if (!allowed) return slim(L('请允许访问后重试', 'Allow access and try again'), '', '!');
+      slim(name, elsevierCNHint());
+    });
+    return;
+  }
   if (platform === 'ams') return amsHere(s, tab);
   const ivy = ivyspringJournal(tab.url);
   if (ivy) {

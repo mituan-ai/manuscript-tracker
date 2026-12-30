@@ -1,7 +1,7 @@
 // 稿件筛选、问题提示、展开详情与手动结束。
 import { $, $$, L, esc, send, toast, setHtml, watchUnread, problemHtml, ICON, STAGES, stageOf, fmtDate, workId,
   prepareItems, isActive, groupByJournal, FILTERS, ENDED_FILTERS, problems, msRow, canNotify,
-  journalList, cleanStatus, peopleText, reviewText, reviewChange, hasConnection } from './common.js';
+  journalList, cleanStatus, peopleText, reviewText, reviewChange, elsevierCNHint, onlyElsevierCN, hasConnection } from './common.js';
 import { state } from './panel.js';
 import { mountAsk } from './rate.js';
 import { openReport } from './feedback.js';
@@ -97,6 +97,7 @@ function detailHtml(it) {
   return `<div class="detail">
     ${facts.length ? `<div class="facts">${facts.map(([k, v]) => `<div><span>${k}</span>${esc(v)}</div>`).join('')}</div>` : ''}
     ${it.lastSeenAt ? `<div class="small muted">${L('上次确认', 'Last seen')} ${fmtDate(it.lastSeenAt)}</div>` : ''}
+    ${it.platform === 'elsevierCN' ? `<div class="small muted">${elsevierCNHint()}</div>` : ''}
     ${timelineHtml(it)}
     <div class="row">${['elsevier', 'aps', 'ams'].includes(it.platform) ? `<button class="sm" data-tracked="${esc(it.key)}">${ICON.external}${L('去投稿网站查看', 'View on website')}</button>` : it.url ? `<a class="button sm" href="${esc(it.url)}" target="_blank">${ICON.external}${L('去投稿网站查看', 'View on website')}</a>` : ''}${it.manuscriptId ? `<button class="sm ghost" data-copy="${esc(it.manuscriptId)}">${L('复制稿件号', 'Copy ID')}</button>` : ''}${it.relation === 'resubmission' ? unlinkButton(it) : ''}${endActions(it)}
       <button class="sm ghost danger" data-stop="${esc(it.key)}">${L('不再追踪', 'Stop tracking')}</button>
@@ -191,7 +192,7 @@ export function renderManuscripts() {
     const why = q || (filter === 'ended' && endedFilter !== 'all')
       ? L('没有匹配的稿件', 'No matching manuscripts')
       : !all.length
-        ? state.running.length ? L('正在查询稿件…', 'Checking manuscripts…') : L('尚未查到稿件，点「立即查询」重试', 'No manuscripts found. Click Check now to try again.')
+        ? state.running.length ? L('正在查询稿件…', 'Checking manuscripts…') : onlyElsevierCN(state) ? elsevierCNHint() : L('尚未查到稿件，点「立即查询」重试', 'No manuscripts found. Click Check now to try again.')
         : { active: L('没有进行中的稿件', 'No manuscripts in progress'), revision: L('没有需要修改的稿件', 'No manuscripts awaiting revision'), ended: L('还没有结束的稿件', 'No ended manuscripts yet'), all: '' }[filter];
     setHtml($('#journals'), `<div class="card empty">${esc(why)}</div>`);
     return;

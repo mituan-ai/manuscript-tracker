@@ -1,6 +1,6 @@
 # 平台与期刊覆盖清单
 
-最后更新：2026-12-29
+最后更新：2026-12-30
 
 维护网站、扩展和商店介绍时，以本表为准。按投稿系统核对期刊。对外只用「支持」「测试中」「适配中」。
 
@@ -24,6 +24,7 @@
 | OpenReview | ICLR、NeurIPS、ICML、TMLR | 🔶 实测登录和空列表。字段依据 [API v2 定义](https://api2.openreview.net/docs/api.yml) |
 | Elsevier 新版投稿 | Food Chemistry 等，`submit.editorialmanager.com` | 🔶 实测草稿和列表接口，已有 Elsevier 会话时能续登。保存账号后的密码登录、正式稿字段仅离线验证 |
 | Elsevier Track your submission | Pattern Recognition、Neural Networks、Applied Energy、Water Research 等 | 🔶 用官方示例稿件核实 |
+| Elsevier 中国稿件查询（测试中） | [稿号和通讯作者姓名](https://webapps.elsevier.cn/st-wechat/manuscript-query) | ⚠️ 仅离线验证。每次更新需在查询页手动查询并完成验证码，不自动续查（#249） |
 | Editorial Manager（经典版） | Elsevier、Springer 等，PLOS、Cell Press、Wolters Kluwer 限使用此系统的期刊 | 🔶 实测作者菜单、文件夹和已有会话下的查询。记账号和密码续登仅离线验证 |
 | MDPI | MDPI 期刊，含共同作者稿件 | 🔶 本人稿件实测。共同作者只核实了空列表 |
 | Taylor & Francis 新投稿门户 | 使用 `rp.tandfonline.com` 的期刊 | ⚠️ 依据用户提供的看板结构，未用真实账号 |

@@ -1,6 +1,6 @@
 // 账号页的连接状态、网站与账号操作。原有输入框在刷新期间保留。
 import { $, $$, L, loc, esc, send, toast, setHtml, ago, problemHtml, prepareItems, problems, familyOfItem,
-  familyOfPage, familyOfS1, familyById, s1Clues, FAMILY_CHOICES, accountName, ejpSession, ADD_GROUPS, ADD_GUIDES } from './common.js';
+  elsevierCNHint, usedElsevierCN, familyOfPage, familyOfS1, familyById, s1Clues, FAMILY_CHOICES, accountName, ejpSession, ADD_GROUPS, ADD_GUIDES } from './common.js';
 import { state } from './panel.js';
 import { openReport } from './feedback.js';
 import { buildFamilies, SLOT, ID_SLOTS, SESSION_CRED, accountRows, orcid, credFormHtml, sessionName, addAccount,
@@ -14,7 +14,7 @@ import { originPattern } from '../lib/scan.js';
 import { classicJournalX, journalXAccount, journalXRoot } from '../lib/journalx.js';
 import { qinyunHint, qinyunPage } from '../lib/qinyun.js';
 import { ojsPage } from '../lib/ojs.js';
-import { parseS1Site, s1Pattern, SESSION_SITES, LOGIN_PERMISSION, platformOrigins, connectionOrigins, pxpNeedsGrant, pxpPattern, ORCID_PERMISSION, ivyspringJournal, ivyspringHint } from '../lib/hosts.js';
+import { ELSEVIER_CN_QUERY, parseS1Site, s1Pattern, SESSION_SITES, LOGIN_PERMISSION, platformOrigins, connectionOrigins, pxpNeedsGrant, pxpPattern, ORCID_PERMISSION, ivyspringJournal, ivyspringHint } from '../lib/hosts.js';
 
 const idCount = (fam) => (fam === 'elsevier' ? state.creds.elsevierCount : state.creds.trackCounts?.[fam]) || 0;
 const adapterUrl = (id) => state.adapters.find((a) => a.id === id)?.openUrl || '#';
@@ -192,6 +192,7 @@ function blockActive(b, f) {
   // IEEE 卡里有 ScholarOne 期刊时，ScholarOne 账号一直显示：那些期刊要用它
   if (kind === 'cred') return !!creds[key] || ((key === 'ieee' || key === 'tcct') && state.platforms[SLOT[key].adapter]?.status === 'ok') || (key === 'scholarone' && s1SitesOf(f).length > 0);
   if (kind === 'papercept') return !!(creds.css || creds.ras);
+  if (kind === 'manual') return usedElsevierCN(state) || Object.values(state.items).some(it => it.platform === key);
   if (kind === 'ids') return idCount(key) > 0;
   if (b === 'session:aip') return ejpSession(state, f.id).connected;
   if (kind === 'session') return !!state.sessions?.[key] || !!creds[key];
@@ -228,7 +229,8 @@ export function renderAccounts() {
     const active = Object.fromEntries(fam.blocks.map((b) => [b, blockActive(b, fam)]));
     const hasCred = fam === orcid || Object.values(active).some(Boolean);
     const ejp = active['session:aip'] && ejpSession(state, fam.id);
-    const adapters = new Set(fam.adapters.filter((id) => id !== 'aip'));
+    const adapters = new Set(fam.adapters.filter((id) => id !== 'aip' && id !== 'elsevierCN'));
+    if (active['manual:elsevierCN'] && !active['ids:elsevier'] && !active['session:emsubmit']) adapters.clear();
     if (ejp) adapters.add('aip');
     if (active.s1) adapters.add('scholarone');
     if (active.web) adapters.add('web');
@@ -258,7 +260,7 @@ export function renderAccounts() {
       const current = (fam.conferences || fam.id === 'frontiers') && fam.adapters.find((id) => active['session:' + id]);
       const url = adapterUrl(current || fam.open);
       open.href = url;
-      open.hidden = url === '#';
+      open.hidden = url === '#' || (active['manual:elsevierCN'] && !adapters.size);
     }
     $('.found', card).hidden = !connected && (!open || open.hidden) || fam === orcid;
     const msg = $('[data-msg]', card);
@@ -274,6 +276,12 @@ export function renderAccounts() {
         const visible = active.papercept || !!editing;
         $('#papercept-forms').hidden = !visible;
         $('[data-papercept]', blk).hidden = visible;
+      } else if (kind === 'manual') {
+        const granted = state.granted?.[key];
+        $('[data-who]', blk).textContent = elsevierCNHint();
+        setHtml($('[data-acts]', blk), `<button class="sm primary" type="button" data-cn-query>${granted
+          ? L('打开查询页', 'Open query page') : L('允许并打开查询页', 'Allow and open query page')}</button>`
+          + (granted ? `<button class="sm ghost" type="button" data-cn-off>${L('停止读取', 'Stop reading')}</button>` : ''));
       } else if (kind === 'ids') renderIdSlot(blk, key);
       else if (kind === 'session') renderSession(blk, key, fam.id);
       else if (kind === 's1' && fam.id !== 'ieee') {
@@ -652,6 +660,13 @@ async function onAccountClick(e, render) {
   if (t?.matches('[data-papercept]')) return openPapercept();
   const card = e.target.closest('.fam');
   if (!t || !card) return;
+  if (t.matches('[data-cn-query], [data-cn-off]')) {
+    const origins = platformOrigins('elsevierCN');
+    if (t.matches('[data-cn-off]')) await chrome.permissions.remove({ origins });
+    else if (await askAccess(origins)) await chrome.tabs.create({ url: ELSEVIER_CN_QUERY });
+    else toast(L('请允许访问后重试', 'Allow access and try again'));
+    return render();
+  }
   if (t.matches('[data-orcid-grant]')) {
     if (await askAccess([ORCID_PERMISSION])) toast(L('已允许', 'Allowed'));
     return render();
