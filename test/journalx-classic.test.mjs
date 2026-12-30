@@ -90,6 +90,20 @@ test('经典版 HTTP 与同目录 HTTPS 分开连接和记账号，无刊名时�
   assert.deepEqual(found.folders, [httpFolder('proof')]);
 });
 
+test('经典版 HTTP 大写 Journalx_ 登录入口与作者桌面属于同刊，能读非空列表', async () => {
+  const root = 'http://manu01.example/Journalx_demo';
+  const url = root + '/author/Author.action';
+  const entry = root + '/authorLogOn.action';
+  assert.equal(siteOf(entry), root);
+  assert.equal((await simulate(form, 'normal', entry)).messages[0].platform, 'journalx');
+  const desktop = menu('disposing').replaceAll('Journalx_Ab', 'Journalx_demo');
+  assert.equal(extract('webPage', desktop, url).journalX, url);
+  const { page, items } = await run(u => u === url ? desktop : list([['示例标题', 'A1', '初审']]), undefined, { site: root, url });
+  assert.equal(page.count, 1);
+  assert.equal(items[0].key, 'web:' + root + ':A1');
+  assert.equal(items[0].status, '初审');
+});
+
 test('经典版 HTTP 三栏空桌面和 13 个空文件夹均为零篇，有链接时仍跳过草稿', async (t) => {
   const names = ['proof', 'revise', 'submited', 'incompletion', 'webmanureject', 'reject', 'disallow', 'disposing',
     'accepted', 'reviseFinish', 'reviseUnFinish', 'proofFinish', 'proofUnFinish'];
@@ -152,6 +166,49 @@ test('经典版跳过草稿和零计数，只查本刊非空文件夹，依据�
     revise: 'revision', reviseUnFinish: 'revision', reviseFinish: 'revision', proof: 'accepted', proofFinish: 'accepted',
     proofUnFinish: 'accepted', accepted: 'accepted', reject: 'rejected', disallow: 'rejected', webmanureject: 'rejected' });
   assert.equal(items.find((it) => it.manuscriptId === 'A-0').submittedAt, parseDate('2026-11-30'));
+});
+
+const card = (title, status, number) => `<table><tr>
+  <td><table><tr><td>1</td></tr></table></td>
+  <td><table>
+    <tr><td>状态：<span>${status}</span></td><td>${number}</td></tr>
+    <tr><td></td><td><span class="txt_16b">${title}</span></td></tr>
+    <tr><td></td><td>作者：示例</td></tr>
+    <tr><td></td><td></td></tr><tr><td></td><td></td></tr>
+  </table></td></tr></table>`;
+const cards = (count, ...entries) => `
+  <div><div id="viewdate"><table><tr><td>日期</td></tr></table></div>
+    <table><tr><td><table><tr><td><table><tr><td>示例刊</td></tr></table></td>
+      <td><a href="/journalx_demo/Logout.action">退出</a></td></tr></table></td></tr></table>
+  </div>
+  <div id="_div">
+  <table><tr><td><table class="guide_bottom"><tr><td>
+    <b><a href="/journalx_demo/author/Author.action">工作桌面</a>编辑部正在处理稿件</b> ( <font>${count}篇</font> )
+  </td></tr></table></td></tr></table>
+  ${entries.join('')}<form name="frm"><input type="hidden" name="id"></form></div>`;
+const runCards = html => run(url => url === lowerInstall(home) ? lowerInstall(menu('disposing')) : html,
+  undefined, { site: lowerInstall(site), url: lowerInstall(home) });
+
+test('经典版编辑部处理中每稿一表，从同一张内表读状态和标题，附件信息不当稿号', async () => {
+  const file = '附件说明和编号等混合内容<strong>版权协议：</strong><a href="/journalx_demo/manuscript/File!bqzyxyexecute.action?fileId=123">PDF</a>';
+  const { page, items } = await runCards(cards(2, card('示例甲', '等待处理中，请耐心等待', file), card('示例乙', '初审', '2026000002')));
+  assert.equal(page.status, 'ok', page.message);
+  assert.equal(page.count, 2);
+  assert.deepEqual(items.map(it => [it.manuscriptId, it.title, it.status, it.url]), [
+    ['', '示例甲', '等待处理中，请耐心等待', lowerInstall(folder('disposing'))],
+    ['2026000002', '示例乙', '初审', lowerInstall(folder('disposing'))],
+  ]);
+});
+
+test('经典版每稿一表缺篇数、篇数不符、重复或缺字段时整轮报错', async () => {
+  const first = card('示例甲', '外审', '2026000001');
+  for (const html of [cards('', first), cards(2, first), cards(0, first), cards(2, first, first), cards(2, first, '<table></table>'),
+    cards(2, first, card('', '初审', '2026000002')), cards(2, first, card('示例乙', '', '2026000002'))]) {
+    const { page, items, checked } = await runCards(html);
+    assert.equal(page.status, 'error');
+    assert.equal(checked, false);
+    assert.deepEqual(items, []);
+  }
 });
 
 test('经典版三栏全空、仅草稿、列表明确 0 篇才返回空结果', async () => {
