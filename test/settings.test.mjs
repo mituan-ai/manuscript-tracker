@@ -40,14 +40,14 @@ async function settings(t, lang, update_url, requestUpdateCheck, downloaded) {
 }
 
 for (const [lang, store] of [['zh', chromeStore], ['en', edgeStore]]) {
-  test('设置检查更新：已是最新、限流、有新版和手动重载 ' + lang, async t => {
+  test('设置检查更新：未发现更新、限流、有新版和手动重载 ' + lang, async t => {
     const responses = [{ status: 'no_update' }, { status: 'throttled' }, { status: 'update_available', version: '2.0' }];
     const check = t.mock.fn(async () => responses.shift());
     const { button, result, reload } = await settings(t, lang, store, check);
     const zh = lang === 'zh';
     const label = zh ? '检查更新' : 'Check for updates';
-    for (const expected of zh ? ['已是最新版本', '检查过于频繁，请稍后再试', '发现新版本 v2.0，下载完成后可更新']
-      : ['Up to date', 'Too many checks. Try again later.', 'v2.0 found. You can update once the download finishes.']) {
+    for (const expected of zh ? ['未发现更新', '检查过于频繁，请稍后再试', '发现新版本 v2.0，下载完成后可更新']
+      : ['No updates found.', 'Too many checks. Try again later.', 'v2.0 found. You can update once the download finishes.']) {
       assert.equal(button.textContent, label);
       button.click();
       assert.equal(button.disabled, true);

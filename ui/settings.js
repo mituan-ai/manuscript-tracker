@@ -396,7 +396,7 @@ function initUpdateCheck() {
         const v = version ? ` v${version}` : '';
         result.textContent = L(`发现新版本${v}，下载完成后可更新`, `${version ? 'v' + version : 'Update'} found. You can update once the download finishes.`);
       } else if (status === 'no_update') {
-        result.textContent = L('已是最新版本', 'Up to date');
+        result.textContent = L('未发现更新', 'No updates found.');
       } else if (status === 'throttled') {
         result.textContent = L('检查过于频繁，请稍后再试', 'Too many checks. Try again later.');
       } else {
