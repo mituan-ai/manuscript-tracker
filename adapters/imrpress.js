@@ -6,6 +6,7 @@ import { PROPUB, SITE_PERMISSION } from '../lib/hosts.js';
 import { assertCredentialOrigin } from '../lib/http.js';
 import { authRejected, needHuman, parseError } from '../lib/errors.js';
 import { B } from '../lib/i18n.js';
+import { serial } from '../lib/store.js';
 import { parseDate } from '../lib/normalize.js';
 
 const id = 'imrpress', origin = PROPUB[id];
@@ -16,7 +17,16 @@ const first = { page: 1, size: 20, selectWord: '' };
 const anonymous = '9a8df1873a8a4757a3fa9356f2c27217';
 const invalid = () => parseError(B('未能读全 IMR Press 稿件列表', 'Could not read the complete IMR Press manuscript list.'));
 const invalidLogin = () => parseError(B('未能读取 IMR Press 登录结果', 'Could not read the IMR Press sign-in result.'));
-const expired = () => needHuman(B('请保存 IMR Press 账号，或在网页上登录并保持页面打开', 'Save your IMR Press account or sign in and keep the site open.'));
+const expired = () => needHuman(B('请在 IMR Press 网页上登录一次', 'Sign in on the IMR Press website.'));
+const openTabs = () => chrome.tabs.query({ url: SITE_PERMISSION[id] });
+const cachedToken = async () => (await chrome.storage.session.get('imrpressToken')).imrpressToken;
+
+// 网页可能在后台查询途中重新登录。旧请求的 401 只能清掉自己用过的令牌。
+function forgetToken(token) {
+  return serial(async () => {
+    if ((await cachedToken())?.token === token) await chrome.storage.session.remove('imrpressToken');
+  });
+}
 
 async function api(request, token, path, json) {
   const url = origin + '/api/' + path;
@@ -27,10 +37,15 @@ async function api(request, token, path, json) {
     Authorization: 'Bearer ' + token, 'X-Timestamp': timestamp, 'X-Nonce': nonce,
     'X-Sign': await trackRef('propub' + timestamp + nonce + token),
   };
+  // 同一账号只能有一个会话。签名后、发出密码前再看一次，防止查旧令牌期间新开了网页。
+  if (login && (await openTabs()).length) throw expired();
   const r = await request(url, { json, headers, redirect: 'error', omitCookies: true });
   const failure = login ? invalidLogin : invalid;
   const body = jsonPage(r, failure);
-  if (body?.code === 'A11015' || body?.code === 'A11017') throw expired();
+  if (['A11015', 'A11016', 'A11017'].includes(body?.code)) {
+    await forgetToken(token);
+    throw expired();
+  }
   if (r.status !== 200 || body?.code !== '200' || body.data == null) {
     // 尚无密码错误的真实样本。只认明确的凭证拒绝，不凭 HTTP 400 或签名失败停用账号。
     if (login && /(?:incorrect|invalid|wrong) (?:e-?mail|password|credentials)|(?:password|credentials).{0,25}(?:incorrect|invalid|wrong|not match)|密码(?:错误|不正确)/i.test(body?.msg)) {
@@ -41,13 +56,22 @@ async function api(request, token, path, json) {
   return body.data;
 }
 
-async function counts(request, token) {
+async function counts(request, entry, alive) {
+  const { token } = entry;
+  const previous = await cachedToken();
   const data = await api(request, token, 'manuData/getNum', { ...first, statusGroup: groups[0] });
   if (!groups.every(group => /^\d+$/.test(text(data[group])))) throw invalid();
+  // 网页令牌不依赖保存密码，可在关闭标签页后继续使用。后台登录的令牌仍按账号保存时间隔离。
+  if (previous?.token !== token) await serial(async () => {
+    const current = await cachedToken();
+    if ((alive && !alive()) || (current && current.token !== previous?.token)) return;
+    await chrome.storage.session.set({ imrpressToken: entry });
+  });
   return data;
 }
 
 async function pageToken(tab) {
+  if (tab.discarded || tab.frozen) return;
   const [frame] = await chrome.scripting.executeScript({
     target: { tabId: tab.id }, args: [origin, tab.url],
     func: (site, url) => location.origin === site && location.href === url && localStorage.getItem('manuscript-web-token-key'),
@@ -57,10 +81,10 @@ async function pageToken(tab) {
 }
 
 // Vue 可能只加载了空壳。确认同一标签页已能读到作者分组，才记下刚提交的账号。
-export async function imrSignedIn(request, tab) {
+export async function imrSignedIn(request, tab, alive, passive) {
   const token = await pageToken(tab);
-  if (!token) return false;
-  await counts(request, token);
+  if (!token || (passive && (await cachedToken())?.token === token)) return false;
+  await counts(request, { token }, alive);
   return true;
 }
 
@@ -69,8 +93,9 @@ function date(value) {
   return m ? parseDate(m[3] + '-' + m[2] + '-' + m[1]) : null;
 }
 
-async function submissions(ctx, token) {
-  const totals = await counts(ctx.request, token);
+async function submissions(ctx, entry) {
+  const { token } = entry;
+  const totals = await counts(ctx.request, entry, ctx.alive);
   const items = new Map();
   // 不传分组能否覆盖全部稿件尚未证实。草稿组不读，合著另查。
   for (const group of [...groups, null]) {
@@ -118,33 +143,36 @@ async function submissions(ctx, token) {
   return { items: [...items.values()] };
 }
 
+async function trySession(ctx, entry) {
+  try {
+    return await submissions(ctx, entry);
+  } catch (e) {
+    if (e.code !== 'need-human') throw e;
+    return null;
+  }
+}
+
 export default sessionAdapter({
   id, credIds: [id], openUrl,
   async run(ctx) {
+    const tabs = await openTabs();
+    for (const tab of tabs) {
+      const token = await pageToken(tab);
+      if (!token) continue;
+      const result = await trySession(ctx, { token });
+      if (result) return result;
+      break; // 同源标签页共用 localStorage
+    }
+    const cached = await cachedToken();
     const cred = await ctx.getCred(id);
-    if (!cred) {
-      const tabs = await chrome.tabs.query({ url: SITE_PERMISSION[id] });
-      for (const tab of tabs) {
-        if (tab.discarded || tab.frozen) continue;
-        const token = await pageToken(tab);
-        if (token) return submissions(ctx, token);
-      }
-      throw expired();
+    if (cached && (cached.savedAt == null || cached.savedAt === cred?.savedAt)) {
+      const result = await trySession(ctx, cached);
+      if (result) return result;
     }
-    // 网页可能登录着另一个账号。只复用本次保存的账号自己取得的令牌，过期后从头读一遍。
-    const { imrpressToken: cached } = await chrome.storage.session.get('imrpressToken');
-    if (cached && cached.savedAt === cred.savedAt) {
-      try {
-        return await submissions(ctx, cached.token);
-      } catch (e) {
-        if (e.code !== 'need-human') throw e;
-        await chrome.storage.session.remove('imrpressToken');
-      }
-    }
+    if (tabs.length || !cred) throw expired();
     const login = await api(ctx.request, anonymous, 'grant/login', { email: cred.username, password: cred.password, code: '' });
     const token = text(login.token);
     if (!token || token === anonymous) throw invalidLogin();
-    if (!ctx.alive || ctx.alive()) await chrome.storage.session.set({ imrpressToken: { savedAt: cred.savedAt, token } });
-    return submissions(ctx, token);
+    return submissions(ctx, { savedAt: cred.savedAt, token });
   },
 });

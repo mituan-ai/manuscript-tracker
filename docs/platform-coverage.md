@@ -43,7 +43,7 @@
 | AME（测试中） | Translational Lung Cancer Research 等（`*.amegroups.org`） | 🔶 有空列表、草稿和登录页样本。正式稿、日期补年和续登仅离线验证（#201、#202） |
 | Tech Science Press IJS（测试中） | Computers, Materials & Continua（CMC）等，[Submitted](https://ijs.tspsubmission.com/page/index.html#/v2/home/submitted) | 🔶 实测草稿、刷新、记账号和续登。正式稿字段据前端推断，翻页仅离线验证（#218） |
 | ManuscriptManager（测试中） | [Annals, Academy of Medicine, Singapore](https://aams.manuscriptmanager.net/aams) 等，`*.manuscriptmanager.net` | 🔶 aams 有登录、空表、草稿和过期样本。扩展续登和正式稿仅离线验证，稿号位置、各分类标签和 v4 作者页待核实（#247） |
-| IMR Press（ProPub Submit，测试中） | [Submitted Manuscripts](https://submit.imrpress.com/author/submitted-manuscripts)，同一账号覆盖 23 本刊 | 🔶 有登录、空列表、草稿和合著空表样本。正式稿与合著字段、作者端状态文字、翻页、扩展记账号及续登仅离线验证（#267） |
+| IMR Press（ProPub Submit，测试中） | [Submitted Manuscripts](https://submit.imrpress.com/author/submitted-manuscripts)，同一账号覆盖 23 本刊 | 🔶 开发版实测授权、保存账号、空列表、弹窗识别和断开清令牌。另有草稿和合著空表样本。正式稿与合著字段、作者端状态文字、翻页和共用网页令牌仅离线验证（#267） |
 | Scholastica（测试中） | [Scholastica](https://app.scholasticahq.com/) 上的期刊 | 🔶 实测连接、空列表、草稿、记账号和续登。正式稿字段据前端推断，缺单篇页和群投样本（#239） |
 | JCI / JCI Insight | The Journal of Clinical Investigation、JCI Insight，`www.the-jci.org` | 🔶 实测登录、空列表、草稿和续登。正式稿仅离线验证 |
 | Inderscience Submissions | Inderscience 期刊 | 🔶 实测登录、空列表、草稿和跳转到裸域后的续登。正式稿仅离线验证 |
@@ -113,7 +113,7 @@
 - **Taylor & Francis**　投稿门户和登录页使用不同域名，看板由浏览器渲染。
 - **HotCRP**　同一个主机可按目录部署多个会议。能用联合登录的账号未必设了本站密码。3.0 的 `api/papers` 返回 404 时，改用 `api/paper` 搜索本人稿件。两种接口在 HTTP 200 正文里返回 401 都按登录过期处理。2.x 没有可替代的接口，仍报读取失败。
 - **ManuscriptManager**　每刊独立注册和登录。入口用 `https://<code>.manuscriptmanager.net/<code>`，由网站跳到带 `paramScreen` 的登录页。直接开 `login.php` 会报链接失效。aams、jaapl 用 `sLib/v5`，jus、jgar 用 `sLib/v4`，按实际网址取版本。登录页隐藏的 `dbName`、`debug` 和 `router[0]` 要连同 context 和 routers 字段一起以 multipart 提交给同刊 `router.php/login/auth`。成功后会更换只对本刊主机有效的会话 Cookie `PHPSESSID`，再从 `role.php` 选 Author。限流后不重试。过期时页面可能跳到 HTTP 登录页，后台不跟随，XHR 则返回 401。
-- **IMR Press（ProPub Submit）**　各刊统一登录，没有会话 Cookie。Vue 路由只返回空壳。登录接口 `POST /api/grant/login` 使用前端的匿名令牌签名，登录后网页将 `data.token` 存入 localStorage 的 `manuscript-web-token-key`。请求带 `Authorization: Bearer <token>`、毫秒 `X-Timestamp`、每次新生成的 `X-Nonce` 和 `X-Sign = sha256_hex("propub" + timestamp + nonce + token)`。签名不符或重放 nonce 返回 400 S00005，401 A11015、A11017 表示需登录。保存账号时扩展独立续登，令牌只放在本机的扩展会话存储里。没保存时从已打开的本站页面读取。首次登录会跳到 `/visitor` 补资料，补齐前能否直接查列表尚未验证。
+- **IMR Press（ProPub Submit）**　各刊统一登录，没有会话 Cookie。Vue 路由只返回空壳。登录接口 `POST /api/grant/login` 使用前端的匿名令牌签名，登录后网页将 `data.token` 存入 localStorage 的 `manuscript-web-token-key`。请求带 `Authorization: Bearer <token>`、毫秒 `X-Timestamp`、每次新生成的 `X-Nonce` 和 `X-Sign = sha256_hex("propub" + timestamp + nonce + token)`。签名不符或重放 nonce 返回 400 S00005，401 A11015、A11016、A11017 表示令牌失效。同一账号只允许一个会话，重新登录会挤掉旧会话（A11016）。扩展优先用网页令牌，其次用本机扩展会话存储中的令牌，关页后仍可沿用。只有令牌不可用、已保存账号且没有打开本站页面时才后台登录。首次登录会跳到 `/visitor` 补资料，补齐前能否直接查列表尚未验证。
 
 ### 作者页和状态
 

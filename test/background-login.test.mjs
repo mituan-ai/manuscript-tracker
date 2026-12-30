@@ -657,7 +657,8 @@ test('IMR Press 空壳和过期令牌不记账号，验证分组后连接，断�
   assert.equal(stored.platforms.imrpress.status, 'ok');
   assert.equal(stored.platforms.imrpress.count, 0);
   assert.ok(!pending['capture:7']);
-  assert.equal(pending.imrpressToken.token, 'verified-token');
+  assert.equal(pending.imrpressToken.token, 'web-token');
+  assert.ok(!fetch.mock.calls.some(c => c.arguments[0].endsWith('/grant/login')));
   assert.doesNotMatch(JSON.stringify(stored), /web-token|verified-token/);
   chrome.storage.local.set.mock.restore(); // manualLogin 只在保存账号时检查连接状态，断开要写回删除账号后的库。
   assert.deepEqual(await send('session', { id: 'imrpress', connect: false }), { ok: true });
@@ -692,4 +693,66 @@ test('IMR Press 分组读取失败保留上次数量和稿件，密码被拒后�
   const calls = fetch.mock.callCount();
   await tracker.runPlatform(id);
   assert.equal(fetch.mock.callCount(), calls);
+});
+
+test('IMR Press 已连接时网页换令牌即缓存，关页后无账号也能查询，断开清缓存', async t => {
+  const session = mockLoginStorage(t);
+  const url = 'https://submit.imrpress.com/dashboard';
+  stored['state:imrpress'] = { connected: true };
+  stored.platforms = { imrpress: { status: 'ok' } };
+  chrome.scripting.executeScript = async () => [{ result: 'new-web' }];
+  const fetch = t.mock.method(globalThis, 'fetch', async u => Response.json({ code: '200',
+    data: u.endsWith('/getNum') ? { Under_Processing: '0', Accepted: '0', Rejected: '0' } : { list: [], total: 0 } }));
+  await events.updated(7, { url }, { id: 7, url, status: 'complete' });
+  assert.equal(session.imrpressToken?.token, 'new-web');
+  await tracker.runPlatform('imrpress');
+  assert.equal(stored.platforms.imrpress.status, 'ok');
+  assert.ok(fetch.mock.calls.every(c => c.arguments[1].headers.Authorization === 'Bearer new-web'));
+  await send('session', { id: 'imrpress', connect: false });
+  assert.ok(!session.imrpressToken);
+});
+
+test('IMR Press 非看板页只更新令牌，断开期间返回的分组不能重新写入', async t => {
+  const session = mockLoginStorage(t);
+  const url = 'https://submit.imrpress.com/visitor';
+  const load = () => events.updated(7, { url }, { id: 7, url, status: 'complete' });
+  let token = 'first';
+  chrome.scripting.executeScript = async () => [{ result: token }];
+  const fetch = t.mock.method(globalThis, 'fetch', async () => {
+    if (token === 'second') await send('session', { id: 'imrpress', connect: false });
+    return Response.json({ code: '200', data: { Under_Processing: '0', Accepted: '0', Rejected: '0' } });
+  });
+  await load();
+  assert.equal(fetch.mock.callCount(), 0);
+  stored['state:imrpress'] = { connected: true };
+  await load();
+  await load();
+  assert.equal(session.imrpressToken.token, 'first');
+  assert.equal(fetch.mock.callCount(), 1);
+  token = 'second';
+  await load();
+  assert.equal(fetch.mock.callCount(), 2);
+  assert.equal(stored['state:imrpress'].connected, false);
+  assert.ok(!session.imrpressToken);
+});
+
+test('IMR Press 保存账号验证期间收到授权事件，只查询一轮，重新授权仍会查询', async t => {
+  mockLoginStorage(t);
+  const permission = { origins: ['https://submit.imrpress.com/*'] };
+  const fetch = t.mock.method(globalThis, 'fetch', async u => {
+    if (u.endsWith('/grant/login')) {
+      await events.added(permission);
+      return Response.json({ code: '200', data: { token: 'synthetic' } });
+    }
+    return Response.json({ code: '200', data: u.endsWith('/getNum')
+      ? { Under_Processing: '0', Accepted: '0', Rejected: '0' } : { list: [], total: 0 } });
+  });
+  assert.ok((await send('saveCred', { id: 'imrpress', username: 'author@example.invalid', password: 'offline' })).ok);
+  await tracker.enqueue('web');
+  await tracker.enqueue('web');
+  const counts = () => fetch.mock.calls.filter(c => c.arguments[0].endsWith('/getNum')).length;
+  assert.equal(counts(), 1);
+  await events.added(permission);
+  await tracker.enqueue('web');
+  assert.equal(counts(), 2);
 });
