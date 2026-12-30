@@ -1,6 +1,6 @@
 import { sessionAdapter, queryJournals } from './session.js';
 import { mmPage } from '../lib/hosts.js';
-import { assertCredentialOrigin } from '../lib/http.js';
+import { assertCredentialOrigin, throwIfDown } from '../lib/http.js';
 import { needHuman, parseError } from '../lib/errors.js';
 import { parseDate } from '../lib/normalize.js';
 import { B } from '../lib/i18n.js';
@@ -8,6 +8,7 @@ import { B } from '../lib/i18n.js';
 const id = 'manuscriptmanager';
 const expired = () => needHuman(B('请在期刊网站登录一次 ManuscriptManager', 'Sign in to ManuscriptManager on the journal site.'));
 const invalid = () => parseError(B('未能读全 ManuscriptManager 稿件列表', 'Could not read the complete ManuscriptManager list.'));
+const invalidLogin = () => parseError(B('未能读取 ManuscriptManager 登录结果', 'Could not read the ManuscriptManager sign-in result.'));
 
 async function dashboard(ctx, url) {
   // 过期会重定向到 HTTP 登录页。manual 在浏览器里只返回状态 0，不跟随降级跳转。
@@ -33,7 +34,7 @@ async function renew(ctx, code, entry) {
   const page = mmPage(login.url);
   if (page?.code !== code || page.page !== 'login' || login.status !== 200) throw expired();
   const fields = await ctx.extract('mmLogin', login.text);
-  if (!fields) throw expired();
+  if (!fields) throw invalidLogin();
   const { dbName, debug, router, journal } = fields;
   const form = new FormData();
   for (const [key, value] of Object.entries({ email: cred.username, password: cred.password,
@@ -42,22 +43,24 @@ async function renew(ctx, code, entry) {
   const url = new URL('router.php/login/auth', login.url).href;
   assertCredentialOrigin(credId, url);
   const auth = await ctx.request(url, { form, redirect: 'manual', allowDown: true });
-  let result;
-  if (auth.status === 200 || /^\s*\{/.test(auth.text)) {
-    try {
-      result = JSON.parse(auth.text);
-    } catch {
-      throw expired();
-    }
-  }
-  if (auth.status === 429 || result?.rateLimited || result?.isAuthorized === false) {
+  async function reject() {
     await ctx.updateState(st => ({ ...st, rejected: { ...st.rejected, [code]: stamp } }));
     throw expired();
   }
-  if (auth.status !== 200 || result?.isAuthorized !== true) throw expired();
+  if (auth.status === 429) return reject();
+  throwIfDown(auth, 'ManuscriptManager');
+  let result;
+  try {
+    result = JSON.parse(auth.text);
+  } catch {
+    throw invalidLogin();
+  }
+  if (![200, 401, 403].includes(auth.status)) throw invalidLogin();
+  if (result?.rateLimited === true || result?.isAuthorized === false) return reject();
+  if (auth.status !== 200 || result?.isAuthorized !== true) throw invalidLogin();
   const role = await ctx.request(new URL('role.php', login.url).href, { redirect: 'manual' });
   const author = role.status === 200 && await ctx.extract('mmAuthor', role.text);
-  if (!author || !/^redirect\.php\?option=role&paramScreen=[^&]+$/.test(author)) throw expired();
+  if (!author || !/^redirect\.php\?option=role&paramScreen=[^&]+$/.test(author)) throw invalidLogin();
   const dash = await ctx.request(new URL(author, login.url).href);
   const final = mmPage(dash.url);
   if (final?.code !== code || final.page !== 'authordash2') throw expired();

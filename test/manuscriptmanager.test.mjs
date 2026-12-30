@@ -95,7 +95,7 @@ function renewal(t, result) {
       assert.ok(init.body instanceof FormData);
       assert.deepEqual(Object.fromEntries(init.body), { email: 'test@example.invalid', password: 'offline',
         dbName: 'db', 'context[dbName]': 'db', debug: '0', 'context[debug]': '0', 0: 'route', 'routers[0]': 'route' });
-      return Response.json(result);
+      return typeof result === 'function' ? result() : Response.json(result);
     }
     if (url === root + 'role.php') return reply('<a class="role-select" href="redirect.php?option=role&amp;paramScreen=x">Author</a>');
     assert.equal(url, root + 'redirect.php?option=role&paramScreen=x');
@@ -120,6 +120,29 @@ for (const rateLimited of [false, true]) test('ManuscriptManager ' + (rateLimite
   for (let i = 0; i < 2; i++) await assert.rejects(mm.run(ctx), { code: 'need-human' });
   assert.equal(calls.length, 4);
   assert.equal(calls.at(-1), dash);
+});
+
+for (const [status, body, error, stop] of [
+  [429, '{', { code: 'need-human' }, true],
+  [503, 'Unavailable', /HTTP 503/, false],
+  [503, '{"isAuthorized":false}', /HTTP 503/, false],
+  [424, '{"rateLimited":true}', /HTTP 424/, false],
+  [200, '{', { code: 'parse-error' }, false],
+  [200, '{"rateLimited":"false"}', { code: 'parse-error' }, false],
+  [200, '{}', { code: 'parse-error' }, false],
+  [401, '{"isAuthorized":false}', { code: 'need-human' }, true],
+]) test('ManuscriptManager 认证 HTTP ' + status + ' ' + body + ' 仅明确拒绝或限流时停用', async t => {
+  const { ctx, calls } = renewal(t, () => new Response(body, { status }));
+  for (let i = 0; i < 2; i++) await assert.rejects(mm.run(ctx), error);
+  assert.equal(calls.filter(url => url.endsWith('/login/auth')).length, stop ? 1 : 2);
+  assert.equal(ctx.getState().rejected?.aams, stop ? 'manuscriptmanager:aams@123' : undefined);
+});
+
+for (const name of ['mmLogin', 'mmAuthor']) test('ManuscriptManager ' + name + ' 结构缺失不记密码被拒', async t => {
+  const { ctx } = renewal(t, { isAuthorized: true });
+  ctx.extract = (key, html) => key === name ? null : extract(key, html);
+  await assert.rejects(mm.run(ctx), { code: 'parse-error' });
+  assert.equal(ctx.getState().rejected, undefined);
 });
 
 test('ManuscriptManager 各刊按自身版本查询，一刊过期不借另一刊账号', async () => {
