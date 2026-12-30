@@ -627,3 +627,69 @@ test('ManuscriptManager 同邮箱分刊保存，备份恢复保留版本和分�
   assert.equal(await getCredential(id + ':jus'), null);
   assert.equal((await getCredential(id + ':aams')).password, 'offline-aams');
 });
+
+test('IMR Press 空壳和过期令牌不记账号，验证分组后连接，断开清除本地令牌', async t => {
+  const base = 'https://submit.imrpress.com', url = base + '/author/submitted-manuscripts';
+  const load = () => events.updated(7, { url }, { id: 7, url, status: 'complete' });
+  t.mock.method(chrome.permissions, 'contains', async ({ origins }) => origins.length === 1 && origins[0] === base + '/*');
+  await events.startup();
+  assert.deepEqual(scripts.get('login-extra').matches, [base + '/*']);
+  const { capture, username, pending } = await manualLogin(t, 'imrpress', base + '/login');
+  assert.ok(capture.pending);
+  let token;
+  chrome.scripting.executeScript = async () => [{ result: token }];
+  const fetch = t.mock.method(globalThis, 'fetch', async (u, init) => {
+    if (init.headers.Authorization === 'Bearer expired') return Response.json({ code: 'A11015' }, { status: 401 });
+    const data = u.endsWith('/getNum') ? { Under_Processing: '0', Rejected: '0', Accepted: '0' }
+      : u.endsWith('/grant/login') ? { token: 'verified-token' } : { list: [], total: 0 };
+    return Response.json({ code: '200', data });
+  });
+  await load();
+  assert.equal(fetch.mock.callCount(), 0);
+  token = 'expired';
+  await load();
+  assert.equal(await getCredential('imrpress'), null);
+  assert.ok(!stored['state:imrpress']?.connected);
+  token = 'web-token';
+  await load();
+  await tracker.enqueue('web');
+  assert.equal((await getCredential('imrpress')).username, username);
+  assert.equal(stored.platforms.imrpress.status, 'ok');
+  assert.equal(stored.platforms.imrpress.count, 0);
+  assert.ok(!pending['capture:7']);
+  assert.equal(pending.imrpressToken.token, 'verified-token');
+  assert.doesNotMatch(JSON.stringify(stored), /web-token|verified-token/);
+  chrome.storage.local.set.mock.restore(); // manualLogin 只在保存账号时检查连接状态，断开要写回删除账号后的库。
+  assert.deepEqual(await send('session', { id: 'imrpress', connect: false }), { ok: true });
+  assert.ok(!pending.imrpressToken);
+  await load();
+  assert.equal(await getCredential('imrpress'), null);
+  assert.equal(stored['state:imrpress'].connected, false);
+});
+
+test('IMR Press 分组读取失败保留上次数量和稿件，密码被拒后停止重试', async t => {
+  mockLoginStorage(t);
+  chrome.notifications.create = () => {};
+  const id = 'imrpress', key = id + ':XYZ1';
+  stored['state:imrpress'] = { connected: true };
+  stored.platforms = { imrpress: { status: 'ok', count: 2 } };
+  stored.items = { [key]: { key, platform: id, status: 'Submitted' } };
+  await setCredential(id, 'author@example.invalid', 'offline');
+  const fetch = t.mock.method(globalThis, 'fetch', async url => {
+    const data = url.endsWith('/grant/login') ? { token: 't' }
+      : url.endsWith('/getNum') ? { Under_Processing: '1', Rejected: '0', Accepted: '1' }
+      : { list: [{ manuscriptNo: 'XYZ1', articleTitle: 'Title', status: 'Peer Review' }], total: 1 };
+    return Response.json({ code: '200', data });
+  });
+  await tracker.runPlatform(id);
+  assert.equal(stored.platforms.imrpress.status, 'parse-error');
+  assert.equal(stored.platforms.imrpress.count, 2);
+  assert.equal(stored.items[key].status, 'Submitted');
+  await setCredential(id, 'author@example.invalid', 'updated');
+  fetch.mock.mockImplementation(async () => Response.json({ code: 'synthetic', msg: 'Incorrect password' }, { status: 400 }));
+  await tracker.runPlatform(id);
+  assert.equal(stored.platforms.imrpress.status, 'auth-rejected');
+  const calls = fetch.mock.callCount();
+  await tracker.runPlatform(id);
+  assert.equal(fetch.mock.callCount(), calls);
+});

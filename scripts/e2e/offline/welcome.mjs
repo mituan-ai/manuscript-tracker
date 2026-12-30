@@ -64,13 +64,16 @@ export async function welcome({ sw, p, open, send, root, extension, projectLink,
   // 添加平台直接分三组显示，没有「更多」展开；「其他出版社」「其他投稿网站」不作为格子出现
   assert.deepEqual(await p.locator('#publishers .fam').evaluateAll((rows) => rows.map((r) => r.dataset.family)), [...publishers,
     'sage', 'oxford', 'cambridge', 'plos', 'cell-press', 'iop', 'optica', 'spie', 'oae', 'wolters-kluwer', 'the-bmj', 'siam', 'agu', 'ams', 'asm',
-    'gsa', 'nestor', 'peerj', 'jci', 'ijs', 'ame', 'dove', 'inderscience', 'ieice', 'editorialsystem', 'scholastica', 'manuscriptmanager']);
+    'gsa', 'nestor', 'peerj', 'jci', 'ijs', 'ame', 'dove', 'inderscience', 'ieice', 'editorialsystem', 'scholastica', 'manuscriptmanager', 'imrpress']);
   assert.deepEqual(await p.locator('#conferences .platform-row:visible').allInnerTexts(),
     ['OpenReview', 'ICRA · IROS · CDC · ACC', 'IEEE EDS · IEEE IES', 'EasyChair', 'IFAC PaperPlaza', 'CCC · CCDC', 'cmsworkshops', 'EDAS']);
   assert.equal(await toggle('cmsworkshops').getAttribute('title'), conferenceLabel === '会议' ? 'cmsworkshops · 测试中' : 'cmsworkshops · in testing');
   assert.equal(await toggle('edas').getAttribute('title'), conferenceLabel === '会议' ? 'EDAS · 测试中' : 'EDAS · in testing');
   assert.equal(await p.locator('#details-edas input[type=password]').count(), 0);
   assert.equal(await toggle('scholastica').getAttribute('title'), conferenceLabel === '会议' ? 'Scholastica · 测试中' : 'Scholastica · in testing');
+  assert.equal(await toggle('imrpress').getAttribute('title'), conferenceLabel === '会议' ? 'IMR Press · 测试中' : 'IMR Press · in testing');
+  assert.equal(await p.locator('#details-imrpress input[type=password]').count(), 1);
+  assert.equal(await p.locator('#details-imrpress select[name=site]').count(), 0);
   assert.equal(await toggle('manuscriptmanager').getAttribute('title'), conferenceLabel === '会议' ? 'ManuscriptManager · 测试中' : 'ManuscriptManager · in testing');
   assert.equal(await p.locator('#details-manuscriptmanager select[name=site]').count(), 1);
   assert.deepEqual(await p.locator('#chinese .fam').evaluateAll((rows) => rows.map((r) => r.dataset.family)), ['scicloud', 'cnki', 'journalx', 'yiigle', 'qinyun']);

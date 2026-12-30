@@ -274,6 +274,7 @@ class Feedback(unittest.TestCase):
 
     def test_elsevier_cn_and_manuscript_manager(self):
         for site, host, name, source in [
+                ('imrpress', 'submit.imrpress.com', 'IMR Press', 'adapters/imrpress.js'),
                 ('elsevierCN', 'webapps.elsevier.cn', 'Elsevier 中国稿件查询', 'adapters/elsevier-cn.js'),
                 ('manuscriptmanager', 'demo-j.manuscriptmanager.net', 'ManuscriptManager', 'adapters/manuscriptmanager.js')]:
             for context in [dict(here=host), dict(platform=site)]:
@@ -285,7 +286,7 @@ class Feedback(unittest.TestCase):
                     self.assertIn(source, issue('x', r)['body'])
         for host in ['sub.webapps.elsevier.cn', 'webapps.elsevier.cn.example.org', 'manuscriptmanager.net',
                      'www.manuscriptmanager.net', 'x.y.manuscriptmanager.net', '-bad.manuscriptmanager.net',
-                     'demo.manuscriptmanager.net.example.org']:
+                     'demo.manuscriptmanager.net.example.org', 'submit.imrpress.com.example.org', 'imrpress.com']:
             self.assertEqual(classify(dict(here=host, platforms={}))['site'], 'web', host)
 
     def test_page_before_guess(self):
