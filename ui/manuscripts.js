@@ -33,18 +33,13 @@ function renderAlerts(list) {
   const warning = (title, detail, family) =>
     `<div class="banner warn"><span class="ico">i</span><div class="grow"><b>${esc(title)}</b><div class="small">${esc(detail)}</div></div><button class="sm ghost" data-goto="#accounts/${esc(family)}">${L('查看', 'View')}</button></div>`;
   const action = list.filter((p) => p.level === 'action');
-  const warn = list.filter((p) => p.level === 'warn' && !p.own);
   let html = action.map((p) => problemHtml(p, state.adapters, 'goto')).join('');
-  // 其他投稿网站、AIP 期刊的登录过期：不会自己恢复，单独说明怎么办
-  html += list
-    .filter((p) => p.own && p.level === 'warn')
-    .map((p) => warning(p.title, p.detail, p.family))
-    .join('');
-  // 被拦截、读不出列表的：写出怎么办；其余（网络、服务器出错）会自己恢复
-  const told = warn.find((w) => (w.status === 'blocked' || w.status === 'parse-error') && w.detail);
-  if (warn.length)
-    html += warning(warn.map((w) => w.title).join(L('；', '; ')),
-      told ? told.detail : L('稍后自动重试。', 'Will retry automatically.'), warn[0].family);
+  // 各平台的具体原因和操作入口放在一起，网络或服务故障仍提示自动重试。
+  for (const p of list) {
+    if (p.level !== 'warn') continue;
+    const specific = p.own || p.named || ['blocked', 'parse-error', 'partial'].includes(p.status);
+    html += warning(p.title, specific && p.detail ? p.detail : L('稍后自动重试。', 'Will retry automatically.'), p.family);
+  }
   if (state.vaultError) html += `<div class="banner"><div class="grow">${L('账号读取失败，请重新加载或从备份恢复。', 'Couldn’t read saved accounts. Reload or restore a backup.')}</div><button data-goto="#settings">${L('设置', 'Settings')}</button></div>`;
   setHtml($('#alerts'), html);
 }
@@ -66,6 +61,8 @@ function renderFilters(items) {
   for (const b of $$('#endedFilters button')) b.setAttribute('aria-pressed', b.dataset.ended === endedFilter);
 }
 
+const isDecision = stage => ['accepted', 'rejected', 'revision'].includes(stage);
+
 function timelineHtml(it) {
   const ev = [];
   if (it.submittedAt) ev.push({ at: it.submittedAt, text: esc(L('投稿', 'Submitted')), stage: 'submitted' });
@@ -79,9 +76,16 @@ function timelineHtml(it) {
       ? `${esc(cleanStatus(h.status))}<span class="from">${L('（开始追踪）', ' (tracking started)')}</span>`
       : reviewOnly ? esc(reviewChange(h.reviewFrom, h.review))
       : h.from ? `${esc(cleanStatus(h.from))} → ${esc(cleanStatus(h.status))}` : esc(cleanStatus(h.status));
-    ev.push({ at: h.siteAt ?? h.at, text, stage });
+    ev.push({ at: h.siteAt ?? h.at, text, stage, decision: !reviewOnly && isDecision(stage) });
   }
-  if (it.decidedAt && !ev.some((e) => fmtDate(e.at) === fmtDate(it.decidedAt))) ev.push({ at: it.decidedAt, text: esc(L(`作出决定：${cleanStatus(it.status)}`, `Decision: ${cleanStatus(it.status)}`)), stage: it.stage });
+  if (it.decidedAt && !ev.some(e => e.decision && fmtDate(e.at) === fmtDate(it.decidedAt))) {
+    // 手动结束、重投等展示阶段不能替代网站给出的决定。
+    const stage = stageOf(it.status, undefined, stageSource(it));
+    const text = isDecision(stage)
+      ? L(`作出决定：${cleanStatus(it.status)}`, `Decision: ${cleanStatus(it.status)}`)
+      : L('决定日期', 'Decision date');
+    ev.push({ at: it.decidedAt, text: esc(text), stage: isDecision(stage) ? stage : 'unknown' });
+  }
   if (it.publishedAt) ev.push({ at: it.publishedAt, text: esc(L('出版', 'Published')), stage: 'accepted' });
   ev.sort((a, b) => b.at - a.at);
   return `<ol class="timeline">${ev
@@ -222,7 +226,8 @@ function bindEndActions(root, render) {
     const controls = group.querySelectorAll('button');
     for (const b of controls) b.disabled = true;
     try {
-      await send('ui:manualEnd', { key, status, stage: choice === 'undo' ? null : choice, at: at && Number(at) });
+      const result = await send('ui:manualEnd', { key, status, stage: choice === 'undo' ? null : choice, at: at && Number(at) }).catch(() => null);
+      if (!result?.ok) toast(L('未能更新，请核对最新状态', 'Couldn’t update. Check the latest status.'));
       await render();
     } finally {
       for (const b of controls) b.disabled = false;

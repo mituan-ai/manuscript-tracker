@@ -125,6 +125,22 @@ test('SciCloud 英文列表按表头读取一篇正式稿，排除操作链接�
   assert.equal(items[0].submittedAt, new Date(2026, 0, 2, 12, 30).getTime());
 });
 
+const withStatus = html => englishList.replace(/<div><p>ED:.*?<\/div>/, '<div>' + html + '</div>');
+for (const [name, html, status] of [
+  ['只有 ED 行', '<p>ED: Test Editor</p>', 'Submitted Manuscripts'],
+  ['节点空白', '<p>ED: Test Editor</p><p><i class="icon-circle"></i> </p>', 'Submitted Manuscripts'],
+  ['人员行在末尾', '<p><i class="icon-circle"></i>Under Review</p><p>编辑：示例</p><p>AE: Test Editor</p>', 'Under Review'],
+  ['同段的图标分隔流程', 'ED: Test Editor<i class="icon-circle"></i>\n  Under Review<br>ED：Example', 'Under Review'],
+]) test('SciCloud 状态格' + name + '时不取编辑姓名', async t => {
+  const { items } = await run(context(t, [englishMenu, withStatus(html)]));
+  assert.equal(items[0].status, status);
+});
+
+test('SciCloud 只有人员行且文件夹不能确定阶段时报未读全', async t => {
+  const folders = menu(folder('coAuthored', '我参与合著的稿件'));
+  await assert.rejects(run(context(t, [folders, withStatus('<p>编辑：示例</p>')])), { code: 'parse-error' });
+});
+
 test('SciCloud 英文状态忽略末尾角色，按完整状态归类，保留中文文件夹优先级', () => {
   for (const [status, expected] of Object.entries({
     'Submitted Manuscripts': 'submitted', Submitted: 'submitted',

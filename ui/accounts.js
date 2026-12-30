@@ -161,7 +161,7 @@ function issueText(p) {
   if (p.tabId) return L('等待验证', 'Verify sign-in');
   if (p.fix === 'password') return L('密码被拒绝', 'Password rejected');
   if (p.status === 'link-expired') return L('链接过期', 'Link expired');
-  if (p.own) return L('登录过期', 'Sign-in expired');
+  if (p.status === 'expired') return L('登录过期', 'Sign-in expired');
   if (p.fix === 'open') return L('需要登录', 'Sign in needed');
   if (p.fix === 'account') return L('需要设置', 'Setup needed');
   if (p.status === 'blocked') return L('访问受限', 'Access blocked');
@@ -414,7 +414,7 @@ function renderSession(blk, id, family) {
   const rejectedHint = id === 'manuscriptmanager' ? L('请在期刊网站重新登录', 'Sign in again on the journal site.')
     : L('密码被拒绝，请在期刊网站重新登录', 'Password rejected. Sign in again on the journal site.');
   const ownLine = own.length
-    ? `${L('各期刊的账号：', 'Per-journal accounts: ')}${own.map(([k, x]) => `<code>${esc(k.slice(id.length + 1))}</code> ${esc(x.username)}${rejectedSites.includes(k.slice(id.length + 1)) ? ` ${badText(rejectedHint)}` : ''} <button class="link danger" type="button" data-delete="${esc(k)}">${L('删除', 'Delete')}</button>`).join('；')}`
+    ? `${L('各期刊的账号：', 'Per-journal accounts: ')}${own.map(([k, x]) => `<code>${esc(k.slice(id.length + 1))}</code> ${esc(x.username)}${rejectedSites.includes(k.slice(id.length + 1)) ? ` ${badText(rejectedHint)}` : ''} <button class="link danger" type="button" data-delete="${esc(k)}">${L('删除', 'Delete')}</button>`).join(L('；', '; '))}`
     : '';
   const loginHost = loginBlocked && id !== 'aip' && new URL(loginPermission).host;
   const blockedLine = loginBlocked ? badText(id === 'aip'
@@ -533,7 +533,7 @@ function webHtml(w) {
   const n = w.count ?? 0;
   const count = w.status === 'expired' || (hotcrp && w.status !== 'ok') || ((journalX || qinyun) && w.count == null) ? '' : ' · ' + L(`${n} 篇`, `${n} manuscript${n === 1 ? '' : 's'}`);
   const row = `<div class="web" data-site="${esc(w.site)}" data-pattern="${esc(originPattern(w.url))}">
-    <div class="grow"><b>${esc(w.journal)}</b><div class="small muted">${esc(w.host)}${account ? ' · <b>' + esc(account.username) + '</b>' : ''}${count}${when ? ` · ${when}` : ''}</div></div>
+    <div class="grow"><b>${esc(w.journal)}</b><div class="small muted">${esc(w.url.startsWith('http://') ? 'http://' + w.host : w.host)}${account ? ' · <b>' + esc(account.username) + '</b>' : ''}${count}${when ? ` · ${when}` : ''}</div></div>
     ${w.granted ? '' : `<button class="sm" type="button" data-grant>${L('允许后台更新', 'Allow background updates')}</button>`}
     ${(code || journalX || hotcrp) && !multiple ? `<button class="sm ghost" type="button" data-edit>${account ? L('更新密码', 'Update password') : L('填写账号', 'Add account')}</button>` : ''}
     ${account ? `<button class="sm ghost danger" type="button" data-delete="${id}">${code ? L('移除账号', 'Remove account') : L('删除账号', 'Delete account')}</button>` : ''}
@@ -601,8 +601,8 @@ async function onSubmit(e, render) {
   const res = await send('ui:saveCred', { id, emSite, username: String(fd.get('username')), password: String(fd.get('password')) });
   if (!res?.ok) return toast(res?.error || L('保存失败', 'Save failed'));
   closeForm(form);
-  // Wiley、MDPI、AIP、Springer Nature、ORCID 的密码要到登录过期时才用得上，现在验证不了
-  toast(SESSION_CRED[id] || hotcrpAccount(id) || journalXAccount(id) || id === 'orcid' ? L('已保存', 'Saved') : L('已保存，正在验证…', 'Saved. Verifying…'));
+  // 按刊保存会在 id 后加站点。沿用会话时不会验证新密码，按原表单判断提示。
+  toast(SESSION_CRED[form.dataset.id] || hotcrpAccount(id) || journalXAccount(id) || id === 'orcid' ? L('已保存', 'Saved') : L('已保存，正在验证…', 'Saved. Verifying…'));
   if (id === 'orcid' || emSite || hotcrpAccount(id) || journalXAccount(id)) return render();
 }
 

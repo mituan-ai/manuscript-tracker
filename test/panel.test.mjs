@@ -1,0 +1,179 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { parseHTML } from 'linkedom';
+import { B, setLang } from '../lib/i18n.js';
+import { loadState, state } from '../ui/panel.js';
+import { initAccounts, renderAccounts } from '../ui/accounts.js';
+
+const { document, HTMLElement } = parseHTML(readFileSync(new URL('../ui/options.html', import.meta.url), 'utf8'));
+globalThis.document = document;
+const $ = selector => document.querySelector(selector);
+// linkedom 不提供表单控件集合和焦点状态。用面板原有表单，模拟未聚焦的页面。
+Object.defineProperty(HTMLElement.prototype, 'elements', {
+  get() { return Object.fromEntries([...this.querySelectorAll('[name]')].map(el => [el.name, el])); },
+});
+const matches = HTMLElement.prototype.matches;
+HTMLElement.prototype.matches = function (selector) {
+  return selector === ':focus-within' ? false : matches.call(this, selector);
+};
+HTMLElement.prototype.moveBefore = HTMLElement.prototype.insertBefore;
+globalThis.location = new URL('chrome-extension://test/ui/options.html');
+globalThis.IntersectionObserver = class { disconnect() {} };
+globalThis.chrome = { runtime: { getManifest: () => ({}), sendMessage: async () => ({
+  items: {}, adapters: [], platforms: {}, running: [], web: [], discovered: { scholaroneSites: [] },
+  creds: { creds: {} }, sessions: {}, granted: {}, settings: { ratePrompted: true },
+}) } };
+const { initManuscripts, renderManuscripts, showAll } = await import('../ui/manuscripts.js');
+initAccounts(() => {});
+let refreshes = 0;
+initManuscripts(() => { refreshes++; renderManuscripts(); });
+test.afterEach(() => {
+  clearTimeout($('#toast')?._h);
+  $('#toast')?.remove();
+});
+test.beforeEach(async () => {
+  setLang('zh');
+  await loadState();
+});
+
+test('账号页同域 HTTP 站显示协议，HTTPS 仍只显示主机名', () => {
+  const host = 'journals.example';
+  state.web = ['http:', 'https:'].map(protocol => ({
+    host, journal: 'Example', url: protocol + '//' + host + '/journalx_demo/author/Author.action',
+    site: (protocol === 'http:' ? 'http://' : '') + host + '/journalx_demo', granted: true,
+  }));
+  renderAccounts();
+  assert.deepEqual([...document.querySelectorAll('.web .small')].map(el => el.textContent), ['http://' + host, host]);
+});
+
+function china(granted) {
+  state.adapters = [{ id: 'elsevierCN' }];
+  state.items.cn = { platform: 'elsevierCN', status: 'Under Review', venue: 'Demo', title: 'Example' };
+  state.granted.elsevierCN = granted;
+  state.platforms.elsevierCN = { status: 'parse-error', lastRunAt: 1 };
+  renderAccounts();
+  renderManuscripts();
+}
+
+test('Elsevier 中国读取失败时账号卡和稿件横幅都显示读取问题', () => {
+  for (const lang of ['zh', 'en']) {
+    setLang(lang);
+    china(true);
+    assert.equal($('#reason-elsevier').textContent, lang === 'zh' ? '读取失败' : 'Read failed');
+    assert.equal($('#alerts button').dataset.goto, '#accounts/elsevier');
+    assert.match($('#alerts').textContent, /未能读取 Elsevier 中国|Could not read the Elsevier China/);
+  }
+});
+
+test('Elsevier 中国撤权后清除界面旧警告，仍能查看稿件', () => {
+  china(false);
+  assert.equal($('#reason-elsevier').textContent, '');
+  assert.equal($('#alerts').textContent, '');
+  assert.match($('#journals').textContent, /Example/);
+});
+
+test('Wiley 缺稿篇数与 Optica 解析失败各自显示原因和跳转，网络故障保留重试提示', () => {
+  state.items.a = { platform: 'wiley', status: 'Under Review', venue: 'Demo' };
+  state.adapters = [{ id: 'wiley' }, { id: 'optica' }, { id: 'mdpi' }];
+  state.platforms = {
+    wiley: { status: 'partial', message: B('网站上没找到 2 篇进行中的稿件，已保留上次状态', '2 active submissions were not found on the website. Previous status retained.') },
+    optica: { status: 'parse-error' }, mdpi: { status: 'error', message: 'Network error' },
+  };
+  for (const lang of ['zh', 'en']) {
+    setLang(lang);
+    renderManuscripts();
+    const banner = id => $('#alerts button[data-goto="#accounts/' + id + '"]')?.closest('.banner').textContent;
+    assert.match(banner('wiley'), /2 篇进行中|2 active submissions/);
+    assert.match(banner('optica'), /没能读出稿件列表|Couldn't read the manuscript list/);
+    assert.match(banner('mdpi'), /稍后自动重试|Will retry automatically/);
+    assert.equal(document.querySelectorAll('#alerts .banner').length, 3);
+  }
+});
+
+function expand(key, item) {
+  state.items[key] = { platform: 'web', venue: 'Demo', status: 'Under Review', ...item };
+  showAll();
+  renderManuscripts();
+  $('.ms[data-key="' + key + '"]').click();
+}
+
+for (const choice of ['accepted', 'undo']) test('手动结束 ' + choice + ' 失败提示并刷新，允许重试', async t => {
+  const undo = choice === 'undo';
+  if (undo) setLang('en');
+  expand(choice, undo ? { manualEnd: { stage: 'accepted', status: 'Under Review', at: 123 } } : {});
+  const before = refreshes;
+  const messages = [];
+  t.mock.method(chrome.runtime, 'sendMessage', async msg => {
+    messages.push(msg);
+    if (undo) throw new Error('Disconnected');
+    return { ok: false };
+  });
+  const button = $('[data-end="' + choice + '"]');
+  button.click();
+  await new Promise(setImmediate);
+  assert.equal($('#toast')?.textContent, undo ? 'Couldn’t update. Check the latest status.' : '未能更新，请核对最新状态');
+  assert.equal(refreshes, before + 1);
+  assert.equal(button.disabled, false);
+  assert.deepEqual(messages, [{ type: 'ui:manualEnd', key: choice, status: 'Under Review', stage: undo ? null : choice, at: undo ? 123 : undefined }]);
+});
+
+const first = new Date(2026, 0, 1).getTime();
+const second = new Date(2026, 0, 2).getTime();
+test('同日投稿和决定都保留，次日首次追踪另列', () => {
+  expand('accepted-date', { status: 'Accepted', submittedAt: first, decidedAt: first,
+    history: [{ initial: true, status: 'Accepted', at: second }] });
+  const timeline = $('.timeline').textContent;
+  assert.match(timeline, /01-Jan-2026投稿/);
+  assert.match(timeline, /01-Jan-2026作出决定：Accepted/);
+  assert.match(timeline, /02-Jan-2026Accepted（开始追踪）/);
+});
+
+test('已有决定日期但当前仍在审稿，只列日期，手动结束不充当网站决定', () => {
+  setLang('en');
+  expand('review-date', { decidedAt: first, manualEnd: { stage: 'accepted', status: 'Under Review', at: second } });
+  assert.equal($('.timeline').textContent, '01-Jan-2026Decision date');
+});
+
+test('时间线已有当日修改决定时不重复，审稿进度不能代替决定', () => {
+  expand('revision-date', { decidedAt: first, history: [{ status: 'Major Revision', siteAt: first, at: second }] });
+  assert.equal($('.timeline').textContent, '01-Jan-2026Major Revision');
+  delete state.items['revision-date'];
+  expand('progress-date', { decidedAt: first, status: 'Reject',
+    history: [{ status: 'Under Review', from: 'Under Review', review: '2/1/0', at: first }] });
+  assert.match($('.timeline').textContent, /作出决定：Reject/);
+});
+
+for (const [id, site, lang] of [['manuscriptmanager', 'demo', 'zh'], ['aip', 'apl.peerx-press.org', 'en']]) {
+  test(id + ' 保存按刊账号只提示已保存，仍提交完整账号键', async t => {
+    setLang(lang);
+    state.sessions[id] = { sites: [[site, 'Demo']], checks: { [site]: { status: 'ok', journal: 'Demo' } } };
+    state.granted[id] = true;
+    renderAccounts();
+    const form = $('.fam[data-family="' + id + '"] form[data-id="' + id + '"]');
+    form.querySelector('option[value="' + site + '"]').selected = true;
+    form.elements.username.value = 'demo';
+    form.elements.password.value = 'offline';
+    form.reset = () => {};
+    // Node 的 FormData 不接受 DOM 表单，读取 linkedom 表单当前的值。
+    t.mock.method(globalThis, 'FormData', function (form) {
+      return new Map(Object.entries(form.elements).map(([name, el]) => [name, el.value]));
+    });
+    chrome.permissions = { contains: async () => true };
+    const saved = t.mock.method(chrome.runtime, 'sendMessage', async () => ({ ok: true }));
+    form.dispatchEvent(new document.defaultView.Event('submit', { bubbles: true }));
+    await new Promise(setImmediate);
+    assert.equal(saved.mock.calls[0].arguments[0].id, id + ':' + site);
+    assert.equal($('#toast').textContent, lang === 'zh' ? '已保存' : 'Saved');
+  });
+}
+
+test('按刊账号分隔符跟随面板语言', () => {
+  state.creds.creds = { 'manuscriptmanager:demo': { username: 'A' }, 'manuscriptmanager:other': { username: 'B' } };
+  for (const lang of ['zh', 'en']) {
+    setLang(lang);
+    renderAccounts();
+    const text = $('[data-session=manuscriptmanager] [data-who]').textContent;
+    assert.match(text, lang === 'zh' ? /删除；other/ : /Delete; other/);
+  }
+});
