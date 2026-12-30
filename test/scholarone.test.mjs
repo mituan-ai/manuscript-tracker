@@ -246,7 +246,7 @@ test('ScholarOne 后台审稿页超过十分钟，同服各刊不续登，关闭
   assert.deepEqual(ctx.forms.map(form => form?.get('NEXT_PAGE') || 'GET'), ['GET', 'HOME']);
 });
 
-test('ScholarOne 同服作者页打开时推迟令牌查询和续登，其他服务器仍可查', async () => {
+test('ScholarOne 同服页面无法识别时推迟令牌查询和续登，其他服务器仍可查', async () => {
   chrome.tabs.query = async ({ url }) => url === s1Pattern('a') ? [{ id: 1, active: true, url: s1Url('a') }] : [];
   const token = { pairs: [], roleId: 'r' };
   const ctx = siteContext({ manual: ['a', 'b', 'mc03/c'], tokens: { a: token, 'mc03/c': token } });

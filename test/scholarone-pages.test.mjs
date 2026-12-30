@@ -1,0 +1,148 @@
+// 同一网址可切换不同角色。用实际页面脚本回答后台探测，网络及浏览器接口只用内存桩。
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
+import { parseHTML } from 'linkedom';
+import { events, mockLoginStorage, send, stored } from './helpers/background.mjs';
+import { s1Url } from '../lib/hosts.js';
+import { s1Page } from '../lib/extract.js';
+import { setLang } from '../lib/i18n.js';
+import { deferredHtml } from '../ui/common.js';
+
+const script = readFileSync(new URL('../content/login.js', import.meta.url), 'utf8');
+const url = s1Url('ttrb');
+const link = `<a href="javascript:go('AUTHOR_VIEW_MANUSCRIPTS','XIK_CUR_ROLE_ID','role')">Author</a>`;
+const author = `<form><input name="XIK_CUR_USER_ID" value="demo">${link}
+  <table id="authorDashboardQueue"><tr><td data-label="id">NEW-1</td></tr></table></form>`;
+const reviewer = link + '<input name="CURRENT_PAGE" value="REVIEWER_VIEW_MANUSCRIPTS"><table id="reviewerDashboardQueue"></table>';
+const login = '<input name="USERID"><input type="password">';
+const queue = `<a href="javascript:setDataAndNextPage('MS_LIST_TO_DISPLAY',1,'AUTHOR_VIEW_MANUSCRIPTS')">Submitted</a>`;
+const reviewLink = `<a href="javascript:go('REVIEWER_VIEW_MANUSCRIPTS','XIK_CUR_ROLE_ID','reviewer')">Review</a>`;
+
+function pages(t, ...html) {
+  t.mock.method(console, 'log', () => {});
+  const tabs = html.map((body, id) => {
+    const { document } = parseHTML('<html><body>' + body + '</body></html>');
+    for (const el of document.querySelectorAll('input')) el.getClientRects = () => [{}];
+    document.forms = [...document.querySelectorAll('form')];
+    for (const form of document.forms) form.elements = form.querySelectorAll('input');
+    const tab = { id: id + 1, url, status: 'complete', document };
+    const runtime = {
+      id: 'test', onMessage: { addListener(fn) { tab.listener = fn; } },
+      async sendMessage(msg) {
+        if (msg.type === 'tracker:hello') return { role: 'normal' };
+        if (msg.type === 'tracker:s1tokens') tab.tokens = msg;
+      },
+    };
+    const window = {};
+    window.top = window;
+    runInNewContext(script, { chrome: { runtime }, window, document, location: new URL(url), URL });
+    return tab;
+  });
+  chrome.tabs.query = async q => q.url === 'https://*.manuscriptcentral.com/*' || url.startsWith(q.url.slice(0, -1)) ? tabs : [];
+  chrome.tabs.sendMessage = async (id, msg, options) => {
+    assert.equal(options.frameId, 0);
+    let reply;
+    tabs.find(tab => tab.id === id).listener(msg, { id: 'test' }, value => { reply = value; });
+    return reply;
+  };
+  chrome.runtime.sendMessage = async m => m.name === 's1Page' && { ok: true, data: s1Page(parseHTML(m.html).document, url) };
+  stored['state:scholarone'] = { tokens: { ttrb: { pairs: [], roleId: 'role' } } };
+  const calls = [];
+  const f = { tabs, calls, respond: () => author };
+  t.mock.method(globalThis, 'fetch', async (target, { body }) => {
+    calls.push([target, body?.get('NEXT_PAGE'), body?.get('MS_LIST_TO_DISPLAY')]);
+    return new Response('<html><body>' + f.respond(body) + '</body></html>');
+  });
+  const delay = globalThis.setTimeout;
+  t.mock.method(globalThis, 'setTimeout', (fn, ms, ...args) => delay(fn, ms === 600 ? 0 : ms, ...args));
+  return f;
+}
+
+test('ScholarOne 打开作者中心后发现新刊，保存账号即读到首篇稿件', async t => {
+  mockLoginStorage(t);
+  const { tabs, calls } = pages(t, author);
+  delete stored['state:scholarone'];
+  await new Promise(setImmediate);
+  const [{ tokens }] = tabs;
+  assert.equal(tokens.roleId, 'role');
+  const result = await new Promise(resolve => events.message(tokens, { tab: { id: 1 }, url }, resolve));
+  assert.ok(result.ok);
+  assert.ok((await send('saveCred', { id: 'scholarone:ttrb', username: 'demo', password: 'offline' })).ok);
+  await tracker.enqueue('web');
+  assert.equal(stored.platforms.scholarone.status, 'ok');
+  assert.ok(stored.items['scholarone:ttrb:NEW-1']);
+  assert.deepEqual(calls, [[url, 'AUTHOR_VIEW_MANUSCRIPTS', null]]);
+});
+
+test('ScholarOne 同服只有作者中心时读取作者看板和队列，审稿推迟且保留缓存', async t => {
+  const f = pages(t, author, author);
+  stored.settings = { reviews: true };
+  stored.reviews = { ttrb: { tasks: [{ id: 'OLD' }] } };
+  f.respond = form => reviewLink + (form.has('MS_LIST_TO_DISPLAY') ? author.replace('NEW-1', 'NEW-2') : author + queue);
+  await tracker.runPlatform('scholarone');
+  assert.deepEqual(f.calls, [[url, 'AUTHOR_VIEW_MANUSCRIPTS', null], [url, 'AUTHOR_VIEW_MANUSCRIPTS', '1']]);
+  assert.deepEqual(Object.keys(stored.items), ['scholarone:ttrb:NEW-1', 'scholarone:ttrb:NEW-2']);
+  assert.deepEqual(stored.reviews.ttrb.tasks, [{ id: 'OLD' }]);
+  const p = stored.platforms.scholarone;
+  assert.equal(p.status, 'ok');
+  assert.deepEqual(p.deferred, [{ site: 'ttrb', scope: 'reviews' }]);
+  assert.ok(p.retryAt > Date.now());
+  setLang('zh');
+  assert.match(deferredHtml(stored), /关闭 mc 上的 ScholarOne 页面后会自动重查审稿任务/);
+  setLang('en');
+  assert.match(deferredHtml(stored), /Close the ScholarOne tabs on mc to resume review checks/);
+  await tracker.enqueue('scholarone', { scheduled: true, retryOnly: true });
+  assert.equal(f.calls.length, 2, '页面未关时不为补查审稿而重复读取作者看板');
+});
+
+for (const [name, ...html] of [
+  ['审稿页', reviewer], ['作者页和审稿页', author, reviewer], ['登录页', login],
+  ['投稿或修改稿流程页', link + '<input name="CURRENT_PAGE" value="SUBMIT_MANUSCRIPT">'],
+  ['只有作者入口的未知页面', link], ['作者表和审稿标记并存', author + reviewer],
+  ['作者表与当前角色不符', author + '<input name="XIK_CUR_ROLE_ID" value="reviewer">'],
+]) test('ScholarOne 同服存在' + name + '时整服推迟', async t => {
+  const { calls } = pages(t, ...html);
+  stored['state:scholarone'].tokens.other = { pairs: [], roleId: 'other' };
+  await tracker.runPlatform('scholarone');
+  assert.deepEqual(calls, []);
+  assert.equal(stored.platforms.scholarone.status, 'skipped');
+  assert.deepEqual(stored.platforms.scholarone.deferred, [{ site: 'ttrb', scope: 'check' }, { site: 'other', scope: 'check' }]);
+});
+
+test('ScholarOne 作者页未关时令牌失效也不续登', async t => {
+  const f = pages(t, author);
+  f.respond = () => login;
+  await tracker.runPlatform('scholarone');
+  assert.deepEqual(f.calls, [[url, 'AUTHOR_VIEW_MANUSCRIPTS', null]]);
+  assert.equal(stored.platforms.scholarone.status, 'skipped');
+});
+
+test('ScholarOne 同一页从作者切到审稿后不再读下一队列', async t => {
+  const f = pages(t, author);
+  f.respond = () => {
+    f.tabs[0].document.body.innerHTML = reviewer;
+    return author + queue;
+  };
+  await tracker.runPlatform('scholarone');
+  assert.deepEqual(f.calls, [[url, 'AUTHOR_VIEW_MANUSCRIPTS', null]]);
+  assert.equal(stored.platforms.scholarone.status, 'skipped');
+});
+
+test('ScholarOne 空作者中心有明确的作者角色标记时照常读取', async t => {
+  const { calls } = pages(t, link + '<input name="CURRENT_PAGE" value="AUTHOR_VIEW_MANUSCRIPTS">');
+  await tracker.runPlatform('scholarone');
+  assert.deepEqual(calls, [[url, 'AUTHOR_VIEW_MANUSCRIPTS', null]]);
+});
+
+test('ScholarOne 作者页正在跳转或无法确认当前角色时推迟', async t => {
+  const { tabs, calls } = pages(t, author);
+  tabs[0].pendingUrl = url;
+  await tracker.runPlatform('scholarone');
+  delete tabs[0].pendingUrl;
+  chrome.tabs.sendMessage = async () => { throw new Error('No receiver'); };
+  await tracker.runPlatform('scholarone');
+  assert.deepEqual(calls, []);
+  assert.equal(stored.platforms.scholarone.status, 'skipped');
+});

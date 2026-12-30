@@ -280,6 +280,23 @@ test('ScholarOne 开着站点或已移除不轮换，复核失败时恢复并停
   restored();
 });
 
+test('ScholarOne 作者中心打开时仅查原账号，不轮换或写 Cookie', async t => {
+  const { ctx, mem, restored } = fixture(t, 'scholarone:demo');
+  enable('scholarone');
+  chrome.tabs.query = async () => [{ id: 7, status: 'complete' }];
+  chrome.tabs.sendMessage = async () => true;
+  const writes = t.mock.method(chrome.cookies, 'set');
+  const token = { roleId: 'author', pairs: [['XIK_CUR_USER_ID', 'original']] };
+  mem.tokens = { demo: token };
+  ctx.request = async () => ({ text: { ...token, kind: 'dashboard', rows: [{ id: 'OWN' }], queues: [] } });
+  ctx.extract = async (_, page) => page;
+  const result = await scholarone.run(ctx);
+  assert.deepEqual(result.items?.map(it => it.manuscriptId), ['OWN']);
+  assert.deepEqual(result.deferred, [{ site: 'demo', scope: 'rotation' }]);
+  assert.equal(writes.mock.callCount(), 0);
+  restored();
+});
+
 test('ScholarOne 轮换读取快照时用户打开页面，不清 Cookie', async t => {
   const { ctx, reads, restored, run } = await rotationFixture(t);
   const snapshots = t.mock.method(chrome.cookies, 'getAll');
