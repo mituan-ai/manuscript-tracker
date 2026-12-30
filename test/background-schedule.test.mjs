@@ -88,3 +88,31 @@ test('查询频率：上一轮还没结束时，定时闹钟不再给同一平�
   await tracker.enqueue('web');
   assert.equal(enabled.mock.callCount(), 1);
 });
+
+test('停用平台时等验证页清理完再返回，刷新一次角标', async () => {
+  const { updateBadge } = await import('../lib/notifications.js');
+  const writes = [];
+  chrome.action.setBadgeText = ({ text }) => writes.push(text);
+  stored.platforms = { paperplaza: { status: 'auth-rejected', tabId: 9 } };
+  const session = { handed: { 9: { platform: 'paperplaza' } } };
+  chrome.storage.session = {
+    get: async () => structuredClone(session),
+    set: async patch => { await new Promise(setImmediate); Object.assign(session, patch); },
+  };
+  await updateBadge();
+  await tracker.runPlatform('paperplaza');
+  assert.deepEqual(session.handed, {});
+  assert.equal(stored.platforms.paperplaza.status, 'disabled');
+  await tracker.runPlatform('paperplaza');
+  assert.deepEqual(writes, ['!', '']);
+});
+
+test('停用平台时没有交接页也清除旧的拒绝角标', async () => {
+  const { updateBadge } = await import('../lib/notifications.js');
+  const writes = [];
+  chrome.action.setBadgeText = ({ text }) => writes.push(text);
+  stored.platforms = { paperplaza: { status: 'auth-rejected' } };
+  await updateBadge();
+  await tracker.runPlatform('paperplaza');
+  assert.deepEqual(writes, ['!', '']);
+});
