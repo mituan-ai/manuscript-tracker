@@ -173,8 +173,16 @@ try {
     assert.ok(await p.$eval('#checked', (el) => getComputedStyle(el).display !== 'none') && await tidy(p, '.bar .wrap', '.filters'));
     // 放不下时整块挪到页签下面一行，文字不藏
     for (const width of [800, 560, 360]) {
+      // flex 换行后已经不溢出，但 rate.js 要到 resize 时才把 #ask 移出筛选栏。
+      const viewport = await p.evaluateHandle(() => {
+        const size = {};
+        window.addEventListener('resize', () => { size.width = innerWidth; }, { once: true });
+        return size;
+      });
       await p.setViewportSize({ width, height: 720 });
-      await waitUntil(() => tidy(p, '.bar .wrap', '.filters'), () => `${width}px 被挤乱`);
+      await waitUntil(async () => (await viewport.evaluate((size) => size.width)) === width, () => `未收到 ${width}px 的 resize`);
+      await viewport.dispose();
+      assert.ok(await tidy(p, '.bar .wrap', '.filters'), `${width}px 被挤乱`);
       assert.equal(await p.textContent('#ask'), sentence);
       assert.equal(await p.locator('#ask a.ask-go:visible').count(), 2);
       const own = await p.$eval('#ask', (el) => el.classList.contains('own-row'));
