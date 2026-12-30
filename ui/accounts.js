@@ -414,7 +414,7 @@ function renderSession(blk, id, family) {
   const rejectedHint = id === 'manuscriptmanager' ? L('请在期刊网站重新登录', 'Sign in again on the journal site.')
     : L('密码被拒绝，请在期刊网站重新登录', 'Password rejected. Sign in again on the journal site.');
   const ownLine = own.length
-    ? `${L('各期刊的账号：', 'Per-journal accounts: ')}${own.map(([k, x]) => `<code>${esc(k.slice(id.length + 1))}</code> ${esc(x.username)}${rejectedSites.includes(k.slice(id.length + 1)) ? ` ${badText(rejectedHint)}` : ''} <button class="link danger" type="button" data-delete="${esc(k)}">${L('删除', 'Delete')}</button>`).join('；')}`
+    ? `${L('各期刊的账号：', 'Per-journal accounts: ')}${own.map(([k, x]) => `<code>${esc(k.slice(id.length + 1))}</code> ${esc(x.username)}${rejectedSites.includes(k.slice(id.length + 1)) ? ` ${badText(rejectedHint)}` : ''} <button class="link danger" type="button" data-delete="${esc(k)}">${L('删除', 'Delete')}</button>`).join(L('；', '; '))}`
     : '';
   const loginHost = loginBlocked && id !== 'aip' && new URL(loginPermission).host;
   const blockedLine = loginBlocked ? badText(id === 'aip'
@@ -601,8 +601,8 @@ async function onSubmit(e, render) {
   const res = await send('ui:saveCred', { id, emSite, username: String(fd.get('username')), password: String(fd.get('password')) });
   if (!res?.ok) return toast(res?.error || L('保存失败', 'Save failed'));
   closeForm(form);
-  // Wiley、MDPI、AIP、Springer Nature、ORCID 的密码要到登录过期时才用得上，现在验证不了
-  toast(SESSION_CRED[id] || hotcrpAccount(id) || journalXAccount(id) || id === 'orcid' ? L('已保存', 'Saved') : L('已保存，正在验证…', 'Saved. Verifying…'));
+  // 按刊保存会在 id 后加站点。沿用会话时不会验证新密码，按原表单判断提示。
+  toast(SESSION_CRED[form.dataset.id] || hotcrpAccount(id) || journalXAccount(id) || id === 'orcid' ? L('已保存', 'Saved') : L('已保存，正在验证…', 'Saved. Verifying…'));
   if (id === 'orcid' || emSite || hotcrpAccount(id) || journalXAccount(id)) return render();
 }
 

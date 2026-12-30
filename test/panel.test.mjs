@@ -143,3 +143,37 @@ test('时间线已有当日修改决定时不重复，审稿进度不能代替�
     history: [{ status: 'Under Review', from: 'Under Review', review: '2/1/0', at: first }] });
   assert.match($('.timeline').textContent, /作出决定：Reject/);
 });
+
+for (const [id, site, lang] of [['manuscriptmanager', 'demo', 'zh'], ['aip', 'apl.peerx-press.org', 'en']]) {
+  test(id + ' 保存按刊账号只提示已保存，仍提交完整账号键', async t => {
+    setLang(lang);
+    state.sessions[id] = { sites: [[site, 'Demo']], checks: { [site]: { status: 'ok', journal: 'Demo' } } };
+    state.granted[id] = true;
+    renderAccounts();
+    const form = $('.fam[data-family="' + id + '"] form[data-id="' + id + '"]');
+    form.querySelector('option[value="' + site + '"]').selected = true;
+    form.elements.username.value = 'demo';
+    form.elements.password.value = 'offline';
+    form.reset = () => {};
+    // Node 的 FormData 不接受 DOM 表单，读取 linkedom 表单当前的值。
+    t.mock.method(globalThis, 'FormData', function (form) {
+      return new Map(Object.entries(form.elements).map(([name, el]) => [name, el.value]));
+    });
+    chrome.permissions = { contains: async () => true };
+    const saved = t.mock.method(chrome.runtime, 'sendMessage', async () => ({ ok: true }));
+    form.dispatchEvent(new document.defaultView.Event('submit', { bubbles: true }));
+    await new Promise(setImmediate);
+    assert.equal(saved.mock.calls[0].arguments[0].id, id + ':' + site);
+    assert.equal($('#toast').textContent, lang === 'zh' ? '已保存' : 'Saved');
+  });
+}
+
+test('按刊账号分隔符跟随面板语言', () => {
+  state.creds.creds = { 'manuscriptmanager:demo': { username: 'A' }, 'manuscriptmanager:other': { username: 'B' } };
+  for (const lang of ['zh', 'en']) {
+    setLang(lang);
+    renderAccounts();
+    const text = $('[data-session=manuscriptmanager] [data-who]').textContent;
+    assert.match(text, lang === 'zh' ? /删除；other/ : /Delete; other/);
+  }
+});
