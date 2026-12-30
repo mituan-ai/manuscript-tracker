@@ -94,7 +94,7 @@ test('会话站点按连接开关和刊代码启用，权限不足时不发请�
   t.after(() => { delete globalThis.chrome; });
   const variants = { eds: 'confcomm', ies: 'confcomm', ssph: 'frontiers' };
   const ids = ['acs', 'ame', 'dove', 'easychair', 'edas', 'editorialsystem', 'eds', 'emsubmit', 'frontiers', 'ies', 'ijs',
-    'inderscience', 'jci', 'manuscriptmanager', 'mdpi', 'nestor', 'oae', 'openreview', 'optica', 'peerj', 'scholastica', 'scicloud', 'science',
+    'imrpress', 'inderscience', 'jci', 'manuscriptmanager', 'mdpi', 'nestor', 'oae', 'openreview', 'optica', 'peerj', 'scholastica', 'scicloud', 'science',
     'snapp', 'spie', 'ssph', 'tandf', 'wiley', 'yiigle'];
   for (const id of ids) {
     const module = await import('../adapters/' + (variants[id] || id) + '.js');
@@ -116,7 +116,7 @@ test('会话站点按连接开关和刊代码启用，权限不足时不发请�
 
 test('会话站点按登记的主机识别入口，不把错误端口、HTTP 或相似域名认成同一站点', () => {
   for (const [id, host] of Object.entries({
-    edas: 'edas.info', scholastica: 'app.scholasticahq.com', eds: 'confcomm.ieee-eds.org', ies: 'confcomm.ieee-ies.org',
+    edas: 'edas.info', imrpress: 'submit.imrpress.com', scholastica: 'app.scholasticahq.com', eds: 'confcomm.ieee-eds.org', ies: 'confcomm.ieee-ies.org',
     frontiers: 'review.frontiersin.org', ssph: 'myfrontiers.ssph-journal.org', emsubmit: 'submit.editorialmanager.com',
     oae: 'www.oaecenter.com', spie: 'authorhub.spie.org', easychair: 'easychair.org', peerj: 'peerj.com',
     optica: 'prism.optica.org', dove: 'www.dovepress.com', jci: 'www.the-jci.org', ijs: 'ijs.tspsubmission.com',

@@ -93,6 +93,7 @@ const PLATFORM_LABEL = {
   oae: 'OAE Publishing',
   manuscriptmanager: 'ManuscriptManager',
   scholastica: 'Scholastica',
+  imrpress: 'IMR Press',
   spie: 'SPIE AuthorHub',
   nestor: 'A&A NESTOR',
   frontiers: 'Frontiers',
