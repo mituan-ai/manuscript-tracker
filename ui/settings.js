@@ -353,7 +353,22 @@ function initUpdateCheck() {
   const unsupported = L('当前浏览器不支持检查更新', 'Update checks aren’t supported.');
   $('#extensionVersion').textContent = L('扩展版本', 'Extension version') + ' v' + chrome.runtime.getManifest().version;
   button.textContent = L('检查更新', 'Check for updates');
+  let ready;
+  function downloaded(version) {
+    if (!version || isDev() || !chrome.runtime.reload) return;
+    ready = version;
+    result.textContent = L(`v${version} 已下载`, `v${version} downloaded`);
+    button.textContent = L('重新加载并更新', 'Reload to update');
+    button.disabled = false;
+  }
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area === 'session') downloaded(changes.pendingUpdate?.newValue);
+  });
+  chrome.storage.session.get('pendingUpdate').then(({ pendingUpdate }) => {
+    if (!ready) downloaded(pendingUpdate);
+  }).catch(() => {});
   button.onclick = async () => {
+    if (ready) return chrome.runtime.reload();
     if (isDev()) {
       result.textContent = L('开发版请手动更新', 'Update this developer copy manually.');
       return;
@@ -366,10 +381,10 @@ function initUpdateCheck() {
     result.textContent = L('正在检查…', 'Checking…');
     try {
       const { status, version } = await chrome.runtime.requestUpdateCheck();
+      if (ready) return;
       if (status === 'update_available') {
-        result.textContent = version ? L(`发现新版本 v${version}`, `v${version} available`) : L('发现新版本', 'Update available');
-        button.textContent = L('重新加载并更新', 'Reload to update');
-        button.onclick = () => chrome.runtime.reload();
+        const v = version ? ` v${version}` : '';
+        result.textContent = L(`发现新版本${v}，下载完成后可更新`, `${version ? 'v' + version : 'Update'} found. You can update once the download finishes.`);
       } else if (status === 'no_update') {
         result.textContent = L('已是最新版本', 'Up to date');
       } else if (status === 'throttled') {
@@ -378,9 +393,9 @@ function initUpdateCheck() {
         result.textContent = unsupported;
       }
     } catch {
-      result.textContent = L('检查失败，请稍后再试', 'Couldn’t check for updates. Try again later.');
+      if (!ready) result.textContent = L('检查失败，请稍后再试', 'Couldn’t check for updates. Try again later.');
     } finally {
-      button.disabled = false;
+      if (!ready) button.disabled = false;
     }
   };
 }

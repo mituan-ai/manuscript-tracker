@@ -46,6 +46,9 @@ async function initialize() {
   await syncScriptsOnEvent();
 }
 
+// 下载可能早于面板打开。会话存储跨后台休眠保留，扩展重载后清空。
+chrome.runtime.onUpdateAvailable?.addListener(({ version }) => chrome.storage.session.set({ pendingUpdate: version }));
+
 chrome.runtime.onInstalled.addListener(async ({ reason }) => {
   // 第一次安装：马上打开追踪面板告诉用户装好了、下一步做什么（更新、重新加载时不打开）
   if (reason === 'install') openPanel('#welcome').catch(() => {});

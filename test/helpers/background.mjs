@@ -11,7 +11,7 @@ const scripts = new Map();
 globalThis.self = { addEventListener() {} };
 const mockChrome = () => ({
   runtime: {
-    onInstalled: event('installed'), onStartup: event('startup'), onMessage: event('message'),
+    onInstalled: event('installed'), onStartup: event('startup'), onMessage: event('message'), onUpdateAvailable: event('updateAvailable'),
     sendMessage: async () => {}, getContexts: async () => [{}],
     getManifest: () => ({ content_scripts: [] }), id: 'test', getURL: (path) => 'chrome-extension://test/' + path,
   },
