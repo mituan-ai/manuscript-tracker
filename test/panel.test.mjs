@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { parseHTML } from 'linkedom';
-import { setLang } from '../lib/i18n.js';
+import { B, setLang } from '../lib/i18n.js';
 import { loadState, state } from '../ui/panel.js';
 import { initAccounts, renderAccounts } from '../ui/accounts.js';
 
@@ -18,10 +18,13 @@ HTMLElement.prototype.matches = function (selector) {
   return selector === ':focus-within' ? false : matches.call(this, selector);
 };
 HTMLElement.prototype.moveBefore = HTMLElement.prototype.insertBefore;
-globalThis.chrome = { runtime: { sendMessage: async () => ({
+globalThis.location = new URL('chrome-extension://test/ui/options.html');
+globalThis.IntersectionObserver = class { disconnect() {} };
+globalThis.chrome = { runtime: { getManifest: () => ({}), sendMessage: async () => ({
   items: {}, adapters: [], platforms: {}, running: [], web: [], discovered: { scholaroneSites: [] },
   creds: { creds: {} }, sessions: {}, granted: {}, settings: { ratePrompted: true },
 }) } };
+const { renderManuscripts } = await import('../ui/manuscripts.js');
 initAccounts(() => {});
 test.beforeEach(async () => {
   setLang('zh');
@@ -36,4 +39,48 @@ test('账号页同域 HTTP 站显示协议，HTTPS 仍只显示主机名', () =>
   }));
   renderAccounts();
   assert.deepEqual([...document.querySelectorAll('.web .small')].map(el => el.textContent), ['http://' + host, host]);
+});
+
+function china(granted) {
+  state.adapters = [{ id: 'elsevierCN' }];
+  state.items.cn = { platform: 'elsevierCN', status: 'Under Review', venue: 'Demo', title: 'Example' };
+  state.granted.elsevierCN = granted;
+  state.platforms.elsevierCN = { status: 'parse-error', lastRunAt: 1 };
+  renderAccounts();
+  renderManuscripts();
+}
+
+test('Elsevier 中国读取失败时账号卡和稿件横幅都显示读取问题', () => {
+  for (const lang of ['zh', 'en']) {
+    setLang(lang);
+    china(true);
+    assert.equal($('#reason-elsevier').textContent, lang === 'zh' ? '读取失败' : 'Read failed');
+    assert.equal($('#alerts button').dataset.goto, '#accounts/elsevier');
+    assert.match($('#alerts').textContent, /未能读取 Elsevier 中国|Could not read the Elsevier China/);
+  }
+});
+
+test('Elsevier 中国撤权后清除界面旧警告，仍能查看稿件', () => {
+  china(false);
+  assert.equal($('#reason-elsevier').textContent, '');
+  assert.equal($('#alerts').textContent, '');
+  assert.match($('#journals').textContent, /Example/);
+});
+
+test('Wiley 缺稿篇数与 Optica 解析失败各自显示原因和跳转，网络故障保留重试提示', () => {
+  state.items.a = { platform: 'wiley', status: 'Under Review', venue: 'Demo' };
+  state.adapters = [{ id: 'wiley' }, { id: 'optica' }, { id: 'mdpi' }];
+  state.platforms = {
+    wiley: { status: 'partial', message: B('网站上没找到 2 篇进行中的稿件，已保留上次状态', '2 active submissions were not found on the website. Previous status retained.') },
+    optica: { status: 'parse-error' }, mdpi: { status: 'error', message: 'Network error' },
+  };
+  for (const lang of ['zh', 'en']) {
+    setLang(lang);
+    renderManuscripts();
+    const banner = id => $('#alerts button[data-goto="#accounts/' + id + '"]')?.closest('.banner').textContent;
+    assert.match(banner('wiley'), /2 篇进行中|2 active submissions/);
+    assert.match(banner('optica'), /没能读出稿件列表|Couldn't read the manuscript list/);
+    assert.match(banner('mdpi'), /稍后自动重试|Will retry automatically/);
+    assert.equal(document.querySelectorAll('#alerts .banner').length, 3);
+  }
 });

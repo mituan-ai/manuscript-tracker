@@ -33,18 +33,13 @@ function renderAlerts(list) {
   const warning = (title, detail, family) =>
     `<div class="banner warn"><span class="ico">i</span><div class="grow"><b>${esc(title)}</b><div class="small">${esc(detail)}</div></div><button class="sm ghost" data-goto="#accounts/${esc(family)}">${L('查看', 'View')}</button></div>`;
   const action = list.filter((p) => p.level === 'action');
-  const warn = list.filter((p) => p.level === 'warn' && !p.own);
   let html = action.map((p) => problemHtml(p, state.adapters, 'goto')).join('');
-  // 其他投稿网站、AIP 期刊的登录过期：不会自己恢复，单独说明怎么办
-  html += list
-    .filter((p) => p.own && p.level === 'warn')
-    .map((p) => warning(p.title, p.detail, p.family))
-    .join('');
-  // 被拦截、读不出列表的：写出怎么办；其余（网络、服务器出错）会自己恢复
-  const told = warn.find((w) => (w.status === 'blocked' || w.status === 'parse-error') && w.detail);
-  if (warn.length)
-    html += warning(warn.map((w) => w.title).join(L('；', '; ')),
-      told ? told.detail : L('稍后自动重试。', 'Will retry automatically.'), warn[0].family);
+  // 各平台的具体原因和操作入口放在一起，网络或服务故障仍提示自动重试。
+  for (const p of list) {
+    if (p.level !== 'warn') continue;
+    const specific = p.own || p.named || ['blocked', 'parse-error', 'partial'].includes(p.status);
+    html += warning(p.title, specific && p.detail ? p.detail : L('稍后自动重试。', 'Will retry automatically.'), p.family);
+  }
   if (state.vaultError) html += `<div class="banner"><div class="grow">${L('账号读取失败，请重新加载或从备份恢复。', 'Couldn’t read saved accounts. Reload or restore a backup.')}</div><button data-goto="#settings">${L('设置', 'Settings')}</button></div>`;
   setHtml($('#alerts'), html);
 }

@@ -161,7 +161,7 @@ function issueText(p) {
   if (p.tabId) return L('等待验证', 'Verify sign-in');
   if (p.fix === 'password') return L('密码被拒绝', 'Password rejected');
   if (p.status === 'link-expired') return L('链接过期', 'Link expired');
-  if (p.own) return L('登录过期', 'Sign-in expired');
+  if (p.status === 'expired') return L('登录过期', 'Sign-in expired');
   if (p.fix === 'open') return L('需要登录', 'Sign in needed');
   if (p.fix === 'account') return L('需要设置', 'Setup needed');
   if (p.status === 'blocked') return L('访问受限', 'Access blocked');
