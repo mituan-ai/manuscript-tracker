@@ -2,6 +2,7 @@ import { queryJournals, sessionAdapter } from './session.js';
 import { SCICLOUD, sciJournalCode } from '../lib/hosts.js';
 import { assertCredentialOrigin, formWith } from '../lib/http.js';
 import { needHuman, parseError } from '../lib/errors.js';
+import { stageOf } from '../lib/normalize.js';
 import { B } from '../lib/i18n.js';
 
 const id = 'scicloud';
@@ -57,9 +58,12 @@ async function query(ctx, code, venue, retry = true) {
       drafts += page.drafts;
       form = formWith(page.fields, { pageNo: n + 1 });
     }
-    for (const row of rows.values()) items.push({
-      ...row, key: id + ':' + code + ':' + row.manuscriptId, platform: id, site: code, venue, url, section, status: row.status || section,
-    });
+    for (const row of rows.values()) {
+      if (!row.status && stageOf(section, section, id) === 'unknown') throw invalid();
+      items.push({
+        ...row, key: id + ':' + code + ':' + row.manuscriptId, platform: id, site: code, venue, url, section, status: row.status || section,
+      });
+    }
   }
   return items;
 }
