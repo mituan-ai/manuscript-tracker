@@ -4,8 +4,9 @@ import { $, $$, L, esc, send, toast, setHtml, watchUnread, problemHtml, ICON, ST
   journalList, cleanStatus, peopleText, reviewText, reviewChange, hasConnection } from './common.js';
 import { state } from './panel.js';
 import { mountAsk } from './rate.js';
-import { openReport } from './feedback.js';
-import { END_CHOICES, stageSource } from '../lib/normalize.js';
+import { dialog, openReport } from './feedback.js';
+import { sendReport } from '../lib/report.js';
+import { END_CHOICES, stageSource, journalKey, resolveItems } from '../lib/normalize.js';
 
 let filter = 'active';
 let endedFilter = 'all';
@@ -99,10 +100,93 @@ function detailHtml(it) {
     ${it.lastSeenAt ? `<div class="small muted">${L('上次确认', 'Last seen')} ${fmtDate(it.lastSeenAt)}</div>` : ''}
     ${timelineHtml(it)}
     <div class="row">${['elsevier', 'aps', 'ams'].includes(it.platform) ? `<button class="sm" data-tracked="${esc(it.key)}">${ICON.external}${L('去投稿网站查看', 'View on website')}</button>` : it.url ? `<a class="button sm" href="${esc(it.url)}" target="_blank">${ICON.external}${L('去投稿网站查看', 'View on website')}</a>` : ''}${it.manuscriptId ? `<button class="sm ghost" data-copy="${esc(it.manuscriptId)}">${L('复制稿件号', 'Copy ID')}</button>` : ''}${it.relation === 'resubmission' ? unlinkButton(it) : ''}${endActions(it)}
+      <button class="sm ghost" data-edit-item="${esc(it.key)}">${L('编辑', 'Edit')}</button>
       <button class="sm ghost danger" data-stop="${esc(it.key)}">${L('不再追踪', 'Stop tracking')}</button>
       <button class="sm ghost" data-report-item="${esc(it.key)}">${L('反馈这篇', 'Report this manuscript')}</button>
     </div>
   </div>`;
+}
+
+function offerAbbr({ journal, abbr }) {
+  const d = dialog(L('发给开发者，帮忙更新期刊简称？', 'Send this to the developer to update the abbreviation list?'), `
+    <p class="reply-text">${esc(journal)} · ${esc(abbr)}</p>
+    <div class="row"><span class="spacer"></span>
+      <button class="sm ghost" data-close>${L('不发送', 'Don’t send')}</button>
+      <button class="sm primary" data-share>${L('发送', 'Send')}</button>
+    </div>`);
+  d.classList.add('reply');
+  $('[data-share]', d).onclick = async (e) => {
+    e.currentTarget.disabled = true;
+    try {
+      // 单独构造载荷，不附带诊断、稿件或账号信息。
+      await sendReport({ journal, abbr });
+      toast(L('已发送', 'Sent'));
+    } catch {
+      toast(L('发送失败，简称已保存在本机', 'Couldn’t send. Saved locally.'));
+    } finally {
+      d.close();
+    }
+  };
+}
+
+function editItem(key, render) {
+  const row = resolveItems(state.items).find((it) => it.key === key);
+  if (!row) return;
+  const d = dialog(L('编辑', 'Edit'), `
+    <form autocomplete="off">
+      <label>${L('标题', 'Title')}<textarea rows="2" name="title" maxlength="1000"></textarea></label>
+      <label>${L('期刊名', 'Journal')}<input name="venue" maxlength="1000"></label>
+      <label title="${L('同一期刊的稿件共用', 'Applies to all manuscripts in this journal')}">${L('期刊简称', 'Journal abbreviation')}<input name="abbr" maxlength="32"></label>
+      <div role="alert"></div>
+      <div class="row"><span class="small grow">${L('清空恢复自动值', 'Clear to reset')}</span>
+        <button type="button" class="sm ghost" data-close>${L('取消', 'Cancel')}</button>
+        <button type="submit" class="sm primary">${L('保存', 'Save')}</button>
+      </div>
+    </form>`);
+  d.classList.add('edit-item');
+  const form = $('form', d);
+  const { title, venue, abbr } = form.elements;
+  for (const input of [title, venue]) {
+    input.placeholder = row[input.name] || '';
+    input.defaultValue = row.edits?.[input.name] || input.placeholder;
+  }
+  const name = () => venue.value.trim() || venue.placeholder.trim();
+  const abbrs = state.journalAbbrs || {};
+  const current = () => Object.hasOwn(abbrs, journalKey(name())) ? abbrs[journalKey(name())] : '';
+  abbr.value = current();
+  abbr.placeholder = groupByJournal([row])[0].abbr || '';
+  // 换刊时带出新刊的简称。若先填了简称，保留用户刚输入的内容。
+  let typed = false;
+  abbr.oninput = () => { typed = true; };
+  venue.oninput = () => { if (!typed) abbr.value = current(); };
+  form.onsubmit = async (event) => {
+    event.preventDefault();
+    const save = $('[type=submit]', d);
+    if (save.disabled) return;
+    const patch = { key };
+    for (const input of [title, venue]) {
+      if (input.value !== input.defaultValue) patch[input.name] = input.value.trim();
+    }
+    if (abbr.value.trim() !== current()) {
+      if (!journalKey(name())) {
+        $('[role=alert]', d).textContent = L('请先填期刊名', 'Enter a journal name first.');
+        return venue.focus();
+      }
+      patch.journal = name();
+      patch.abbr = abbr.value.trim();
+    }
+    save.disabled = true;
+    const result = await send('ui:editItem', patch).catch(() => null);
+    if (!result?.ok) {
+      save.disabled = false;
+      $('[role=alert]', d).textContent = L('未保存，请重新打开编辑框', 'Couldn’t save. Reopen the editor.');
+      return;
+    }
+    const open = d.open;
+    d.close();
+    if (open && result.suggestion) offerAbbr(result.suggestion);
+    await render();
+  };
 }
 
 /** 只有手动结束的稿件可以撤销。 */
@@ -196,7 +280,7 @@ export function renderManuscripts() {
     setHtml($('#journals'), `<div class="card empty">${esc(why)}</div>`);
     return;
   }
-  setHtml($('#journals'), journalList(groupByJournal(items), (it) => {
+  setHtml($('#journals'), journalList(groupByJournal(items, state.journalAbbrs), (it) => {
     const open = expanded.has(it.key);
     return msRow(it, { interactive: true, expanded: open }) + (open ? detailHtml(it) : '');
   }));
@@ -239,6 +323,8 @@ export function initManuscripts(render) {
     }
   });
   document.body.addEventListener('click', async (e) => {
+    const edit = e.target.closest('[data-edit-item]');
+    if (edit) return editItem(edit.dataset.editItem, render);
     const trackingButton = e.target.closest('[data-stop], [data-restore]');
     if (trackingButton) {
       const key = trackingButton.dataset.stop || trackingButton.dataset.restore;

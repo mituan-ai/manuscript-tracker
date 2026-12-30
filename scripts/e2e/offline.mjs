@@ -37,6 +37,7 @@ import { nestor } from './offline/nestor.mjs';
 import { rex } from './offline/rex.mjs';
 import { pnas } from './offline/pnas.mjs';
 import { welcome } from './offline/welcome.mjs';
+import { editManuscript } from './offline/edit-manuscript.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 // 优先用 CHROME_BIN 或 Playwright 对应版本，缺失时再查缓存。
@@ -133,6 +134,7 @@ try {
   });
   const project = 'https://github.com/mituan-ai/manuscript-tracker';
   const projectLink = `a[href="${project}"]`;
+  await editManuscript({ p, open, base, ctx });
   {
     const github = p.locator('#footer ' + projectLink);
     const zh = await p.locator('html').getAttribute('data-lang') === 'zh';

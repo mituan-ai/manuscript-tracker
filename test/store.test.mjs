@@ -20,10 +20,79 @@ globalThis.chrome = {
     },
   },
 };
-const { applyResults, migrateInterval, INTERVALS, setManualEnd } = await import('../lib/store.js');
+const { applyResults, migrateInterval, INTERVALS, setManualEnd, setItemEdits } = await import('../lib/store.js');
 
 const DAY = 86400000;
 const item = (id, status, extra = {}) => ({ key: `scholarone:tii:${id}`, platform: 'scholarone', manuscriptId: id, status, ...extra });
+
+test('稿件编辑只改显示，刷新保留本地值，清空恢复最新自动值', async () => {
+  const row = item('MM-2026-11', 'Submitted', { title: 'Original', venue: 'Journal' });
+  const { key } = row;
+  await applyResults([row], { firstRun: true });
+  const shown = () => prepareItems(mem.items).find((i) => i.key === key);
+  assert.ok((await setItemEdits({ key, title: ' Revised ', venue: 'Other Journal', status: 'Accepted', manuscriptId: 'X' })).ok);
+  assert.equal(shown().title, 'Revised');
+  assert.equal(shown().venue, 'Other Journal');
+  assert.equal(shown().status, row.status);
+  assert.equal(shown().manuscriptId, row.manuscriptId);
+  assert.equal(mem.items[key].title, row.title);
+  const saved = { ...mem.items[key], edits: { ...mem.items[key].edits, status: 'Rejected', manuscriptId: 'X' } };
+  assert.deepEqual(newItems({}, { [key]: saved }, new Set(['scholarone']))[key].edits, { title: 'Revised', venue: 'Other Journal' });
+  await applyResults([{ ...row, title: 'Updated', venue: 'Updated Journal', status: 'Under Review', edits: { title: 'Injected' } }], { firstRun: false });
+  assert.equal(shown().status, 'Under Review');
+  assert.equal(shown().title, 'Revised');
+  assert.match(toMarkdown(mem.items), /Other Journal/);
+  await setItemEdits({ key, title: '', venue: '  ' });
+  assert.equal(shown().title, 'Updated');
+  assert.equal(shown().venue, 'Updated Journal');
+  assert.ok(!mem.items[key].edits);
+  delete mem.items[key];
+});
+
+test('稿件编辑跟随同版去重来源，换键且无法确认同篇时不迁移', async () => {
+  const paper = item('MM-2026-12', 'Submitted', { title: 'Original', venue: 'Journal' });
+  const rex = { ...paper, platform: 'rex', key: 'rex:12' };
+  const other = { ...rex, venue: 'Another journal', key: 'rex:13' };
+  await applyResults([rex], { firstRun: true });
+  await setItemEdits({ key: rex.key, title: 'Local', venue: 'New name' });
+  await applyResults([paper, other], { firstRun: false });
+  const shown = prepareItems(mem.items);
+  assert.ok(!shown.some((i) => i.key === rex.key));
+  assert.equal(shown.find((i) => i.key === paper.key).title, 'Local');
+  assert.equal(shown.find((i) => i.key === other.key).title, 'Original');
+  assert.equal(mem.items[paper.key].edits.venue, 'New name');
+  await setItemEdits({ key: paper.key, title: 'Again' });
+  assert.equal(mem.items[rex.key].edits.title, 'Again');
+  await setItemEdits({ key: paper.key, title: '', venue: '' });
+  assert.ok(!mem.items[rex.key].edits);
+  for (const i of [paper, rex, other]) delete mem.items[i.key];
+});
+
+test('稿件编辑的简称按新刊名共用，优先于内置简称，清空后再填不重复问', async () => {
+  const { groupByJournal } = await import('../lib/view.js');
+  const journal = 'IEEE Test Journal';
+  const row = item('MM-2026-13', 'Submitted', { venue: 'Wrong' });
+  const peer = item('MM-2026-14', 'Under Review', { venue: journal });
+  await applyResults([row, peer], { firstRun: true });
+  const save = (key, abbr, venue) => setItemEdits({ key, venue, abbr, journal });
+  const group = (it) => groupByJournal(prepareItems({ [it.key]: mem.items[it.key] }), mem.journalAbbrs)[0];
+  assert.equal(group(peer).abbr, 'TMM');
+  assert.deepEqual((await save(row.key, 'MyJ', journal)).suggestion, { journal, abbr: 'MyJ' });
+  assert.equal(group(peer).abbr, 'MyJ');
+  assert.equal(group(row).abbr, 'MyJ');
+  assert.ok(!(await save(peer.key, '')).suggestion);
+  assert.equal(group(row).abbr, 'TMM');
+  assert.ok(!(await save(peer.key, 'MyJ')).suggestion);
+  assert.deepEqual((await save(row.key, 'Next')).suggestion, { journal, abbr: 'Next' });
+  assert.equal((await setItemEdits({ key: peer.key, journal: 'Stale Journal', abbr: 'Oops' })).ok, false);
+  assert.equal(group(peer).abbr, 'Next');
+  for (const name of ['https://example.org/secret', 'example.org', 'a@example.org', row.manuscriptId, row.status]) {
+    const result = await setItemEdits({ key: row.key, venue: name, journal: name, abbr: 'Local' });
+    assert.ok(result.ok && !result.suggestion);
+    assert.equal(group(row).abbr, 'Local');
+  }
+  for (const i of [row, peer]) delete mem.items[i.key];
+});
 
 test('站点大小写不同的旧稿只显示一条，升级保留已读、手动结束和归属，不重报新稿', async () => {
   const status = 'Under Review', submittedAt = Date.now();

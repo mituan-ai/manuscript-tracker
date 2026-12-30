@@ -10,7 +10,7 @@ import { removeAccount, CRED_ID, setCredential, removeCredential, credentialSumm
 import { saveTracking, trackingLines, trackingUrl } from './lib/tracking.js';
 import { sealBackup, openBackup } from './lib/backup.js';
 import { openPanel } from './ui/common.js';
-import { serial, saveSettings, getPlatformState, patchPlatformState, setPlatformStatus, applyResults, trackItem, markSeen, setManualEnd, updateItems, clearLocal, clearReviews, log } from './lib/store.js';
+import { serial, saveSettings, getPlatformState, patchPlatformState, setPlatformStatus, applyResults, trackItem, markSeen, setManualEnd, setItemEdits, updateItems, clearLocal, clearReviews, log } from './lib/store.js';
 import { closeAllWorkers, closeHandedTab } from './lib/worker.js';
 import { stageOf, sameSubmission, duplicatePairs } from './lib/normalize.js';
 import { L, B } from './lib/i18n.js';
@@ -189,6 +189,8 @@ async function onUiMessage(msg) {
       return { ok: await trackItem(msg.key, msg.restore === true) };
     case 'ui:manualEnd':
       return { ok: await setManualEnd(msg) };
+    case 'ui:editItem':
+      return setItemEdits(msg);
     case 'ui:unlink': {
       // 「不是同一篇」：这篇旧稿件不再和 msg.other（新稿件的 workId）关联。同一篇稿件在别的来源的记录也记上
       const other = String(msg.other || '').slice(0, 300);

@@ -81,6 +81,7 @@ For other sites, try clicking the icon on the manuscript list. If the page lists
 ## Manage tracking
 
 - **Check progress** Click the icon to see active submissions and unread decisions. Click the refresh button at the top right to check now. Open **Dashboard** and expand a manuscript under its journal to see the timeline.
+- **Edit** Expand a manuscript and click **Edit** to change its title, journal name or shared journal abbreviation on this device. Clear a field to restore the automatic value.
 - **Review assignments** Turn on **Settings → Reviews** (experimental), then click **Reviews** at the top of the popup. ScholarOne uses your connected journals. For classic Editorial Manager and Elsevier Reviewer Hub, click the icon on the reviewer page to connect.
 - **Schedule checks** Go to **Settings → Check frequency**. The default is every 4 hours and the shortest interval is 10 minutes. You can close the submission site. To keep checking after closing all windows, go to **Settings → Background checks → Open settings** and allow background apps in your browser.
 - **Notifications** The first check records manuscripts silently. In **Settings**, toggle desktop notifications or set up WeChat, iPhone or Android notifications. WeChat and phone alerts use third-party services.
