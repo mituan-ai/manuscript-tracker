@@ -112,6 +112,20 @@ test('筛选：需修改、已结束', () => {
   assert.deepEqual(pick('ended'), ['b', 'c']);
 });
 
+test('EM 页面首次追踪 91 天前更新的 Revise，仍进需修改和弹窗，手动结束后移出', () => {
+  const row = { platform: 'web', site: 'editorialmanager.com/example', venue: 'Example Journal',
+    status: 'Revise', updatedAt: now - 91 * D, firstSeenAt: now, history: [{ initial: true, at: now, status: 'Revise' }] };
+  const [it] = prepareItems({ a: row });
+  assert.equal(it.stage, 'revision');
+  assert.equal(FILTERS.ended.test(it), false);
+  assert.equal(FILTERS.active.test(it), true);
+  assert.equal(FILTERS.revision.test(it), true);
+  assert.equal(showInPopup(it), true);
+  const [ended] = prepareItems({ a: { ...row, manualEnd: { stage: 'expired', status: row.status, at: now } } });
+  assert.equal(FILTERS.ended.test(ended), true);
+  assert.equal(showInPopup(ended), false);
+});
+
 test('已结束子筛选只按阶段区分录用和拒稿，撤稿、转投等留在全部', () => {
   assert.deepEqual(Object.keys(FILTERS), ['active', 'revision', 'ended', 'all']);
   const items = prepareItems({
@@ -124,7 +138,7 @@ test('已结束子筛选只按阶段区分录用和拒稿，撤稿、转投等�
     g: { status: 'Resubmitted as new submission' },
   });
   const pick = (key) => items.filter(ENDED_FILTERS[key].test).map((it) => it.key).sort();
-  assert.deepEqual(pick('all'), ['a', 'b', 'c', 'd', 'e', 'g']);
+  assert.deepEqual(pick('all'), ['a', 'b', 'c', 'd', 'g']);
   assert.deepEqual(pick('accepted'), ['a']);
   assert.deepEqual(pick('rejected'), ['b']);
 });
