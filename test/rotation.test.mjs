@@ -280,6 +280,18 @@ test('ScholarOne 开着站点或已移除不轮换，复核失败时恢复并停
   restored();
 });
 
+test('ScholarOne 轮换读取快照时用户打开页面，不清 Cookie', async t => {
+  const { ctx, reads, restored, run } = await rotationFixture(t);
+  const snapshots = t.mock.method(chrome.cookies, 'getAll');
+  const writes = t.mock.method(chrome.cookies, 'set');
+  chrome.tabs.query = async () => snapshots.mock.callCount() ? [{ id: 8 }] : [];
+  await run();
+  assert.equal(writes.mock.callCount(), 0);
+  assert.deepEqual(reads, []);
+  assert.equal(ctx.retryRotation, true);
+  restored();
+});
+
 test('临时 Cookie 清除异常时仍尽力清理并恢复，停止轮换且记录错误', async (t) => {
   const { run, mem, restored, logs } = await rotationFixture(t);
   const set = chrome.cookies.set;
@@ -299,15 +311,20 @@ test('临时 Cookie 清除异常时仍尽力清理并恢复，停止轮换且记
   restored();
 });
 
-test('ScholarOne 先用原令牌，切换到单刊账号，恢复后仍使用原会话与原登录名', async (t) => {
+for (const interrupted of [false, true]) test(interrupted ? 'ScholarOne 还原后用户打开页面，不复核、不重复改写 Cookie' :
+  'ScholarOne 先用原令牌，切换到单刊账号，恢复后仍使用原会话与原登录名', async (t) => {
   const id = 'scholarone:demo';
   const { ctx, mem, login, current, restored } = fixture(t, id);
   enable('scholarone');
   const owner = await loginOwner('scholarone', a.username);
+  const writes = t.mock.method(chrome.cookies, 'set');
+  chrome.tabs.query = async () => interrupted && writes.mock.callCount() >= 3 ? [{ id: 8 }] : [];
+  const requests = [];
   const pairs = () => [['XIK_CUR_USER_ID', 'session-' + current()]];
   mem.tokens = { demo: { login: owner, pairs: pairs(), roleId: 'role' } };
   ctx.getCreds = async () => [{ ...b, id }, { ...a, id: 'scholarone' }];
   ctx.request = async (url, { form }) => {
+    requests.push(form?.get('NEXT_PAGE') || 'GET');
     if (!form) return { text: { kind: 'login', action: url, loginAction: 'submit', pairs: [] } };
     if (form.has('USERID')) {
       assert.equal(current(), undefined);
@@ -317,7 +334,12 @@ test('ScholarOne 先用原令牌，切换到单刊账号，恢复后仍使用原
   };
   ctx.extract = async (_, page) => page;
   const result = await scholarone.run(ctx);
-  assert.deepEqual(result.items.map((it) => it.owner.shortName), [a.username, b.username]);
+  if (interrupted) {
+    assert.deepEqual(requests, ['AUTHOR_VIEW_MANUSCRIPTS', 'GET', 'HOME']);
+    assert.equal(writes.mock.callCount(), 3, '清掉原会话、清掉临时会话、还原原会话');
+    assert.equal(result.retryLater, true);
+    assert.ok(!mem.rotationStopped);
+  } else assert.deepEqual(result.items.map((it) => it.owner.shortName), [a.username, b.username]);
   restored();
   assert.deepEqual(mem.tokens.demo.login, owner);
   assert.deepEqual(mem.tokens.demo.pairs, pairs());

@@ -1,10 +1,10 @@
 // ScholarOne 同一服务器的期刊共用 SESSION。打开任一登录页，同服各刊都会掉线。
 // 先用令牌查作者看板和审稿队列，再集中打开需要的登录页，逐刊提交。密码被拒也只停该刊。
-// 用户正在使用 ScholarOne 时只推迟重新登录，令牌查询照常进行。
+// 令牌查询也会提交角色和页面令牌。同服有用户页面时，整台服务器的查询都推迟。
 
 import { loginOwner, mergeOwners, ownersOf } from '../lib/accounts.js';
 import { rotate, ROTATION, renewalCredential, confirmedLogin } from '../lib/rotation.js';
-import { needCredential, authRejected, needHuman, parseError } from '../lib/errors.js';
+import { TrackerError, needCredential, authRejected, needHuman, parseError } from '../lib/errors.js';
 import { B, prefixB } from '../lib/i18n.js';
 import { formWith, assertCredentialOrigin, sleep, throwIfDown } from '../lib/http.js';
 import { openWorker, navigateWorker, waitWorker, closeWorker, fetchViaTab, isWorkerTab } from '../lib/worker.js';
@@ -75,14 +75,24 @@ export function migrateS1(items, removedItems, removedAccounts, s1, rex) {
   for (const entry of Object.values(removedAccounts)) if (entry.keys) entry.keys = entry.keys.map(s1ItemKey);
 }
 
+const DEFERRED = B('等你关闭这台服务器上的 ScholarOne 页面后再查', 'Will retry after you close the ScholarOne tabs on this server');
+
+// 一轮多刊查询可能持续几分钟。每次请求前都检查，不依赖窗口焦点或上次访问时间。
+export async function assertScholarOneIdle(url) {
+  const tabs = await chrome.tabs.query({ url: new URL(url).origin + '/*' });
+  if (tabs.some(t => !isWorkerTab(t.id))) throw new TrackerError('site-open', DEFERRED);
+}
+
 class Session {
   constructor(ctx) {
     this.ctx = ctx;
+    this.retryLater = false;
     this.worker = null; // 第 2 层的后台标签页
     this.tabMode = false;
   }
 
   async page(url, form) {
+    await assertScholarOneIdle(url);
     if (!this.ctx.alive()) throw new Error('Cancelled');
     if (form) {
       const next = new URLSearchParams(form).get('NEXT_PAGE');
@@ -151,9 +161,11 @@ async function loginTab(ctx, s, site, cred, temporary = false) {
   const url = s1Url(site);
   if (!ctx.alive()) throw new Error('Cancelled');
   const label = `ScholarOne ${site}`;
-  if (s.worker && isWorkerTab(s.worker.tabId)) await navigateWorker(s.worker, url, { site, credId: cred.id, credential: cred, label });
-  else {
-    s.worker = await openWorker({ platform: 'scholarone', credId: cred.id, site, url, label });
+  if (s.worker && isWorkerTab(s.worker.tabId)) {
+    await assertScholarOneIdle(url);
+    await navigateWorker(s.worker, url, { site, credId: cred.id, credential: cred, label });
+  } else {
+    s.worker = await openWorker({ platform: 'scholarone', credId: cred.id, site, url, label, beforeOpen: assertScholarOneIdle });
     s.worker.credential = cred;
     s.worker.alive = ctx.alive; // 断开平台、删除账号、全部清除后不再等
   }
@@ -212,7 +224,12 @@ async function readReviews(s, site, journal, page, role) {
       tasks.push(...page.review.tasks.map((task) => ({ ...task, journal, url })));
     }
     await saveReviews(ctx, site, tasks);
-  } catch {
+  } catch (e) {
+    if (e.code === 'site-open') {
+      // 作者看板已经读完，只推迟审稿队列，保留原审稿缓存。
+      s.retryLater = true;
+      return ctx.log(prefixB(site, DEFERRED));
+    }
     await warn(B('审稿任务读取失败', 'Could not read review tasks'));
   }
 }
@@ -313,20 +330,6 @@ async function rotateSite(ctx, site, venue, warnings) {
   return groups.flat();
 }
 
-const DEFERRED = B('需要重新登录，等你用完 ScholarOne 后再查', 'Needs sign-in; will retry after you finish using ScholarOne');
-
-/** 你最近用过 ScholarOne 标签页：这时不打开登录页，免得把你登出（例如正在提交修改稿）；用令牌查询不受影响。 */
-async function userActive(ctx) {
-  const mins = ctx.settings.pauseWhenActiveMinutes;
-  if (!mins) return false;
-  const tabs = (await chrome.tabs.query({ url: 'https://*.manuscriptcentral.com/*' })).filter((t) => !isWorkerTab(t.id));
-  if (!tabs.length) return false;
-  if (tabs.some((t) => t.lastAccessed && Date.now() - t.lastAccessed < mins * 60000)) return true;
-  // 一直停在同一个标签页上时 lastAccessed 不会更新：你正在看的那个也算
-  const win = await chrome.windows.getLastFocused().catch(() => null);
-  return !!win?.focused && tabs.some((t) => t.active && t.windowId === win.id);
-}
-
 export default {
   id: 'scholarone',
   label: 'ScholarOne',
@@ -359,10 +362,13 @@ export default {
     const done = new Set();
     let firstError = null;
     let attention = null; // 留给你处理的标签页
-    let retryLater = false;
     const fail = (site, e) => {
-      ctx.log(prefixB(site, e.message), 'error');
       warnings.push(prefixB(site, e.message));
+      if (e.code === 'site-open') {
+        s.retryLater = true;
+        return;
+      }
+      ctx.log(prefixB(site, e.message), 'error');
       firstError ||= e;
     };
     const record = async (site, page) => {
@@ -392,12 +398,10 @@ export default {
         }
       }
 
-      // 用户正在操作时，只有需要重新登录的期刊留待下次查询。
-      retryLater = needLogin.length > 0 && (await userActive(ctx));
-      if (retryLater) for (const site of needLogin) warnings.push(prefixB(site, DEFERRED));
       const batch = [];
-      for (const site of retryLater ? [] : needLogin) {
+      for (const site of needLogin) {
         try {
+          await assertScholarOneIdle(s1Url(site));
           batch.push({ site, cred: await credFor(ctx, site) });
         } catch (e) {
           fail(site, e);
@@ -460,8 +464,8 @@ export default {
     }
     if (ROTATION.scholarone && !attention && ctx.alive()) {
       for (const site of done) items.push(...await rotateSite(ctx, site, venue(site), warnings));
-      retryLater ||= !!ctx.retryRotation;
     }
+    const retryLater = s.retryLater || !!ctx.retryRotation;
     // 一本都没查成功才算失败（查成功、但没有稿件的期刊也算成功）
     if (!done.size && firstError) throw Object.assign(attention || firstError, { retryLater });
     if (!done.size && retryLater) return { skipped: true, note: DEFERRED };

@@ -24,7 +24,7 @@ const mockChrome = () => ({
     session: { get: async () => ({}), remove() {} },
   },
   notifications: { onClicked: event('clicked'), clear() {} },
-  tabs: { onActivated: ignore, onRemoved: { addListener(fn) { tabRemoved.push(fn); } }, onUpdated: event('updated') },
+  tabs: { query: async () => [], onActivated: ignore, onRemoved: { addListener(fn) { tabRemoved.push(fn); } }, onUpdated: event('updated') },
   permissions: { onAdded: event('added'), onRemoved: event('removed'), contains: async () => true },
   scripting: {
     getRegisteredContentScripts: async ({ ids: [id] }) => [scripts.get(id)],

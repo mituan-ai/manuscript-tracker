@@ -10,11 +10,12 @@ import { applyResults } from '../lib/store.js';
 import { s1Page } from '../lib/extract.js';
 import { mockWorkerTab } from './helpers/fake.mjs';
 import { ROTATION } from '../lib/rotation.js';
-import { onWorkerAttempt, onWorkerPage } from '../lib/worker.js';
+import { onWorkerPage } from '../lib/worker.js';
 import scholarone, * as adapter from '../adapters/scholarone.js';
 
 // 本文件只测当前会话的读取、续登和归属，多账号切换由 rotation.test.mjs 覆盖。
 test.beforeEach((t) => {
+  chrome.tabs = { query: async () => [] };
   const previous = ROTATION.scholarone;
   ROTATION.scholarone = false;
   t.after(() => { ROTATION.scholarone = previous; });
@@ -160,13 +161,18 @@ test('单刊账号不依赖 IEEE 发现，mc 访问受限时不请求，获准�
   assert.deepEqual((await scholarone.run(ctx)).items.map((i) => i.site), ['ttrb']);
 });
 
-test('Sage 后台被拦截时，后台标签页在登录页填表，读到看板后关闭', async (t) => {
+for (const interrupted of [false, true]) test(interrupted ? 'ScholarOne 后台标签页加载时另开审稿页，不提交登录' :
+  'Sage 后台被拦截时，后台标签页在登录页填表，读到看板后关闭', async (t) => {
+  chrome.runtime = { getManifest: () => ({ content_scripts: [] }) };
+  t.after(() => { delete chrome.runtime; });
+  const { onContentMessage } = await import('../lib/page-messages.js');
   const ctx = siteContext({ account: true });
   ctx.request = async () => { throw Object.assign(new Error('test'), { code: 'blocked' }); };
   const script = readFileSync(new URL('../content/login.js', import.meta.url), 'utf8');
   const events = [];
   t.mock.method(globalThis, 'setTimeout', (fn) => setImmediate(fn));
   mockWorkerTab(t, 31, {
+    query: async () => !events.length ? [] : interrupted ? [{ id: 31 }, { id: 32 }] : [{ id: 31 }],
     onCreate: ({ active }) => events.push(active),
     remove: async () => events.push('close'),
     async get(id) {
@@ -177,7 +183,7 @@ test('Sage 后台被拦截时，后台标签页在登录页填表，读到看板
       const runtime = { id: 'demo', onMessage: { addListener() {} }, async sendMessage(m) {
         if (m.type === 'tracker:hello') return { role: 'worker', ...await ctx.getCred('scholarone:demo') };
         if (m.type === 'tracker:page') onWorkerPage(id, m.page);
-        if (m.type === 'tracker:attempt') return { ok: onWorkerAttempt(id, m) };
+        if (m.type === 'tracker:attempt') return onContentMessage(m, { tab: { id }, url: s1Url('demo') });
       } };
       const window = {};
       window.top = window;
@@ -186,12 +192,31 @@ test('Sage 后台被拦截时，后台标签页在登录页填表，读到看板
       return {};
     },
   });
-  assert.equal((await scholarone.run(ctx)).items[0].manuscriptId, 'EX-1');
-  assert.deepEqual(events, [false, 'fake', 'close']);
+  const result = await scholarone.run(ctx);
+  assert.deepEqual(events, interrupted ? [false, 'close'] : [false, 'fake', 'close']);
+  if (interrupted) assert.equal(result.skipped, true);
+  else assert.equal(result.items[0].manuscriptId, 'EX-1');
+});
+
+test('ScholarOne 选择后台窗口时用户打开审稿页，不再打开登录页', async t => {
+  t.mock.method(globalThis, 'setTimeout', fn => setImmediate(fn));
+  const ctx = siteContext({ account: true });
+  ctx.request = async () => { throw Object.assign(new Error('test'), { code: 'blocked' }); };
+  const tabs = [];
+  mockWorkerTab(t, 12, { query: async () => tabs, get: async () => null });
+  const created = t.mock.method(chrome.tabs, 'create');
+  chrome.windows.getLastFocused = async () => {
+    tabs.push({ id: 8, url: s1Url('demo') });
+    return { id: 1, type: 'normal' };
+  };
+  const result = await scholarone.run(ctx);
+  assert.equal(created.mock.callCount(), 0);
+  assert.equal(result.skipped, true);
 });
 
 test('ScholarOne 标签页读到稿件，另一期刊缺账号，保留成功项并提示部分失败', async (t) => {
   mockWorkerTab(t, 10, {
+    query: async () => [],
     onCreate: ({ url }) => setTimeout(() => onWorkerPage(10, { kind: 'dashboard', url, html: '' }), 1),
     get: async () => ({}),
   });
@@ -207,30 +232,42 @@ test('ScholarOne 标签页读到稿件，另一期刊缺账号，保留成功项
   assert.equal(result.warnings.length, 1);
 });
 
-// 你正在用 ScholarOne：有令牌的期刊照查，要登录的期刊不打开登录页（会把你登出），稍后再查
-test('ScholarOne 使用中：用令牌查询，不登录', async () => {
-  chrome.tabs = { query: async () => [{ id: 1, lastAccessed: Date.now() }] };
+test('ScholarOne 后台审稿页超过十分钟，同服各刊不续登，关闭后恢复登录', async t => {
+  t.mock.method(globalThis, 'setTimeout', fn => setImmediate(fn));
+  const tabs = [{ id: 1, active: false, lastAccessed: Date.now() - 24 * 60000, url: s1Url('other') + '/review' }];
+  chrome.tabs.query = async ({ url }) => tabs.filter(tab => url === 'https://*.manuscriptcentral.com/*' || tab.url.startsWith(url.slice(0, -1)));
   chrome.windows = { getLastFocused: async () => null };
-  const urls = [];
-  const ctx = {
-    settings: { scholaroneSites: ['a', 'b'], pauseWhenActiveMinutes: 10 },
-    getState: async () => ({ tokens: { a: { pairs: [['X', '1']], roleId: 'r' } } }),
-    getCred: async (id) => ({ id, savedAt: 1 }),
-    alive: () => true, log: () => {}, updateState: async (fn) => fn({}),
-    request: async (url, opts) => { urls.push(new URLSearchParams(opts?.form).get('NEXT_PAGE')); return { text: '', url }; },
-    extract: async () => ({ kind: 'dashboard', journal: 'A', queues: [], rows: [{ id: 'A-1', status: 'Under Review' }], pairs: [], roleId: 'r' }),
-  };
+  t.after(() => { delete chrome.windows; });
+  const ctx = siteContext({ account: true });
+  ctx.settings.pauseWhenActiveMinutes = 10;
+  ctx.respond = form => form ? dashboard : login();
   const result = await scholarone.run(ctx);
-  assert.deepEqual(result.items.map((it) => it.manuscriptId), ['A-1']);
-  assert.ok(!urls.includes('LOGIN'));
-  assert.equal(result.retryLater, true);
-  assert.equal(result.warnings.length, 1);
+  assert.deepEqual(ctx.forms.map(form => form?.get('NEXT_PAGE') || 'GET'), []);
+  assert.equal(result.skipped, true);
+  tabs.pop();
+  assert.equal((await scholarone.run(ctx)).items[0].manuscriptId, 'EX-1');
+  assert.deepEqual(ctx.forms.map(form => form?.get('NEXT_PAGE') || 'GET'), ['GET', 'HOME']);
+});
 
-  // 所有期刊都要登录：整轮稍后再查
-  ctx.getState = async () => ({});
-  urls.length = 0;
-  assert.equal((await scholarone.run(ctx)).skipped, true);
-  assert.deepEqual(urls, []);
+test('ScholarOne 同服作者页打开时推迟令牌查询和续登，其他服务器仍可查', async () => {
+  chrome.tabs.query = async ({ url }) => url === s1Pattern('a') ? [{ id: 1, active: true, url: s1Url('a') }] : [];
+  const token = { pairs: [], roleId: 'r' };
+  const ctx = siteContext({ manual: ['a', 'b', 'mc03/c'], tokens: { a: token, 'mc03/c': token } });
+  const result = await scholarone.run(ctx);
+  assert.deepEqual(result.items.map(it => it.site), ['mc03/c']);
+  assert.equal(ctx.forms.length, 1);
+  assert.equal(result.retryLater, true);
+  assert.equal(result.warnings.length, 2);
+});
+
+test('ScholarOne 打开登录页后用户开始审稿，不再提交密码', async t => {
+  t.mock.method(globalThis, 'setTimeout', fn => setImmediate(fn));
+  const ctx = siteContext({ account: true });
+  chrome.tabs.query = async () => ctx.forms.length ? [{ id: 2, url: s1Url('demo') }] : [];
+  ctx.respond = form => form ? dashboard : login();
+  const result = await scholarone.run(ctx);
+  assert.deepEqual(ctx.forms.map(form => form?.get('NEXT_PAGE') || 'GET'), ['GET']);
+  assert.equal(result.skipped, true);
 });
 
 const sessionDashboard = (id) => '<form><input name="XIK_CUR_USER_ID" value="' + id + '"></form>' + dashboard;

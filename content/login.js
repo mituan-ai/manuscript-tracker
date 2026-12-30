@@ -143,11 +143,12 @@
     await send({ type: 'tracker:page', page: { kind: s1.kind, url: location.href } });
     if (s1.kind !== 'login' || !info.username) return;
     const err = textOf($('#notificationDiv .alert-error, #notificationDiv .alert-danger'));
+    await wait(400);
     const ok = await send({ type: 'tracker:attempt', error: err || undefined });
     if (!ok?.ok) return;
     setValue($('input[name=USERID]'), info.username);
     setValue($('input[name=PASSWORD]'), info.password);
-    setTimeout(() => $('#logInButton')?.click(), 400);
+    $('#logInButton')?.click();
   }
 
   // ieee.org 的登录表单（两种布局），自动填和记账号共用
