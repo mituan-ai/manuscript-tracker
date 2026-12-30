@@ -24,8 +24,14 @@ globalThis.chrome = { runtime: { getManifest: () => ({}), sendMessage: async () 
   items: {}, adapters: [], platforms: {}, running: [], web: [], discovered: { scholaroneSites: [] },
   creds: { creds: {} }, sessions: {}, granted: {}, settings: { ratePrompted: true },
 }) } };
-const { renderManuscripts } = await import('../ui/manuscripts.js');
+const { initManuscripts, renderManuscripts, showAll } = await import('../ui/manuscripts.js');
 initAccounts(() => {});
+let refreshes = 0;
+initManuscripts(() => { refreshes++; renderManuscripts(); });
+test.afterEach(() => {
+  clearTimeout($('#toast')?._h);
+  $('#toast')?.remove();
+});
 test.beforeEach(async () => {
   setLang('zh');
   await loadState();
@@ -83,4 +89,31 @@ test('Wiley 缺稿篇数与 Optica 解析失败各自显示原因和跳转，网
     assert.match(banner('mdpi'), /稍后自动重试|Will retry automatically/);
     assert.equal(document.querySelectorAll('#alerts .banner').length, 3);
   }
+});
+
+function expand(key, item) {
+  state.items[key] = { platform: 'web', venue: 'Demo', status: 'Under Review', ...item };
+  showAll();
+  renderManuscripts();
+  $('.ms').click();
+}
+
+for (const choice of ['accepted', 'undo']) test('手动结束 ' + choice + ' 失败提示并刷新，允许重试', async t => {
+  const undo = choice === 'undo';
+  if (undo) setLang('en');
+  expand(choice, undo ? { manualEnd: { stage: 'accepted', status: 'Under Review', at: 123 } } : {});
+  const before = refreshes;
+  const messages = [];
+  t.mock.method(chrome.runtime, 'sendMessage', async msg => {
+    messages.push(msg);
+    if (undo) throw new Error('Disconnected');
+    return { ok: false };
+  });
+  const button = $('[data-end="' + choice + '"]');
+  button.click();
+  await new Promise(setImmediate);
+  assert.equal($('#toast')?.textContent, undo ? 'Couldn’t update. Check the latest status.' : '未能更新，请核对最新状态');
+  assert.equal(refreshes, before + 1);
+  assert.equal(button.disabled, false);
+  assert.deepEqual(messages, [{ type: 'ui:manualEnd', key: choice, status: 'Under Review', stage: undo ? null : choice, at: undo ? 123 : undefined }]);
 });

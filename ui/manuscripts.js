@@ -217,7 +217,8 @@ function bindEndActions(root, render) {
     const controls = group.querySelectorAll('button');
     for (const b of controls) b.disabled = true;
     try {
-      await send('ui:manualEnd', { key, status, stage: choice === 'undo' ? null : choice, at: at && Number(at) });
+      const result = await send('ui:manualEnd', { key, status, stage: choice === 'undo' ? null : choice, at: at && Number(at) }).catch(() => null);
+      if (!result?.ok) toast(L('未能更新，请核对最新状态', 'Couldn’t update. Check the latest status.'));
       await render();
     } finally {
       for (const b of controls) b.disabled = false;
