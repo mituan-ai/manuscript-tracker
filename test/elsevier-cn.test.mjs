@@ -172,6 +172,60 @@ test('同稿号在 Track 只有缩写时核对稿号的刊码，经典 EM 缺号
   assert.equal(matched[0].manuscriptId, row.manuscriptId);
   assert.equal(shown(row, { ...classic, manuscriptId: '' }, { ...row, key: 'elsevierCN:other', manuscriptId: 'DEMO-D-26-00003' }).length, 3);
 });
+const other = { ...row, key: 'elsevierCN:other', venue: 'Other Journal', title: 'Other paper' };
+const codeOnly = { ...track, venue: 'DEMO' };
+test('两刊同号时仅有刊码的 Track 和经典 EM 都独立显示，不借用标题', () => {
+  for (const source of [codeOnly, { ...classic, venue: 'DEMO' }]) {
+    const items = shown({ ...source, title: '' }, other, row);
+    assert.deepEqual(items.map(it => it.key), [source.key, other.key, row.key]);
+    assert.equal(items[0].title, '');
+  }
+  assert.deepEqual(shown(other, track, row).map(it => it.key), [other.key, track.key]);
+});
+
+test('两刊同号时编辑、结束、停追和恢复只作用于选中的 Track', async () => {
+  await applyResults([row, other, codeOnly], { firstRun: true });
+  const { key, status } = codeOnly;
+  assert.ok((await send('editItem', { key, title: 'Updated' })).ok);
+  assert.ok((await send('manualEnd', { key, status, stage: 'accepted' })).ok);
+  for (const field of ['edits', 'manualEnd'])
+    assert.deepEqual(Object.keys(stored.items).filter(k => stored.items[k][field]), [key]);
+  await send('trackItem', { key });
+  assert.deepEqual(Object.keys(stored.removedItems), [key]);
+  await send('trackItem', { key, restore: true });
+  assert.equal(resolveItems(stored.items).length, 3);
+});
+
+test('仅刊码 Track 有唯一同版时同步编辑、同状态手动结束、停追和恢复', async () => {
+  await applyResults([row, codeOnly], { firstRun: true });
+  const { key, status } = codeOnly;
+  await send('editItem', { key, title: 'Updated' });
+  await send('manualEnd', { key, status, stage: 'accepted' });
+  assert.equal(stored.items[row.key].edits.title, 'Updated');
+  assert.equal(stored.items[row.key].manualEnd?.stage, 'accepted');
+  await send('trackItem', { key });
+  assert.deepEqual(stored.items, {});
+  await send('trackItem', { key, restore: true });
+  assert.equal(Object.keys(stored.items).length, 2);
+  assert.equal(resolveItems(stored.items).length, 1);
+});
+
+test('同版有两条仅刊码 Track 时不猜，唯一配对也不覆盖不同状态的手动结束', async () => {
+  assert.equal(shown(row, codeOnly, { ...codeOnly, key: 'elsevier:second' }).length, 3);
+  await applyResults([row, { ...codeOnly, status: 'With Editor' }], { firstRun: true });
+  await send('manualEnd', { key: codeOnly.key, status: 'With Editor', stage: 'accepted' });
+  assert.equal(stored.items[codeOnly.key].manualEnd.stage, 'accepted');
+  assert.equal(stored.items[row.key].manualEnd, undefined);
+});
+
+test('首次读入仅刊码 Track 时不继承冲突稿件的编辑和排除关系', async () => {
+  stored.items = { [row.key]: { ...row, edits: { title: 'Local' }, unlinked: ['X'] }, [other.key]: other };
+  const changes = await applyResults([{ ...codeOnly, submittedAt: Date.now() }], { firstRun: false });
+  assert.deepEqual(changes.map(c => c.type), ['new']);
+  assert.equal(stored.items[track.key].edits, undefined);
+  assert.equal(stored.items[track.key].unlinked, undefined);
+});
+
 test('新版 EM 只有内部号时要求同刊同题日期相近且双向唯一，Track 和中国查询各自配对', () => {
   const missing = { ...submit, manuscriptId: '' };
   const items = shown(row, track, missing);
