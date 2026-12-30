@@ -265,7 +265,7 @@ test('ScholarOne 开着站点或已移除不轮换，复核失败时恢复并停
   const { ctx, mem, logs, reads, restored, run } = await rotationFixture(t);
   chrome.tabs.query = async () => [{ id: 7 }];
   await run();
-  assert.equal(ctx.retryRotation, true);
+  assert.deepEqual(ctx.deferred, [{ site: 'demo', scope: 'rotation' }]);
   assert.deepEqual(rotationInfo(logs), ['demo：网站页面已打开，跳过轮换']);
   chrome.tabs.query = async () => [];
   mem.removedAccounts = { [(await loginOwner('scholarone:demo', b.username)).accountId]: {} };
@@ -288,7 +288,7 @@ test('ScholarOne 轮换读取快照时用户打开页面，不清 Cookie', async
   await run();
   assert.equal(writes.mock.callCount(), 0);
   assert.deepEqual(reads, []);
-  assert.equal(ctx.retryRotation, true);
+  assert.deepEqual(ctx.deferred, [{ site: 'demo', scope: 'rotation' }]);
   restored();
 });
 
@@ -338,6 +338,7 @@ for (const interrupted of [false, true]) test(interrupted ? 'ScholarOne 还原�
     assert.deepEqual(requests, ['AUTHOR_VIEW_MANUSCRIPTS', 'GET', 'HOME']);
     assert.equal(writes.mock.callCount(), 3, '清掉原会话、清掉临时会话、还原原会话');
     assert.equal(result.retryLater, true);
+    assert.deepEqual(result.deferred, [{ site: 'demo', scope: 'rotation' }]);
     assert.ok(!mem.rotationStopped);
   } else assert.deepEqual(result.items.map((it) => it.owner.shortName), [a.username, b.username]);
   restored();

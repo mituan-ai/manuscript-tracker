@@ -112,3 +112,66 @@ test('查询频率：上一轮还没结束时，定时闹钟不再给同一平�
   await tracker.enqueue('web');
   assert.equal(enabled.mock.callCount(), 1);
 });
+
+test('停用平台时等验证页清理完再返回，刷新一次角标', async () => {
+  const { updateBadge } = await import('../lib/notifications.js');
+  const writes = [];
+  chrome.action.setBadgeText = ({ text }) => writes.push(text);
+  stored.platforms = { paperplaza: { status: 'auth-rejected', tabId: 9 } };
+  const session = { handed: { 9: { platform: 'paperplaza' } } };
+  chrome.storage.session = {
+    get: async () => structuredClone(session),
+    set: async patch => { await new Promise(setImmediate); Object.assign(session, patch); },
+  };
+  await updateBadge();
+  await tracker.runPlatform('paperplaza');
+  assert.deepEqual(session.handed, {});
+  assert.equal(stored.platforms.paperplaza.status, 'disabled');
+  await tracker.runPlatform('paperplaza');
+  assert.deepEqual(writes, ['!', '']);
+});
+
+test('停用平台时没有交接页也清除旧的拒绝角标', async () => {
+  const { updateBadge } = await import('../lib/notifications.js');
+  const writes = [];
+  chrome.action.setBadgeText = ({ text }) => writes.push(text);
+  stored.platforms = { paperplaza: { status: 'auth-rejected' } };
+  await updateBadge();
+  await tracker.runPlatform('paperplaza');
+  assert.deepEqual(writes, ['!', '']);
+});
+
+for (const kind of ['平台验证', '部分验证', '分刊验证', '稿件变化']) {
+  test(kind + '通知读取设置时断开平台，不再发出', async t => {
+    const { invalidate } = await import('../lib/checks.js');
+    const { byId } = await import('../lib/platforms.js');
+    const id = kind === '分刊验证' ? 'aip' : 'mdpi';
+    const site = 'apl.peerx-press.org';
+    const notes = [];
+    chrome.notifications.create = key => notes.push(key);
+    t.mock.method(console, 'log', () => {});
+    stored.platforms = { [id]: { status: 'ok', lastOkAt: 1 } };
+    if (kind === '稿件变化') stored.items = { 'mdpi:1': { key: 'mdpi:1', platform: id, manuscriptId: '1', status: 'Submitted', history: [] } };
+    stored['state:aip'] = { connected: true, sites: { [site]: {} } };
+    t.mock.method(byId[id], 'enabled', async () => true);
+    let interrupted = false;
+    t.mock.method(byId[id], 'run', async ctx => {
+      chrome.storage.local.get = async key => {
+        if (key === 'settings' && !interrupted) {
+          interrupted = true;
+          invalidate(id);
+        }
+        return stored;
+      };
+      const attention = { code: 'need-human', message: '验证', tabId: 9 };
+      if (kind === '平台验证') throw attention;
+      if (kind === '部分验证') return { items: [], attention };
+      if (kind === '稿件变化') return { items: [{ key: 'mdpi:1', platform: id, manuscriptId: '1', status: 'Under Review' }] };
+      await ctx.setState({ sites: { [site]: { check: { status: 'need-human', tabId: 9 } } } });
+      return { items: [] };
+    });
+    await tracker.runPlatform(id);
+    assert.ok(interrupted);
+    assert.deepEqual(notes, []);
+  });
+}

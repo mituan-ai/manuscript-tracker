@@ -236,10 +236,7 @@ test('ScholarOne 后台审稿页超过十分钟，同服各刊不续登，关闭
   t.mock.method(globalThis, 'setTimeout', fn => setImmediate(fn));
   const tabs = [{ id: 1, active: false, lastAccessed: Date.now() - 24 * 60000, url: s1Url('other') + '/review' }];
   chrome.tabs.query = async ({ url }) => tabs.filter(tab => url === 'https://*.manuscriptcentral.com/*' || tab.url.startsWith(url.slice(0, -1)));
-  chrome.windows = { getLastFocused: async () => null };
-  t.after(() => { delete chrome.windows; });
   const ctx = siteContext({ account: true });
-  ctx.settings.pauseWhenActiveMinutes = 10;
   ctx.respond = form => form ? dashboard : login();
   const result = await scholarone.run(ctx);
   assert.deepEqual(ctx.forms.map(form => form?.get('NEXT_PAGE') || 'GET'), []);
@@ -257,7 +254,8 @@ test('ScholarOne 同服作者页打开时推迟令牌查询和续登，其他服
   assert.deepEqual(result.items.map(it => it.site), ['mc03/c']);
   assert.equal(ctx.forms.length, 1);
   assert.equal(result.retryLater, true);
-  assert.equal(result.warnings.length, 2);
+  assert.deepEqual(result.deferred, [{ site: 'a', scope: 'check' }, { site: 'b', scope: 'check' }]);
+  assert.equal(result.warnings.length, 0);
 });
 
 test('ScholarOne 打开登录页后用户开始审稿，不再提交密码', async t => {

@@ -632,3 +632,17 @@ test('不再追踪同时移走 Springer Nature 统一后台与唯一对应的原
   await trackItem(paper.key, false);
   assert.deepEqual(mem.items, { [card.key]: card, [other.key]: other });
 });
+
+test('保存设置时丢弃旧的 ScholarOne 暂停分钟数，保留现有设置', async () => {
+  const { getSettings, saveSettings } = await import('../lib/store.js');
+  mem.settings = { pauseWhenActiveMinutes: 0, interval: 720, scholaroneSites: ['demo'] };
+  try {
+    assert.ok(!('pauseWhenActiveMinutes' in await getSettings()));
+    await saveSettings({ notify: false });
+    assert.ok(!('pauseWhenActiveMinutes' in mem.settings));
+    assert.equal(mem.settings.interval, 720);
+    assert.deepEqual(mem.settings.scholaroneSites, ['demo']);
+  } finally {
+    delete mem.settings;
+  }
+});

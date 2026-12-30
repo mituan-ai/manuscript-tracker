@@ -3,7 +3,7 @@
 // 令牌查询也会提交角色和页面令牌。同服有用户页面时，整台服务器的查询都推迟。
 
 import { loginOwner, mergeOwners, ownersOf } from '../lib/accounts.js';
-import { rotate, ROTATION, renewalCredential, confirmedLogin } from '../lib/rotation.js';
+import { rotate, rotationBlocked, ROTATION, renewalCredential, confirmedLogin } from '../lib/rotation.js';
 import { TrackerError, needCredential, authRejected, needHuman, parseError } from '../lib/errors.js';
 import { B, prefixB } from '../lib/i18n.js';
 import { formWith, assertCredentialOrigin, sleep, throwIfDown } from '../lib/http.js';
@@ -86,7 +86,6 @@ export async function assertScholarOneIdle(url) {
 class Session {
   constructor(ctx) {
     this.ctx = ctx;
-    this.retryLater = false;
     this.worker = null; // 第 2 层的后台标签页
     this.tabMode = false;
   }
@@ -227,7 +226,7 @@ async function readReviews(s, site, journal, page, role) {
   } catch (e) {
     if (e.code === 'site-open') {
       // 作者看板已经读完，只推迟审稿队列，保留原审稿缓存。
-      s.retryLater = true;
+      ctx.deferred.push({ site, scope: 'reviews' });
       return ctx.log(prefixB(site, DEFERRED));
     }
     await warn(B('审稿任务读取失败', 'Could not read review tasks'));
@@ -235,7 +234,7 @@ async function readReviews(s, site, journal, page, role) {
 }
 
 /** 从作者看板（或登录后的首页）出发，读完所有队列：有决定的、修改中的、合著的……跳过草稿和邮件。 */
-async function collect(ctx, s, site, venue, start, warnings, temporary = false) {
+async function collect(ctx, s, site, venue, start, warnings, { temporary, scopes } = {}) {
   const url = s1Url(site);
   let dash = start;
   if (dash.kind !== 'dashboard') dash = await s.page(start.action || url, formWith(start.pairs, { ...DASH, XIK_CUR_ROLE_ID: start.roleId }));
@@ -249,6 +248,13 @@ async function collect(ctx, s, site, venue, start, warnings, temporary = false) 
   const session = sessionOf(dash) || initial;
   const owner = initial && initial !== session ? undefined : start.login;
   if (temporary && !owner) throw new Error('Unconfirmed sign-in');
+  // 仅补审稿或轮换时，仍从原账号的作者入口确认会话，不重读作者队列。
+  if (scopes && !scopes.has('check')) {
+    await saveTokens(ctx, site, { ...dash, login: owner });
+    if (scopes.has('reviews') && ctx.settings.reviews)
+      await readReviews(s, site, venue, dash, dash.reviewerRoleId || start.reviewerRoleId);
+    return [];
+  }
   const rows = dash.rows.map((r) => ({ ...r, queue: null }));
   let last = dash;
   for (const q of dash.queues.filter((x) => !x.skip)) {
@@ -307,7 +313,7 @@ async function rotateSite(ctx, site, venue, warnings) {
           if (e.code !== 'blocked') throw e;
           page = await loginTab(ctx, s, site, cred, true);
         }
-        const rows = await collect(ctx, s, site, venue, page, warnings, true);
+        const rows = await collect(ctx, s, site, venue, page, warnings, { temporary: true });
         // 空看板也能确认这份凭据在本刊可用。只记凭据版本，不覆盖原登录的令牌或成功时间。
         await ctx.updateState((st) => st.rotationRead?.[key] === cred.savedAt ? st :
           { ...st, rotationRead: { ...st.rotationRead, [key]: cred.savedAt } });
@@ -342,7 +348,15 @@ export default {
   },
 
   async run(ctx) {
-    const all = await scholaroneSites(ctx);
+    const deferred = ctx.deferred = [];
+    const retryScopes = new Map();
+    for (const { site, scope } of ctx.retryDeferred || []) {
+      if (scope === 'reviews' && !ctx.settings.reviews) continue;
+      if (!retryScopes.has(site)) retryScopes.set(site, new Set());
+      retryScopes.get(site).add(scope);
+    }
+    const all = (await scholaroneSites(ctx)).filter(site => !ctx.retryDeferred || retryScopes.has(site));
+    if (!all.length && ctx.retryDeferred) return { skipped: true, note: B('无需补查', 'No pending checks') };
     const denied = new Set(await s1Ungranted(all));
     const sites = [];
     const warnings = [];
@@ -363,16 +377,16 @@ export default {
     let firstError = null;
     let attention = null; // 留给你处理的标签页
     const fail = (site, e) => {
-      warnings.push(prefixB(site, e.message));
       if (e.code === 'site-open') {
-        s.retryLater = true;
+        for (const scope of retryScopes.get(site) || ['check']) deferred.push({ site, scope });
         return;
       }
+      if (!e.tabId) warnings.push(prefixB(site, e.message)); // 交接页单独提示验证
       ctx.log(prefixB(site, e.message), 'error');
       firstError ||= e;
     };
     const record = async (site, page) => {
-      const rows = await collect(ctx, s, site, venue(site), page, warnings);
+      const rows = await collect(ctx, s, site, venue(site), page, warnings, { scopes: retryScopes.get(site) });
       items.push(...rows);
       done.add(site);
       ctx.log(B(`${site}：${rows.length} 篇`, `${site}: ${rows.length} manuscripts`));
@@ -389,6 +403,11 @@ export default {
       for (const site of sites) {
         if (!ctx.alive()) return { items: [] };
         try {
+          const scopes = retryScopes.get(site);
+          if (scopes?.size === 1 && scopes.has('rotation') && await rotationBlocked()) {
+            deferred.push({ site, scope: 'rotation' });
+            continue;
+          }
           const dash = await tryTokens(ctx, s, site);
           if (dash) await record(site, dash);
           else needLogin.push(site);
@@ -463,12 +482,16 @@ export default {
       await s.close();
     }
     if (ROTATION.scholarone && !attention && ctx.alive()) {
-      for (const site of done) items.push(...await rotateSite(ctx, site, venue(site), warnings));
+      for (const site of done) {
+        const scopes = retryScopes.get(site);
+        if (!scopes || scopes.has('check') || scopes.has('rotation')) items.push(...await rotateSite(ctx, site, venue(site), warnings));
+      }
     }
-    const retryLater = s.retryLater || !!ctx.retryRotation;
+    const retry = { deferred, retryLater: deferred.length > 0 };
     // 一本都没查成功才算失败（查成功、但没有稿件的期刊也算成功）
-    if (!done.size && firstError) throw Object.assign(attention || firstError, { retryLater });
-    if (!done.size && retryLater) return { skipped: true, note: DEFERRED };
-    return { items, warnings, attention, retryLater };
+    if (!done.size && firstError) throw Object.assign(attention || firstError, retry);
+    if (!done.size && warnings.length) return { items, warnings, checked: false, ...retry };
+    if (!done.size && deferred.length) return { skipped: true, note: DEFERRED, ...retry };
+    return { items, warnings, attention, ...retry };
   },
 };
