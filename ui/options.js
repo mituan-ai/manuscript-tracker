@@ -116,9 +116,11 @@ document.body.addEventListener('click', (e) => {
 $('#refreshAll').addEventListener('click', async () => {
   $('#refreshAll').classList.add('spin');
   $('#refreshAll').disabled = true;
-  if (!(await send('ui:refresh'))?.ok) {
+  const result = await send('ui:refresh');
+  if (!result?.ok) {
     $('#refreshAll').classList.remove('spin');
     $('#refreshAll').disabled = false;
+    if (result?.code === 'updating') return toast(result.error);
     return showReadError($('#readError'));
   }
   toast(L('已开始查询', 'Check started'));

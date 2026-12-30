@@ -3,7 +3,10 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { parseHTML } from 'linkedom';
 import { setLang } from '../lib/i18n.js';
-import { events } from './helpers/background.mjs';
+import { events, send } from './helpers/background.mjs';
+import { byId } from '../lib/platforms.js';
+import { busy, enqueue } from '../lib/checks.js';
+import { withCookies } from '../lib/rotation.js';
 
 const html = readFileSync(new URL('../ui/options.html', import.meta.url), 'utf8');
 const chromeStore = 'https://clients2.google.com/service/update2/crx';
@@ -57,9 +60,13 @@ for (const [lang, store] of [['zh', chromeStore], ['en', edgeStore]]) {
     await events.updateAvailable({ version: '2.0' });
     assert.equal(result.textContent, zh ? 'v2.0 已下载' : 'v2.0 downloaded');
     assert.equal(button.textContent, zh ? '重新加载并更新' : 'Reload to update');
-    button.click();
+    const request = t.mock.method(chrome.runtime, 'sendMessage', async () => ({ ok: true, waiting: true }));
+    await button.onclick();
     assert.equal(check.mock.callCount(), 3);
-    assert.equal(reload.mock.callCount(), 1);
+    assert.equal(reload.mock.callCount(), 0);
+    assert.deepEqual(request.mock.calls[0].arguments, [{ type: 'ui:reloadForUpdate' }]);
+    assert.equal(result.textContent, zh ? '当前查询结束后自动更新' : 'The update will install when checks finish.');
+    assert.equal(button.disabled, true);
   });
 }
 
@@ -108,4 +115,34 @@ test('检查失败后可重试，不误报已是最新', async t => {
   assert.equal(result.textContent, '检查失败，请稍后再试');
   assert.equal(button.disabled, false);
   assert.equal(reload.mock.callCount(), 0);
+});
+
+test('设置更新：轮换时点击只排一次重载，恢复 Cookie 前不重载，也不接新查询', async t => {
+  t.mock.method(console, 'log', () => {});
+  const { button, result, reload } = await settings(t, 'zh', chromeStore, null, '2.0');
+  chrome.runtime.sendMessage = async ({ type }) => type.startsWith('ui:') ? send(type.slice(3)) : undefined;
+  const host = 'mc.manuscriptcentral.com';
+  const original = { domain: host, hostOnly: true, session: true, storeId: '0', name: 'SESSION', path: '/', value: 'original' };
+  let jar = [original], verified = false, during;
+  chrome.cookies = {
+    getAll: async () => structuredClone(jar),
+    get: async () => null,
+    set: async ({ value, expirationDate }) => { jar = expirationDate === 1 ? [] : [{ ...original, value }]; },
+  };
+  const reloaded = [];
+  reload.mock.mockImplementation(() => reloaded.push([jar[0]?.value, verified, busy()]));
+  t.mock.method(byId.scholarone, 'enabled', async () => true);
+  t.mock.method(byId.scholarone, 'run', () => withCookies([host], async () => {
+    jar = [{ ...original, value: 'temporary' }];
+    await button.onclick();
+    await send('reloadForUpdate');
+    const refresh = await send('refresh', { id: 'rex' });
+    enqueue('mdpi', { scheduled: true });
+    during = [busy(), result.textContent, refresh.code];
+    return { items: [] };
+  }, async () => (verified = jar[0]?.value === 'original')));
+  await enqueue('scholarone');
+  await new Promise(setImmediate); // 重载在查询队列完成后的回调里。
+  assert.deepEqual(reloaded, [['original', true, []]]);
+  assert.deepEqual(during, [['scholarone'], '当前查询结束后自动更新', 'updating']);
 });

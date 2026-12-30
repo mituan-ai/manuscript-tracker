@@ -368,7 +368,17 @@ function initUpdateCheck() {
     if (!ready) downloaded(pendingUpdate);
   }).catch(() => {});
   button.onclick = async () => {
-    if (ready) return chrome.runtime.reload();
+    if (ready) {
+      button.disabled = true;
+      const r = await send('ui:reloadForUpdate').catch(() => null);
+      if (!r?.ok) {
+        result.textContent = L('更新失败，请稍后再试', 'Couldn’t update. Try again later.');
+        button.disabled = false;
+      } else if (r.waiting) {
+        result.textContent = L('当前查询结束后自动更新', 'The update will install when checks finish.');
+      }
+      return;
+    }
     if (isDev()) {
       result.textContent = L('开发版请手动更新', 'Update this developer copy manually.');
       return;
