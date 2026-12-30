@@ -339,7 +339,7 @@ export const onlyElsevierCN = s => usedElsevierCN(s) && !hasAutomaticSource(s);
 export const hasConnection = s => usedElsevierCN(s) || hasAutomaticSource(s);
 
 /** 「加载解压缩的扩展」装的开发版：商店安装时会往清单里加 update_url，开发版没有。开发版不会自动更新。 */
-const isDev = () => !chrome.runtime.getManifest().update_url;
+export const isDev = () => !chrome.runtime.getManifest().update_url;
 
 const versionHtml = (dev = isDev()) =>
   `<span class="ver" title="${dev ? L('从文件夹加载的开发版，不会自动更新', 'Developer copy loaded from a folder; it does not update automatically') : L('从扩展商店安装，会自动更新', 'Installed from the store; it updates automatically')}">v${chrome.runtime.getManifest().version}${dev ? L(' 开发版', ' dev') : ''}</span>`;

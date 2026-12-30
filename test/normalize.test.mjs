@@ -384,7 +384,7 @@ test('进行中和已结束的判断', () => {
     d: mk('Accept', { decidedAt: now - 90 * DAY, lastChangedAt: now - 90 * DAY }),
   });
   assert.equal(isActive(a), true);
-  assert.equal(isActive(b), false, '半年前的可重投决定不算进行中');
+  assert.equal(isActive(b), true, '半年前的可重投决定仍算进行中');
   assert.equal(isActive(c), false);
   assert.equal(isActive(d), false);
 });
@@ -744,9 +744,9 @@ test('点过「不是同一篇」：不再关联，记在另一来源的记录�
   assert.equal(viaTwin['scholarone:x:TII-26-1000'].stage, 'revision');
 });
 
-test('没有决定日期的平台：看到它变成"需修改"已超过 90 天，不再算进行中', () => {
+test('行为变更：转为需修改超过 90 天仍算进行中', () => {
   const [it] = prepareItems({ a: { platform: 'mdpi', venue: 'Sensors', manuscriptId: 'sensors-1', status: 'Major Revision', history: [{ at: ago(120), status: 'Under Review', initial: true }, { at: ago(95), status: 'Major Revision', from: 'Under Review' }] } });
-  assert.equal(isActive(it), false);
+  assert.equal(isActive(it), true);
   const [fresh] = prepareItems({ a: { platform: 'mdpi', venue: 'Sensors', manuscriptId: 'sensors-1', status: 'Major Revision', history: [{ at: ago(10), status: 'Major Revision', initial: true }] } });
   assert.equal(isActive(fresh), true);
 });

@@ -1,6 +1,6 @@
 // 通知、查询、外观、导出与备份、反馈和本机数据。
 import { $, L, loc, esc, send, toast, setHtml, readLocal, toMarkdown, BRAND, currentLangPref, setLangPref,
-  currentTheme, setTheme, THEME_TITLE } from './common.js';
+  currentTheme, setTheme, THEME_TITLE, isDev } from './common.js';
 import { state, IS_EDGE } from './panel.js';
 import { openReport, showReceipts } from './feedback.js';
 import { dressSelect } from './select.js';
@@ -348,7 +348,45 @@ async function clearAll() {
   }
 }
 
+function initUpdateCheck() {
+  const button = $('#checkUpdate'), result = $('#updateResult');
+  const unsupported = L('当前浏览器不支持检查更新', 'Update checks aren’t supported.');
+  $('#extensionVersion').textContent = L('扩展版本', 'Extension version') + ' v' + chrome.runtime.getManifest().version;
+  button.textContent = L('检查更新', 'Check for updates');
+  button.onclick = async () => {
+    if (isDev()) {
+      result.textContent = L('开发版请手动更新', 'Update this developer copy manually.');
+      return;
+    }
+    if (!chrome.runtime.requestUpdateCheck || !chrome.runtime.reload) {
+      result.textContent = unsupported;
+      return;
+    }
+    button.disabled = true;
+    result.textContent = L('正在检查…', 'Checking…');
+    try {
+      const { status, version } = await chrome.runtime.requestUpdateCheck();
+      if (status === 'update_available') {
+        result.textContent = version ? L(`发现新版本 v${version}`, `v${version} available`) : L('发现新版本', 'Update available');
+        button.textContent = L('重新加载并更新', 'Reload to update');
+        button.onclick = () => chrome.runtime.reload();
+      } else if (status === 'no_update') {
+        result.textContent = L('已是最新版本', 'Up to date');
+      } else if (status === 'throttled') {
+        result.textContent = L('检查过于频繁，请稍后再试', 'Too many checks. Try again later.');
+      } else {
+        result.textContent = unsupported;
+      }
+    } catch {
+      result.textContent = L('检查失败，请稍后再试', 'Couldn’t check for updates. Try again later.');
+    } finally {
+      button.disabled = false;
+    }
+  };
+}
+
 export function initSettings(render) {
+  initUpdateCheck();
   $('#notify').addEventListener('change', (e) => saveSetting({ notify: e.target.checked }, $('#notifyResult')));
   initWeChat();
   for (const [kind, guide] of Object.entries(guides)) initPhone(kind, guide);
