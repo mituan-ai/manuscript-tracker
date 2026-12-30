@@ -95,7 +95,7 @@ function expand(key, item) {
   state.items[key] = { platform: 'web', venue: 'Demo', status: 'Under Review', ...item };
   showAll();
   renderManuscripts();
-  $('.ms').click();
+  $('.ms[data-key="' + key + '"]').click();
 }
 
 for (const choice of ['accepted', 'undo']) test('手动结束 ' + choice + ' 失败提示并刷新，允许重试', async t => {
@@ -116,4 +116,30 @@ for (const choice of ['accepted', 'undo']) test('手动结束 ' + choice + ' 失
   assert.equal(refreshes, before + 1);
   assert.equal(button.disabled, false);
   assert.deepEqual(messages, [{ type: 'ui:manualEnd', key: choice, status: 'Under Review', stage: undo ? null : choice, at: undo ? 123 : undefined }]);
+});
+
+const first = new Date(2026, 0, 1).getTime();
+const second = new Date(2026, 0, 2).getTime();
+test('同日投稿和决定都保留，次日首次追踪另列', () => {
+  expand('accepted-date', { status: 'Accepted', submittedAt: first, decidedAt: first,
+    history: [{ initial: true, status: 'Accepted', at: second }] });
+  const timeline = $('.timeline').textContent;
+  assert.match(timeline, /01-Jan-2026投稿/);
+  assert.match(timeline, /01-Jan-2026作出决定：Accepted/);
+  assert.match(timeline, /02-Jan-2026Accepted（开始追踪）/);
+});
+
+test('已有决定日期但当前仍在审稿，只列日期，手动结束不充当网站决定', () => {
+  setLang('en');
+  expand('review-date', { decidedAt: first, manualEnd: { stage: 'accepted', status: 'Under Review', at: second } });
+  assert.equal($('.timeline').textContent, '01-Jan-2026Decision date');
+});
+
+test('时间线已有当日修改决定时不重复，审稿进度不能代替决定', () => {
+  expand('revision-date', { decidedAt: first, history: [{ status: 'Major Revision', siteAt: first, at: second }] });
+  assert.equal($('.timeline').textContent, '01-Jan-2026Major Revision');
+  delete state.items['revision-date'];
+  expand('progress-date', { decidedAt: first, status: 'Reject',
+    history: [{ status: 'Under Review', from: 'Under Review', review: '2/1/0', at: first }] });
+  assert.match($('.timeline').textContent, /作出决定：Reject/);
 });

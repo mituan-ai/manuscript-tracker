@@ -61,6 +61,8 @@ function renderFilters(items) {
   for (const b of $$('#endedFilters button')) b.setAttribute('aria-pressed', b.dataset.ended === endedFilter);
 }
 
+const isDecision = stage => ['accepted', 'rejected', 'revision'].includes(stage);
+
 function timelineHtml(it) {
   const ev = [];
   if (it.submittedAt) ev.push({ at: it.submittedAt, text: esc(L('投稿', 'Submitted')), stage: 'submitted' });
@@ -74,9 +76,16 @@ function timelineHtml(it) {
       ? `${esc(cleanStatus(h.status))}<span class="from">${L('（开始追踪）', ' (tracking started)')}</span>`
       : reviewOnly ? esc(reviewChange(h.reviewFrom, h.review))
       : h.from ? `${esc(cleanStatus(h.from))} → ${esc(cleanStatus(h.status))}` : esc(cleanStatus(h.status));
-    ev.push({ at: h.siteAt ?? h.at, text, stage });
+    ev.push({ at: h.siteAt ?? h.at, text, stage, decision: !reviewOnly && isDecision(stage) });
   }
-  if (it.decidedAt && !ev.some((e) => fmtDate(e.at) === fmtDate(it.decidedAt))) ev.push({ at: it.decidedAt, text: esc(L(`作出决定：${cleanStatus(it.status)}`, `Decision: ${cleanStatus(it.status)}`)), stage: it.stage });
+  if (it.decidedAt && !ev.some(e => e.decision && fmtDate(e.at) === fmtDate(it.decidedAt))) {
+    // 手动结束、重投等展示阶段不能替代网站给出的决定。
+    const stage = stageOf(it.status, undefined, stageSource(it));
+    const text = isDecision(stage)
+      ? L(`作出决定：${cleanStatus(it.status)}`, `Decision: ${cleanStatus(it.status)}`)
+      : L('决定日期', 'Decision date');
+    ev.push({ at: it.decidedAt, text: esc(text), stage: isDecision(stage) ? stage : 'unknown' });
+  }
   if (it.publishedAt) ev.push({ at: it.publishedAt, text: esc(L('出版', 'Published')), stage: 'accepted' });
   ev.sort((a, b) => b.at - a.at);
   return `<ol class="timeline">${ev
