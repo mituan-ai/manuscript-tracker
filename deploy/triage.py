@@ -20,7 +20,7 @@ TYPES = {
     'other': ('P3', '其他问题或建议'),
 }
 NAMES = {'ams': 'AMS 美国数学会', 'aip': 'eJournalPress（AIP、SIAM、AGU 等）', 'aps': 'APS Physical Review', 'elsevier': 'Elsevier',
-         'emsubmit': 'Elsevier 新版投稿', 'iop': 'IOP Publishing',
+         'elsevierCN': 'Elsevier 中国稿件查询', 'emsubmit': 'Elsevier 新版投稿', 'iop': 'IOP Publishing',
          'mdpi': 'MDPI', 'paperplaza': 'IFAC PaperPlaza', 'css': 'IEEE CSS PaperPlaza', 'ras': 'IEEE RAS PaperCept',
          'rex': 'IEEE Author Portal', 'scholarone': 'ScholarOne', 'snapp': 'Springer Nature Snapp',
          'tcct': 'TCCT CMS', 'web': '其他投稿网站', 'wiley': 'Wiley', 'acs': 'ACS', 'nestor': 'A&A NESTOR',
@@ -45,7 +45,7 @@ HOSTS = {
     'publish.acs.org': 'acs', 'acsparagonplus.acs.org': 'acs', 'acs.manuscriptcentral.com': 'acs',
     'login.acs.org': 'acs', 'nestor.aanda.org': 'nestor', 'susy.mdpi.com': 'mdpi',
     'authors.wiley.com': 'wiley', 'submission.wiley.com': 'wiley', 'track.authorhub.elsevier.com': 'elsevier',
-    'submit.editorialmanager.com': 'emsubmit',
+    'webapps.elsevier.cn': 'elsevierCN', 'submit.editorialmanager.com': 'emsubmit',
     'snapp.springernature.com': 'snapp', 'submission.springernature.com': 'snapp',
     'ieee.submission.researchexchange.com': 'rex', 'ieee-rex.scienceconnect.io': 'rex',
     'ifac-sms.org': 'paperplaza', 'ifac.papercept.net': 'paperplaza', 'css.paperplaza.net': 'css',
@@ -84,6 +84,8 @@ def page_host(r):
 def platform_of(host):
     if re.fullmatch(r'mc\d*\.manuscriptcentral\.com', host):
         return 'scholarone'
+    if re.fullmatch(r'(?!(?:www|constructor|prototype)\.)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.manuscriptmanager\.net', host):
+        return 'manuscriptmanager'
     if host.endswith(('.peerx-press.org', '.siam.org', '-submit.agu.org', '.msubmit.net')):
         return 'aip'
     return HOSTS.get(host, 'web')
@@ -120,8 +122,8 @@ def classify(r):
     if vault and kind != 'vault':
         priority, title = 'P1', title + ' · 账号库异常'
     source = None
-    if site and (host or selected == site):
-        adapter = 'paperplaza' if site in ('css', 'ras') else site
+    if site and (host or selected == site or site in ('elsevierCN', 'manuscriptmanager')):
+        adapter = {'css': 'paperplaza', 'ras': 'paperplaza', 'elsevierCN': 'elsevier-cn'}.get(site, site)
         source = 'lib/scan.js' if adapter == 'web' else f'adapters/{adapter}.js'
     version = str(r.get('version'))
     code = ps.get(site, {}).get('code')

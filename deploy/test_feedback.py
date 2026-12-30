@@ -272,6 +272,22 @@ class Feedback(unittest.TestCase):
                 r = dict(platforms={}, category='missing', **source)
                 self.assertEqual(public(r)['title'], name + '：查不到稿件')
 
+    def test_elsevier_cn_and_manuscript_manager(self):
+        for site, host, name, source in [
+                ('elsevierCN', 'webapps.elsevier.cn', 'Elsevier 中国稿件查询', 'adapters/elsevier-cn.js'),
+                ('manuscriptmanager', 'demo-j.manuscriptmanager.net', 'ManuscriptManager', 'adapters/manuscriptmanager.js')]:
+            for context in [dict(here=host), dict(platform=site)]:
+                with self.subTest(site=site, context=context):
+                    r = report.clean(dict(schema=2, platforms={site: dict(status='parse-error')}, **context))
+                    t = classify(r)
+                    self.assertEqual((t['site'], t['kind'], t['source']), (site, 'failure', source))
+                    self.assertEqual(public(r)['title'], name + '：查询异常')
+                    self.assertIn(source, issue('x', r)['body'])
+        for host in ['sub.webapps.elsevier.cn', 'webapps.elsevier.cn.example.org', 'manuscriptmanager.net',
+                     'www.manuscriptmanager.net', 'x.y.manuscriptmanager.net', '-bad.manuscriptmanager.net',
+                     'demo.manuscriptmanager.net.example.org']:
+            self.assertEqual(classify(dict(here=host, platforms={}))['site'], 'web', host)
+
     def test_page_before_guess(self):
         old = dict(platform='wiley', category='support', platforms={'wiley': dict(status='error')},
                    pages=[dict(url='https://rp.tandfonline.com/dashboard?private=1')])
