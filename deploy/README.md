@@ -12,7 +12,7 @@
 
 ## 发布扩展新版本
 
-1. 更新 `manifest.json` 的版本号、两份 README 的版本徽章和 [triage.py](triage.py) 的 `CURRENT_VERSION`。运行 `npm test`，提交并推送。同步服务器的 `triage.py` 后重启 `mt-report`。
+1. 更新 `manifest.json` 的版本号、两份 README 的版本徽章和 [triage.py](triage.py) 的 `CURRENT_VERSION`。运行 `npm test`，提交并推送。发布扩展前，将 `report.py` 和 `triage.py` 一起同步到服务器，重启 `mt-report`，确认服务既能接收只含 `journal` 和 `abbr` 的简称建议，也能接收普通反馈。
 2. 商店详情、截图和隐私声明分别在 [Edge Partner Center](https://partner.microsoft.com/dashboard/microsoftedge/overview) 和 [Chrome 开发者后台](https://chrome.google.com/webstore/devconsole) 更新。Edge 送审说明取自 [publish-stores.mjs](../scripts/publish-stores.mjs) 的 `NOTES`，提交前核对。
 3. 按下方[自动发布](#自动发布)步骤送审。只打包用 `npm run package`，生成的 `dist/manuscript-tracker-<版本>.zip` 已去掉 `key`。
 4. 提交审核后打 tag，写 GitHub Release，再[更新官网](#更新官网)。

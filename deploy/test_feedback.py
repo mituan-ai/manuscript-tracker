@@ -49,6 +49,14 @@ class Feedback(unittest.TestCase):
                 self.call('', bad)
             self.assertEqual(e.exception.code, 400)
 
+    def test_abbreviation_private_values(self):
+        pair = dict(journal='Journal of Examples', abbr='JoE')
+        for value in ['//example.org/paper', 'See example.org/a', 'demo.org:80', 'alias%40example.org',
+                      'alias%40intranet', 'A\tB', 'A\x00B', 'A\x7fB', 'A\x85B', 'A\u2028B']:
+            for field in pair:
+                with self.subTest(value=value, field=field), self.assertRaises(ValueError):
+                    report.clean({**pair, field: value})
+
     def test_submit(self):
         start = time.monotonic()
         token = json.loads(self.call('', dict(schema=2, platforms={}, note='<script>alert(1)</script>', password='private')))
@@ -263,6 +271,22 @@ class Feedback(unittest.TestCase):
             for source in [dict(platform=platform), dict(here=host)]:
                 r = dict(platforms={}, category='missing', **source)
                 self.assertEqual(public(r)['title'], name + '：查不到稿件')
+
+    def test_elsevier_cn_and_manuscript_manager(self):
+        for site, host, name, source in [
+                ('elsevierCN', 'webapps.elsevier.cn', 'Elsevier 中国稿件查询', 'adapters/elsevier-cn.js'),
+                ('manuscriptmanager', 'demo-j.manuscriptmanager.net', 'ManuscriptManager', 'adapters/manuscriptmanager.js')]:
+            for context in [dict(here=host), dict(platform=site)]:
+                with self.subTest(site=site, context=context):
+                    r = report.clean(dict(schema=2, platforms={site: dict(status='parse-error')}, **context))
+                    t = classify(r)
+                    self.assertEqual((t['site'], t['kind'], t['source']), (site, 'failure', source))
+                    self.assertEqual(public(r)['title'], name + '：查询异常')
+                    self.assertIn(source, issue('x', r)['body'])
+        for host in ['sub.webapps.elsevier.cn', 'webapps.elsevier.cn.example.org', 'manuscriptmanager.net',
+                     'www.manuscriptmanager.net', 'x.y.manuscriptmanager.net', '-bad.manuscriptmanager.net',
+                     'demo.manuscriptmanager.net.example.org']:
+            self.assertEqual(classify(dict(here=host, platforms={}))['site'], 'web', host)
 
     def test_page_before_guess(self):
         old = dict(platform='wiley', category='support', platforms={'wiley': dict(status='error')},
