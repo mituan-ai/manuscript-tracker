@@ -224,6 +224,14 @@ test('经典 Editorial Manager 仅在完整状态为 Submission deleted 时判�
   assert.equal(stageOf('Submission deleted comment', '', 'web'), 'unknown');
 });
 
+test('Snapp：Submission deleted 旧记录保留原文，归为已结束并退出进行中', () => {
+  const status = 'Submission deleted';
+  const [it] = prepareItems({ a: { platform: 'snapp', status, stage: 'unknown' } });
+  assert.equal(it.status, status);
+  assert.equal(it.stage, 'expired');
+  assert.equal(isActive(it), false);
+});
+
 test('完整状态 Transfer Pending 只有 Elsevier 确认本刊已拒，Springer 保持未知', () => {
   for (const platform of ['emsubmit', 'elsevier']) {
     assert.equal(stageOf('Transfer Pending', undefined, platform), 'rejected');
