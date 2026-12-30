@@ -533,7 +533,7 @@ function webHtml(w) {
   const n = w.count ?? 0;
   const count = w.status === 'expired' || (hotcrp && w.status !== 'ok') || ((journalX || qinyun) && w.count == null) ? '' : ' · ' + L(`${n} 篇`, `${n} manuscript${n === 1 ? '' : 's'}`);
   const row = `<div class="web" data-site="${esc(w.site)}" data-pattern="${esc(originPattern(w.url))}">
-    <div class="grow"><b>${esc(w.journal)}</b><div class="small muted">${esc(w.host)}${account ? ' · <b>' + esc(account.username) + '</b>' : ''}${count}${when ? ` · ${when}` : ''}</div></div>
+    <div class="grow"><b>${esc(w.journal)}</b><div class="small muted">${esc(w.url.startsWith('http://') ? 'http://' + w.host : w.host)}${account ? ' · <b>' + esc(account.username) + '</b>' : ''}${count}${when ? ` · ${when}` : ''}</div></div>
     ${w.granted ? '' : `<button class="sm" type="button" data-grant>${L('允许后台更新', 'Allow background updates')}</button>`}
     ${(code || journalX || hotcrp) && !multiple ? `<button class="sm ghost" type="button" data-edit>${account ? L('更新密码', 'Update password') : L('填写账号', 'Add account')}</button>` : ''}
     ${account ? `<button class="sm ghost danger" type="button" data-delete="${id}">${code ? L('移除账号', 'Remove account') : L('删除账号', 'Delete account')}</button>` : ''}
