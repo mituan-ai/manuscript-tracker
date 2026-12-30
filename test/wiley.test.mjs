@@ -4,10 +4,11 @@ import assert from 'node:assert/strict';
 import { stageOf } from '../lib/normalize.js';
 import { response } from './helpers/fake.mjs';
 import { request } from '../lib/http.js';
+import { applyResults } from '../lib/store.js';
 
 const { wileyItems, default: wiley } = await import('../adapters/wiley.js');
 
-const ctx = { request, log: () => {}, alive: () => true, getCred: async () => null, getState: async () => ({}), signIn: async () => null };
+const ctx = { request, log: () => {}, alive: () => true, known: async () => [], getCred: async () => null, getState: async () => ({}), signIn: async () => null };
 function respond(url, status, body, type = 'application/json') {
   globalThis.fetch = async () => response(url, status, body, type);
 }
@@ -29,13 +30,56 @@ test('Wiley：错误页上的 503 是暂时故障，不是没登录', async () =
   await assert.rejects(wiley.run(ctx), (e) => !e.code && /503/.test(e.message));
 });
 
-test('Wiley：206 部分结果 → 照常更新并提示；正常结果没有提示', async () => {
-  respond(CARDS, 206, JSON.stringify({ content: [card], journalInfoList: [], affectedSystem: 'AS' }));
-  const r = await wiley.run(ctx);
-  assert.deepEqual(r.items.map((i) => i.key), ['wiley:s1']);
-  assert.equal(r.warnings.length, 1);
+test('Wiley：部分返回只提示来源不全，读取失败不判断缺稿', async () => {
+  const partial = { ...ctx, known: async () => assert.fail('未读全时不比较历史稿件') };
+  for (const [status, fields] of [[206, { affectedSystem: 'AS' }], [206, {}], [200, { affectedSystem: ['AS'] }], [200, { errorMessage: 'error' }]]) {
+    respond(CARDS, status, JSON.stringify({ content: [card], ...fields }));
+    const r = await wiley.run(partial);
+    assert.deepEqual(r.items.map((i) => i.key), ['wiley:s1']);
+    assert.equal(r.warnings.length, 1);
+    assert.match(r.warnings[0], /一部分稿件暂时没取到/);
+  }
+  respond(CARDS, 200, '{}');
+  await assert.rejects(wiley.run(partial), { code: 'parse-error' });
   respond(CARDS, 200, JSON.stringify({ content: [card], journalInfoList: [], affectedSystem: [], errorMessage: null }));
   assert.deepEqual((await wiley.run(ctx)).warnings, []);
+});
+
+test('Wiley：完整看板从两篇变为一篇，提示缺稿并保留旧记录，重新读到大修才更新', async (t) => {
+  const db = { items: {} };
+  chrome.storage = { local: { get: async () => structuredClone(db), set: async (data) => Object.assign(db, data) } };
+  t.after(() => { delete chrome.storage; });
+  const read = async (content) => {
+    respond(CARDS, 200, JSON.stringify({ content }));
+    const r = await wiley.run({ ...ctx, known: async () => Object.values(db.items) });
+    await applyResults(r.items, { firstRun: false });
+    return r;
+  };
+  const active = { ...card, cardState: { name: 'Under Review' } };
+  const ended = { ...card, submissionId: 's2', manuscriptId: 'advs.2', cardState: { name: 'Rejected' } };
+  assert.deepEqual((await read([active, ended])).warnings, []);
+  const previous = structuredClone(db.items['wiley:s1']);
+  const r = await read([ended]);
+  assert.deepEqual(r.items.map(i => i.key), ['wiley:s2']);
+  assert.deepEqual(db.items['wiley:s1'], previous);
+  assert.equal(r.warnings.length, 1);
+  assert.match(r.warnings[0], /网站上没找到 1 篇进行中的稿件/);
+  assert.deepEqual((await read([{ ...active, cardState: { name: 'Major Revision' } }])).warnings, []);
+  assert.equal(stageOf(db.items['wiley:s1'].status, undefined, 'wiley'), 'revision');
+});
+
+test('Wiley：空看板只提示进行中的稿件，手动结束和 Closed 不计，卡片无法辨认时不报缺稿', async () => {
+  const active = { platform: 'wiley', key: 'wiley:s1', status: 'Under Review' };
+  const ended = [{ ...active, key: 'wiley:s2', status: 'Closed' },
+    { ...active, key: 'wiley:s3', manualEnd: { status: active.status, stage: 'expired' } }];
+  const read = async (content, known) => {
+    respond(CARDS, 200, JSON.stringify({ content }));
+    return wiley.run({ ...ctx, known: async () => known });
+  };
+  assert.deepEqual((await read([], ended)).warnings, []);
+  assert.match((await read([], [active, ...ended])).warnings[0], /没找到 1 篇/);
+  assert.deepEqual((await read([{}], [active])).warnings, []);
+  assert.deepEqual((await read([{ ...card, cardState: { name: 'Draft' } }], [active])).warnings, []);
 });
 
 test('Wiley：没登录 → 在窗口里自动登录，登上后用新会话读到的稿件', async () => {

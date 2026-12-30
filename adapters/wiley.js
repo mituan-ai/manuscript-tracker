@@ -4,7 +4,8 @@
 import { sessionAdapter } from './session.js';
 import { SESSION_SITES } from '../lib/hosts.js';
 import { needHuman, parseError } from '../lib/errors.js';
-import { parseDate } from '../lib/normalize.js';
+import { parseDate, resolveItems } from '../lib/normalize.js';
+import { isActive } from '../lib/view.js';
 import { B } from '../lib/i18n.js';
 import { loginPlan } from '../lib/orcid.js';
 
@@ -21,6 +22,8 @@ const dateOf = (card, label) => {
 
 /** 卡片上的链接只接受 Wiley 自己的网站，其余一律回到看板。 */
 const safeUrl = (u) => (/^https:\/\/(authors|submission)\.wiley\.com\//.test(u || '') ? u : DASHBOARD);
+// 稿号可能晚于卡片出现，核对和保存都用不变的 submissionId。
+const cardKey = (card) => `wiley:${card.submissionId}`;
 
 /** 看板的一张卡片 → 稿件；还没提交的草稿不追踪，返回 null。 */
 function wileyItem(card, journals = {}) {
@@ -28,7 +31,7 @@ function wileyItem(card, journals = {}) {
   if (!card?.submissionId || /^draft$/i.test(name)) return null;
   const revised = dateOf(card, 'revised');
   return {
-    key: `wiley:${card.submissionId}`, // 稿号可能晚于卡片出现，键用不变的 submissionId
+    key: cardKey(card),
     platform: 'wiley',
     venue: journals[card.journalId] || 'Wiley',
     manuscriptId: card.manuscriptId || '',
@@ -87,6 +90,19 @@ export default sessionAdapter({
     ctx.log(B(`${items.length} 篇（共 ${j.content.length} 张卡片，草稿不计）`, `${items.length} manuscripts from ${j.content.length} cards, excluding drafts`));
     // 206 或带 affectedSystem/errorMessage：某个来源系统没响应，列表不全。拿到的照常更新，其余的保留上次的结果
     const why = [].concat(j.affectedSystem || []).filter(Boolean).join(', ') || j.errorMessage || (r.status === 206 ? 'HTTP 206' : '');
-    return { items, warnings: why ? [B(`有一部分稿件暂时没取到（${why}）`, `Some manuscripts could not be loaded (${why})`)] : [] };
+    if (why) return { items, warnings: [B(`有一部分稿件暂时没取到（${why}）`, `Some manuscripts could not be loaded (${why})`)] };
+
+    // 只在完整看板上核对。草稿也算网站上找到了，但不拿它覆盖上次的投稿状态。
+    const warnings = [];
+    if (r.status === 200 && j.content.every((c) => c?.submissionId && c.cardState?.name)) {
+      const seen = new Set(j.content.map(cardKey));
+      const known = await ctx.known();
+      if (known.every((it) => seen.has(it.key))) return { items, warnings };
+      const previous = resolveItems(Object.fromEntries(known.map((it) => [it.key, it])));
+      const missing = previous.filter((it) => isActive(it) && !seen.has(it.key)).length;
+      if (missing) warnings.push(B(`网站上没找到 ${missing} 篇进行中的稿件，已保留上次状态`,
+        `${missing} active submission${missing === 1 ? ' was' : 's were'} not found on the website. Previous status retained.`));
+    }
+    return { items, warnings };
   },
 });
