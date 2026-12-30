@@ -31,3 +31,20 @@ git diff --check
 维护任务先复查 `npm run publish:stores -- --status` 和 [Partner Center](https://partner.microsoft.com/dashboard/microsoftedge/overview)。若上一版仍有一家未上架，把本次文案并到下一版，不升版、不撤回、不重复送审。两店都上架后按原发版流程操作。
 
 [商店文案](商店文案.md)给出可粘贴的两个语言版本。打包前核对 `_locales` 的标题和短说明，欢迎页和工具栏仍用原名。分别在两店后台保存中英文详情，Edge 同时填搜索词。确认两种语言都保存后再由原发布流程送审。前台上架后核对两种语言的显示内容。详见 [Chrome 更新说明](https://developer.chrome.com/docs/webstore/update)、[Edge 商店字段](https://learn.microsoft.com/en-us/microsoft-edge/extensions/publish/publish-extension)和 [Edge 更新审核](https://learn.microsoft.com/en-us/microsoft-edge/extensions/update/update-extension)。
+
+## 2026-12-31 上线记录（北京时间）
+
+9 篇详解的中英文页均已上线。Google Search Console 重新读取 [sitemap](https://tracker.eonmaze.com/sitemap.xml) 成功，发现 24 个网址。实际收录待查。百度站点地图配额为 0，普通收录已接收 9 个中文新页和英文 Under Review 页，当日剩余额度为 0。
+
+下次维护在百度普通收录额度恢复后，只补交下面 8 个英文新页。先核对是否已有后续回执，按剩余额度提交，成功后从这份待办删掉相应网址，无需用户操作。
+
+```text
+https://tracker.eonmaze.com/status-ae-recommendation.html
+https://tracker.eonmaze.com/status-chinese-journals.html
+https://tracker.eonmaze.com/status-decision-in-process.html
+https://tracker.eonmaze.com/status-ieee.html
+https://tracker.eonmaze.com/status-mdpi.html
+https://tracker.eonmaze.com/status-required-reviews-completed.html
+https://tracker.eonmaze.com/status-springer.html
+https://tracker.eonmaze.com/status-with-editor.html
+```
