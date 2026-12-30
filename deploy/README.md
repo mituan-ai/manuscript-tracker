@@ -13,7 +13,7 @@
 ## 发布扩展新版本
 
 1. 更新 `manifest.json` 的版本号、两份 README 的版本徽章和 [triage.py](triage.py) 的 `CURRENT_VERSION`。运行 `npm test`，提交并推送。发布扩展前，将 `report.py` 和 `triage.py` 一起同步到服务器，重启 `mt-report`，确认服务既能接收只含 `journal` 和 `abbr` 的简称建议，也能接收普通反馈。
-2. 商店详情、截图和隐私声明分别在 [Edge Partner Center](https://partner.microsoft.com/dashboard/microsoftedge/overview) 和 [Chrome 开发者后台](https://chrome.google.com/webstore/devconsole) 更新。Edge 送审说明取自 [publish-stores.mjs](../scripts/publish-stores.mjs) 的 `NOTES`，提交前核对。
+2. 标题和简短说明随包更新。提交前用[双语商店文案](../docs/promotion/商店文案.md)核对各语言的详细说明，发布脚本不会填写该字段。商店详情、截图和隐私声明分别在 [Edge Partner Center](https://partner.microsoft.com/dashboard/microsoftedge/overview) 和 [Chrome 开发者后台](https://chrome.google.com/webstore/devconsole) 更新。Edge 送审说明取自 [publish-stores.mjs](../scripts/publish-stores.mjs) 的 `NOTES`，提交前核对。
 3. 按下方[自动发布](#自动发布)步骤送审。只打包用 `npm run package`，生成的 `dist/manuscript-tracker-<版本>.zip` 已去掉 `key`。
 4. 提交审核后打 tag，写 GitHub Release，再[更新官网](#更新官网)。
 
@@ -41,7 +41,7 @@ CHROME_SERVICE_ACCOUNT=~/.config/mituan/chrome-service-account.json
 安装项目依赖后，只生成文件用 `npm run build:site`，构建并发布用 `npm run deploy:site`。
 
 - [build-site.sh](../scripts/build-site.sh) 读取扩展版本，检查中文标题字体，并在线探测两个商店的扩展 ID。商品页可用才显示安装按钮，首次上架后需重新部署。按钮能用不代表本次更新已过审。
-- [site-pages.mjs](../scripts/site-pages.mjs) 把首页、状态解读、隐私政策各生成英文和中文两版，分别放在 `dist/site/` 和 `dist/site/zh/`。站点地图的日期来自各源文件的 Git 提交。根目录的 `<密钥>.txt` 供 IndexNow 核验，内容是文件名中的 32 位十六进制密钥。
+- [site-pages.mjs](../scripts/site-pages.mjs) 把首页、状态解读总页和各篇[详解](../docs/promotion/seo-维护.md)、隐私政策各生成英文和中文两版，分别放在 `dist/site/` 和 `dist/site/zh/`。站点地图的日期来自各源文件的 Git 提交。根目录的 `<密钥>.txt` 供 IndexNow 核验，内容是文件名中的 32 位十六进制密钥。
 - [deploy-site.sh](../scripts/deploy-site.sh) 默认上传到 `dmit:/var/www/manuscript-tracker.new`，再整体替换站点目录。可用 `SITE_HOST`、`SITE_DIR` 指定主机和目录。发布成功后不留旧版，回滚需从旧提交重新发布。
 
 ## 域名和证书

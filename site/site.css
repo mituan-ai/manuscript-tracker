@@ -429,3 +429,11 @@ footer { display: block; border-top: 1px solid var(--line); padding: 28px 0 40px
 @media (max-width: 360px) {
   .navin .btn.sm { padding: 7px 10px; }
 }
+
+/* 状态解读目录和正文 */
+.legal .guide-links { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 0 24px; margin-top: 24px; }
+.guide-links a { border-bottom: 1px solid var(--line); padding: 10px 0; }
+.guide article { margin: 20px 0 32px; overflow-wrap: anywhere; }
+.guide article h1 { line-height: 1.2; margin-bottom: 20px; }
+.guide article h1 + p { color: var(--text); font-size: 17px; }
+.guide article .sources { margin-top: 28px; font-size: 14px; }

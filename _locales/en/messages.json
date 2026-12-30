@@ -1,10 +1,10 @@
 {
   "extName": {
-    "message": "mituan Manuscript Tracker",
+    "message": "mituan Manuscript Tracker · Submission Status Alerts",
     "description": "Extension name"
   },
   "extDescription": {
-    "message": "Track submissions to IEEE, Elsevier, Springer Nature and more. See status by journal and get alerts when it changes.",
+    "message": "Track journal submissions and peer review in ScholarOne, Editorial Manager and more. Get alerts when a manuscript changes status.",
     "description": "Extension description in the store and on the extensions page"
   },
   "actionTitle": {
