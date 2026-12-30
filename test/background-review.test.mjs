@@ -37,6 +37,42 @@ test('ScholarOne 审稿队列只认明确的空行，按稿号或类型识别再
   assert.deepEqual(tasks, [{ id: 'ABC-123', revision: true, due: +new Date(2027, 2, 3), invited: false }]);
 });
 
+test('ScholarOne 定时查询遇到审稿页不切换角色，保留缓存并安排重试，关闭后恢复', async t => {
+  stored.settings = { reviews: true, scholaroneSites: ['demo'] };
+  stored['state:scholarone'] = { tokens: { demo: { pairs: [], roleId: 'author' } } };
+  stored.reviews = { demo: { tasks: [{ id: 'OLD' }] } };
+  const tab = { id: 5, active: false, url: 'https://mc.manuscriptcentral.com/site/demo/review' };
+  let open = true, interrupt = false;
+  chrome.tabs.query = async ({ url }) => open && tab.url.startsWith(url.slice(0, -1)) ? [tab] : [];
+  t.mock.method(console, 'log', () => {});
+  t.mock.method(chrome.runtime, 'sendMessage', async m => ({ ok: true, data: s1Page(doc(m.html), m.url) }));
+  t.mock.method(globalThis, 'setTimeout', fn => setImmediate(fn));
+  const roles = [];
+  t.mock.method(globalThis, 'fetch', async (_, { body }) => {
+    roles.push(body.get('XIK_CUR_ROLE_ID'));
+    const q = body.get('MS_LIST_TO_DISPLAY_FOR_REVIEWER');
+    if (interrupt) open = true;
+    return new Response(q ? reviewPage(q) : author);
+  });
+  const check = () => tracker.runPlatform('scholarone', { scheduled: true });
+  await check();
+  assert.deepEqual(roles, []);
+  assert.equal(stored.platforms.scholarone.status, 'skipped');
+  assert.ok(stored.platforms.scholarone.retryAt > Date.now());
+  open = false;
+  interrupt = true;
+  await check();
+  assert.deepEqual(roles.splice(0), ['author']);
+  assert.ok(stored.platforms.scholarone.retryAt > Date.now());
+  assert.deepEqual(Object.keys(stored.items || {}), ['scholarone:demo:OWN-1']);
+  assert.deepEqual(stored.reviews.demo.tasks, [{ id: 'OLD' }]);
+  open = interrupt = false;
+  await check();
+  assert.deepEqual(roles, ['author', 'reviewer', 'reviewer']);
+  assert.deepEqual(stored.reviews.demo.tasks, []);
+  assert.equal(stored.platforms.scholarone.retryAt, null);
+});
+
 test('ScholarOne 审稿开关隔离请求、令牌、存储与外发，审稿失败不影响下一轮作者查询', async (t) => {
   const url = 'https://mc.manuscriptcentral.com/demo';
   const save = async (patch) => assert.ok((await send('saveSettings', { patch })).ok);

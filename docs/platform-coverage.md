@@ -99,7 +99,7 @@
 
 ### 登录和会话
 
-- **ScholarOne**　在同一服务器上打开任一刊的登录页，会让其他刊一起掉线。先打开全部登录页再逐刊提交，可以同时保持登录。mc、mc03 等服务器互不影响。同一账号重新登录后 `XIK_CUR_USER_ID` 也会变，不能据此认人。ORCID 按刊开放，TII、TNNLS 的登录页没有按钮。
+- **ScholarOne**　在同一服务器上打开任一刊的登录页，会让其他刊一起掉线。先打开全部登录页再逐刊提交，可以同时保持登录。mc、mc03 等服务器互不影响。用户打开的页面即使留在后台，也会推迟同服各刊的续登、作者和审稿查询，关闭后再试。同一账号重新登录后 `XIK_CUR_USER_ID` 也会变，不能据此认人。ORCID 按刊开放，TII、TNNLS 的登录页没有按钮。
 - **IEEE Author Portal**　与 Wiley 的 `submission.wiley.com` 同用 ReX。本人接口的 `userId` 跨会话稳定。Keycloak 的登录 Cookie 在 `auth.submission.researchexchange.com`，超出扩展的默认权限。登录后可能跳回上次请求的接口，直接显示 JSON。
 - **经典 Editorial Manager**　各刊可选本站账号或 Elsevier 统一登录，公开表单的 `hdnUseIdentityLogin` 能区分。部分期刊的 ORCID 弹窗会请求 `logUserOut=true` 并回调 `window.opener.authenticateOrcid`，尚未接入。
 - **Elsevier 新版投稿**　未登录也可能打开看板外壳，续登后有时回到本刊首页。会话按刊确认，稿件列表跨刊，正式稿可能只有内部编号。
