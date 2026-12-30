@@ -74,3 +74,17 @@ test('ScholarOne 只有交接页回到原刊作者中心才结束验证，保留
   assert.deepEqual(issues(), []);
   assert.deepEqual(removed, []);
 });
+
+test('ScholarOne 另一服未授权时保留具体主机和授权入口，不把推迟记作失败', async t => {
+  const { check, issues, requests, notes } = setup(t, ['a', 'mc03/c']);
+  chrome.permissions.contains = async ({ origins }) => !origins[0].includes('mc03.');
+  const p = await check();
+  assert.equal(p.status, 'error');
+  assert.ok(!p.lastOkAt);
+  assert.ok(p.retryAt > Date.now());
+  const warning = issues().find(i => i.level === 'warn');
+  assert.match(warning.detail, /mc03\.manuscriptcentral\.com.*允许/);
+  assert.doesNotMatch(warning.detail, /关闭/);
+  assert.deepEqual(requests, []);
+  assert.deepEqual(notes, []);
+});

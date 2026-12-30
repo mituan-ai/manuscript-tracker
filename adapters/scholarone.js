@@ -363,11 +363,11 @@ export default {
     let firstError = null;
     let attention = null; // 留给你处理的标签页
     const fail = (site, e) => {
-      warnings.push(prefixB(site, e.message));
       if (e.code === 'site-open') {
         s.retryLater = true;
         return;
       }
+      warnings.push(prefixB(site, e.message));
       ctx.log(prefixB(site, e.message), 'error');
       firstError ||= e;
     };
@@ -468,6 +468,7 @@ export default {
     const retryLater = s.retryLater || !!ctx.retryRotation;
     // 一本都没查成功才算失败（查成功、但没有稿件的期刊也算成功）
     if (!done.size && firstError) throw Object.assign(attention || firstError, { retryLater });
+    if (!done.size && warnings.length) return { items, warnings, checked: false, retryLater };
     if (!done.size && retryLater) return { skipped: true, note: DEFERRED, retryLater };
     return { items, warnings, attention, retryLater };
   },

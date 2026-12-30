@@ -254,7 +254,7 @@ test('ScholarOne 同服作者页打开时推迟令牌查询和续登，其他服
   assert.deepEqual(result.items.map(it => it.site), ['mc03/c']);
   assert.equal(ctx.forms.length, 1);
   assert.equal(result.retryLater, true);
-  assert.equal(result.warnings.length, 2);
+  assert.equal(result.warnings.length, 0);
 });
 
 test('ScholarOne 打开登录页后用户开始审稿，不再提交密码', async t => {
