@@ -51,6 +51,7 @@
 | Springer Nature | 登录后打开 Your submissions。旧版 Nature MTS 可打开跨刊账号页，或在期刊网站点图标 |
 | Editorial Manager 经典版（Elsevier、Springer 等） | 在作者主菜单（Author Main Menu）点图标。PLOS、Cell Press 和 Wolters Kluwer 仅限使用此系统的期刊 |
 | Elsevier 新版投稿、邮件追踪链接 | 新版登录后打开 Submissions。有追踪链接时无需登录，粘贴到「账号 → Elsevier」，或打开链接点图标，选「追踪这篇稿件」 |
+| Elsevier 中国稿件查询（测试中） | 在「账号 → Elsevier」允许访问，或在[查询页](https://webapps.elsevier.cn/st-wechat/manuscript-query)点图标。无需登录，每次更新都需手动输入稿号、通讯作者姓名并完成验证 |
 | IEEE PaperCept | 在「账号」页的「会议」组填写账号。TAC、CDC、ACC 选 IEEE CSS，RA-L、ICRA、IROS 选 IEEE RAS |
 | IFAC PaperPlaza、TCCT | 在「账号」页的「会议」组填对应账号。Automatica、IFAC 世界大会和 SYSID 选 IFAC PaperPlaza，CCC、CCDC 选 TCCT |
 | IEEE EDS / IES 会议 | 登录后点图标，或在「账号」页填对应学会的账号 |

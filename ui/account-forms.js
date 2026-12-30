@@ -1,5 +1,5 @@
 // 平台卡片和表单只创建一次。查询后只更新各卡片里的状态和操作。
-import { $, $$, L, esc, FAMILIES, ICON, familyById, ADD_GUIDES } from './common.js';
+import { $, $$, L, esc, FAMILIES, PLATFORM_NAME, ICON, familyById, ADD_GUIDES } from './common.js';
 import { PERMISSION, SESSION_SITES } from '../lib/hosts.js';
 import { passwordKinds } from '../lib/tracking.js';
 
@@ -234,6 +234,7 @@ function blockHtml(b, f) {
     : kind === 'papercept' ? `<div class="slot-head"><span class="label">PaperCept ${L('账号', 'accounts')}</span>
         <span class="grow"></span><button type="button" class="sm ghost" data-papercept aria-controls="papercept-forms">${L('填写', 'Add')}</button></div>
         <div id="papercept-forms" hidden>${slotHtml(SLOT.css)}${slotHtml(SLOT.ras)}</div>`
+    : kind === 'manual' ? `<div class="slot">${slotHead(PLATFORM_NAME[key])}</div>`
     : kind === 'ids' ? idSlotHtml(key)
     : kind === 'session' ? sessionHtml(key, f.id)
     : kind === 's1' ? (f.id === 'ieee' ? ieeeAdvanced() : `<div class="webs" data-s1></div>`)

@@ -330,8 +330,13 @@ export const BRAND = {
 };
 
 /** 有账号、追踪链接、稿件号、平台会话、已添加的网站或成功查询记录，就不再显示首次引导。 */
-export const hasConnection = (s) =>
-  !!(Object.values(s.platforms || {}).some((p) => p.lastOkAt) || Object.keys(s.creds.creds).length || s.creds.elsevierCount || Object.values(s.creds.trackCounts || {}).some(Boolean) || Object.values(s.sessions || {}).some(Boolean) || s.web.length);
+const hasAutomaticSource = (s) =>
+  !!(Object.entries(s.platforms || {}).some(([id, p]) => id !== 'elsevierCN' && p.lastOkAt) || Object.keys(s.creds.creds).length || s.creds.elsevierCount || Object.values(s.creds.trackCounts || {}).some(Boolean) || Object.values(s.sessions || {}).some(Boolean) || s.web.length);
+
+// 浏览器可预先授予访问权限。实际读取过结果页后，才把手动来源列为已接入。
+export const usedElsevierCN = s => !!(s.granted?.elsevierCN && s.platforms?.elsevierCN?.lastRunAt);
+export const onlyElsevierCN = s => usedElsevierCN(s) && !hasAutomaticSource(s);
+export const hasConnection = s => usedElsevierCN(s) || hasAutomaticSource(s);
 
 /** 「加载解压缩的扩展」装的开发版：商店安装时会往清单里加 update_url，开发版没有。开发版不会自动更新。 */
 const isDev = () => !chrome.runtime.getManifest().update_url;

@@ -17,6 +17,7 @@ import { sciCloud } from './offline/scicloud.mjs';
 import { accountUI, manualOwners, scholarDiscovery, scholarDots } from './offline/accounts.mjs';
 import { cookiesRoundTrip } from './offline/rotation.mjs';
 import { classicEm } from './offline/em-classic.mjs';
+import { elsevierCN } from './offline/elsevier-cn.mjs';
 import { harden } from './offline/harden.mjs';
 import { ojs } from './offline/ojs.mjs';
 import { journalXClassic } from './offline/journalx-classic.mjs';
@@ -722,7 +723,7 @@ try {
   })));
   assert.deepEqual(groups.map((g) => g.label), await p.evaluate(() => document.documentElement.dataset.lang === 'zh')
     ? ['主要出版社', '会议', '更多平台'] : ['Major publishers', 'Conferences', 'More platforms']);
-  assert.deepEqual(groups[0].values, ['rex', 'scholarone', 'elsevier', 'emsubmit', 'snapp', 'aip:springer-nature',
+  assert.deepEqual(groups[0].values, ['rex', 'scholarone', 'elsevier', 'emsubmit', 'elsevierCN', 'snapp', 'aip:springer-nature',
     'science', 'frontiers', 'ssph', 'wiley', 'mdpi', 'tandf', 'acs', 'aip:pnas', 'aip', 'aps']);
   assert.deepEqual(groups[1].values, ['openreview', 'ras', 'css', 'cmsworkshops', 'edas']);
   for (const id of ['siam', 'agu', 'asm', 'gsa', 'other-publishers']) assert.ok(groups[2].values.includes('aip:' + id));
@@ -1647,6 +1648,12 @@ try {
   assert.equal(await band.evaluate((el) => el.getAnimations().length), 0);
   await home.close();
   console.log('✓ 官网标识带单行滚动、悬停暂停和减少动效，19 张卡刊名不超过四行，卡片和标识各断点排满，中文期刊卡双语标注测试中，申请新网站不再是按钮');
+
+  await ctx.close();
+  // 手动来源授权后会出现在账号页，使用独立副本以免改变其他测试的初始连接状态。
+  writeFileSync(join(extension, 'manifest.json'), JSON.stringify({ ...manifest, host_permissions: [...manifest.host_permissions, 'https://webapps.elsevier.cn/*'] }));
+  ctx = await launch();
+  await elsevierCN(ctx, waitUntil);
 } finally {
   await ctx?.close();
   rmSync(extension, { recursive: true, force: true });

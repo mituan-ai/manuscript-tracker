@@ -80,11 +80,11 @@ chrome.tabs.onRemoved.addListener((tabId) => chrome.storage.session.remove([`cap
 const addS1Site = (site) => saveSettings((s) => (s.scholaroneSites.includes(site) ? {} : { scholaroneSites: [...s.scholaroneSites, site] }));
 
 chrome.permissions.onAdded.addListener(async (p) => {
-  await syncScriptsOnEvent();
+  await syncScriptsOnEvent(p);
   const origins = p.origins || [];
   // 刚允许访问的平台（或它的登录页，例如 auth.mdpi.com）：已经在用的马上查一次
   const own = Object.keys(SITE_PERMISSION).map((id) => [id, platformOrigins(id)]);
-  for (const [id, patterns] of own) if (patterns.some((x) => origins.includes(x)) && await platformEnabled(id)) enqueue(id, { reason: '允许访问后' });
+  for (const [id, patterns] of own) if (byId[id] && patterns.some((x) => origins.includes(x)) && await platformEnabled(id)) enqueue(id, { reason: '允许访问后' });
   if (origins.some((o) => /manuscriptcentral\.com/.test(o))) enqueue('scholarone', { reason: '允许访问后' });
   if (origins.includes(ORCID_PERMISSION)) await retryOrcidUsers();
   const known = [...own.flatMap(([, patterns]) => patterns), ORCID_PERMISSION];
