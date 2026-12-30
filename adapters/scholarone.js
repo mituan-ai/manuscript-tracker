@@ -1,6 +1,6 @@
 // ScholarOne 同一服务器的期刊共用 SESSION。打开任一登录页，同服各刊都会掉线。
 // 先用令牌查作者看板和审稿队列，再集中打开需要的登录页，逐刊提交。密码被拒也只停该刊。
-// 令牌查询也会提交角色和页面令牌。同服有用户页面时，整台服务器的查询都推迟。
+// 同服用户页全是作者中心时只允许用原令牌读作者看板和队列，不能切角色或续登。
 
 import { loginOwner, mergeOwners, ownersOf } from '../lib/accounts.js';
 import { rotate, rotationBlocked, ROTATION, renewalCredential, confirmedLogin } from '../lib/rotation.js';
@@ -9,6 +9,7 @@ import { B, prefixB } from '../lib/i18n.js';
 import { formWith, assertCredentialOrigin, sleep, throwIfDown } from '../lib/http.js';
 import { openWorker, navigateWorker, waitWorker, closeWorker, fetchViaTab, isWorkerTab } from '../lib/worker.js';
 import { parseDate, fillDuplicateFields, manualEndOf } from '../lib/normalize.js';
+import { withTimeout } from '../lib/timeout.js';
 import { saveReviews } from '../lib/store.js';
 import { s1ItemKey, s1SiteKey, s1Sites, s1Url, s1Pattern, s1Ungranted } from '../lib/hosts.js';
 
@@ -77,10 +78,22 @@ export function migrateS1(items, removedItems, removedAccounts, s1, rex) {
 
 const DEFERRED = B('等你关闭这台服务器上的 ScholarOne 页面后再查', 'Will retry after you close the ScholarOne tabs on this server');
 
-// 一轮多刊查询可能持续几分钟。每次请求前都检查，不依赖窗口焦点或上次访问时间。
-export async function assertScholarOneIdle(url) {
-  const tabs = await chrome.tabs.query({ url: new URL(url).origin + '/*' });
-  if (tabs.some(t => !isWorkerTab(t.id))) throw new TrackerError('site-open', DEFERRED);
+async function authorCenter(tab) {
+  if (tab.pendingUrl || tab.status === 'loading' || tab.discarded || tab.frozen) return false;
+  try {
+    const reply = chrome.tabs.sendMessage(tab.id, { type: 'tracker:s1Author' }, { frameId: 0 });
+    return await withTimeout(reply, 2000) === true;
+  } catch {
+    return false; // 未注入、休眠或正在跳转，无法确定角色。
+  }
+}
+
+// 每次请求前重查同服所有用户页，不能用发现期刊时的角色代替当前角色。
+export async function assertScholarOneIdle(url, authorRead = false) {
+  const tabs = (await chrome.tabs.query({ url: new URL(url).origin + '/*' })).filter(t => !isWorkerTab(t.id));
+  if (!tabs.length) return;
+  if (authorRead && (await Promise.all(tabs.map(authorCenter))).every(Boolean)) return;
+  throw new TrackerError('site-open', DEFERRED);
 }
 
 class Session {
@@ -90,8 +103,8 @@ class Session {
     this.tabMode = false;
   }
 
-  async page(url, form) {
-    await assertScholarOneIdle(url);
+  async page(url, form, authorRead = false) {
+    await assertScholarOneIdle(url, authorRead);
     if (!this.ctx.alive()) throw new Error('Cancelled');
     if (form) {
       const next = new URLSearchParams(form).get('NEXT_PAGE');
@@ -183,10 +196,10 @@ async function saveTokens(ctx, site, page) {
 }
 
 /** 用保存的令牌打开作者看板；会话已失效时返回 null。 */
-async function tryTokens(ctx, s, site) {
+async function tryTokens(ctx, s, site, authorRead = false) {
   const tok = (await ctx.getState()).tokens?.[site];
   if (!tok?.pairs || !tok.roleId) return null;
-  const dash = await s.page(s1Url(site), formWith(tok.pairs, { ...DASH, XIK_CUR_ROLE_ID: tok.roleId }));
+  const dash = await s.page(s1Url(site), formWith(tok.pairs, { ...DASH, XIK_CUR_ROLE_ID: tok.roleId }), authorRead);
   if (dash.kind !== 'dashboard') return null;
   dash.login = sameSessionLogin(tok, dash);
   return dash;
@@ -234,7 +247,7 @@ async function readReviews(s, site, journal, page, role) {
 }
 
 /** 从作者看板（或登录后的首页）出发，读完所有队列：有决定的、修改中的、合著的……跳过草稿和邮件。 */
-async function collect(ctx, s, site, venue, start, warnings, { temporary, scopes } = {}) {
+async function collect(ctx, s, site, venue, start, warnings, { temporary, scopes, authorRead } = {}) {
   const url = s1Url(site);
   let dash = start;
   if (dash.kind !== 'dashboard') dash = await s.page(start.action || url, formWith(start.pairs, { ...DASH, XIK_CUR_ROLE_ID: start.roleId }));
@@ -259,7 +272,7 @@ async function collect(ctx, s, site, venue, start, warnings, { temporary, scopes
   let last = dash;
   for (const q of dash.queues.filter((x) => !x.skip)) {
     await sleep(600);
-    const p = await s.page(last.action || url, formWith(last.pairs, { ...DASH, MS_LIST_TO_DISPLAY: q.value }));
+    const p = await s.page(last.action || url, formWith(last.pairs, { ...DASH, MS_LIST_TO_DISPLAY: q.value }), authorRead);
     if (p.kind !== 'dashboard' || (session && sessionOf(p) && sessionOf(p) !== session)) {
       warnings.push(prefixB(site, B('部分队列未能读取', 'Some queues could not be read')));
       ctx.log(B(`${site}：队列「${q.name}」没有打开（${p.kind}）`, `${site}: could not open ${q.name} (${p.kind})`), 'error');
@@ -385,8 +398,8 @@ export default {
       ctx.log(prefixB(site, e.message), 'error');
       firstError ||= e;
     };
-    const record = async (site, page) => {
-      const rows = await collect(ctx, s, site, venue(site), page, warnings, { scopes: retryScopes.get(site) });
+    const record = async (site, page, authorRead = false) => {
+      const rows = await collect(ctx, s, site, venue(site), page, warnings, { scopes: retryScopes.get(site), authorRead });
       items.push(...rows);
       done.add(site);
       ctx.log(B(`${site}：${rows.length} 篇`, `${site}: ${rows.length} manuscripts`));
@@ -408,8 +421,10 @@ export default {
             deferred.push({ site, scope: 'rotation' });
             continue;
           }
-          const dash = await tryTokens(ctx, s, site);
-          if (dash) await record(site, dash);
+          // 仅补审稿或轮换时，页面未关就无需先请求作者入口。
+          const authorRead = !scopes || scopes.has('check');
+          const dash = await tryTokens(ctx, s, site, authorRead);
+          if (dash) await record(site, dash, authorRead);
           else needLogin.push(site);
         } catch (e) {
           if (e.code === 'blocked') needLogin.push(site);

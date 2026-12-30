@@ -82,9 +82,14 @@
   let role = 'normal';
   let capture = false;
 
-  // ───────── 代发同源请求（仅工作标签页） ─────────
+  // ───────── 后台询问页面状态、代发同源请求 ─────────
   chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     if (msg?.type === 'tracker:captureSetting') capture = msg.enabled;
+    if (msg?.type === 'tracker:s1Author' && sender.id === chrome.runtime.id && platform === 'scholarone') {
+      // 只回答当前页面是否为作者中心。同一标签页可能已经切换角色。
+      sendResponse(role === 'normal' && s1AuthorCenter());
+      return false;
+    }
     // 工作标签页：交回当前页面（SIAM 读稿件时，标签页逐页打开，见 lib/worker.js 的 readViaTab）
     if (msg?.type === 'tracker:html' && sender.id === chrome.runtime.id && role === 'worker') {
       sendResponse({ url: location.href, html: document.documentElement.outerHTML });
@@ -132,6 +137,17 @@
     const roleId = authorHref ? /'XIK_CUR_ROLE_ID'\s*,\s*'([^']+)'/.exec(authorHref)?.[1] : null;
     const kind = $('input[name=USERID]') && $('input[type=password]') ? 'login' : $('#authorDashboardQueue') ? 'dashboard' : roleId ? 'menu' : 'other';
     return { kind, roleId };
+  }
+
+  function s1AuthorCenter() {
+    const { kind, roleId } = s1Info();
+    if (kind === 'login' || $('#reviewerDashboardQueue')) return false;
+    const current = $('input[name=XIK_CUR_ROLE_ID]')?.value;
+    if (current && roleId && current !== roleId) return false;
+    // 首页、审稿页和投稿流程也可能有 Author 链接。空看板无表时还要确认当前页名。
+    const pages = [...document.querySelectorAll('input[name=CURRENT_PAGE], input[name=PAGE_NAME]')].map(el => el.value).filter(Boolean);
+    return pages.every(page => page === 'AUTHOR_VIEW_MANUSCRIPTS') &&
+      (kind === 'dashboard' || (kind === 'menu' && pages.length > 0));
   }
 
   // ───────── 工作标签页：自动登录 ─────────
