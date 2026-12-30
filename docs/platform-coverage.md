@@ -104,7 +104,7 @@
 - **经典 Editorial Manager**　各刊可选本站账号或 Elsevier 统一登录，公开表单的 `hdnUseIdentityLogin` 能区分。部分期刊的 ORCID 弹窗会请求 `logUserOut=true` 并回调 `window.opener.authenticateOrcid`，尚未接入。
 - **Elsevier 新版投稿**　未登录也可能打开看板外壳，续登后有时回到本刊首页。会话按刊确认，稿件列表跨刊，正式稿可能只有内部编号。
 - **Wiley**　登录期间发后台请求可能拿到新匿名 Cookie，覆盖正在恢复的会话。作者看板含录用后的出版进度，`submission.wiley.com` 缺这部分。看板接口返回 206 或带 `affectedSystem`、`errorMessage` 时结果不全，未登录时会跳到 `/dashboard/error`。完整读取看板后，若有进行中的稿件没找到，扩展会提示缺少的篇数并保留上次状态。
-- **Springer Nature**　Snapp 的 `idp_session` 过期后，后台请求续不上，在网页里还能借统一登录恢复。统一后台的卡片可能没有链接或稿号，也可能链接到 Snapp、Nature MTS 或经典 Editorial Manager。Snapp 和统一后台停机时也会返回 HTTP 404，正文明确提示 Springer Nature 应用暂不可用时按 503 的规则自动重试。
+- **Springer Nature**　Snapp 的 `idp_session` 过期后，后台请求续不上，在网页里还能借统一登录恢复。统一后台的卡片可能没有链接或稿号，也可能链接到 Snapp、Nature MTS 或经典 Editorial Manager。任一入口返回 HTTP 404 且正文明确提示 Springer Nature 应用暂不可用时，按 503 的规则自动重试。只有两个列表都读全却为空、还有进行中的旧稿时，才提示核对投稿账号。
 - **eJournalPress**　登录页和作者首页网址相同。SIAM 的 Cloudflare 会拦截后台请求和页面代发请求（403），直接打开网页却能读取。部分 `msubmit.net` 期刊经 CONNECT 登录，能借已有会话，`/login/join` 需本人确认。
 - **Frontiers 和 SSPH+**　两个域名的账号分开。登录返回 412 时，Code 6 表示密码错误，SSPH+ 的 Code 66 表示需本人在网站关联账号。SSPH+ 项目接口对空账号返回 204，过期返回 401。
 - **A&A NESTOR**　登录时可能遇到 DataDome 验证，To-do list 列出待作者处理的事项。

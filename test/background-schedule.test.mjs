@@ -3,6 +3,30 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import rex from '../adapters/rex.js';
 import { events, stored } from './helpers/background.mjs';
+import { pair } from '../lib/i18n.js';
+import { ADAPTERS } from '../lib/platforms.js';
+import { busy } from '../lib/checks.js';
+
+test('查询日志：定时、启动和安装原因按中英文记录，单语原因不混入英文', async t => {
+  t.mock.method(console, 'log', () => {});
+  const original = ADAPTERS.splice(0, ADAPTERS.length, rex);
+  t.after(() => ADAPTERS.splice(0, ADAPTERS.length, ...original));
+  t.mock.method(rex, 'enabled', async () => true);
+  t.mock.method(rex, 'run', async () => ({ items: [] }));
+  for (const name of ['tick', 'startup', 'installed']) {
+    stored.platforms = {};
+    events.alarm({ name });
+    await new Promise(setImmediate);
+    assert.deepEqual(busy(), []);
+  }
+  await tracker.enqueue('rex', { reason: '连接测试站' });
+  assert.deepEqual(stored.logs.map(l => pair(l.msg)).filter(([zh]) => zh.startsWith('开始查询')), [
+    ['开始查询（定时）', 'Starting check (scheduled)'],
+    ['开始查询（浏览器启动）', 'Starting check (browser startup)'],
+    ['开始查询（安装或更新）', 'Starting check (install or update)'],
+    ['开始查询（连接测试站）', 'Starting check'],
+  ]);
+});
 
 test('查询频率：启动替换旧周期闹钟，切档只在周期变化时重设，丢失时补建', async (t) => {
   let tick = { periodInMinutes: 10 };

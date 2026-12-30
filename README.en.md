@@ -32,9 +32,11 @@
 - Open [Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/hkljgniplahnifceaoaehfkefbcilmpd) and click **Get → Add extension**.
 - In Chrome or another compatible Chromium browser, open the [Chrome Web Store](https://chromewebstore.google.com/detail/cgegoafnapldoacegnnapjbhpfnmjijo) and click **Add to Chrome → Add extension**. If you can’t open the store, try Edge.
 
-Store installations update automatically. On the **Installed** page, choose a publisher, **Conferences** or **More platforms** and follow the prompts.
+On the **Installed** page, choose a publisher, **Conferences** or **More platforms** and follow the prompts.
 
 To return, click the mituan icon in the toolbar and open **Dashboard**. Use **Accounts → Add a platform** to connect another site or **Settings → Language** to switch between English and Simplified Chinese.
+
+Store installations update automatically. You can also select **Check for updates** in **Settings**. Once the download finishes, select **Reload to update**. The extension waits for any checks to finish before reloading.
 
 ## Supported platforms
 

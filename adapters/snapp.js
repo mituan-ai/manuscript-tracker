@@ -86,7 +86,7 @@ async function readSubmissions(ctx, open) {
     native = await snappDetails(ctx, list, open, warnings);
   } catch (e) {
     failure = e;
-    warnings.push(B('未能读取 Snapp 投稿列表', 'Could not read Snapp submissions'));
+    warnings.push(e.unavailable ? e.message : B('未能读取 Snapp 投稿列表', 'Could not read Snapp submissions'));
   }
   if (ctx.alive()) {
     try {
@@ -96,15 +96,15 @@ async function readSubmissions(ctx, open) {
     } catch (e) {
       if (!native) throw failure;
       failure = e;
-      warnings.push(B('未能读取 Springer Nature 统一后台', 'Could not read the Springer Nature dashboard'));
+      warnings.push(e.unavailable ? e.message : B('未能读取 Springer Nature 统一后台', 'Could not read the Springer Nature dashboard'));
     }
   }
   if (!ctx.alive()) return { items: [] };
   const rows = [...(native || []), ...(cards || [])];
   const pairs = snLinkPairs(rows);
   const items = rows.filter((it) => !pairs.has(it));
-  // 列表空了、之前查到的稿件却还没结束：多半登录了另一个账号，不报成「0 篇」
-  if (!items.length) {
+  // 两个列表都读全却为空时，才根据未结束的旧稿提示核对账号。
+  if (!items.length && !warnings.length) {
     const gone = (await ctx.known()).filter((it) => !STAGES[stageOf(it.status)]?.final).length;
     if (gone) warnings.push(B(`有 ${gone} 篇进行中的稿件没找到，请用投稿账号重新登录 Springer Nature`, `${gone} in-progress manuscript${gone === 1 ? ' is' : 's are'} missing; sign in to Springer Nature with the account you submitted from`));
   }
