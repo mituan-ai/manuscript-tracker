@@ -1,7 +1,7 @@
 // 由 build-site.sh 调用。每个网址只输出一种语言，英文用原网址，中文用 /zh/。
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { parseHTML } from 'linkedom';
 
 const root = new URL('../', import.meta.url);
@@ -10,9 +10,16 @@ const origin = 'https://tracker.eonmaze.com';
 const sitemap = [];
 mkdirSync(new URL('zh/', out), { recursive: true });
 
-for (const file of ['index.html', 'privacy.html', 'status.html']) {
-  const source = readFileSync(new URL(file, out), 'utf8').replace(/<!--[\s\S]*?-->/g, '');
-  const lastmod = execFileSync('git', ['log', '-1', '--format=%cs', '--', 'site/' + file], { cwd: root, encoding: 'utf8' }).trim();
+// 详解只写两份 article。沿用总页的顶栏、页脚和安装入口。
+const guides = readdirSync(out).filter(name => /^status-[a-z0-9-]+\.html$/.test(name)).sort();
+const template = readFileSync(new URL('status.html', out), 'utf8');
+for (const file of ['index.html', 'privacy.html', 'status.html', ...guides]) {
+  const guide = guides.includes(file);
+  const content = readFileSync(new URL(file, out), 'utf8');
+  const source = (guide ? template : content).replace(/<!--[\s\S]*?-->/g, '');
+  // 总页新增链接时不改动旧文章的日期。新建未提交的详解仅在本地预览时用当天日期。
+  const committed = execFileSync('git', ['log', '-1', '--format=%cs', '--', 'site/' + file], { cwd: root, encoding: 'utf8' }).trim();
+  const lastmod = !committed && guide ? new Date().toISOString().slice(0, 10) : committed;
   if (!lastmod) throw new Error('没有找到源码提交日期：site/' + file);
   const path = file === 'index.html' ? '' : file;
   const en = origin + '/' + path;
@@ -36,12 +43,44 @@ for (const file of ['index.html', 'privacy.html', 'status.html']) {
       document.querySelector('.logos')?.setAttribute('aria-label', '支持的出版社与投稿平台');
       document.querySelector('.browsers')?.setAttribute('aria-label', '选择浏览器');
     }
+    if (guide) {
+      const main = document.querySelector('main');
+      const summary = main.querySelector('.summary');
+      main.innerHTML = content;
+      main.prepend(Object.assign(document.createElement('a'), {
+        href: 'status.html', textContent: url === zh ? '← 投稿状态解读' : '← All submission statuses',
+      }));
+      main.append(summary);
+      main.classList.add('guide');
+    }
     delete html.dataset.titleZh;
     delete html.dataset.descriptionZh;
     for (const el of document.querySelectorAll('[data-l]')) {
       if (el.dataset.l !== html.dataset.lang) el.remove();
     }
     if (document.querySelectorAll('h1').length !== 1) throw new Error('页面应只有一个 h1：' + url);
+    if (guide) {
+      const article = document.querySelector('article');
+      const heading = article?.querySelector('h1')?.textContent.trim();
+      const lead = article?.querySelector('p')?.textContent.trim();
+      if (article?.dataset.l !== html.dataset.lang || !heading || !lead || !article.querySelector('h2')) {
+        throw new Error('详解页缺少正文或语言不符：' + url);
+      }
+      document.title = heading + ' · mituan';
+      desc.content = lead;
+    }
+    if (file === 'status.html' || guide) {
+      const data = {
+        '@context': 'https://schema.org', '@type': 'Article', url, inLanguage: html.lang,
+        headline: document.querySelector('h1').textContent.trim(), description: desc.content,
+        author: { '@type': 'Organization', name: 'mituan', url: origin + '/' },
+        dateModified: lastmod,
+      };
+      const script = document.createElement('script');
+      script.type = 'application/ld+json';
+      script.textContent = JSON.stringify(data).replaceAll('<', '\\u003c');
+      document.head.append(script);
+    }
     desc.insertAdjacentHTML('afterend', `
   <meta property="og:title" content="">
   <meta property="og:description" content="">
