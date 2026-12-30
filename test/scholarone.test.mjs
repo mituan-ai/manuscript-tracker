@@ -254,6 +254,7 @@ test('ScholarOne 同服作者页打开时推迟令牌查询和续登，其他服
   assert.deepEqual(result.items.map(it => it.site), ['mc03/c']);
   assert.equal(ctx.forms.length, 1);
   assert.equal(result.retryLater, true);
+  assert.deepEqual(result.deferred, [{ site: 'a', scope: 'check' }, { site: 'b', scope: 'check' }]);
   assert.equal(result.warnings.length, 0);
 });
 

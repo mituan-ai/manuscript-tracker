@@ -1,4 +1,5 @@
 // 弹窗、追踪面板和后台共用的工具。页面事件只在扩展页面注册。
+import { s1Server } from '../lib/hosts.js';
 import { withTimeout } from '../lib/timeout.js';
 import { STAGES, stageOf, fmtDate, workId } from '../lib/normalize.js';
 import { prepareItems, isActive, changedAt, PLATFORM_NAME } from '../lib/view.js';
@@ -34,6 +35,31 @@ export function showReadError(root) {
   setHtml(root, `<div class="banner" role="alert"><b class="grow">${L('读取不到扩展数据', 'Cannot read extension data')}</b>
     <button class="sm" type="button">${L('重新加载扩展', 'Reload extension')}</button></div>`);
   root.querySelector('button').onclick = () => chrome.runtime.reload();
+}
+
+// 同服各刊只提示一次。验证页也会挡住查询，先让用户完成验证。
+export function deferredHtml(state, sites) {
+  const p = state.platforms.scholarone;
+  const verifying = p?.tabId && p.verification?.site && s1Server(p.verification.site);
+  const servers = new Map();
+  let rotation = false;
+  for (const { site, scope } of p?.deferred || []) {
+    if (sites && !sites.includes(site)) continue;
+    if (scope === 'rotation') {
+      rotation = true;
+      continue;
+    }
+    const server = s1Server(site);
+    if (server !== verifying && (!servers.has(server) || scope === 'check')) servers.set(server, scope);
+  }
+  const lines = [];
+  for (const [server, scope] of servers) {
+    lines.push(scope === 'reviews'
+      ? L(`关闭 ${server} 上的 ScholarOne 页面后会自动重查审稿任务`, `Close the ScholarOne tabs on ${server} to resume review checks.`)
+      : L(`关闭 ${server} 上的 ScholarOne 页面后会自动重试`, `Close the ScholarOne tabs on ${server} to resume checks.`));
+  }
+  if (rotation && !verifying) lines.push(L('关闭所有 ScholarOne 页面后会自动轮换账号', 'Close all ScholarOne tabs to resume account rotation.'));
+  return lines.map(line => `<div class="small muted">${esc(line)}</div>`).join('');
 }
 
 /** 弹窗和面板共用处理提示，账号页只取操作按钮。 */
@@ -331,7 +357,7 @@ export const BRAND = {
 
 /** 有账号、追踪链接、稿件号、平台会话、已添加的网站或成功查询记录，就不再显示首次引导。 */
 const hasAutomaticSource = (s) =>
-  !!(Object.entries(s.platforms || {}).some(([id, p]) => id !== 'elsevierCN' && p.lastOkAt) || Object.keys(s.creds.creds).length || s.creds.elsevierCount || Object.values(s.creds.trackCounts || {}).some(Boolean) || Object.values(s.sessions || {}).some(Boolean) || s.web.length);
+  !!(s.platforms?.scholarone?.deferred?.length || Object.entries(s.platforms || {}).some(([id, p]) => id !== 'elsevierCN' && p.lastOkAt) || Object.keys(s.creds.creds).length || s.creds.elsevierCount || Object.values(s.creds.trackCounts || {}).some(Boolean) || Object.values(s.sessions || {}).some(Boolean) || s.web.length);
 
 // 浏览器可预先授予访问权限。实际读取过结果页后，才把手动来源列为已接入。
 export const usedElsevierCN = s => !!(s.granted?.elsevierCN && s.platforms?.elsevierCN?.lastRunAt);

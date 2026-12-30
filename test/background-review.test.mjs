@@ -63,6 +63,7 @@ test('ScholarOne 定时查询遇到审稿页不切换角色，保留缓存并安
   interrupt = true;
   await check();
   assert.deepEqual(roles.splice(0), ['author']);
+  assert.deepEqual(stored.platforms.scholarone.deferred, [{ site: 'demo', scope: 'reviews' }]);
   assert.ok(stored.platforms.scholarone.retryAt > Date.now());
   assert.deepEqual(Object.keys(stored.items || {}), ['scholarone:demo:OWN-1']);
   assert.deepEqual(stored.reviews.demo.tasks, [{ id: 'OLD' }]);

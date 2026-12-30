@@ -86,7 +86,6 @@ export async function assertScholarOneIdle(url) {
 class Session {
   constructor(ctx) {
     this.ctx = ctx;
-    this.retryLater = false;
     this.worker = null; // 第 2 层的后台标签页
     this.tabMode = false;
   }
@@ -227,7 +226,7 @@ async function readReviews(s, site, journal, page, role) {
   } catch (e) {
     if (e.code === 'site-open') {
       // 作者看板已经读完，只推迟审稿队列，保留原审稿缓存。
-      s.retryLater = true;
+      ctx.deferred.push({ site, scope: 'reviews' });
       return ctx.log(prefixB(site, DEFERRED));
     }
     await warn(B('审稿任务读取失败', 'Could not read review tasks'));
@@ -342,6 +341,7 @@ export default {
   },
 
   async run(ctx) {
+    const deferred = ctx.deferred = [];
     const all = await scholaroneSites(ctx);
     const denied = new Set(await s1Ungranted(all));
     const sites = [];
@@ -364,7 +364,7 @@ export default {
     let attention = null; // 留给你处理的标签页
     const fail = (site, e) => {
       if (e.code === 'site-open') {
-        s.retryLater = true;
+        ctx.deferred.push({ site, scope: 'check' });
         return;
       }
       warnings.push(prefixB(site, e.message));
@@ -465,11 +465,11 @@ export default {
     if (ROTATION.scholarone && !attention && ctx.alive()) {
       for (const site of done) items.push(...await rotateSite(ctx, site, venue(site), warnings));
     }
-    const retryLater = s.retryLater || !!ctx.retryRotation;
+    const retry = { deferred, retryLater: deferred.length > 0 };
     // 一本都没查成功才算失败（查成功、但没有稿件的期刊也算成功）
-    if (!done.size && firstError) throw Object.assign(attention || firstError, { retryLater });
-    if (!done.size && warnings.length) return { items, warnings, checked: false, retryLater };
-    if (!done.size && retryLater) return { skipped: true, note: DEFERRED, retryLater };
-    return { items, warnings, attention, retryLater };
+    if (!done.size && firstError) throw Object.assign(attention || firstError, retry);
+    if (!done.size && warnings.length) return { items, warnings, checked: false, ...retry };
+    if (!done.size && deferred.length) return { skipped: true, note: DEFERRED, ...retry };
+    return { items, warnings, attention, ...retry };
   },
 };

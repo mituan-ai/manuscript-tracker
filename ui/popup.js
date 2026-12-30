@@ -3,7 +3,7 @@ import { openReport } from './feedback.js';
 import { mountAsk } from './rate.js';
 import { mountReviews } from './reviews.js';
 // 弹窗：一眼看到各期刊里进行中的稿件和未读结果。账号、全部稿件和设置在追踪面板里。
-import { $, watchUnread, send, readLocal, reviewRows, showReadError, problemHtml, esc, ago, prepareItems, isActive, showInPopup, groupByJournal, problems, lastCheckedAt, msRow, journalList, ICON, openPanel, openIssue, BRAND, footerHtml, L, localizeAttrs, setHtml, overlayScrollbar, onlyLogs, onlyElsevierCN, hasConnection, isEditorialManager, familyById, elsevierCNHint, PLATFORM_NAME, ACCOUNT_LABEL } from './common.js';
+import { $, watchUnread, send, readLocal, reviewRows, showReadError, deferredHtml, problemHtml, esc, ago, prepareItems, isActive, showInPopup, groupByJournal, problems, lastCheckedAt, msRow, journalList, ICON, openPanel, openIssue, BRAND, footerHtml, L, localizeAttrs, setHtml, overlayScrollbar, onlyLogs, onlyElsevierCN, hasConnection, isEditorialManager, familyById, elsevierCNHint, PLATFORM_NAME, ACCOUNT_LABEL } from './common.js';
 import { editFlowLink, parseAmsEntries } from '../adapters/ams.js';
 import { amsPage, ivyspringPage } from '../lib/extract.js';
 import { trackRef } from '../adapters/elsevier.js';
@@ -47,8 +47,9 @@ async function render() {
   $('#refresh').classList.toggle('spin', running);
   $('#refresh').disabled = running;
 
-  // 只提示要你动手的；暂时失败的会自动重试，在追踪面板里能看到
-  setHtml($('#alerts'), problems(s).filter((p) => p.level === 'action').map((p) => problemHtml(p, s.adapters, 'panel')).join(''));
+  // 只提示需要处理和等待关页的情况。
+  const deferred = deferredHtml(s);
+  setHtml($('#alerts'), problems(s).filter((p) => p.level === 'action').map((p) => problemHtml(p, s.adapters, 'panel')).join('') + deferred);
 
   if (s.vaultError) setHtml($('#alerts'), `<button data-panel="#settings">${L('账号读取失败，请在设置中恢复备份', 'Couldn’t read saved accounts. Restore a backup in Settings.')}</button>`);
   if (s.storageErrors?.length) showReadError($('#alerts'));
@@ -77,7 +78,7 @@ async function render() {
     setHtml(
       $('#list'),
       hasConnection(s)
-      ? `<div class="card welcome"><b>${running ? L('正在查询你的稿件…', 'Checking your manuscripts…') : L('还没有查到稿件', 'No manuscripts found yet')}</b>${running ? '' : `<p>${onlyElsevierCN(s) ? elsevierCNHint() : L('点右上角的刷新按钮重试。', 'Click Refresh at the top right to try again.')}</p>`}</div>`
+      ? `<div class="card welcome"><b>${running ? L('正在查询你的稿件…', 'Checking your manuscripts…') : L('还没有查到稿件', 'No manuscripts found yet')}</b>${running || deferred ? '' : `<p>${onlyElsevierCN(s) ? elsevierCNHint() : L('点右上角的刷新按钮重试。', 'Click Refresh at the top right to try again.')}</p>`}</div>`
       : `<div class="card welcome"><img src="logo.svg" alt=""><b>${L('连接投稿账号，开始自动追踪', 'Connect your accounts to start tracking')}</b>
           <button class="primary" data-panel="#accounts">${L('连接投稿账号', 'Connect accounts')}</button>
           <p class="small">${L('其他网站请在稿件列表页点扩展图标。', 'For other sites, click the extension icon on your manuscript list.')}</p></div>`,

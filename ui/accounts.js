@@ -1,5 +1,5 @@
 // 账号页的连接状态、网站与账号操作。原有输入框在刷新期间保留。
-import { $, $$, L, loc, esc, send, toast, setHtml, ago, problemHtml, prepareItems, problems, familyOfItem,
+import { $, $$, L, loc, esc, send, toast, setHtml, ago, deferredHtml, problemHtml, prepareItems, problems, familyOfItem,
   elsevierCNHint, usedElsevierCN, familyOfPage, familyOfS1, familyById, s1Clues, FAMILY_CHOICES, accountName, ejpSession, ADD_GROUPS, ADD_GUIDES } from './common.js';
 import { state } from './panel.js';
 import { openReport } from './feedback.js';
@@ -263,6 +263,7 @@ export function renderAccounts() {
       open.hidden = url === '#' || (active['manual:elsevierCN'] && !adapters.size);
     }
     $('.found', card).hidden = !connected && (!open || open.hidden) || fam === orcid;
+    if ('s1' in active) setHtml($('[data-deferred]', card), active.s1 ? deferredHtml(state, s1SitesOf(fam)) : '');
     const msg = $('[data-msg]', card);
     msg.textContent = issues.filter((p) => p.fix !== 'password').map((p) => p.own || p.named
       ? [p.title, p.detail].filter(Boolean).join(L('：', ': ')) : p.detail || p.title).filter(Boolean).join(' ');

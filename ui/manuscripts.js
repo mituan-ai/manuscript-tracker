@@ -1,5 +1,5 @@
 // 稿件筛选、问题提示、展开详情与手动结束。
-import { $, $$, L, esc, send, toast, setHtml, watchUnread, problemHtml, ICON, STAGES, stageOf, fmtDate, workId,
+import { $, $$, L, esc, send, toast, setHtml, watchUnread, deferredHtml, problemHtml, ICON, STAGES, stageOf, fmtDate, workId,
   prepareItems, isActive, groupByJournal, FILTERS, ENDED_FILTERS, problems, msRow, canNotify,
   journalList, cleanStatus, peopleText, reviewText, reviewChange, elsevierCNHint, onlyElsevierCN, hasConnection } from './common.js';
 import { state } from './panel.js';
@@ -29,7 +29,7 @@ export function focusManuscript(key) {
   row?.classList.add('flash');
 }
 
-function renderAlerts(list) {
+function renderAlerts(list, deferred) {
   const warning = (title, detail, family) =>
     `<div class="banner warn"><span class="ico">i</span><div class="grow"><b>${esc(title)}</b><div class="small">${esc(detail)}</div></div><button class="sm ghost" data-goto="#accounts/${esc(family)}">${L('查看', 'View')}</button></div>`;
   const action = list.filter((p) => p.level === 'action');
@@ -41,7 +41,7 @@ function renderAlerts(list) {
     html += warning(p.title, specific && p.detail ? p.detail : L('稍后自动重试。', 'Will retry automatically.'), p.family);
   }
   if (state.vaultError) html += `<div class="banner"><div class="grow">${L('账号读取失败，请重新加载或从备份恢复。', 'Couldn’t read saved accounts. Reload or restore a backup.')}</div><button data-goto="#settings">${L('设置', 'Settings')}</button></div>`;
-  setHtml($('#alerts'), html);
+  setHtml($('#alerts'), html + deferred);
 }
 
 /** 稿件少时用不着搜索；有这么多篇以上才显示搜索框。 */
@@ -264,7 +264,8 @@ export function renderManuscripts() {
   $('#installed').hidden = location.hash !== '#welcome';
   $('#dash').hidden = fresh;
   const issues = problems(state);
-  renderAlerts(issues);
+  const deferred = deferredHtml(state);
+  renderAlerts(issues, deferred);
   if (fresh) {
     setHtml($('#journals'), '');
     return;
@@ -281,7 +282,7 @@ export function renderManuscripts() {
     const why = q || (filter === 'ended' && endedFilter !== 'all')
       ? L('没有匹配的稿件', 'No matching manuscripts')
       : !all.length
-        ? state.running.length ? L('正在查询稿件…', 'Checking manuscripts…') : onlyElsevierCN(state) ? elsevierCNHint() : L('尚未查到稿件，点「立即查询」重试', 'No manuscripts found. Click Check now to try again.')
+        ? state.running.length ? L('正在查询稿件…', 'Checking manuscripts…') : deferred ? L('还没有查到稿件', 'No manuscripts found yet') : onlyElsevierCN(state) ? elsevierCNHint() : L('尚未查到稿件，点「立即查询」重试', 'No manuscripts found. Click Check now to try again.')
         : { active: L('没有进行中的稿件', 'No manuscripts in progress'), revision: L('没有需要修改的稿件', 'No manuscripts awaiting revision'), ended: L('还没有结束的稿件', 'No ended manuscripts yet'), all: '' }[filter];
     setHtml($('#journals'), `<div class="card empty">${esc(why)}</div>`);
     return;

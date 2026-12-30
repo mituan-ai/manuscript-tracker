@@ -88,3 +88,25 @@ test('ScholarOne 另一服未授权时保留具体主机和授权入口，不把
   assert.deepEqual(requests, []);
   assert.deepEqual(notes, []);
 });
+
+test('ScholarOne 首次和手动刷新均按服提示推迟，保留成功时间，恢复后清除', async t => {
+  const { tabs, requests, notes, check, issues } = setup(t, ['a', 'b', 'mc03/c']);
+  tabs.push({ id: 10, url: s1Url('mc03/c') });
+  const initial = await check();
+  assert.deepEqual(initial.deferred, [
+    { site: 'a', scope: 'check' }, { site: 'b', scope: 'check' }, { site: 'mc03/c', scope: 'check' },
+  ]);
+  stored.platforms.scholarone = { status: 'ok', lastOkAt: 1, count: 4 };
+  const manual = await check(false);
+  assert.deepEqual(manual.deferred, initial.deferred);
+  assert.equal(manual.lastOkAt, 1);
+  assert.equal(manual.count, 4);
+  assert.deepEqual(issues(), []);
+  assert.deepEqual(requests, []);
+  tabs.length = 0;
+  const resumed = await check(false);
+  assert.deepEqual(resumed.deferred, []);
+  assert.equal(resumed.retryAt, null);
+  assert.equal(requests.length, 3);
+  assert.deepEqual(notes, []);
+});

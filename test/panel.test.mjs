@@ -177,3 +177,53 @@ test('按刊账号分隔符跟随面板语言', () => {
     assert.match(text, lang === 'zh' ? /删除；other/ : /Delete; other/);
   }
 });
+
+test('ScholarOne 普通提示按服合并，首次不再引导重复刷新，和权限问题分开显示', () => {
+  state.adapters = [{ id: 'scholarone' }];
+  state.settings.scholaroneSites = ['a', 'b', 'mc03/c'];
+  const p = state.platforms.scholarone = { status: 'skipped', deferred: [{ site: 'a', scope: 'check' }, { site: 'b', scope: 'check' }] };
+  const card = $('.fam[data-family=ieee]');
+  for (const lang of ['zh', 'en']) {
+    setLang(lang);
+    renderAccounts();
+    renderManuscripts();
+    const text = lang === 'zh' ? '关闭 mc 上的 ScholarOne 页面后会自动重试' : 'Close the ScholarOne tabs on mc to resume checks.';
+    assert.equal($('#alerts').textContent, text);
+    assert.equal($('#alerts .banner'), null);
+    assert.equal($('#onboard').hidden, true);
+    assert.doesNotMatch($('#journals').textContent, /重试|try again/);
+    assert.ok(card.textContent.includes(text));
+    assert.equal(card.querySelector('[data-deferred]').closest('.disclosure'), null);
+    assert.equal($('#reason-ieee').textContent, '');
+  }
+  setLang('zh');
+  state.discovered.s1Ungranted = ['mc03/c'];
+  p.status = 'error';
+  p.message = '请允许访问 mc03.manuscriptcentral.com';
+  renderAccounts();
+  renderManuscripts();
+  assert.match($('#alerts .warn').textContent, /mc03\.manuscriptcentral\.com/);
+  assert.doesNotMatch($('#alerts .warn').textContent, /关闭/);
+  assert.match($('#alerts').textContent, /关闭 mc /);
+  assert.ok(card.querySelector('[data-grant-s1="mc03/c"]'));
+  p.status = 'ok';
+  p.deferred = [];
+  renderManuscripts();
+  renderAccounts();
+  assert.equal($('#alerts').textContent, '');
+  assert.doesNotMatch(card.textContent, /关闭 mc /);
+});
+
+test('ScholarOne 分清仅审稿、跨服轮换和待验证的页面', () => {
+  state.adapters = [{ id: 'scholarone' }];
+  state.settings.scholaroneSites = ['a', 'mc03/c'];
+  const p = state.platforms.scholarone = { status: 'ok', deferred: [{ site: 'a', scope: 'reviews' }, { site: 'mc03/c', scope: 'rotation' }] };
+  renderManuscripts();
+  assert.match($('#alerts').textContent, /mc .*审稿/);
+  assert.match($('#alerts').textContent, /所有 ScholarOne 页面.*轮换/);
+  p.tabId = 9;
+  p.verification = { site: 'a', message: '请先验证' };
+  renderManuscripts();
+  assert.match($('#alerts').textContent, /请先验证/);
+  assert.doesNotMatch($('#alerts').textContent, /关闭/);
+});

@@ -276,6 +276,7 @@ export function buildFamilies() {
         <span data-reason id="reason-${f.id}"></span><span data-fix></span>
         <span data-count id="count-${f.id}"></span>${chevron}
       </div>
+      ${f.blocks.includes('s1') ? '<div class="msg" data-deferred></div>' : ''}
       <div class="disclosure" id="details-${f.id}" inert><div class="body"><div class="body-content">
         <div class="found"><button class="link" type="button" data-run>${L('立即查询', 'Check now')}</button>${f.open ? `<a data-open target="_blank">${L('打开投稿网站', 'Open website')}${ICON.external}</a>` : ''}</div>
         <div class="msg" data-msg></div>
