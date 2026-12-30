@@ -468,7 +468,7 @@ export default {
     const retryLater = s.retryLater || !!ctx.retryRotation;
     // 一本都没查成功才算失败（查成功、但没有稿件的期刊也算成功）
     if (!done.size && firstError) throw Object.assign(attention || firstError, { retryLater });
-    if (!done.size && retryLater) return { skipped: true, note: DEFERRED };
+    if (!done.size && retryLater) return { skipped: true, note: DEFERRED, retryLater };
     return { items, warnings, attention, retryLater };
   },
 };

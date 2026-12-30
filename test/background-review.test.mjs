@@ -294,3 +294,27 @@ for (const [issue, repeat, firstCount] of [['重复返回首屏 10 行', true, 2
     assert.equal(reviewRows(stored.reviews).length, 20, '不同刊各 10 条同号任务，两页都保留');
   });
 }
+
+for (const status of [401, 302]) test('Reviewer Hub 单站 ' + status + ' 保留审稿缓存，按原周期重查', async t => {
+  const now = Date.UTC(2026, 0, 1);
+  t.mock.timers.enable({ apis: ['Date'], now });
+  t.mock.method(console, 'log', () => {});
+  const site = 'reviewerhub.elsevier.com', url = 'https://' + site + '/';
+  stored.settings = { reviews: true, interval: 720 };
+  stored.platforms = { web: { status: 'ok', lastOkAt: 1 } };
+  stored.reviews = { [site]: { at: 1, tasks: [{ id: 'OLD' }] } };
+  stored['state:web'].pages = { [site]: { site, url, journal: 'Reviewer Hub', status: 'ok' } };
+  const requests = t.mock.method(globalThis, 'fetch', async () => new Response('PRIVATE-REVIEW', { status }));
+  await tracker.runPlatform('web');
+  const p = stored.platforms.web;
+  assert.deepEqual([p.status, p.retryAt, p.lastRunAt, p.lastOkAt], ['skipped', null, now, 1]);
+  assert.equal(stored['state:web'].pages[site].status, status === 401 ? 'expired' : 'ok');
+  assert.equal(stored.reviews[site].tasks[0].id, 'OLD');
+  assert.doesNotMatch(JSON.stringify(stored), /PRIVATE-REVIEW/);
+  for (const [minutes, calls] of [[16, 1], [800, 2]]) {
+    t.mock.timers.setTime(now + minutes * 60000);
+    await tracker.runDue();
+    await tracker.enqueue('rex', { scheduled: true });
+    assert.equal(requests.mock.callCount(), calls);
+  }
+});

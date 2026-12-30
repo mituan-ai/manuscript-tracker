@@ -150,6 +150,7 @@ async function hubReviews(ctx, page) {
       if (!ctx.alive()) return;
       const query = new URLSearchParams({ limit: 10, offset: pages.offset, status, order, sort });
       const r = await ctx.request(REVIEWER_HUB + '/api/v1/sessionUser/reviews?' + query, { redirect: 'manual' });
+      if (r.status === 401) return 'expired';
       if (!r.ok) return;
       const { reviewCount, reviews } = JSON.parse(r.text);
       if (!Array.isArray(reviews)) return;
@@ -169,7 +170,7 @@ async function hubReviews(ctx, page) {
     }
   }
   await saveReviews(ctx, page.site, tasks);
-  return true;
+  return 'ok';
 }
 
 async function emReviews(ctx, page) {
@@ -230,7 +231,8 @@ export default {
       }
       try {
         if (hub) {
-          if (await hubReviews(ctx, page)) status[page.site] = { status: 'ok', lastOkAt: Date.now() };
+          const result = await hubReviews(ctx, page);
+          if (result) status[page.site] = result === 'ok' ? { status: 'ok', lastOkAt: Date.now() } : { status: result };
           return;
         }
         const ivy = ivyspringJournal(page.url);
@@ -344,7 +346,7 @@ export default {
         if (next[site]) next[site] = { ...next[site], message: null, lastRunAt: Date.now(), ...s, ...(family && !next[site].family && { family }) };
       return { ...st, pages: next };
     });
-    return { items, warnings, skipped: !Object.keys(status).length && pages.length === 1 && isReviewerHub(pages[0].url),
+    return { items, warnings, skipped: pages.length === 1 && isReviewerHub(pages[0].url) && !['ok', 'error'].includes(status[pages[0].site]?.status),
       checked: Object.values(status).some((s) => s.status === 'ok'), note: pages.length ? B(`${pages.length} 个网站`, `${pages.length} site${pages.length > 1 ? 's' : ''}`) : B('还没有添加网站', 'No sites added yet') };
   },
 };
