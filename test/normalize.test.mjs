@@ -112,6 +112,7 @@ test('状态归类：各平台真实出现过的状态', () => {
     'In Production': 'accepted',
     Unpublished: 'unknown',
     初审: 'editor',
+    收稿审查: 'editor',
     外审中: 'reviewing',
     退修: 'revision',
     退稿: 'rejected',
@@ -133,6 +134,7 @@ test('状态归类：各平台真实出现过的状态', () => {
 });
 
 test('通用规则只认完整状态，平台枚举和有歧义的词不跨平台生效', () => {
+  assert.equal(stageOf('收稿审查后送外审'), 'reviewing');
   assert.equal(stageOf('Final Review', undefined, 'web'), 'deciding');
   assert.equal(stageOf('Awaiting Final Review'), 'reviewing');
   assert.equal(stageOf('Final Review in progress'), 'reviewing');
