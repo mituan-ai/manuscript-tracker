@@ -74,6 +74,31 @@ test('Snapp：投稿列表和统一后台的停机页与 503 同样提示自动�
   }
 });
 
+for (const status of [404, 503]) for (const native of [true, false]) {
+  const url = ORIGIN + '/your-submissions';
+  const host = new URL(native ? url : DASHBOARD).hostname;
+  test(`Snapp：仅 ${host} 停机（${status}），另一侧为空时只提示重试`, async () => {
+    mock({
+      '/your-submissions': native ? [url, status, DOWN] : [url, 200, EMPTY],
+      '/home/submissions': native ? [DASHBOARD, 200, page('<div class="rp-c-research-content-empty-state--submissions"></div>')] : [DASHBOARD, status, DOWN],
+    });
+    const { items, warnings } = await snapp.run({ ...ctx, known: async () => [{ status: 'Revise' }] });
+    assert.deepEqual(items, []);
+    assert.deepEqual(warnings.map(pair), [[
+      `${host} 暂时不可用（HTTP ${status}），稍后自动重试`,
+      `${host} is temporarily unavailable (HTTP ${status}); it will be retried automatically`,
+    ]]);
+  });
+}
+
+test('Snapp：404 正文只有短句或停机整句只出现在脚本中，仍按普通 404 处理', async () => {
+  const url = ORIGIN + '/your-submissions';
+  for (const text of ['Application is currently unavailable', 'Not found<script>const msg = "This Springer Nature application is currently unavailable"</script>']) {
+    mock({ '/your-submissions': [url, 404, page(text)] });
+    assert.equal((await request(url)).status, 404);
+  }
+});
+
 test('Snapp：普通 404 即使有停机页标题仍报改版，其他站点和 200 不按停机处理', async () => {
   const url = ORIGIN + '/your-submissions';
   const missing = DOWN.replace(/<body>[\s\S]*<\/body>/, '<body>Page not found</body>');
