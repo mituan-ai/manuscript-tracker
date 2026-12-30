@@ -86,7 +86,7 @@ test('IMR Press 固定签名、逐请求更换 nonce，三个分组及合著明�
   assert.equal(calls[0].sign, '674f4ccf4e6f8d94bd2dc6c01d4992a547c3e6dc13eef77f100a7849f7e32460');
   assert.deepEqual(calls.map(c => c.key), [count, 'Under_Processing', 'Accepted', 'Rejected', co]);
   assert.deepEqual(calls.at(-1).body, { page: 1, size: 20, selectWord: '' });
-  assert.deepEqual(session, {});
+  assert.deepEqual(session, { imrpressToken: { token: 'unit-token' } });
 });
 
 test('IMR Press 按稿号和刊代码读各组、合著、HTML 标题及日月年，跳过草稿，备份保留流程枚举', async t => {
@@ -178,10 +178,10 @@ test('IMR Press 无网页令牌、页面已跳站和两种 401 均提示登录',
   }
 });
 
-test('IMR Press 已保存账号优先，令牌按保存时间复用，过期整轮重读，只续登一次', async t => {
+test('IMR Press 未打开网页时按账号保存时间复用令牌，过期整轮重读，只续登一次', async t => {
   const { ctx, session, calls, data, run } = mock(t);
   ctx.getCred = async () => cred;
-  chrome.tabs.query = assert.fail;
+  chrome.tabs.query = async () => [];
   await run();
   assert.deepEqual(calls[0].body, { email: cred.username, password: cred.password, code: '' });
   assert.deepEqual(session.imrpressToken, { token: 'saved-token', savedAt: 42 });
@@ -198,11 +198,13 @@ test('IMR Press 已保存账号优先，令牌按保存时间复用，过期整�
   data[count] = () => ({ http: 401, ...denied('A11017') });
   await assert.rejects(run(), { code: 'need-human' });
   assert.equal(calls.filter(c => c.key === login).length, 3);
+  assert.notEqual(session.imrpressToken?.token, 'new-token');
 });
 
 test('IMR Press 明确密码错误才停用账号，登录签名错误或缺令牌不误判', async t => {
   const { data, ctx, run, calls } = mock(t);
   ctx.getCred = async () => cred;
+  chrome.tabs.query = async () => [];
   data[login] = () => ({ http: 400, code: 'synthetic', msg: 'Incorrect email or password.' });
   await assert.rejects(run(), { code: 'auth-rejected' });
   data[login] = () => ({ http: 400, code: 'S00005', msg: 'Invalid signature.' });
@@ -258,4 +260,78 @@ test('IMR Press 单页切换只捕获登录表单，出现错误提示就丢弃�
   timers[0]();
   assert.deepEqual(messages.map(m => m.type), ['tracker:hello', 'tracker:capture', 'tracker:loginError']);
   assert.deepEqual([messages[1].platform, messages[1].username, messages[1].password], [imr.id, cred.username, cred.password]);
+});
+
+test('IMR Press 缓存被挤下线 A11016，页面仍开着就清缓存并提示登录', async t => {
+  const { ctx, site, session, data, calls, run } = mock(t);
+  ctx.getCred = async () => cred;
+  site.token = null;
+  session.imrpressToken = { token: 'old-token', savedAt: cred.savedAt };
+  data[count] = () => ({ http: 401, ...denied('A11016') });
+  await assert.rejects(run(), { code: 'need-human' });
+  assert.deepEqual(calls.map(c => c.path), [count]);
+  assert.ok(!session.imrpressToken);
+});
+
+test('IMR Press 网页登录优先于旧缓存和已保存账号，关页后仍共享令牌', async t => {
+  const { ctx, session, calls, run } = mock(t);
+  ctx.getCred = async () => cred;
+  session.imrpressToken = { token: 'old-token', savedAt: cred.savedAt };
+  await run();
+  assert.equal(session.imrpressToken.token, 'unit-token');
+  chrome.tabs.query = async () => [];
+  await run();
+  assert.equal(calls.length, 10);
+  assert.ok(calls.every(c => c.Authorization === 'Bearer unit-token'));
+});
+
+test('IMR Press 无页面且缓存被挤掉，清掉 A11016 后只登录一次', async t => {
+  const { ctx, session, calls, data, run } = mock(t);
+  ctx.getCred = async () => cred;
+  chrome.tabs.query = async () => [];
+  session.imrpressToken = { token: 'old-token', savedAt: cred.savedAt };
+  data[count] = () => calls.length === 1 ? { http: 401, ...denied('A11016') } : ok(zero);
+  assert.deepEqual(await run(), { items: [] });
+  assert.deepEqual(calls.map(c => c.key), [count, login, count, 'Under_Processing', 'Accepted', 'Rejected', co]);
+  assert.equal(session.imrpressToken.token, 'saved-token');
+});
+
+test('IMR Press 登录页、休眠页或查询中刚打开的网页均阻止后台续登', async t => {
+  const { ctx, site, session, calls, data, run } = mock(t);
+  ctx.getCred = async () => cred;
+  site.token = null;
+  for (const attrs of [{}, { discarded: true }, { frozen: true }]) {
+    chrome.tabs.query = async () => [{ id: 4, url: base + '/login', ...attrs }];
+    await assert.rejects(run(), { code: 'need-human' });
+  }
+  assert.equal(calls.length, 0);
+  session.imrpressToken = { token: 'stale', savedAt: cred.savedAt };
+  chrome.tabs.query = async () => calls.length ? [{ id: 4, url: base + '/login' }] : [];
+  data[count] = () => ({ http: 401, ...denied('A11015') });
+  await assert.rejects(run(), { code: 'need-human' });
+  assert.deepEqual(calls.map(c => c.path), [count]);
+});
+
+test('IMR Press 网页旧令牌失效时保留并复用有效缓存，不重登', async t => {
+  const { session, data, calls, run } = mock(t);
+  session.imrpressToken = { token: 'valid-cache' };
+  data[count] = () => calls.length === 1 ? { http: 401, ...denied('A11016') } : ok(zero);
+  assert.deepEqual(await run(), { items: [] });
+  assert.equal(calls[0].Authorization, 'Bearer unit-token');
+  assert.ok(calls.slice(1).every(c => c.Authorization === 'Bearer valid-cache'));
+  assert.equal(session.imrpressToken.token, 'valid-cache');
+});
+
+test('IMR Press 旧查询迟到的成功或 401 都不覆盖网页刚换的令牌', async t => {
+  const { session, data, run } = mock(t);
+  for (const res of [ok(zero), { http: 401, ...denied('A11016') }]) {
+    session.imrpressToken = { token: 'old' };
+    data[count] = () => {
+      session.imrpressToken = { token: 'new' };
+      data[count] = zero;
+      return res;
+    };
+    await run();
+    assert.equal(session.imrpressToken.token, 'new');
+  }
 });
