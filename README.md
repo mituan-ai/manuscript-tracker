@@ -32,9 +32,11 @@
 - 打开 [Edge 加载项](https://microsoftedge.microsoft.com/addons/detail/hkljgniplahnifceaoaehfkefbcilmpd)，点「获取」→「添加扩展」。
 - 在 Chrome 或其他兼容的 Chromium 浏览器打开 [Chrome 应用商店](https://chromewebstore.google.com/detail/cgegoafnapldoacegnnapjbhpfnmjijo)，点「添加至 Chrome」→「添加扩展程序」。商店打不开时可用 Edge。
 
-商店版会自动更新。在「安装成功」页选出版社、「会议」或「更多平台」，按提示连接。
+在「安装成功」页选出版社、「会议」或「更多平台」，按提示连接。
 
 以后点工具栏上的 mituan 图标，打开「追踪面板」。在「账号 → 添加平台」连接其他网站，在「设置 → 语言」切换简体中文和英文。
+
+商店版会自动更新。也可以在「设置」里点「检查更新」。新版下载好后，点「重新加载并更新」。如果正在查询，扩展会等查询结束再重载。
 
 ## 支持范围
 

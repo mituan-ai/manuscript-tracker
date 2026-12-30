@@ -710,7 +710,10 @@ async function onAccountClick(e, render) {
   }
   if (t.matches('[data-more-ways]')) return showWays(card);
   if (t.matches('[data-run]')) {
-    for (const id of (card.dataset.adapters || '').split(' ').filter(Boolean)) await send('ui:refresh', { id, family: card.dataset.family });
+    for (const id of (card.dataset.adapters || '').split(' ').filter(Boolean)) {
+      const result = await send('ui:refresh', { id, family: card.dataset.family });
+      if (result?.code === 'updating') return toast(result.error);
+    }
     toast(L('已开始查询', 'Check started'));
   } else if (t.matches('[data-edit], [data-add-account]')) {
     const slot = t.closest('.slot');

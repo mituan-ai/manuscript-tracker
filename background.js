@@ -19,7 +19,7 @@ import { uiState } from './lib/panel-state.js';
 import { injectIntoOpenTabs, injectOnActivation, syncScriptsOnEvent, syncWebScripts, syncLoginScripts, syncCapture } from './lib/content-scripts.js';
 import { migrate, collectBackup, restoreBackup } from './lib/restore.js';
 import { syncLang, linkWeChat, cancelWeChatLink, updateBadge, forgetTabs, focusHandedTab, onNotificationClick } from './lib/notifications.js';
-import { clearing, guard, beginClear, endClear, invalidate, enqueue, busy, queueStatus, runPlatform, runAll, runDue, tickMinutes, ensureAlarms, onAlarm } from './lib/checks.js';
+import { clearing, guard, beginClear, endClear, invalidate, enqueue, busy, queueStatus, updating, reloadAfterChecks, runAll, runDue, tickMinutes, ensureAlarms, onAlarm } from './lib/checks.js';
 import { identifyEm, ejpCredOff, clearCaptures, clearPending, retryOrcidUsers } from './lib/login-capture.js';
 import { addWebSite, removeWebSite, setSiteFamily } from './lib/web-sites.js';
 import { connectSession, changeSession, noticeNatureSpd, onTabUpdated, sessionPageOf, sessionPage } from './lib/sessions.js';
@@ -45,6 +45,9 @@ async function initialize() {
   await ensureAlarms();
   await syncScriptsOnEvent();
 }
+
+// 下载可能早于面板打开。会话存储跨后台休眠保留，扩展重载后清空。
+chrome.runtime.onUpdateAvailable?.addListener(({ version }) => chrome.storage.session.set({ pendingUpdate: version }));
 
 chrome.runtime.onInstalled.addListener(async ({ reason }) => {
   // 第一次安装：马上打开追踪面板告诉用户装好了、下一步做什么（更新、重新加载时不打开）
@@ -102,9 +105,16 @@ async function onUiMessage(msg) {
       return { ok: true };
     case 'ui:state':
       return { ...await uiState(), ...queueStatus() };
+    case 'ui:reloadForUpdate': {
+      const { pendingUpdate } = await chrome.storage.session.get('pendingUpdate');
+      if (!pendingUpdate || !chrome.runtime.getManifest().update_url || !chrome.runtime.reload) return { ok: false };
+      reloadAfterChecks();
+      return { ok: true, waiting: busy().length > 0 };
+    }
     case 'ui:crash':
       return logCrash(String(msg.where).slice(0, 40), { message: String(msg.message).slice(0, 300), stack: String(msg.stack || '') });
     case 'ui:refresh':
+      if (updating) return { ok: false, code: 'updating', error: L('扩展即将更新，请稍后再查', 'Update pending. Try again later.') };
       if (msg.id) enqueue(msg.id, { reason: '手动', family: msg.family });
       else runAll('手动');
       return { ok: true };
@@ -323,4 +333,4 @@ chrome.storage.onChanged.addListener((changes) => {
 });
 
 // 调试用：在扩展的 service worker 控制台里可以直接调用
-globalThis.tracker = { runPlatform, runAll, runDue, enqueue, stageOf, extract, request, formWith };
+globalThis.tracker = { runPlatform: enqueue, runAll, runDue, enqueue, stageOf, extract, request, formWith };
