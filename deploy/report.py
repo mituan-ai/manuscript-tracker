@@ -74,9 +74,18 @@ def progress(p, r):
 
 
 def clean(r):
-    if not isinstance(r, dict) or not isinstance(r.get('platforms'), dict):
+    if not isinstance(r, dict):
         raise ValueError()
-    if r.get('schema') == 2:
+    if set(r) == {'journal', 'abbr'}:
+        for key, limit in [('journal', 1000), ('abbr', 32)]:
+            value = r[key]
+            if (not isinstance(value, str) or not value.strip() or len(value) > limit
+                    or re.search(r'[\r\n@]|://|\bwww\.', value, re.I)):
+                raise ValueError()
+        r = dict(category='abbreviation', journal=r['journal'].strip(), abbr=r['abbr'].strip(), platforms={})
+    elif not isinstance(r.get('platforms'), dict) or r.get('category') == 'abbreviation':
+        raise ValueError()
+    elif r.get('schema') == 2:
         r = {k: r[k] for k in FIELDS if k in r}
     else:
         r = dict(version=r.get('version'), browser=r.get('browser'), note=r.get('note'),

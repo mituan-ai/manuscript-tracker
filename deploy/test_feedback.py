@@ -35,6 +35,20 @@ class Feedback(unittest.TestCase):
         self.assertTrue(report.wake.wait(2))
         report.sweep()
 
+    def test_abbreviation(self):
+        pair = dict(journal='Journal of Examples', abbr='JoE')
+        token = json.loads(self.call('', pair))
+        saved = report.read(report.DATA / (token['id'] + '.json'))
+        private = issue(token['id'], saved)
+        self.assertEqual(private['title'], '期刊简称 · JoE · Journal of Examples')
+        for value in pair.values():
+            self.assertIn(value, private['body'])
+            self.assertNotIn(value, str(public(saved)))
+        for bad in [dict(pair, title='paper'), dict(pair, journal=''), dict(pair, abbr=['x']), dict(pair, journal='https://example.org/')]:
+            with self.assertRaises(urllib.error.HTTPError) as e:
+                self.call('', bad)
+            self.assertEqual(e.exception.code, 400)
+
     def test_submit(self):
         start = time.monotonic()
         token = json.loads(self.call('', dict(schema=2, platforms={}, note='<script>alert(1)</script>', password='private')))

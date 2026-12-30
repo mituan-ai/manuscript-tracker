@@ -59,7 +59,7 @@ async function render() {
   displayed = { state: s, counts };
   const activeItems = all.filter(isActive);
   const active = activeItems.length;
-  const groups = groupByJournal(shown);
+  const groups = groupByJournal(shown, s.journalAbbrs);
   // 摘要只数进行中的：未读结果也列在下面，但不算进「几本期刊」
   const journals = groupByJournal(activeItems).length;
   const checked = lastCheckedAt(s);

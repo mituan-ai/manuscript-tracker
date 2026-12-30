@@ -16,7 +16,7 @@ const states = {
   received: ['已收到', 'Received'], closed: ['已处理', 'Resolved'], expired: ['已过期', 'Expired'],
 };
 
-function dialog(title, body) {
+export function dialog(title, body) {
   const d = document.createElement('dialog');
   d.className = 'report card';
   d.setAttribute('aria-labelledby', 'reportTitle');

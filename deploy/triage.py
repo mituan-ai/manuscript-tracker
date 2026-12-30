@@ -15,6 +15,7 @@ TYPES = {
     'login': ('P2', '登录或账号异常'),
     'notify': ('P2', '通知异常'),
     'support': ('P3', '申请支持新网站'),
+    'abbreviation': ('P3', '期刊简称'),
     'failure': ('P2', '查询异常'),
     'other': ('P3', '其他问题或建议'),
 }
@@ -161,7 +162,7 @@ def when(ms):
 
 
 def labels(t):
-    return ['enhancement' if t['kind'] == 'support' else 'bug' if t['priority'] != 'P3' else 'question']
+    return ['enhancement' if t['kind'] in ('support', 'abbreviation') else 'bug' if t['priority'] != 'P3' else 'question']
 
 
 def public(r):
@@ -242,6 +243,10 @@ def log_summary(r):
 
 def issue(rid, r):
     t = classify(r)
+    if t['kind'] == 'abbreviation':
+        journal, abbr = safe(r['journal'], 1000), safe(r['abbr'], 32)
+        return dict(title=f'期刊简称 · {abbr} · {journal}'[:200],
+                    body=fence(f'{journal}\n{abbr}'), labels=[t['priority'], *labels(t)])
     ms = focused(r)
     host = page_host(r)
     flags, lines = findings(r)

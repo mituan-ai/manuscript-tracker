@@ -7,7 +7,7 @@ import { msRow, toMarkdown } from '../ui/common.js';
 import { parseSubmissions } from '../adapters/emsubmit.js';
 import { buildReport } from '../lib/report.js';
 import { emSite, migrateEm } from '../lib/em.js';
-import { applyResults, setManualEnd, snapshot } from '../lib/store.js';
+import { applyResults, setItemEdits, setManualEnd, snapshot } from '../lib/store.js';
 
 const site = 'editorialmanager.com/demo';
 const alias = 'www.editorialmanager.com/DEMO';
@@ -90,10 +90,12 @@ test('EM：补号与反复切换入口不重复提醒，真正变化只通知一
   const refresh = (...rows) => applyResults(snapshot(rows), { firstRun: false });
   await applyResults([partial], { firstRun: true });
   const first = structuredClone(mem.items[row(page, '').key]);
+  assert.ok((await setItemEdits({ key: first.key, title: 'Local title', venue: 'Local journal' })).ok);
   assert.deepEqual(await refresh(full), []);
   assert.deepEqual(await refresh(partial, full), []);
   assert.deepEqual(Object.keys(mem.items), [full.key]);
   assert.deepEqual(mem.items[full.key].history, first.history);
+  assert.deepEqual(mem.items[full.key].edits, { title: 'Local title', venue: 'Local journal' });
   const accepted = { ...partial, status: 'Accepted' };
   assert.deepEqual((await refresh(accepted)).map((c) => c.type), ['status']);
   assert.deepEqual(await refresh({ ...full, status: 'Accepted' }), []);
