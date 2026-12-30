@@ -1,0 +1,80 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { parseHTML } from 'linkedom';
+import { setLang } from '../lib/i18n.js';
+
+const html = readFileSync(new URL('../ui/options.html', import.meta.url), 'utf8');
+const chromeStore = 'https://clients2.google.com/service/update2/crx';
+const edgeStore = 'https://edge.microsoft.com/extensionwebstorebase/v1/crx';
+
+async function settings(t, lang, update_url, requestUpdateCheck) {
+  setLang(lang);
+  globalThis.document = parseHTML(html).document;
+  // linkedom 的 select 没有 selectedOptions，初始化设置页时还没有选项。
+  for (const el of document.querySelectorAll('select')) el.selectedOptions = [];
+  const storage = { get: async () => ({}) };
+  const reload = t.mock.fn();
+  globalThis.chrome = {
+    runtime: { getManifest: () => ({ version: '1.0', update_url }), requestUpdateCheck, reload },
+    storage: { local: storage, session: storage, onChanged: { addListener() {} } },
+  };
+  // 设置模块加载时会保存控件引用，每个用例用自己的页面。
+  const { initSettings } = await import(`../ui/settings.js?case=${encodeURIComponent(t.name)}`);
+  initSettings(() => {});
+  const button = document.querySelector('#view-settings #checkUpdate');
+  assert.ok(button, '设置里有检查更新按钮');
+  assert.match(document.querySelector('#extensionVersion').textContent, /v1\.0/);
+  const result = document.querySelector('#updateResult');
+  return { button, result, reload };
+}
+
+for (const [lang, store] of [['zh', chromeStore], ['en', edgeStore]]) {
+  test('设置检查更新：已是最新、限流、有新版和手动重载 ' + lang, async t => {
+    const responses = [{ status: 'no_update' }, { status: 'throttled' }, { status: 'update_available', version: '2.0' }];
+    const check = t.mock.fn(async () => responses.shift());
+    const { button, result, reload } = await settings(t, lang, store, check);
+    const zh = lang === 'zh';
+    const label = zh ? '检查更新' : 'Check for updates';
+    for (const expected of zh ? ['已是最新版本', '检查过于频繁，请稍后再试', '发现新版本 v2.0']
+      : ['Up to date', 'Too many checks. Try again later.', 'v2.0 available']) {
+      assert.equal(button.textContent, label);
+      button.click();
+      assert.equal(button.disabled, true);
+      await new Promise(setImmediate);
+      assert.equal(button.disabled, false);
+      assert.equal(result.textContent, expected);
+      assert.equal(reload.mock.callCount(), 0);
+    }
+    assert.equal(button.textContent, zh ? '重新加载并更新' : 'Reload to update');
+    button.click();
+    assert.equal(check.mock.callCount(), 3);
+    assert.equal(reload.mock.callCount(), 1);
+  });
+}
+
+test('开发版不向商店查询', async t => {
+  const check = t.mock.fn();
+  const { button, result } = await settings(t, 'zh', undefined, check);
+  button.click();
+  await new Promise(setImmediate);
+  assert.equal(result.textContent, '开发版请手动更新');
+  assert.equal(check.mock.callCount(), 0);
+});
+
+test('浏览器不支持检查更新时给出提示', async t => {
+  const { button, result } = await settings(t, 'en', edgeStore, undefined);
+  button.click();
+  await new Promise(setImmediate);
+  assert.equal(result.textContent, 'Update checks aren’t supported.');
+});
+
+test('检查失败后可重试，不误报已是最新', async t => {
+  const check = async () => { throw new Error('offline'); };
+  const { button, result, reload } = await settings(t, 'zh', chromeStore, check);
+  button.click();
+  await new Promise(setImmediate);
+  assert.equal(result.textContent, '检查失败，请稍后再试');
+  assert.equal(button.disabled, false);
+  assert.equal(reload.mock.callCount(), 0);
+});
