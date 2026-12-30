@@ -6,7 +6,35 @@ import { buildReport, pageSummary } from '../lib/report.js';
 import ame from '../adapters/ame.js';
 import { setCredential } from '../lib/vault.js';
 import { openBackup } from '../lib/backup.js';
+import { groupByJournal, prepareItems } from '../lib/view.js';
 import { events, alarms, stored, send, popup, mockLoginStorage } from './helpers/background.mjs';
+const { restoreBackup } = await import('../lib/restore.js');
+
+test('加密备份恢复改题、改刊和同刊简称，不迁移询问记录', async t => {
+  mockLoginStorage(t);
+  const key = 'rex:7', journal = 'Local Journal', password = 'test-only';
+  stored.items = { [key]: { key, platform: 'rex', status: 'Submitted', manuscriptId: 'EX-7', venue: 'Original' } };
+  const edited = await send('editItem', { key, title: 'Edited', venue: journal, journal, abbr: 'LJ' });
+  assert.ok(edited.suggestion && stored.askedAbbrs.length);
+  const backup = await openBackup((await send('exportBackup', { password })).text, password);
+  assert.ok(!Object.hasOwn(backup, 'askedAbbrs'));
+  for (const field of ['items', 'journalAbbrs', 'askedAbbrs']) delete stored[field];
+  const result = await restoreBackup(backup, () => true);
+  const state = await send('state');
+  const [group] = groupByJournal(prepareItems(state.items), state.journalAbbrs);
+  assert.deepEqual([result.items, group.items[0].title, group.name, group.abbr], [1, 'Edited', journal, 'LJ']);
+  assert.ok(!stored.askedAbbrs);
+});
+
+test('恢复简称只接受规范刊名键和有效短文本，保留本机同刊设置', async t => {
+  mockLoginStorage(t);
+  stored.journalAbbrs = { local: 'Keep' };
+  await restoreBackup({ journalAbbrs: {
+    local: 'Replace', 中文期刊: ' 中刊 ', '': 'Empty', 'Bad Key': 'Bad', ['__proto__']: 'Bad', constructor: 'Bad',
+    ['x'.repeat(1001)]: 'Long', blank: '   ', number: 123, obj: {}, long: 'x'.repeat(33), lines: 'a\nb',
+  } }, () => true);
+  assert.deepEqual(stored.journalAbbrs, { local: 'Keep', 中文期刊: '中刊' });
+});
 
 test('简称建议在本机排除其他稿件、停追记录与多账号信息，只返回可预览的两项', async t => {
   mockLoginStorage(t);
