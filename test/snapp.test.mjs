@@ -8,7 +8,7 @@ import { response } from './helpers/fake.mjs';
 import { request } from '../lib/http.js';
 import { authRejected } from '../lib/errors.js';
 import { problems } from '../lib/view.js';
-import { setLang } from '../lib/i18n.js';
+import { pair, setLang } from '../lib/i18n.js';
 
 const { default: snapp } = await import('../adapters/snapp.js');
 
@@ -47,6 +47,46 @@ function mock(routes) {
   };
 }
 const ctx = { request, log: () => {}, alive: () => true, known: async () => [], getCred: async () => null, getState: async () => ({}), extract: async (_n, html, url) => snappPage(doc(html), url), signIn: async () => null };
+
+const DASHBOARD = 'https://link.springernature.com/home/submissions';
+const DOWN = `<html><head><title>Application Unavailable | Springer Nature</title></head>
+  <body><h1>HTTP 404 Application Unavailable</h1>
+  <p>This Springer Nature <strong>application</strong> is currently
+    unavailable. Please try again later.</p></body></html>`;
+
+test('Snapp：投稿列表和统一后台的停机页与 503 同样提示自动重试，保留实际状态码', async () => {
+  for (const status of [503, 404]) {
+    mock({
+      '/your-submissions': [ORIGIN + '/your-submissions', status, DOWN],
+      '/home/submissions': [DASHBOARD, status, DOWN],
+    });
+    const unavailable = (host) => (e) => {
+      assert.equal(e.code, undefined);
+      assert.deepEqual(pair(e.message), [
+        `${host} 暂时不可用（HTTP ${status}），稍后自动重试`,
+        `${host} is temporarily unavailable (HTTP ${status}); it will be retried automatically`,
+      ]);
+      return true;
+    };
+    // 两侧都失败时适配器只抛第一侧的错误，单独验证统一后台请求。
+    await assert.rejects(snapp.run(ctx), unavailable('submission.springernature.com'));
+    await assert.rejects(request(DASHBOARD), unavailable('link.springernature.com'));
+  }
+});
+
+test('Snapp：普通 404 即使有停机页标题仍报改版，其他站点和 200 不按停机处理', async () => {
+  const url = ORIGIN + '/your-submissions';
+  const missing = DOWN.replace(/<body>[\s\S]*<\/body>/, '<body>Page not found</body>');
+  mock({ '/your-submissions': [url, 404, missing], '/home/submissions': [DASHBOARD, 404, missing] });
+  await assert.rejects(snapp.run(ctx), (e) => {
+    assert.equal(e.code, 'parse-error');
+    assert.equal(pair(e.message)[0], 'Springer Nature 返回了意外的页面（HTTP 404）');
+    return true;
+  });
+  mock({ '/other': ['https://example.org/other', 404, DOWN], '/your-submissions': [url, 200, DOWN] });
+  assert.equal((await request('https://example.org/other')).status, 404);
+  assert.equal((await request(url)).status, 200);
+});
 
 test('Snapp：先尝试窗口续登，首次连接失败且没保存账号时直接引导到账号页', async () => {
   mock({ '/your-submissions': ['https://idp-personal-authenticator.springernature.com/gateway?response_type=code', 200, page('<input type="email">')] });
