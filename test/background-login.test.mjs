@@ -11,6 +11,8 @@ import { buildReport, pageSummary } from '../lib/report.js';
 import { problems } from '../lib/view.js';
 import { scanPage } from '../lib/scan.js';
 import rex from '../adapters/rex.js';
+import { byId } from '../lib/platforms.js';
+import { platformOrigins } from '../lib/hosts.js';
 import { events, alarms, stored, scripts, send, popup, mockLoginStorage } from './helpers/background.mjs';
 
 async function manualLogin(t, platform, url) {
@@ -734,6 +736,65 @@ test('IMR Press 非看板页只更新令牌，断开期间返回的分组不能�
   assert.equal(fetch.mock.callCount(), 2);
   assert.equal(stored['state:imrpress'].connected, false);
   assert.ok(!session.imrpressToken);
+});
+
+for (const [id, connect] of [['science', send], ['openreview', popup]]) {
+  for (const grantFirst of [true, false]) {
+    test(id + (grantFirst ? ' 授权同步期间连接' : ' 连接查询期间授权') + '只查一次，单独重授再查一次', async t => {
+      mockLoginStorage(t);
+      const grant = () => events.added({ origins: platformOrigins(id) });
+      let grantDuringRun = !grantFirst;
+      const run = t.mock.method(byId[id], 'run', async () => {
+        if (grantDuringRun) {
+          grantDuringRun = false;
+          await grant();
+        }
+        return { items: [] };
+      });
+      // 暂停授权事件同步网页脚本，让连接查询在它恢复前跑完。
+      const gate = Promise.withResolvers();
+      const get = chrome.storage.local.get;
+      if (grantFirst) t.mock.method(chrome.storage.local, 'get', async key => {
+        if (key === 'state:web') await gate.promise;
+        return get(key);
+      });
+      const added = grantFirst && grant();
+      assert.equal((await connect('session', { id, connect: true })).checking, true);
+      await new Promise(setImmediate);
+      gate.resolve();
+      await added;
+      await tracker.enqueue('web');
+      assert.equal(run.mock.callCount(), 1);
+      assert.equal(stored.platforms[id].checks.length, 1);
+      await events.removed({ origins: platformOrigins(id) });
+      await grant();
+      await tracker.enqueue('web');
+      assert.equal(run.mock.callCount(), 2);
+      assert.equal(stored.platforms[id].checks.length, 2);
+    });
+  }
+}
+
+test('已连接平台在授权同步结束前完成新检查，不再补查，更新密码仍单独验证', async t => {
+  mockLoginStorage(t);
+  const id = 'science';
+  stored['state:science'] = { connected: true };
+  const run = t.mock.method(byId[id], 'run', async () => ({ items: [] }));
+  const gate = Promise.withResolvers();
+  const get = chrome.storage.local.get;
+  t.mock.method(chrome.storage.local, 'get', async key => {
+    if (key === 'state:web') await gate.promise;
+    return get(key);
+  });
+  const added = events.added({ origins: platformOrigins(id) });
+  await tracker.enqueue(id, { reason: '手动' });
+  gate.resolve();
+  await added;
+  await tracker.enqueue('web');
+  assert.equal(run.mock.callCount(), 1);
+  assert.ok((await send('saveCred', { id, username: 'author@example.invalid', password: 'offline' })).ok);
+  await tracker.enqueue('web');
+  assert.equal(run.mock.callCount(), 2);
 });
 
 test('IMR Press 保存账号验证期间收到授权事件，只查询一轮，重新授权仍会查询', async t => {

@@ -19,7 +19,7 @@ import { uiState } from './lib/panel-state.js';
 import { injectIntoOpenTabs, injectOnActivation, syncScriptsOnEvent, syncWebScripts, syncLoginScripts, syncCapture } from './lib/content-scripts.js';
 import { migrate, collectBackup, restoreBackup } from './lib/restore.js';
 import { syncLang, linkWeChat, cancelWeChatLink, updateBadge, forgetTabs, focusHandedTab, onNotificationClick } from './lib/notifications.js';
-import { clearing, guard, beginClear, endClear, invalidate, enqueue, busy, queueStatus, updating, reloadAfterChecks, runAll, runDue, tickMinutes, ensureAlarms, onAlarm } from './lib/checks.js';
+import { clearing, guard, grantCheckGuard, beginClear, endClear, invalidate, enqueue, busy, queueStatus, updating, reloadAfterChecks, runAll, runDue, tickMinutes, ensureAlarms, onAlarm } from './lib/checks.js';
 import { identifyEm, ejpCredOff, clearCaptures, clearPending, retryOrcidUsers } from './lib/login-capture.js';
 import { addWebSite, removeWebSite, setSiteFamily } from './lib/web-sites.js';
 import { connectSession, changeSession, noticeNatureSpd, onTabUpdated, sessionPageOf, sessionPage } from './lib/sessions.js';
@@ -83,16 +83,17 @@ chrome.tabs.onRemoved.addListener((tabId) => chrome.storage.session.remove([`cap
 const addS1Site = (site) => saveSettings((s) => (s.scholaroneSites.includes(site) ? {} : { scholaroneSites: [...s.scholaroneSites, site] }));
 
 chrome.permissions.onAdded.addListener(async (p) => {
-  const imrUnchanged = guard('imrpress');
-  await syncScriptsOnEvent(p);
   const origins = p.origins || [];
-  // 刚允许访问的平台（或它的登录页，例如 auth.mdpi.com）：已经在用的马上查一次
+  // 只补查授权时已启用的平台。脚本注册完成时，首次连接可能已经查过了。
   const own = Object.keys(SITE_PERMISSION).map((id) => [id, platformOrigins(id)]);
-  for (const [id, patterns] of own) {
-    if (!byId[id] || !patterns.some((x) => origins.includes(x)) || !await platformEnabled(id)) continue;
-    // 首次授权与保存 IMR 账号可能同时完成。保存已触发验证时不再排第二轮。
-    if (id === 'imrpress' && (!imrUnchanged() || busy().includes(id))) continue;
-    enqueue(id, { reason: '允许访问后' });
+  const affected = own.filter(([id, patterns]) => byId[id] && patterns.some(x => origins.includes(x)));
+  const enabled = affected.map(async ([id]) => {
+    const needed = grantCheckGuard(id);
+    return { id, needed, active: await platformEnabled(id) };
+  });
+  const [checks] = await Promise.all([Promise.all(enabled), syncScriptsOnEvent(p)]);
+  for (const { id, needed, active } of checks) {
+    if (active && needed()) enqueue(id, { reason: '允许访问后', afterAccess: true });
   }
   if (origins.some((o) => /manuscriptcentral\.com/.test(o))) enqueue('scholarone', { reason: '允许访问后' });
   if (origins.includes(ORCID_PERMISSION)) await retryOrcidUsers();
@@ -161,7 +162,7 @@ async function onUiMessage(msg) {
       if (site) await addS1Site(site);
       const adapterId = adapterOfCred(id);
       await clearNoSession(adapterId);
-      enqueue(adapterId, { reason: '保存账号后验证', family: ejpCredFamily(id) });
+      enqueue(adapterId, { reason: '保存账号后验证', afterAccess: true, family: ejpCredFamily(id) });
       if (adapterId === 'rex') enqueue('scholarone', { reason: '保存账号后验证' });
       return { ok: true };
     }
