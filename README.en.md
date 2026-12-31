@@ -16,7 +16,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/version-1.7.3-2b50c0" alt="Version 1.7.3">
-  <img src="https://img.shields.io/badge/Edge%20%7C%20Chrome-Manifest%20V3-9c7633" alt="Edge and Chrome, Manifest V3">
+  <img src="https://img.shields.io/badge/Edge%20%7C%20Chrome%20%7C%20Firefox-Manifest%20V3-9c7633" alt="Edge, Chrome and Firefox, Manifest V3">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-PolyForm%20Strict%201.0.0-596070" alt="License: PolyForm Strict 1.0.0"></a>
 </p>
 
@@ -25,18 +25,19 @@
   <br><sub>Dashboard on the left, toolbar popup on the right. Manuscript IDs, titles and names are fictional.</sub>
 </p>
 
-**mituan Manuscript Tracker** checks submission sites on a schedule in Edge and Chrome and notifies you when a status changes. Checks run on your computer. You don’t need a mituan account.
+**mituan Manuscript Tracker** checks submission sites on a schedule in Edge, Chrome and Firefox and notifies you when a status changes. Checks run on your computer. You don’t need a mituan account.
 
 ## Install
 
 - Open [Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/hkljgniplahnifceaoaehfkefbcilmpd) and click **Get → Add extension**.
 - In Chrome or another compatible Chromium browser, open the [Chrome Web Store](https://chromewebstore.google.com/detail/cgegoafnapldoacegnnapjbhpfnmjijo) and click **Add to Chrome → Add extension**. If you can’t open the store, try Edge.
+- On Firefox Desktop 140 or later, open the [Firefox installation tab](https://tracker.eonmaze.com/#install-firefox). Once listed, choose **Firefox Add-ons → Add to Firefox** and confirm.
 
 On the **Installed** page, choose a publisher, **Conferences** or **More platforms** and follow the prompts.
 
 To return, click the mituan icon in the toolbar and open **Dashboard**. Use **Accounts → Add a platform** to connect another site or **Settings → Language** to switch between English and Simplified Chinese.
 
-Store installations update automatically. You can also select **Check for updates** in **Settings**. Once the download finishes, select **Reload to update**. The extension waits for any checks to finish before reloading.
+Store installations update automatically. In Edge and Chrome, you can also select **Check for updates** in **Settings**. Once the download finishes, select **Reload to update**. The extension waits for any checks to finish before reloading.
 
 ## Supported platforms
 
@@ -87,7 +88,7 @@ For other sites, try clicking the icon on the manuscript list. If the page lists
 - **Check progress** Click the icon to see active submissions and unread decisions. Click the refresh button at the top right to check now. Open **Dashboard** and expand a manuscript under its journal to see the timeline.
 - **Edit** Expand a manuscript and click **Edit** to change its title, journal name or shared journal abbreviation on this device. Clear a field to restore the automatic value. Only after you click **Send** in the abbreviation prompt does report.eonmaze.com store the journal name and abbreviation for 90 days and copy them to a private GitHub issue that only mituan can see and may keep longer.
 - **Review assignments** Turn on **Settings → Reviews** (experimental), then click **Reviews** at the top of the popup. ScholarOne, Frontiers and MDPI use your connected accounts. For classic Editorial Manager and Elsevier Reviewer Hub, click the icon on the reviewer page or the journal login page to connect.
-- **Schedule checks** Go to **Settings → Check frequency**. The default is every 4 hours and the shortest interval is 10 minutes. You can close the submission site. To keep checking after closing all windows, go to **Settings → Background checks → Open settings** and allow background apps in your browser.
+- **Schedule checks** Go to **Settings → Check frequency**. The default is every 4 hours and the shortest interval is 10 minutes. You can close the submission site. Keep Firefox running. In Edge and Chrome, to keep checking after closing all windows, go to **Settings → Background checks → Open settings** and allow background apps in your browser.
 - **Notifications** The first check records manuscripts silently. In **Settings**, toggle desktop notifications or set up WeChat, iPhone or Android notifications. WeChat and phone alerts use third-party services.
 - **Stop tracking** Expand a manuscript and click **Stop tracking** to keep its history. To resume, expand the removed manuscripts at the bottom of **Settings** and click **Restore**.
 - **Export records** Under **Settings → Export manuscripts**, click **Copy** or **Download** to save records as Markdown.

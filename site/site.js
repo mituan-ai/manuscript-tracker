@@ -29,7 +29,7 @@
   // Chrome 页签底部「改用 Edge 安装」的退路，要 Edge 加载项已上架才有意义
   if (!edgeLive) $$('.cn-note').forEach((el) => el.remove());
   // 已上架的按钮加上“新页面打开”的箭头；还没上架的换成同样高度的虚线“审核中”占位，安装步骤和相关提示一并去掉
-  const STORE_NAME = { edge: ['Edge 加载项', 'Edge Add-ons'], chrome: ['Chrome 应用商店', 'Chrome Web Store'] };
+  const STORE_NAME = { edge: ['Edge 加载项', 'Edge Add-ons'], chrome: ['Chrome 应用商店', 'Chrome Web Store'], firefox: ['Firefox 附加组件', 'Firefox Add-ons'] };
   $$('a.btn[data-store]').forEach((a) => {
     if (a.getAttribute('href')) {
       a.insertAdjacentHTML('beforeend', svg(ICONS.out).replace('<svg ', '<svg aria-hidden="true" '));
@@ -85,7 +85,7 @@
     : /Chrome\//.test(ua) ? 'chrome'
     : /Safari\//.test(ua) ? 'safari' : 'edge';
 
-  pick(detected);
+  pick(location.hash === '#install-firefox' ? 'firefox' : detected);
 
   // 链接到某条常见问题（#feedback 等）：展开它
   const openFaq = () => {

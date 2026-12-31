@@ -3,7 +3,7 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 VERSION="$(node -p "require('$ROOT/manifest.json').version")"
-# 两个商店的扩展 ID。生成时会查询商店：还没上架的，页面上显示“审核中”，不放打不开的链接；上架后重新生成一次就换成安装按钮。
+# 商店的扩展 ID。生成时会查询商店：还没上架的，页面上显示“审核中”，不放打不开的链接；上架后重新生成一次就换成安装按钮。
 EDGE_ID="hkljgniplahnifceaoaehfkefbcilmpd"
 CHROME_ID="cgegoafnapldoacegnnapjbhpfnmjijo"
 probe() { curl -sL --max-time 20 -o /dev/null "$@" || { echo "查询扩展商店失败，检查网络后重试" >&2; return 1; }; }
@@ -21,6 +21,8 @@ case "$CHROME_RESULT" in
   "200 https://chromewebstore.google.com/detail/"*"$CHROME_ID"*) CHROME_URL="https://chromewebstore.google.com/detail/$CHROME_ID" ;;
   *) echo "Chrome 商店状态未知，停止构建" >&2; exit 1 ;;
 esac
+FIREFOX_URL="$(cd "$ROOT" && node --input-type=module -e "import { publicStoreURL } from './scripts/firefox/amo.mjs'; console.log(await publicStoreURL())")"
+echo "Firefox 附加组件：${FIREFOX_URL:-审核中}"
 echo "Edge 加载项：${EDGE_URL:-审核中}"
 echo "Chrome 应用商店：${CHROME_URL:-审核中}"
 # 标题用的中文衬线字体是按页面上的字截取的子集，标题里出现新字时提醒重新生成
@@ -39,7 +41,7 @@ rm "$OUT/page.js"
 cp -r "$ROOT/ui/fonts" "$OUT/fonts"
 cp "$ROOT/ui/logo.svg" "$OUT/logo.svg"
 cp "$ROOT/icons/128.png" "$OUT/icon-128.png"
-sed -i -e "s|__VERSION__|$VERSION|g" -e "s|__EDGE_URL__|$EDGE_URL|g" -e "s|__CHROME_URL__|$CHROME_URL|g" "$OUT/index.html"
+sed -i -e "s|__VERSION__|$VERSION|g" -e "s|__EDGE_URL__|$EDGE_URL|g" -e "s|__CHROME_URL__|$CHROME_URL|g" -e "s|__FIREFOX_URL__|$FIREFOX_URL|g" "$OUT/index.html"
 # 同一份正文生成原网址和 /zh/，同时输出两种语言的 sitemap。
 node "$ROOT/scripts/site-pages.mjs"
 echo "官网已生成：$OUT（扩展 v$VERSION）"

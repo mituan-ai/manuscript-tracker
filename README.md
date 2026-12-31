@@ -16,7 +16,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/version-1.7.3-2b50c0" alt="版本 1.7.3">
-  <img src="https://img.shields.io/badge/Edge%20%7C%20Chrome-Manifest%20V3-9c7633" alt="Edge 和 Chrome，Manifest V3">
+  <img src="https://img.shields.io/badge/Edge%20%7C%20Chrome%20%7C%20Firefox-Manifest%20V3-9c7633" alt="Edge、Chrome 和 Firefox，Manifest V3">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-PolyForm%20Strict%201.0.0-596070" alt="许可证 PolyForm Strict 1.0.0"></a>
 </p>
 
@@ -25,18 +25,19 @@
   <br><sub>左侧为追踪面板，右侧为工具栏弹窗。截图里的稿件号、标题和人名均为虚构。</sub>
 </p>
 
-**mituan 投稿追踪** 在 Edge 和 Chrome 里定时查询各投稿网站，稿件状态变化时通知你。无需注册 mituan 账号，查询在本机完成。
+**mituan 投稿追踪** 在 Edge、Chrome 和 Firefox 里定时查询各投稿网站，稿件状态变化时通知你。无需注册 mituan 账号，查询在本机完成。
 
 ## 安装
 
 - 打开 [Edge 加载项](https://microsoftedge.microsoft.com/addons/detail/hkljgniplahnifceaoaehfkefbcilmpd)，点「获取」→「添加扩展」。
 - 在 Chrome 或其他兼容的 Chromium 浏览器打开 [Chrome 应用商店](https://chromewebstore.google.com/detail/cgegoafnapldoacegnnapjbhpfnmjijo)，点「添加至 Chrome」→「添加扩展程序」。商店打不开时可用 Edge。
+- Firefox 桌面版 140 及以上请打开[官网的 Firefox 安装页](https://tracker.eonmaze.com/zh/#install-firefox)。上架后点「Firefox 附加组件」→「添加到 Firefox」，确认添加。
 
 在「安装成功」页选出版社、「会议」或「更多平台」，按提示连接。
 
 以后点工具栏上的 mituan 图标，打开「追踪面板」。在「账号 → 添加平台」连接其他网站，在「设置 → 语言」切换简体中文和英文。
 
-商店版会自动更新。也可以在「设置」里点「检查更新」。新版下载好后，点「重新加载并更新」。如果正在查询，扩展会等查询结束再重载。
+商店版会自动更新。在 Edge 和 Chrome 中，也可以在「设置」里点「检查更新」。新版下载好后，点「重新加载并更新」。如果正在查询，扩展会等查询结束再重载。
 
 ## 支持范围
 
@@ -87,7 +88,7 @@
 - **看进度**　点图标查看进行中的稿件和未读结果。点右上角刷新按钮立即查询。打开「追踪面板」，按期刊展开稿件查看时间线。
 - **编辑**　展开稿件点「编辑」，可在本机改标题、期刊名和同刊共用的简称，清空即可恢复自动值。只有在简称建议弹窗点「发送」，刊名和简称才会发往 report.eonmaze.com（90 天后删除），并写入仅 mituan 可见、可长期保留的 GitHub 私有工单。
 - **看审稿任务**　开启「设置 → 审稿追踪」（实验功能），再点弹窗顶部的「审稿追踪」。ScholarOne、Frontiers、MDPI 沿用已连接的账号。经典 Editorial Manager 和 Elsevier Reviewer Hub 在审稿人页面或期刊登录页点图标连接。
-- **定时查询**　在「设置 → 查询频率」调整，默认每 4 小时一次，最短 10 分钟。无需一直开着投稿页。要在关闭所有窗口后继续查询，在「设置 → 后台查询」点「打开设置」，开启浏览器的后台运行选项。
+- **定时查询**　在「设置 → 查询频率」调整，默认每 4 小时一次，最短 10 分钟。无需一直开着投稿页。请保持 Firefox 运行。Edge 和 Chrome 如需在关闭所有窗口后继续查询，在「设置 → 后台查询」点「打开设置」，开启浏览器的后台运行选项。
 - **收通知**　首次查询只记录稿件。在「设置」可开关桌面通知，也可设置微信、苹果手机或安卓手机通知。微信和手机通知通过第三方服务发送。
 - **停止追踪**　展开稿件点「不再追踪」可保留记录。在「设置」底部展开已移除的稿件，点「恢复」即可继续追踪。
 - **导出记录**　在「设置 → 导出投稿记录」点「复制」或「下载」，保存为 Markdown。

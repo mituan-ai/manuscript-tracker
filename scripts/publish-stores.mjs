@@ -10,15 +10,18 @@ import path from 'node:path';
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const CONF_FILE = process.env.MITUAN_STORES_ENV || path.join(os.homedir(), '.config/mituan/stores.env');
 const args = new Set(process.argv.slice(2));
-const only = args.has('--edge') ? ['edge'] : args.has('--chrome') ? ['chrome'] : ['edge', 'chrome'];
+const targets = ['edge', 'chrome', 'firefox'].filter(store => args.has('--' + store));
+// Firefox 首次上架前沿用原来两店的默认发布顺序。
+const only = targets.length ? targets : ['edge', 'chrome'];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const die = (msg) => { console.error(`✗ ${msg}`); process.exit(1); };
 
 const modes = ['--check', '--status', '--cancel', '--submit-only'];
-for (const arg of args) if (!['--edge', '--chrome', ...modes].includes(arg)) die(`未知参数 ${arg}，未发布`);
-if (args.has('--edge') && args.has('--chrome')) die('只能指定一个商店。不指定时同时发布到两个商店。');
+for (const arg of args) if (!['--edge', '--chrome', '--firefox', ...modes].includes(arg)) die(`未知参数 ${arg}，未发布`);
+if (targets.length > 1) die('只能指定一个商店。不指定时发布到 Edge 和 Chrome。');
 if (modes.filter((m) => args.has(m)).length > 1) die('只能选择一种操作');
 if (args.has('--submit-only') && !args.has('--chrome')) die('--submit-only 仅用于 --chrome');
+if (args.has('--cancel') && args.has('--firefox')) die('Firefox 不支持 --cancel');
 if (args.has('--cancel') && args.has('--edge')) die('不支持通过 API 撤回 Edge 提交');
 
 function readConf() {
@@ -145,6 +148,16 @@ async function publishChrome(conf, zip) {
 }
 
 const conf = readConf();
+if (args.has('--firefox')) {
+  need(conf, ['AMO_API_KEY', 'AMO_API_SECRET'], 'Firefox');
+  const { publishFirefox } = await import('./firefox/amo.mjs');
+  try {
+    await publishFirefox(conf, { check: args.has('--check'), status: args.has('--status'), stateDir: path.dirname(CONF_FILE) });
+  } catch (error) {
+    die(error.message);
+  }
+  process.exit(0);
+}
 if (args.has('--status') || args.has('--cancel')) {
   if (only.includes('chrome')) await publishChrome(conf, null);
   if (only.includes('edge')) console.log(`Edge 没有查询审核状态的接口，请到 Partner Center 查看：https://partner.microsoft.com/dashboard/microsoftedge/overview`);

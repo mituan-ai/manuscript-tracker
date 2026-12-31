@@ -1,12 +1,12 @@
 <!doctype html>
 <!-- 构建时按 data-l 拆成单语页面，原网址用英文，/zh/ 用中文。 -->
 <html lang="en" data-lang="en" data-title-zh="mituan 投稿追踪 · 论文投稿状态查询"
-      data-description-zh="用 Edge 或 Chrome 自动查询 IEEE、Elsevier 等投稿系统，稿件状态变化时收到通知。">
+      data-description-zh="用 Edge、Chrome 或 Firefox 自动查询 IEEE、Elsevier 等投稿系统，稿件状态变化时收到通知。">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>mituan Manuscript Tracker · Track journal submission status</title>
-  <meta name="description" content="Track journal submissions in Edge or Chrome and get alerts when your manuscript status changes.">
+  <meta name="description" content="Track journal submissions in Edge, Chrome or Firefox and get alerts when your manuscript status changes.">
   <link rel="icon" href="logo.svg">
   <script src="theme.js"></script>
   <link rel="stylesheet" href="base.css">
@@ -44,7 +44,7 @@
         <a class="btn primary lg" href="#install"><span data-l="zh">安装</span><span data-l="en">Install</span></a>
         <a class="more" href="#support"><span data-l="zh">查看支持的期刊和会议</span><span data-l="en">Journals and conferences</span></a>
       </div>
-      <p class="facts"><span><span data-l="zh">免费，源码公开</span><span data-l="en">Free, source available</span></span><span><span data-l="zh">无需注册</span><span data-l="en">No sign-up</span></span><span><span data-l="zh">适用于 Edge 和 Chrome 等 Chromium 内核浏览器</span><span data-l="en">For Edge, Chrome and other Chromium browsers</span></span></p>
+      <p class="facts"><span><span data-l="zh">免费，源码公开</span><span data-l="en">Free, source available</span></span><span><span data-l="zh">无需注册</span><span data-l="en">No sign-up</span></span><span><span data-l="zh">适用于 Edge、Chrome 和 Firefox 桌面版</span><span data-l="en">For Edge, Chrome and Firefox on desktop</span></span></p>
     </div>
 
     <div class="shot" aria-hidden="true">
@@ -381,14 +381,14 @@
   </section>
 
   <!-- 安装：只从浏览器的扩展商店安装。__EDGE_URL__、__CHROME_URL__ 由 scripts/build-site.sh 填入，还没上架的商店留空。
-       Edge 用 Edge 加载项，Chrome 和其他 Chromium 用 Chrome 应用商店 -->
+       Edge、Chrome 和 Firefox 用各自的商店，其他 Chromium 用 Chrome 应用商店 -->
   <section class="wrap sec" id="install">
     <div class="head"><h2><span data-l="zh">安装</span><span data-l="en">Install</span></h2></div>
     <div class="browsers" role="tablist" aria-label="Choose your browser">
       <button type="button" role="tab" data-b="edge"><img class="bi" src="img/browsers/edge.svg" alt="">Edge</button>
       <button type="button" role="tab" data-b="chrome"><img class="bi" src="img/browsers/chrome.svg" alt="">Chrome</button>
       <button type="button" role="tab" data-b="chromium"><img class="bi" src="img/browsers/chromium.svg" alt=""><span data-l="zh">其他 Chromium</span><span data-l="en">Other Chromium</span></button>
-      <button type="button" role="tab" data-b="firefox" class="na"><img class="bi" src="img/browsers/firefox.svg" alt="">Firefox<small><span data-l="zh">暂不支持</span><span data-l="en">Not supported</span></small></button>
+      <button type="button" role="tab" id="install-firefox" data-b="firefox"><img class="bi" src="img/browsers/firefox.svg" alt="">Firefox</button>
       <button type="button" role="tab" data-b="safari" class="na"><img class="bi" src="img/browsers/safari.svg" alt="">Safari<small><span data-l="zh">暂不支持</span><span data-l="en">Not supported</span></small></button>
     </div>
 
@@ -422,16 +422,22 @@
       </div>
     </div>
 
-    <div class="card panel soon" data-for="firefox">
+    <div class="card panel soon" data-for="firefox" data-via="firefox">
       <img class="bi big" src="img/browsers/firefox.svg" alt="">
-      <div><h3><span data-l="zh">Firefox 暂不支持</span><span data-l="en">Firefox is not supported</span></h3>
-        <p><span data-l="zh">目前只支持 Edge、Chrome 等 Chromium 内核浏览器。</span><span data-l="en">Only Edge, Chrome and other Chromium browsers are supported for now.</span></p>
-        <div class="row"><a class="btn" href="https://www.microsoft.com/edge/download" target="_blank" rel="noopener"><span data-l="zh">下载 Microsoft Edge</span><span data-l="en">Download Microsoft Edge</span></a><a class="btn" href="https://www.google.com/chrome/" target="_blank" rel="noopener"><span data-l="zh">下载 Google Chrome</span><span data-l="en">Download Google Chrome</span></a></div></div>
+      <div>
+        <h3><span data-l="zh">Firefox 桌面版</span><span data-l="en">Firefox for desktop</span></h3>
+        <p><span data-l="zh">需要 Firefox 140 或更高版本。保持浏览器运行，扩展就能定时查询。</span><span data-l="en">Requires Firefox 140 or later. Keep Firefox running for scheduled checks.</span></p>
+        <div class="row"><a class="btn primary" href="__FIREFOX_URL__" target="_blank" rel="noopener" data-store="firefox"><span data-l="zh">Firefox 附加组件</span><span data-l="en">Firefox Add-ons</span></a></div>
+        <ol class="do">
+          <li><span data-l="zh">点「添加到 Firefox」，确认添加。安装后，在欢迎页选择投稿系统。</span><span data-l="en">Click “Add to Firefox” and confirm. Choose a submission system on the welcome page.</span></li>
+          <li><span data-l="zh">在扩展菜单中打开 mituan 旁的菜单，选择「固定到工具栏」。</span><span data-l="en">In Extensions, open the menu next to mituan and choose “Pin to Toolbar”.</span></li>
+        </ol>
+      </div>
     </div>
     <div class="card panel soon" data-for="safari">
       <img class="bi big" src="img/browsers/safari.svg" alt="">
       <div><h3><span data-l="zh">Safari 暂不支持</span><span data-l="en">Safari is not supported</span></h3>
-        <p><span data-l="zh">暂无支持计划。Mac 上可以使用 Edge 或 Chrome。</span><span data-l="en">Not planned for now. On a Mac, use Edge or Chrome.</span></p>
+        <p><span data-l="zh">暂无支持计划。Mac 上可以使用 Edge、Chrome 或 Firefox。</span><span data-l="en">Not planned for now. On a Mac, use Edge, Chrome or Firefox.</span></p>
         <div class="row"><a class="btn" href="https://www.microsoft.com/edge/download" target="_blank" rel="noopener"><span data-l="zh">下载 Microsoft Edge</span><span data-l="en">Download Microsoft Edge</span></a><a class="btn" href="https://www.google.com/chrome/" target="_blank" rel="noopener"><span data-l="zh">下载 Google Chrome</span><span data-l="en">Download Google Chrome</span></a></div></div>
     </div>
   </section>
