@@ -62,7 +62,7 @@
 | Microsoft CMT | `cmt3.research.microsoft.com` 作者控制台 | ⚠️ 据[作者说明](https://cmt3.research.microsoft.com/docs/help/author/author-notification.html)识别 Status 列，仅离线验证 |
 | Ivyspring | IJMS、Theranostics、IJBS、Journal of Cancer 等，`/ms/status` | 🔶 已核实登录和空列表。非空详情据 #160 的截图推断，缺 HTML 样本 |
 | OJS 2.x（测试中） | Journal of Environmental Informatics（JEI，`www.jeionline.org`）等 | 🔶 JEI 2.4.3.0 查询式列表实测空表、草稿、刷新和续登。多页列表、正式稿状态、日期补年和路径式列表仅离线验证（#205） |
-| OJS 3.4 / 3.5 | Information & Culture 等自建站期刊 | 🔶 实测 3.5.0.6 空列表和仅读者身份的账号。正式稿和续登仅离线验证 |
+| OJS 3.3（测试中） / 3.4 / 3.5 | ELCVIA、Information & Culture 等自建站期刊 | 🔶 3.3 的作者列表和单稿工作流入口仅据脱敏页面结构和 PKP 源码离线验证（#287）。实测 3.5.0.6 空列表和仅读者身份的账号。正式稿和续登仅离线验证 |
 | 知网腾云采编系统（测试中） | `*.cbpt.cnki.net`，见下方三刊入口 | ⚠️ 仅有脱敏页面结构和离线测试，缺真实在审稿 |
 | 玛格泰克 JournalX3（2021 期刊群版） | 地理学报（自建域名）、机械工程学报、运筹与管理等（`*.manuscriptcloud.com`） | 🔶 三刊实测登录、空列表和过期，后两刊还核实了 8 个常规文件夹、已录用和退稿的空列表及重登后恢复。非空列表仅离线验证（#41、#173、#178、#180） |
 | 中华医学会杂志社作者中心（测试中） | 中华系列杂志（`author.medpress.yiigle.com`） | ⚠️ 仅实测五栏空列表。稿件行仅离线验证，跨刊状态、日期和翻页据前端推断（#215） |
@@ -137,7 +137,7 @@
 - **玛格泰克**　JournalX3 云版拒绝扩展对工作桌面计数接口的 POST。直接用 GET 查询八个常规列表及已录用（`acceptedgManuList`）、退稿（`rejectionManuList`）。同一文件夹翻页时遇到重复页或总数变化，报读取失败。经典版多个文件夹共用「需要修改稿件」或「看校样稿件」标题。
 - **中华系列杂志**　空账号的作者中心只显示五栏。请求隐藏的「我参与的」栏会返回 HTTP 200 和业务码 `-1`。同一栏翻页时遇到重复页或总数变化，报读取失败。
 - **勤云**　同一主机按 `jid` 分刊。空账号的列表返回 `records=0`，会话过期可能返回 HTTP 200 空正文。「待修改稿件」要求作者交回修改稿，「拟录用」还没有最终决定。同一栏翻页时遇到重复页或总数变化，报读取失败。
-- **OJS**　2.x 列表日期可能只有月日，AME 的稿号能补年份。PKP 2.4 用 `submissionsPage` 翻页。首次连接和后台查询都逐页核对在投和归档列表，行数与页脚总数不符时报读取失败。3.4 的队列混有其他角色，3.5 对没有作者身份的已登录读者也返回 401（`user.authorization.roleBasedAccessDenied`）。3.x 的日期不带时区。3.x翻页时遇到重复页或总数变化，报读取失败。
+- **OJS**　2.x 列表日期可能只有月日，AME 的稿号能补年份。PKP 2.4 用 `submissionsPage` 翻页。首次连接和后台查询都逐页核对在投和归档列表，行数与页脚总数不符时报读取失败。3.3 和 3.4 的队列混有其他角色，按本人编号查询后逐篇核对作者身份。3.5 对没有作者身份的已登录读者也返回 401（`user.authorization.roleBasedAccessDenied`）。3.x 的日期不带时区。3.x 翻页时遇到重复页或总数变化，报读取失败。
 - **cmsworkshops**　[ICASSP](https://cmsworkshops.com/ICASSP2027/Papers/FindPaperStatus.asp) 和 [FOCAPO-CPC](https://cmsworkshops.com/FOCAPOCPC2027/Papers/FindPaperStatus.asp) 的表单均向本页 POST，按钮值分别为 Find Paper 和 Find Submission。[ICASSP 2020 公开打印件第 1 页](https://www.omicas.co/sites/default/files/2022-07/Anexo%20P4_O2_A5%20Ponencia.pdf#page=1)显示结果地址为同目录的 `PaperStatus.asp`，Paper Status 为 PENDING 时 Technical Committee Review 可已在进行。录用、拒稿、撤稿的含义见[作者指南](https://cmsworkshops.com/ICASSP2027/papers/paper_kit.php)。成功页的 HTML、跳转方式和终态原文待核实。
 
 ## 五、跨平台规则

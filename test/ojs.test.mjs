@@ -44,6 +44,20 @@ test('OJS 可以添加未渲染的作者看板和旧看板，但不添加编辑�
   }
 });
 
+test('OJS 3.3 单稿页必须匹配作者路径和角色，根目录普通投稿站不走 OJS', () => {
+  const source = html('pkp_page_authorDashboard pkp_op_submission', user);
+  const detail = base + '/authorDashboard/submission/17';
+  assert.equal(extract('webPage', source, detail).ojs, site);
+  assert.equal(extract('webPage', source, detail.replace('/17', '?submissionId=17')).ojs, site);
+  for (const u of [base + '/workflow/access/17', detail + '/edit', detail.replace('/17', '/other')])
+    assert.ok(!extract('webPage', source, u).ojs);
+  assert.ok(!extract('webPage', source.replace('65536,', ''), detail).ojs);
+  const root = 'https://demo.example/submissions';
+  assert.ok(!extract('webPage', html('', ''), root).ojs);
+  const [item] = toItems({ site: 'demo.example', url: root }, [{ id: '1', status: 'Production' }]);
+  assert.equal(resolveItems({ [item.key]: item })[0].stage, 'unknown');
+});
+
 test('OJS 阶段完整说法，修回后仍算在投', () => {
   for (const [label, stage] of Object.entries({ Submission: 'submitted', Review: 'reviewing', 'Review (Round 2)': 'reviewing',
     Copyediting: 'accepted', Production: 'accepted', 'Revisions requested': 'revision', 'Revisions submitted': 'submitted',
@@ -189,8 +203,9 @@ test('OJS 跨刊登录表单不发密码，无登录态显示过期，非法返�
 });
 
 test('OJS 按刊账号可恢复，拒绝非规范路径', () => {
-  const creds = Object.fromEntries([cred.id, 'ojs:host/../alpha', 'ojs:host/x?y', 'ojs:user@host/x'].map((id) => [id, cred]));
-  assert.deepEqual(Object.keys(cleanVault({ creds }).creds), [cred.id]);
+  const root = 'ojs:demo.example/';
+  const creds = Object.fromEntries([cred.id, root, 'ojs:demo.example', 'ojs:host/../alpha', 'ojs:host/x?y', 'ojs:user@host/x'].map((id) => [id, cred]));
+  assert.deepEqual(Object.keys(cleanVault({ creds }).creds), [cred.id, root]);
 });
 
 test('OJS 验证码和未授权网站不提交表单，遭拒后不反复尝试', async (t) => {

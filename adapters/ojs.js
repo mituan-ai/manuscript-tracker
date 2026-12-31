@@ -1,6 +1,6 @@
 // PKP stable-3_5_0 的 _submissions/assigned 接受 assignedWithRoles[]。
-// 3.4 的 _submissions 仍是混合队列，必须从本刊看板取本人编号，再逐篇核实角色。
-import { AUTHOR, ojs2Route } from '../lib/ojs.js';
+// 3.3 / 3.4 的 _submissions 是混合队列，必须从本刊看板取本人编号，再逐篇核实角色。
+import { AUTHOR, ojs2Route, ojsBase } from '../lib/ojs.js';
 import { B } from '../lib/i18n.js';
 import { readWithLoginForm } from './session.js';
 import { pagination } from './pages.js';
@@ -125,7 +125,7 @@ async function list2(ctx, route) {
 }
 
 export async function readOjs(ctx, page) {
-  const base = 'https://' + page.site;
+  const base = ojsBase(page.site);
   const route = ojs2Route(new URL(page.url));
   const read = () => route ? list2(ctx, route) : list(ctx, page, base);
   return readWithLoginForm(ctx, page, 'ojs:' + page.site, read, async cred => {

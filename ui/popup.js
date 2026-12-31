@@ -392,8 +392,9 @@ function cmsHere(s, { cms, rows, url }) {
   });
 }
 
-async function offerWeb(s, tab, journalName, rows, truncated, folders = [], frames = [], { ojs, journalX, hotcrp, qinyun } = {}) {
-  const dashboard = hotcrp || journalX || qinyun;
+async function offerWeb(s, tab, journalName, rows, truncated, folders = [], frames = [], { ojs, menu, journalX, hotcrp, qinyun } = {}) {
+  const ojsMenu = ojs && menu;
+  const dashboard = hotcrp || journalX || qinyun || (ojsMenu && tab.url);
   const url = dashboard || tab.url;
   const pageOnly = !backgroundAllowed(url);
   const tracked = s.web.find((w) => w.site === (hotcrpSite(hotcrp) || ojs || siteOf(url)));
@@ -403,8 +404,10 @@ async function offerWeb(s, tab, journalName, rows, truncated, folders = [], fram
   const classic = journalXSite(journalX);
   const hint = pageOnly ? pageOnlyHint() : hotcrp ? L('本地账号可在面板填写。联合登录请在网页登录后再点图标。', 'Add a local account in the dashboard. For federated sign-in, sign in on the web and click the icon again.')
     : qinyun ? L('每次登录都要验证码，请在网页上登录并允许后台更新。', 'Each sign-in requires a CAPTCHA. Sign in on the website and allow background updates.')
+    : ojsMenu ? L('请允许后台更新以读取稿件。', 'Allow background updates to read manuscripts.')
     : classic ? L('请允许后台更新以读取各文件夹。', 'Allow background updates to read the folders.') : journalX && ivyspringHint();
-  const title = hotcrp ? L('追踪 HotCRP 会议稿件', 'Track HotCRP submissions')
+  const title = ojsMenu ? L('追踪 OJS 稿件', 'Track OJS submissions')
+    : hotcrp ? L('追踪 HotCRP 会议稿件', 'Track HotCRP submissions')
     : qinyun ? L('追踪勤云稿件', 'Track Qinyun manuscripts')
     : classic ? L('追踪 JournalX 经典版稿件', 'Track JournalX Classic manuscripts') : L('追踪 JournalX3 稿件', 'Track JournalX3 manuscripts');
   if (tracked) {
@@ -414,7 +417,7 @@ async function offerWeb(s, tab, journalName, rows, truncated, folders = [], fram
     if (pageOnly) return slim(L(`已根据本页更新 ${rows.length} 篇稿件`, `Updated ${rows.length} from this page`), pageOnlyHint());
     grantPatterns = classicCode(tracked.url) ? emOrigins(tracked.emIdentity) : [originPattern(tracked.url)];
     const grant = tracked.granted ? '' : ` · <a href="#" id="hereGrant">${L('允许后台更新', 'Allow background updates')}</a>`;
-    return slim(L(`正在追踪「${esc(tracked.journal)}」`, `Tracking ${esc(tracked.journal)}`), ((classic || hotcrp || qinyun) && tracked.granted ? L('已开始查询。', 'Checking now.') : hint || L(`已根据本页更新 ${rows.length} 篇稿件`, `Updated ${rows.length} manuscript${rows.length === 1 ? '' : 's'} from this page`)) + grant + limit);
+    return slim(L(`正在追踪「${esc(tracked.journal)}」`, `Tracking ${esc(tracked.journal)}`), ((classic || hotcrp || qinyun || ojsMenu) && tracked.granted ? L('已开始查询。', 'Checking now.') : hint || L(`已根据本页更新 ${rows.length} 篇稿件`, `Updated ${rows.length} manuscript${rows.length === 1 ? '' : 's'} from this page`)) + grant + limit);
   }
   // Editorial Manager 上的期刊：选它属于哪家出版社（从页面上指向出版社网站的链接认出来的为默认，认不出就是「其他出版社」）
   const em = isEditorialManager(tab.url);

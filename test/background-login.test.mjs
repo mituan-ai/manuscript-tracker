@@ -276,6 +276,55 @@ test('JournalX3 子路径不注入脚本，手动登录回到本目录的桌面�
   assert.ok(alarms.has('soon:web'));
 });
 
+// PKP stable-3_3_0 的后台列表包含本人参与的多个角色，工作流页上的表格并不是稿件列表。
+for (const [site, path] of [
+  ['demo.example/', 'submissions'],
+  ['demo.example/', 'authorDashboard/submission/41'],
+  ['journals.example/index.php/Alpha', 'authorDashboard/submission/41'],
+]) test(`OJS 3.3 从 ${site} 的 ${path} 连接，查询本刊并只保留本人正式稿`, async t => {
+  t.mock.method(console, 'log', () => {});
+  const base = 'https://' + site.replace(/\/$/, '');
+  const list = base + '/submissions';
+  const url = base + '/' + path + '?stageId=3#review';
+  const page = classes => `<html><head><script>pkp.currentUser = {"id":17,"roles":[4096,65536]};</script></head>
+    <body class="${classes}"><header><a class="app__contextTitle">Demo Journal</a></header>
+    <a class="app__returnHeaderLink" href="${list}">Back</a>
+    <table><tr><th>ID</th><th>Title</th><th>Status</th></tr><tr><td>88</td><td>File</td><td>Submitted</td></tr></table></body></html>`;
+  const board = page('pkp_page_submissions pkp_op_index');
+  const source = path === 'submissions' ? board : page('pkp_page_authorDashboard pkp_op_submission');
+  const scan = scanPage(parseHTML(source).document, url);
+  assert.equal(scan.ojs, site);
+  assert.deepEqual(scan.rows, []);
+  assert.equal(scan.menu, true);
+  assert.equal(scan.journal, 'Demo Journal');
+  const paper = (id, role, statusId) => ({
+    id, currentPublicationId: id + 10, dateSubmitted: '2026-09-11 08:00:01', dateLastActivity: '2026-10-10 13:31:19',
+    stageId: 3, status: 1, submissionProgress: 0,
+    publications: [{ id: id + 10, locale: 'en_US', fullTitle: { en_US: 'Paper ' + id, es_ES: '' } }],
+    stages: [{ id: 3, isActiveStage: true, currentUserAssignedRoles: [role] }],
+    reviewRounds: [{ id: 1, stageId: 3, round: 1, statusId }],
+  });
+  const items = [paper(41, 65536, 1), paper(42, 4096, 7), paper(43, 65536, 11),
+    { ...paper(44, 65536, 7), submissionProgress: 2, dateSubmitted: null }];
+  const finished = Promise.withResolvers();
+  t.mock.method(chrome.runtime, 'sendMessage', async m => {
+    if (m.type === 'checks-finished') finished.resolve();
+    if (m.target === 'offscreen') return { ok: true, data: EXTRACTORS[m.name](parseHTML(m.html).document, m.url) };
+  });
+  const fetch = t.mock.method(globalThis, 'fetch', async target => Object.defineProperty(
+    target === list ? new Response(board) : Response.json({ itemsMax: items.length, items }), 'url', { value: target }));
+  assert.ok((await popup('webAdd', { url, ...scan })).ok);
+  await finished.promise;
+  const saved = stored['state:web'].pages[site];
+  assert.deepEqual([saved.url, saved.status, saved.count], [list, 'ok', 2]);
+  assert.deepEqual(fetch.mock.calls.map(c => c.arguments[0]), [list, base + '/api/v1/_submissions?assignedTo=17&count=100&offset=0']);
+  assert.ok(scripts.get('ojs-login').matches.includes(base + '/login*'));
+  assert.deepEqual(Object.values(stored.items).map(it => [it.manuscriptId, it.title, it.status]), [
+    ['41', 'Paper 41', 'Revisions requested'], ['43', 'Paper 43', 'Revisions submitted'],
+  ]);
+  assert.ok((await send('pauseCheck', { unit: 'web:' + site, paused: true })).ok);
+});
+
 async function connectOjs2(t, secondTotal = 2) {
   t.mock.method(console, 'log', () => {});
   const site = 'journals.example/index.php/alpha';
