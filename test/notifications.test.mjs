@@ -5,6 +5,7 @@ import { stored, send, events } from './helpers/background.mjs';
 import { guard, invalidate } from '../lib/checks.js';
 import { notifyChanges, notifyAttention, linkWeChat, cancelWeChatLink } from '../lib/notifications.js';
 import { onWebPage } from '../lib/web-sites.js';
+import { applyResults } from '../lib/store.js';
 import { pair } from '../lib/i18n.js';
 
 const item = { key: 'mdpi:1', platform: 'mdpi', manuscriptId: 'PRIVATE-1', venue: 'Private journal', status: 'Accepted' };
@@ -24,6 +25,46 @@ function setup(t, settings) {
   });
   return requests;
 }
+
+for (const [lang, platform, expected] of [
+  ['zh', 'elsevier', '期刊 M-1 · 审稿进度：接受 2 → 3，完成 1 → 2'],
+  ['en', 'elsevierCN', '期刊 M-1 · Review progress: invited 4 → 5+, completed 1 → 2'],
+]) {
+  test(`审稿人数变化只列变化项，桌面和手机正文一致（${platform}）`, async t => {
+    setup(t, { notify: true, push, lang });
+    let desktop, mobile;
+    chrome.notifications.create = async (_, opts) => { desktop = opts.message; };
+    t.mock.method(globalThis, 'fetch', async (_, { body }) => {
+      mobile = body.get('desp');
+      return { ok: true };
+    });
+    const refresh = (sent, accepted, done, status = 'Under Review') => applyResults([{
+      platform, key: platform + ':1', venue: '期刊', manuscriptId: 'M-1', status,
+      extra: { reviewSummary: { ReviewInvitationsSent: sent, ReviewInvitationsAccepted: accepted, ReviewsCompleted: done } },
+    }], { firstRun: false });
+    await refresh(4, 2, 1);
+    const changes = await refresh(...(lang === 'zh' ? [4, 3, 2] : ['5+', 2, 2]));
+    await notifyChanges(changes, guard(platform));
+    assert.equal(desktop, expected);
+    assert.equal(mobile, desktop);
+    await notifyChanges(await refresh(6, 3, 3, 'Accepted'), guard(platform));
+    assert.equal(desktop, lang === 'zh' ? '期刊 M-1：Under Review → Accepted' : '期刊 M-1: Under Review → Accepted');
+  });
+}
+
+test('审稿人数缺失时只报可比较的变化，无从比较时保留原提示', async t => {
+  setup(t, { notify: true, lang: 'zh' });
+  let message;
+  chrome.notifications.create = async (_, opts) => { message = opts.message; };
+  const row = { ...item, status: 'Under Review' };
+  const notify = history => notifyChanges([{ from: row.status, item: { ...row, history } }], guard('mdpi'));
+  await notify();
+  assert.match(message, /审稿进度有变化（Under Review）/);
+  await notify([{ reviewFrom: '4/?/0', review: '?/2/1' }]);
+  assert.match(message, /审稿进度：完成 0 → 1$/);
+  await notify([{ reviewFrom: '4/?/1', review: '?/2/1' }]);
+  assert.match(message, /审稿进度有变化（Under Review）/);
+});
 
 for (const notify of [change, attention]) {
   test((notify === change ? '稿件变化' : '登录提醒') + '等待手机权限时作废查询，不再发送', async t => {

@@ -310,14 +310,19 @@ export function reviewText(it) {
   return L(`审稿邀请 ${sent} · 接受 ${accepted} · 完成 ${done}`, `Reviewers invited ${sent} · accepted ${accepted} · completed ${done}`);
 }
 
-/** 时间线上审稿进度的变化（lib/store.js 的 reviewCounts：「邀请/接受/完成」），只列变了的几项。 */
-export function reviewChange(from, to) {
-  if (to === 'site') return L('站点有更新', 'Site updated the submission');
-  if (to && from === to) return L('站点更新了审稿进度', 'Site updated review progress');
+/** 时间线和通知共用「邀请/接受/完成」的顺序。通知只列前后都有明确人数的变化。 */
+export function reviewChange(from, to, { countsOnly = false } = {}) {
+  if (to === 'site') return countsOnly ? '' : L('站点有更新', 'Site updated the submission');
+  if (to && from === to) return countsOnly ? '' : L('站点更新了审稿进度', 'Site updated review progress');
   const a = String(from || '').split('/');
   const b = String(to || '').split('/');
   const names = [L('审稿邀请', 'invited'), L('接受', 'accepted'), L('完成', 'completed')];
-  const diff = names.map((n, i) => (a[i] !== b[i] ? `${n} ${a[i] ?? '?'} → ${b[i] ?? '?'}` : null)).filter(Boolean);
+  const diff = names.map((n, i) => {
+    if (a[i] === b[i]) return;
+    if (countsOnly && ![a[i], b[i]].every(x => /^\d+\+?$/.test(x))) return;
+    return `${n} ${a[i] ?? '?'} → ${b[i] ?? '?'}`;
+  }).filter(Boolean);
+  if (countsOnly && !diff.length) return '';
   return `${L('审稿进度：', 'Review progress: ')}${diff.join(L('，', ', ')) || to}`;
 }
 
