@@ -85,6 +85,15 @@ test('期刊简称按用户自定、内置刊名、稿号前缀的顺序选取',
   assert.equal(group('Another Journal').abbr, 'SMR');
 });
 
+test('材料期刊内置简称兼容 and、末尾句点和 Tech 全称', () => {
+  const abbr = venue => groupByJournal([{ venue }])[0].abbr;
+  assert.equal(abbr('Materials Science and Engineering A'), 'MSEA');
+  assert.equal(abbr('Materials & Design'), 'MD');
+  assert.equal(abbr('Materials and Design'), 'MD');
+  assert.equal(abbr('Journal of Materials Processing Tech'), 'JMPT');
+  assert.equal(abbr('Journal of Materials Processing Technology'), 'JMPT');
+});
+
 test('期刊名归一：大小写、标点、& 与 and', () => {
   assert.equal(
     journalKey('IEEE Transactions on Systems, Man, and Cybernetics: Systems'),
