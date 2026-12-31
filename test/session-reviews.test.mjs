@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { parseHTML } from 'linkedom';
 import { stored, send } from './helpers/background.mjs';
 import frontiers from '../adapters/frontiers.js';
-import mdpi from '../adapters/mdpi.js';
+import mdpi, { mdpiItem } from '../adapters/mdpi.js';
+import { resolveItems, stageOf } from '../lib/normalize.js';
 import { EXTRACTORS } from '../lib/extract.js';
 import { reviewRows } from '../lib/view.js';
 import { pageSummary } from '../lib/report.js';
@@ -116,6 +117,38 @@ test('MDPI 登录过期、误入历史页、缺行、错列和日期异常均保
   replies.set(status, { text: pending(0) });
   await mdpi.run(ctx);
   assert.deepEqual(stored.reviews[susy].tasks, []);
+});
+
+test('MDPI 同网址选中历史标签不覆盖任务，分区只取 Pending', async t => {
+  const { replies, ctx } = fixture(t);
+  stored.reviews = { [susy]: previous };
+  for (const marker of ['class="active"', 'aria-current="page"', 'aria-selected="true"']) {
+    replies.set(status, { text: pending(3, table).replace('<a>Finished', '<a ' + marker + '>Finished') });
+    await mdpi.run(ctx);
+    assert.deepEqual(stored.reviews[susy], previous);
+  }
+  const panels = '<div id="pending">' + table + '</div><div id="finished">' + table.replaceAll('test-', 'old-') + '</div>';
+  replies.set(status, { text: pending(3, panels).replace('<a>Pending', '<a href="#pending">Pending') });
+  await mdpi.run(ctx);
+  assert.deepEqual(stored.reviews[susy].tasks.map(task => task.id), ['test-123456', 'test-123457', 'test-123458']);
+});
+
+test('MDPI 作者 Pending review 仍在预检，Under review 才是同行评审，保留原文', () => {
+  for (const [status, stage] of [['Pending review', 'submitted'], ['Under review', 'reviewing'], ['Accepted', 'accepted']]) {
+    const item = mdpiItem({ ms_id: 'test-123456', status });
+    const [resolved] = resolveItems({ [item.key]: item });
+    assert.deepEqual([resolved.status, resolved.stage], [status, stage]);
+  }
+  assert.equal(stageOf('Pending review', null, 'web'), 'reviewing');
+});
+
+test('Frontiers 混合看板根页和 overview 的反馈只留标签结构', () => {
+  const page = doc('<h2>A review of synthetic observations</h2><a href="/review/short">EX-12</a><button>Review</button>');
+  for (const path of ['/', '/?tab=review', '/#review', '/overview']) {
+    const summary = pageSummary(page, 'https://' + front + path);
+    assert.match(summary.outline, /h2/);
+    assert.doesNotMatch(JSON.stringify(summary), /observations|EX-12|short|Review/);
+  }
 });
 
 test('关闭审稿不加请求、不写缓存，断开只清本平台，审稿页诊断不带稿号', async t => {
