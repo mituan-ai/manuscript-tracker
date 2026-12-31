@@ -1,6 +1,6 @@
-// 首发前暂用占位地址。确认 AMO 的 slug 后在此填写，官网和扩展共用。
-export const AMO_SLUG = null;
-export const STORE_REVIEW = { amo: `https://addons.mozilla.org/firefox/addon/${AMO_SLUG || 'manuscript-tracker'}/` };
+// 官网和扩展共用 AMO 条目。
+export const AMO_SLUG = 'manuscript-tracker';
+export const STORE_REVIEW = { amo: `https://addons.mozilla.org/firefox/addon/${AMO_SLUG}/` };
 export const storeOf = () => 'amo';
 export const reviewLink = () => ({
   url: STORE_REVIEW.amo, icon: 'browsers/firefox.svg', label: ['去 Firefox 商店好评', 'Rate on Firefox Add-ons'],
