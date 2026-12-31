@@ -5,11 +5,12 @@
   const $$ = (s, el = document) => [...el.querySelectorAll(s)];
   const html = document.documentElement;
   const svg = (body) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`;
-  // 图标来自 Lucide（ISC 许可）
+  // 除齿轮外，图标来自 Lucide（ISC 许可）
   const ICONS = {
     out: '<path d="M7 7h10v10"/><path d="M7 17 17 7"/>', // 商店按钮上的“在新页面打开”
-    // 浏览器工具栏上的按钮，与扩展 ui/common.js 里的相同：扩展（拼图）、Edge 的眼睛、Chrome 的图钉
+    // 浏览器工具栏上的按钮：扩展（拼图）、Edge 的眼睛、Chrome 的图钉、Firefox 的齿轮
     puzzle: '<path d="M5 7h3V5.25a2.25 2.25 0 0 1 4.5 0V7h3a2 2 0 0 1 2 2v2.75h1.75a2.25 2.25 0 0 1 0 4.5H17.5V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2Z"/>',
+    gear: '<path d="m10 2-.5 2.5-2 .9L5 4.3 2.8 8l2 1.8v4.4l-2 1.8L5 19.7l2.5-1.1 2 .9L10 22h4l.5-2.5 2-.9 2.5 1.1 2.2-3.7-2-1.8V9.8l2-1.8L19 4.3l-2.5 1.1-2-.9L14 2Z"/><circle cx="12" cy="12" r="3"/>',
     eye: '<path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/>',
     pin: '<path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>',
   };
@@ -24,32 +25,14 @@
   logos.append(copy);
 
   // ===== 安装：只从扩展商店装 =====
-  // 商店地址由 build-site.sh 写进按钮的 href，还没上架的留空。
-  const edgeLive = $('a[data-store="edge"]')?.getAttribute('href');
-  // Chrome 页签底部「改用 Edge 安装」的退路，要 Edge 加载项已上架才有意义
-  if (!edgeLive) $$('.cn-note').forEach((el) => el.remove());
-  // 已上架的按钮加上“新页面打开”的箭头；还没上架的换成同样高度的虚线“审核中”占位，安装步骤和相关提示一并去掉
-  const STORE_NAME = { edge: ['Edge 加载项', 'Edge Add-ons'], chrome: ['Chrome 应用商店', 'Chrome Web Store'], firefox: ['Firefox 附加组件', 'Firefox Add-ons'] };
   $$('a.btn[data-store]').forEach((a) => {
-    if (a.getAttribute('href')) {
-      a.insertAdjacentHTML('beforeend', svg(ICONS.out).replace('<svg ', '<svg aria-hidden="true" '));
-      return;
-    }
-    const block = a.closest('[data-via]');
-    block.dataset.pending = '';
-    block.querySelectorAll('.do').forEach((el) => el.remove());
-    const [zh, en] = STORE_NAME[a.dataset.store];
-    const ph = document.createElement('span');
-    ph.className = 'btn off';
-    ph.innerHTML = `<span>${L(zh, en)}</span><small>${L('审核中', 'In review')}</small>`;
-    a.replaceWith(ph);
+    a.insertAdjacentHTML('beforeend', svg(ICONS.out).replace('<svg ', '<svg aria-hidden="true" '));
   });
-  // 固定到工具栏的按钮：Edge 的扩展菜单里是眼睛「在工具栏中显示」，Chrome 是图钉「固定」
-  const KI = {
-    puzzle: () => [ICONS.puzzle, L('扩展', 'Extensions')],
-    toolbar: (b) => (b === 'edge' ? [ICONS.eye, L('在工具栏中显示', 'Show in toolbar')] : [ICONS.pin, L('固定', 'Pin')]),
+  const toolbar = {
+    edge: [ICONS.eye, L('在工具栏中显示', 'Show in toolbar')],
+    chrome: [ICONS.pin, L('固定', 'Pin')],
+    firefox: [ICONS.gear, L('扩展菜单', 'Extension menu')],
   };
-
   const pick = (id) => {
     $$('.browsers button').forEach((el) => {
       el.classList.toggle('on', el.dataset.b === id);
@@ -57,19 +40,16 @@
     });
     $$('.panel').forEach((p) => (p.hidden = !p.dataset.for.split(' ').includes(id)));
     $$('[data-only]').forEach((el) => (el.hidden = !el.dataset.only.split(' ').includes(id)));
-    // 当前页签里的商店都还在审核时，不显示固定到工具栏的提示
-    const pin = $('.tip.pin');
-    if (!$$('[data-via]').some((b) => !b.hidden && !('pending' in b.dataset))) pin.hidden = true;
-    $$('.ki', pin).forEach((el) => {
-      const [icon, label] = KI[el.dataset.ki](id);
+    $$('.pin:not([hidden]) .ki').forEach((el) => {
+      const [icon, label] = el.dataset.ki === 'toolbar' ? toolbar[id] : [ICONS.puzzle, L('扩展', 'Extensions')];
       el.innerHTML = svg(icon);
       el.title = label;
       el.setAttribute('role', 'img');
       el.setAttribute('aria-label', label);
     });
-    // 示意图里的安装成功提示同样按浏览器画眼睛或图钉
+    // 欢迎页上的工具栏提示随浏览器切换。
     const shot = $('#welcomeShot');
-    const src = `/img/install/${lang === 'en' ? 'en/' : ''}welcome${id === 'edge' ? '-edge' : ''}.webp`;
+    const src = `/img/install/${lang === 'en' ? 'en/' : ''}welcome${id === 'edge' || id === 'firefox' ? '-' + id : ''}.webp`;
     if (shot.getAttribute('src') !== src) shot.src = src;
   };
   $$('.browsers button').forEach((el) => el.addEventListener('click', () => pick(el.dataset.b)));

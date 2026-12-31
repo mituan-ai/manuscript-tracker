@@ -31,7 +31,7 @@
 
 - 打开 [Edge 加载项](https://microsoftedge.microsoft.com/addons/detail/hkljgniplahnifceaoaehfkefbcilmpd)，点「获取」→「添加扩展」。
 - 在 Chrome 或其他兼容的 Chromium 浏览器打开 [Chrome 应用商店](https://chromewebstore.google.com/detail/cgegoafnapldoacegnnapjbhpfnmjijo)，点「添加至 Chrome」→「添加扩展程序」。商店打不开时可用 Edge。
-- Firefox 桌面版 140 及以上请打开[官网的 Firefox 安装页](https://tracker.eonmaze.com/zh/#install-firefox)。上架后点「Firefox 附加组件」→「添加到 Firefox」，确认添加。
+- 在 Firefox 桌面版（140 及以上）打开 [Firefox 附加组件](https://addons.mozilla.org/firefox/addon/manuscript-tracker/)，点「添加到 Firefox」→「添加」。
 
 在「安装成功」页选出版社、「会议」或「更多平台」，按提示连接。
 
@@ -88,7 +88,7 @@
 - **看进度**　点图标查看进行中的稿件和未读结果。点右上角刷新按钮立即查询。打开「追踪面板」，按期刊展开稿件查看时间线。
 - **编辑**　展开稿件点「编辑」，可在本机改标题、期刊名和同刊共用的简称，清空即可恢复自动值。只有在简称建议弹窗点「发送」，刊名和简称才会发往 report.eonmaze.com（90 天后删除），并写入仅 mituan 可见、可长期保留的 GitHub 私有工单。
 - **看审稿任务**　开启「设置 → 审稿追踪」（实验功能），再点弹窗顶部的「审稿追踪」。ScholarOne、Frontiers、MDPI 沿用已连接的账号。经典 Editorial Manager 和 Elsevier Reviewer Hub 在审稿人页面或期刊登录页点图标连接。
-- **定时查询**　在「设置 → 查询频率」调整，默认每 4 小时一次，最短 10 分钟。无需一直开着投稿页。请保持 Firefox 运行。Edge 和 Chrome 如需在关闭所有窗口后继续查询，在「设置 → 后台查询」点「打开设置」，开启浏览器的后台运行选项。
+- **定时查询**　在「设置 → 查询频率」调整，默认每 4 小时一次，最短 10 分钟。无需一直开着投稿页。Edge 和 Chrome 如需在关闭所有窗口后继续查询，在「设置 → 后台查询」点「打开设置」，开启浏览器的后台运行选项。请保持 Firefox 运行。
 - **收通知**　首次查询只记录稿件。在「设置」可开关桌面通知，也可设置微信、苹果手机或安卓手机通知。微信和手机通知通过第三方服务发送。
 - **停止追踪**　展开稿件点「不再追踪」可保留记录。在「设置」底部展开已移除的稿件，点「恢复」即可继续追踪。
 - **导出记录**　在「设置 → 导出投稿记录」点「复制」或「下载」，保存为 Markdown。

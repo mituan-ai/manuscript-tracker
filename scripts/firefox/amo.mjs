@@ -1,4 +1,4 @@
-// AMO v5。默认只在发布子命令中读取密钥，官网只查公开条目。
+// AMO v5。只在发布子命令中读取密钥。
 import { execFileSync } from 'node:child_process';
 import { createHash, createHmac, randomUUID } from 'node:crypto';
 import { existsSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
@@ -7,7 +7,6 @@ import { basename, join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
-import { AMO_SLUG, STORE_REVIEW } from './distribution.js';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const read = file => readFileSync(join(root, file), 'utf8');
@@ -53,15 +52,6 @@ function client(conf, fetcher) {
 
 const available = item => item?.guid === gecko.id && item.status === 'public' &&
   item.current_version?.file?.status === 'public' && !!item.current_version.file.url;
-
-// slug 未定时保留“审核中”。只有正式条目与扩展 ID 对得上、有可下载的公开版本才显示按钮。
-export async function publicStoreURL() {
-  if (!AMO_SLUG) return '';
-  const item = await client(null, fetch)(addon, { allow404: true, auth: false });
-  if (!available(item)) return '';
-  if (item.slug !== AMO_SLUG) fail('AMO 地址已变化，请核实 slug');
-  return STORE_REVIEW.amo;
-}
 
 export function submissionMetadata() {
   const messages = locale => JSON.parse(read(`_locales/${locale}/messages.json`));

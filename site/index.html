@@ -380,60 +380,41 @@
     </div>
   </section>
 
-  <!-- 安装：只从浏览器的扩展商店安装。__EDGE_URL__、__CHROME_URL__ 由 scripts/build-site.sh 填入，还没上架的商店留空。
-       Edge、Chrome 和 Firefox 用各自的商店，其他 Chromium 用 Chrome 应用商店 -->
+  <!-- Edge、Chrome 和 Firefox 用各自的商店，其他 Chromium 用 Chrome 应用商店。 -->
   <section class="wrap sec" id="install">
     <div class="head"><h2><span data-l="zh">安装</span><span data-l="en">Install</span></h2></div>
     <div class="browsers" role="tablist" aria-label="Choose your browser">
       <button type="button" role="tab" data-b="edge"><img class="bi" src="img/browsers/edge.svg" alt="">Edge</button>
       <button type="button" role="tab" data-b="chrome"><img class="bi" src="img/browsers/chrome.svg" alt="">Chrome</button>
-      <button type="button" role="tab" data-b="chromium"><img class="bi" src="img/browsers/chromium.svg" alt=""><span data-l="zh">其他 Chromium</span><span data-l="en">Other Chromium</span></button>
       <button type="button" role="tab" id="install-firefox" data-b="firefox"><img class="bi" src="img/browsers/firefox.svg" alt="">Firefox</button>
       <button type="button" role="tab" data-b="safari" class="na"><img class="bi" src="img/browsers/safari.svg" alt="">Safari<small><span data-l="zh">暂不支持</span><span data-l="en">Not supported</span></small></button>
+      <button type="button" role="tab" data-b="chromium"><img class="bi" src="img/browsers/chromium.svg" alt=""><span data-l="zh">其他 Chromium</span><span data-l="en">Other Chromium</span></button>
     </div>
 
-    <div class="card panel" data-for="edge chrome chromium">
+    <div class="card panel" data-for="edge chrome firefox chromium">
       <div class="store">
         <div class="itxt">
-          <!-- 每个商店一块：按钮写好商店地址，build-site.sh 填入；还没上架的留空，site.js 换成“审核中”占位 -->
-          <div data-only="edge" data-via="edge">
-            <a class="btn primary" href="__EDGE_URL__" target="_blank" rel="noopener" data-store="edge"><span data-l="zh">Edge 加载项</span><span data-l="en">Edge Add-ons</span></a>
-            <ol class="do">
-              <li><span data-l="zh">在打开的页面点<b>「获取」</b>，再点<b>「添加扩展」</b>。</span><span data-l="en">On the page that opens, click <b>“Get”</b>, then <b>“Add extension”</b>.</span></li>
-              <li><span data-l="zh">安装后会自动打开欢迎页，按提示连接账号。</span><span data-l="en">A welcome page opens after installing. Follow it to connect your accounts.</span></li>
-            </ol>
-          </div>
-          <div data-only="chrome chromium" data-via="chrome">
-            <a class="btn primary" href="__CHROME_URL__" target="_blank" rel="noopener" data-store="chrome"><span data-l="zh">Chrome 应用商店</span><span data-l="en">Chrome Web Store</span></a>
-            <ol class="do">
-              <li data-only="chrome"><span data-l="zh">在打开的页面点<b>「添加至 Chrome」</b>，再点<b>「添加扩展程序」</b>。</span><span data-l="en">On the page that opens, click <b>“Add to Chrome”</b>, then <b>“Add extension”</b>.</span></li>
-              <li data-only="chromium"><span data-l="zh">在打开的页面点<b>「添加至 Chrome」</b>，再确认添加。</span><span data-l="en">On the page that opens, click <b>“Add to Chrome”</b> and confirm.</span></li>
-              <li><span data-l="zh">安装后会自动打开欢迎页，按提示连接账号。</span><span data-l="en">A welcome page opens after installing. Follow it to connect your accounts.</span></li>
-            </ol>
-          </div>
-          <p class="tip pin" data-only="edge chrome"><span data-l="zh"><b>固定到工具栏</b>：点<span class="nb">右上角<span class="ki" data-ki="puzzle"></span>，</span>再点 mituan 投稿追踪<span class="nb">旁的<span class="ki" data-ki="toolbar"></span>。</span></span><span data-l="en"><b>Pin it to the toolbar:</b> <span class="nb">click <span class="ki" data-ki="puzzle"></span></span> at the top right, <span class="nb">then <span class="ki" data-ki="toolbar"></span></span> next to mituan Manuscript Tracker.</span></p>
-          <!-- 打不开 Chrome 应用商店（中国大陆常见）时的退路：放在最后，灰色小字；点链接切到 Edge 页签 -->
-          <p class="cn-note" data-only="chrome chromium"><span data-l="zh">打不开 Chrome 官方商店（例如在中国大陆）？可以<a href="#install" data-pick="edge">改用 Edge 浏览器安装</a>。</span><span data-l="en">Chrome Web Store won’t open (common in mainland China)? <a href="#install" data-pick="edge">Install with Edge</a> instead.</span></p>
+          <a data-only="edge" class="btn primary" href="__EDGE_URL__" target="_blank" rel="noopener" data-store="edge"><span data-l="zh">Edge 加载项</span><span data-l="en">Edge Add-ons</span></a>
+          <a data-only="chrome chromium" class="btn primary" href="__CHROME_URL__" target="_blank" rel="noopener" data-store="chrome"><span data-l="zh">Chrome 应用商店</span><span data-l="en">Chrome Web Store</span></a>
+          <a data-only="firefox" class="btn primary" href="__FIREFOX_URL__" target="_blank" rel="noopener" data-store="firefox"><span data-l="zh">Firefox 附加组件</span><span data-l="en">Firefox Add-ons</span></a>
+          <ol class="do">
+            <li data-only="edge"><span data-l="zh">在打开的页面点<b>「获取」</b>，再点<b>「添加扩展」</b>。</span><span data-l="en">On the page that opens, click <b>“Get”</b>, then <b>“Add extension”</b>.</span></li>
+            <li data-only="chrome"><span data-l="zh">在打开的页面点<b>「添加至 Chrome」</b>，再点<b>「添加扩展程序」</b>。</span><span data-l="en">On the page that opens, click <b>“Add to Chrome”</b>, then <b>“Add extension”</b>.</span></li>
+            <li data-only="firefox"><span data-l="zh">在打开的页面点<b>「添加到 Firefox」</b>，再点<b>「添加」</b>。</span><span data-l="en">On the page that opens, click <b>“Add to Firefox”</b>, then <b>“Add”</b>.</span></li>
+            <li data-only="chromium"><span data-l="zh">在打开的页面点<b>「添加至 Chrome」</b>，再确认添加。</span><span data-l="en">On the page that opens, click <b>“Add to Chrome”</b> and confirm.</span></li>
+            <li><span data-l="zh">安装后会自动打开<span class="nb">欢迎页，</span>按提示连接账号。</span><span data-l="en">A welcome page opens after installing. Follow it to connect your accounts.</span></li>
+          </ol>
+          <p class="tip pin" data-only="edge chrome firefox"><span data-l="zh"><b>固定到工具栏</b>：点<span class="nb">右上角<span class="ki" data-ki="puzzle"></span>，</span>再点 mituan 投稿追踪<span class="nb">旁的<span class="ki" data-ki="toolbar"></span></span><span data-only="firefox">，<span class="nb">选择「固定到工具栏」</span></span>。</span><span data-l="en"><b>Pin it to the toolbar:</b> <span class="nb">click <span class="ki" data-ki="puzzle"></span></span> at the top right, <span class="nb">then <span class="ki" data-ki="toolbar"></span></span> next to mituan Manuscript Tracker<span data-only="firefox"> and choose “Pin to Toolbar”</span>.</span></p>
         </div>
         <figure class="ishot">
           <img id="welcomeShot" src="img/install/en/welcome-edge.webp" width="1594" height="1354" loading="lazy" alt="Welcome page with publisher, conference and other platform options">
           <figcaption><span data-l="zh">安装后的欢迎页</span><span data-l="en">The welcome page after installing</span></figcaption>
         </figure>
+        <!-- 打不开 Chrome 应用商店（中国大陆常见）时的退路：放在最后，灰色小字；点链接切到 Edge 页签 -->
+        <p class="cn-note" data-only="chrome chromium"><span data-l="zh">打不开 Chrome 官方商店（例如在中国大陆）？可以<a href="#install" data-pick="edge">改用 Edge 浏览器安装</a>。</span><span data-l="en">Chrome Web Store won’t open (common in mainland China)? <a href="#install" data-pick="edge">Install with Edge</a> instead.</span></p>
       </div>
     </div>
 
-    <div class="card panel soon" data-for="firefox" data-via="firefox">
-      <img class="bi big" src="img/browsers/firefox.svg" alt="">
-      <div>
-        <h3><span data-l="zh">Firefox 桌面版</span><span data-l="en">Firefox for desktop</span></h3>
-        <p><span data-l="zh">需要 Firefox 140 或更高版本。保持浏览器运行，扩展就能定时查询。</span><span data-l="en">Requires Firefox 140 or later. Keep Firefox running for scheduled checks.</span></p>
-        <div class="row"><a class="btn primary" href="__FIREFOX_URL__" target="_blank" rel="noopener" data-store="firefox"><span data-l="zh">Firefox 附加组件</span><span data-l="en">Firefox Add-ons</span></a></div>
-        <ol class="do">
-          <li><span data-l="zh">点「添加到 Firefox」，确认添加。安装后，在欢迎页选择投稿系统。</span><span data-l="en">Click “Add to Firefox” and confirm. Choose a submission system on the welcome page.</span></li>
-          <li><span data-l="zh">在扩展菜单中打开 mituan 旁的菜单，选择「固定到工具栏」。</span><span data-l="en">In Extensions, open the menu next to mituan and choose “Pin to Toolbar”.</span></li>
-        </ol>
-      </div>
-    </div>
     <div class="card panel soon" data-for="safari">
       <img class="bi big" src="img/browsers/safari.svg" alt="">
       <div><h3><span data-l="zh">Safari 暂不支持</span><span data-l="en">Safari is not supported</span></h3>
@@ -472,8 +453,8 @@
         <p data-l="zh">你正在使用或最近 10 分钟内用过 ScholarOne 时，扩展会推迟重新登录，仍会查询已登录的期刊。</p>
         <p data-l="en">If you’re using ScholarOne or used it in the last 10 minutes, the extension postpones signing in again. It still checks journals with active sessions.</p></details>
       <details><summary><span data-l="zh">怎么更新？</span><span data-l="en">How do I update?</span></summary>
-        <p data-l="zh">通常无需操作，商店会自动更新，账号和记录都会保留。更新需要你确认新权限时，浏览器可能会停用扩展。打开扩展管理页（Edge 输入 edge://extensions，Chrome 输入 chrome://extensions），把 mituan 投稿追踪重新启用即可。</p>
-        <p data-l="en">Usually nothing. The store updates it automatically and keeps your accounts and records. If an update requires new permissions, the browser may disable the extension until you confirm. To re-enable it, open the extensions page (edge://extensions in Edge, chrome://extensions in Chrome) and turn mituan Manuscript Tracker back on.</p></details>
+        <p data-l="zh">通常无需操作，商店会自动更新，账号和记录都会保留。更新需要你确认新权限时，浏览器可能会停用扩展。打开扩展管理页（Edge 输入 edge://extensions，Chrome 输入 chrome://extensions，Firefox 输入 about:addons），把 mituan 投稿追踪重新启用即可。</p>
+        <p data-l="en">Usually nothing. The store updates it automatically and keeps your accounts and records. If an update requires new permissions, the browser may disable the extension until you confirm. To re-enable it, open the extensions page (edge://extensions in Edge, chrome://extensions in Chrome, about:addons in Firefox) and turn mituan Manuscript Tracker back on.</p></details>
       <details><summary><span data-l="zh">换电脑或重装后，账号要重新填吗？</span><span data-l="en">Do I need to re-enter my accounts on a new computer?</span></summary>
         <p data-l="zh">有备份就不用。在旧电脑的「设置 → 备份与恢复」中点「导出」，设置备份密码，得到一个加密文件；在新电脑上点「恢复」，选择这个文件并输入密码即可。备份密码无法找回，请妥善保管。微信和手机通知需重新设置。</p>
         <p data-l="en">Not if you have a backup. On the old computer, click “Export” in the dashboard’s Settings and set a backup password to get an encrypted file. On the new computer, click “Restore”, choose the file and enter the password. The backup password cannot be recovered, so keep it safe. Set up WeChat and phone alerts again on the new device.</p></details>

@@ -101,7 +101,7 @@ for (const file of ['index.html', 'privacy.html', 'status.html', ...guides]) {
         '@type': 'SoftwareApplication',
         name: url === zh ? 'mituan 投稿追踪' : 'mituan Manuscript Tracker',
         applicationCategory: 'BrowserApplication',
-        softwareRequirements: url === zh ? 'Firefox 140 及以上桌面版、Microsoft Edge、Google Chrome 或其他 Chromium 浏览器' : 'Firefox Desktop 140 or later, Microsoft Edge, Google Chrome or another Chromium browser',
+        softwareRequirements: url === zh ? 'Microsoft Edge、Google Chrome、Firefox 桌面版（140 及以上）或其他 Chromium 浏览器' : 'Microsoft Edge, Google Chrome, Firefox Desktop (140 or later), or another Chromium browser',
         offers: { '@type': 'Offer', price: 0, priceCurrency: 'CNY' },
         url,
       };
