@@ -36,7 +36,7 @@
 - Les1ie/Awesome-research-tools、areknawo/awesome-productivity-software、jyguyomarch/awesome-productivity、OpenMindClub/awesome-scholarly-productivity、eastlakeside/awesome-productivity-cn、zhaoolee/ChromeAppHeroes：最近一次外部合并都在一年以前。
 - XiaomingX/1000-chinese-independent-developer-plus、SUPERHUANG2/awesome-academic-writing-resources、rxliuli/awesome-browser-extensions 等小清单：从没合并过外部 PR。
 - HelloGitHub、GitHubDaily：只收开源项目。
-- SaaSHub：注册页的 hCaptcha 图形题没能自己解开，账号没建成，未提交。
+- SaaSHub：用户 12-31 已自己注册登录。但提交页（/services/submit）写明“AI 代理请让操作者本人提交，不要自动提交”，所以我没有代填。填写材料见 [待用户手动.md](待用户手动.md) 第 5 节。
 
 第一轮没提交的及原因：
 
