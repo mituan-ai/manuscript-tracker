@@ -513,20 +513,29 @@
     const value = fields.length === 1 && fields[0].value.toLowerCase();
     return value === 'true' ? true : value === 'false' ? false : null;
   }
+  function localDetails() {
+    return $('#passwordTextbox')?.closest('details#traditionalLoginCollapsible');
+  }
   function classicForm(clicked) {
     const f = FORMS.em;
     const form = $(f.pass)?.form;
-    if (!classicLogin || !sameJournal() || location.href !== pageUrl.href || emMode() !== false || !form || $(f.user)?.form !== form) return false;
+    const identity = emMode();
+    if (!classicLogin || !sameJournal() || location.href !== pageUrl.href || identity == null || !form || $(f.user)?.form !== form) return false;
     // 手动登录校验实际按钮，自动填表仍只用作者入口。
     const button = clicked || form.querySelector(f.submit);
     const selected = form.querySelector('[name=loginJournalCode]')?.value;
     if (button?.form !== form || (selected && selected.toLowerCase() !== journal)) return false;
+    if (identity) {
+      const details = localDetails();
+      if (!details?.contains($(f.user)) || !details.contains(button) || !button.matches(f.submit) ||
+        form.getAttribute('method')?.toLowerCase() !== 'post' || !details.querySelector(':scope > summary')) return false;
+    }
     const action = button.hasAttribute('formaction') ? button.formAction : form.action;
     return URL.canParse(action) && emCode(new URL(action)) === journal;
   }
   function emChallenge() {
     return verification() || [...document.querySelectorAll(
-      'input[name*=captcha i], input[id*=captcha i], img[src*=captcha i], iframe[src*=captcha i], .g-recaptcha, .h-captcha, input[autocomplete=new-password], input[type=checkbox][required], [id*=consent i], [name*=agree i]'
+      'input[name*=captcha i], input[id*=captcha i], img[src*=captcha i], iframe[src*=captcha i], .g-recaptcha, .h-captcha, input[autocomplete=new-password], input[type=checkbox][required], [id*=consent i]:not(div#onetrust-consent-sdk), [name*=agree i]'
     )].some(shown) || /verify (?:that )?you are human|complete your (?:profile|registration)|accept the terms|人机验证|请完善资料/i.test(document.body?.innerText || '');
   }
   function emMenu() {
@@ -550,7 +559,7 @@
   }
   const submitOf = (el, f) => el.form?.querySelector(f.submit) || $(f.submit);
   const loginErrorText = () =>
-    platform === 'em' ? /(?:incorrect|invalid|wrong|unrecognized) (?:user ?name|password|credentials|login)|(?:user ?name|password|credentials|login information).{0,70}(?:incorrect|invalid|not (?:correct|match|recognized)|do not match)|(?:login|authentication|sign.in) failed|密码错误|用户名或密码不正确/i.test(document.body?.innerText || '') ? 'Sign-in failed' : '' :
+    platform === 'em' ? /(?:incorrect|invalid|wrong|unrecognized) (?:user ?name|password|credentials|login)|(?:user ?name|password|credentials|login information).{0,70}(?:incorrect|invalid|not (?:correct|match|recognized)|do(?:es)? not match)|(?:login|authentication|sign.in) failed|密码错误|用户名或密码不正确/i.test(document.body?.innerText || '') ? 'Sign-in failed' : '' :
     platform === 'spie' && textOf($('#LoginForm .danger')) ? 'SPIE sign-in failed' :
     platform === 'ame' && ($('[data-error*="account or password is incorrect" i]') ||
       /the account or password is incorrect/i.test(document.body?.innerText || '')) ? 'The account or password is incorrect.' :
@@ -643,6 +652,13 @@
     if (f.worker) return f.worker(info, f, report);
     if (pageKind && pageKind !== 'login') return report(pageKind);
     if (f.beforeLogin && !f.beforeLogin(info, report)) return;
+    if (classicLogin && info.username && emMode() === true) {
+      if (emChallenge()) return report('verification');
+      if (!classicForm()) return report('missing-form');
+      const details = localDetails();
+      if (!details.open) details.querySelector(':scope > summary').click();
+      if (!details.open || !classicForm()) return report('missing-form');
+    }
     // 这次用 ORCID 登录：点一次「用 ORCID 登录」（每个标签页只点一次，绕回来时不再点，免得来回跳）
     if (info.via === 'orcid' && f.orcid && !sessionStorage.getItem('tracker-orcid-entry')) {
       // 单页应用（Wiley、T&F）的入口稍后才出现，要等；普通页面看一次（已登录的页面上没有入口，马上往下报告）
@@ -897,8 +913,9 @@
     : platform === 'nestor' ? !nestorChallenge && [...document.querySelectorAll('.card .card-header h4')].some((h) => textOf(h) === 'To-do list') && !!$('.card ul.list-group')
     : platform === 'tcct' ? !!$('a[href*="logout"]') || /投稿编号/.test(textOf(document.body))
     : platform === 'scholarone' && ['dashboard', 'menu'].includes(s1Info().kind);
-  send({ type: 'tracker:hello', platform, loginForm, loginError, authorPage, signedIn,
-    ...(platform === 'em' && { challenge, emIdentity: emMode(), reviewerPage: menu === 'reviewer' }) }).then((info) => {
+  const foldedLogin = classicLogin && emMode() === true && classicForm();
+  send({ type: 'tracker:hello', platform, loginForm: loginForm || !!foldedLogin, loginError, authorPage, signedIn,
+    ...(platform === 'em' && { challenge, foldedLogin, emIdentity: emMode(), reviewerPage: menu === 'reviewer' }) }).then((info) => {
     if (!info) {
       // 断开后在当前页重新连接时允许补注入。
       if (classicLogin || needsLoginForm || ['nestor', 'easychair', 'science', 'ijs', 'manuscriptmanager', 'scholastica', 'imrpress'].includes(platform)) delete window.__submissionTracker;

@@ -119,14 +119,17 @@ async function renew(ctx, page, status, previous) {
   const identity = await readEmIdentity(ctx, site);
   if (identity == null) return false;
   status.emIdentity = identity;
-  if (identity && !await chrome.permissions.contains({ origins: emOrigins(true) })) return false;
   const id = emAccount(site, identity);
   const cred = await renewalCredential(ctx, id, previous);
   if (cred?.rejected || (!identity && !cred)) return false;
+  // Identity 入口可能直接跳到第三方。已有账号只在本刊的登录页填表，没有账号才借统一登录会话。
+  const borrow = identity && !cred;
+  if (borrow && !await chrome.permissions.contains({ origins: emOrigins(true) })) return false;
+  if (identity && cred && page.failedLoginAt && page.failedLoginAt === cred.savedAt) return false;
   // 需要本人处理时沿用网站行的打开入口，关掉本轮工作标签页再查下一刊。
   const manual = () => needHuman(B('请在期刊网站完成登录', 'Finish signing in on the journal site'));
   return ctx.signIn({
-    site, credId: cred ? id : null, credential: cred, url: classicLogin(site, identity), label: page.journal, maxAttempts: 1,
+    site, credId: cred ? id : null, credential: cred, url: classicLogin(site, borrow), label: page.journal, maxAttempts: 1,
     verificationError: manual, timeoutError: manual, timeoutMs: 45000,
     ready: (w, tab) => w.page?.kind === 'author' && classicCode(tab.url) === site,
     check: async (w) => {
@@ -135,6 +138,10 @@ async function renew(ctx, page, status, previous) {
       if (owner) await ctx.updateState((st) => confirmedLogin(st, owner.accountId));
       return true;
     },
+  }).catch(error => {
+    // 本刊拒绝不代表其他期刊也拒绝这份凭据。
+    if (identity && cred && error.code === 'auth-rejected') status.failedLoginAt = cred.savedAt;
+    throw error;
   });
 }
 

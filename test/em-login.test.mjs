@@ -34,7 +34,7 @@ test('备份仅恢复合法的按刊账号和原有共用账号', () => {
 });
 
 function fixture(journals, creds = {}) {
-  const events = [], logs = [];
+  const events = [], logs = [], urls = [];
   let state = { pages: {} };
   for (const code in journals) {
     const site = 'editorialmanager.com/' + code;
@@ -56,6 +56,7 @@ function fixture(journals, creds = {}) {
         : '<input type="password">' };
     },
     signIn: async (options) => {
+      urls.push(options.url);
       const code = options.site;
       events.push('login:' + code + ':' + (options.credId || '-') + ':' + options.maxAttempts);
       const journal = journals[code];
@@ -66,8 +67,17 @@ function fixture(journals, creds = {}) {
       return true;
     },
   };
-  return { run: (options) => web.run({ ...ctx, ...options }), events, logs, state: () => state };
+  return { run: (options) => web.run({ ...ctx, ...options }), events, logs, urls, state: () => state };
 }
+
+test('EM 有账号时两种刊均从本刊登录，只有无账号的统一刊才借 Identity 会话', async () => {
+  const f = fixture({ a: { shared: true }, b: {} }, { emsubmit: {}, 'em:b': {} });
+  assert.equal((await f.run()).items.length, 2);
+  assert.deepEqual(f.urls, [login('a'), login('b')]);
+  const borrowed = fixture({ c: { shared: true } });
+  await borrowed.run();
+  assert.equal(decodeURIComponent(borrowed.urls[0]), identity('c'));
+});
 
 test('经典 EM 先读有效期刊，再逐刊登录并立即读，人工验证不影响下一刊', async () => {
   const f = fixture({ a: { error: needHuman('captcha') }, b: {}, c: { active: true }, d: {} },
@@ -102,14 +112,17 @@ test('统一登录借会话，真停在表单就结束，独立账号缺失和�
   assert.deepEqual(Object.values(f.state().pages).map((p) => p.status), ['ok', 'expired', 'expired', 'expired']);
 });
 
-test('统一期刊只用 emsubmit，未获授权时仍保持过期', async () => {
+test('统一刊已有账号不依赖 Identity 权限，无账号未获授权时保持过期', async () => {
   const f = fixture({ a: { shared: true } }, { emsubmit: {}, 'em:a': {} });
   await f.run();
   assert.deepEqual(f.events, ['read:a', 'login:a:emsubmit:1', 'read:a']);
   const before = chrome.permissions.contains;
   try {
     chrome.permissions.contains = async ({ origins }) => !origins.includes('https://id.editorialmanager.com/*');
-    const denied = fixture({ a: { shared: true } }, { emsubmit: {} });
+    const local = fixture({ a: { shared: true } }, { emsubmit: {} });
+    await local.run();
+    assert.deepEqual(local.urls, [login('a')]);
+    const denied = fixture({ a: { shared: true } });
     await denied.run();
     assert.deepEqual(denied.events, ['read:a']);
     assert.equal(denied.state().pages['editorialmanager.com/a'].status, 'expired');
@@ -126,4 +139,18 @@ test('错密不写入日志和平台状态，也不阻断其他期刊', async ()
 test('经典 EM 在网址规范化前拒绝显式的 HTTPS 默认端口', () => {
   assert.equal(credentialOriginOk('em:demo', login('demo').replace('.com/', '.com:443/')), false);
   assert.equal(credentialOriginOk('emsubmit', identity('demo').replace('.com/', '.com:443/'), 'demo'), false);
+});
+
+test('折叠登录被拒只停本刊这份凭据，更新后可再续登', async t => {
+  t.mock.method(globalThis, 'setTimeout', fn => setImmediate(fn));
+  const a = { shared: true, error: authRejected() };
+  const emsubmit = { savedAt: 1 };
+  const f = fixture({ a, b: { shared: true } }, { emsubmit });
+  assert.equal((await f.run()).items.length, 1);
+  await f.run();
+  assert.deepEqual(f.urls, [login('a'), login('b')]);
+  a.error = null;
+  emsubmit.savedAt++;
+  await f.run();
+  assert.deepEqual(f.urls, [login('a'), login('b'), login('a')]);
 });

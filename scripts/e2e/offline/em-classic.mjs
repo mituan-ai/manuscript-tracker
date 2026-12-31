@@ -33,12 +33,15 @@ export async function classicEm({ ctx, sw, p, open, send, waitUntil, idle }) {
     }
     if (url.pathname.endsWith('login.asp') && !url.search)
       return respond('<iframe name="content" src="login.asp?frame"></iframe>');
-    return respond(form + (mode === 'captcha' ? '<input name="captcha">' : '') +
+    const loginForm = url.pathname.startsWith('/shared/') ? form.replace('False', 'True')
+      .replace('<form ', '<form method="post" ').replace('<input id="username">', '<details id="traditionalLoginCollapsible"><summary>Login</summary><input id="username">')
+      .replace('</form>', '</details></form>') : form;
+    return respond(loginForm + (mode === 'captcha' ? '<input name="captcha">' : '') +
       '<script>document.querySelector("[name=authorLogin]").onclick = () => {' +
-      'if (username.value !== "sample@example.invalid" || passwordTextbox.value !== "private-pass") return;' +
+      'if (document.querySelector("details:not([open])") || username.value !== "sample@example.invalid" || passwordTextbox.value !== "private-pass") return;' +
       (mode === 'manual' ? '' : 'window.top.postMessage("author","*");') +
       (mode === 'wrong' ? 'document.body.insertAdjacentHTML("beforeend","<div class=error>Incorrect password sample@example.invalid</div>");'
-        : mode === 'success' ? 'top.location.href = "' + board + '";' : '') + '}</script>');
+        : mode === 'success' ? 'top.location.href = "' + new URL('AuthorMainMenu.aspx', url).href + '";' : '') + '}</script>');
   };
   await ctx.addInitScript(() => addEventListener('message', (e) => { if (e.data === 'author') console.log('classic-author'); }));
   ctx.on('console', (m) => { if (m.text() === 'classic-author') attempts.push(mode); });
@@ -158,8 +161,7 @@ export async function classicEm({ ctx, sw, p, open, send, waitUntil, idle }) {
   const id = 'https://id.editorialmanager.com/**';
   let useForm = false;
   await ctx.route(id, (route) => route.fulfill({ contentType: 'text/html', body: useForm
-    ? '<form method="post"><input id="username"><input type="password"><button type="submit">Sign in</button></form>' +
-      '<script>document.forms[0].onsubmit = function(e) {e.preventDefault(); if(this.elements[0].value === "sample@example.invalid" && this.elements[1].value === "private-pass") location.href="' + shared + '"}</script>'
+    ? '<form method="post" onsubmit="return false"><input id="username"><input type="password"><button type="submit">Sign in</button></form>'
     : '<script>location.replace("' + shared + '")</script>' }));
   await send('webAdd', { url: origin + 'shared/default2.aspx', rows: [] });
   await refresh('borrow');
@@ -168,6 +170,7 @@ export async function classicEm({ ctx, sw, p, open, send, waitUntil, idle }) {
   await refresh('form');
   assert.equal((await send('state')).web[0].status, 'expired');
   assert.ok(!ctx.pages().some((page) => page.url().startsWith('https://id.editorialmanager.com/')));
+  mode = 'success';
   await send('saveCred', { id: 'emsubmit', emSite: 'editorialmanager.com/shared', username: 'sample@example.invalid', password: 'private-pass' });
   await idle(13000);
   const state = await send('state');

@@ -4,6 +4,8 @@ import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { DOMParser, parseHTML } from 'linkedom';
 import { events, stored, scripts, popup, alarms, mockLoginStorage } from './helpers/background.mjs';
+import { openWorker, closeWorker } from '../lib/worker.js';
+import { onContentMessage } from '../lib/page-messages.js';
 import { getCredential } from '../lib/vault.js';
 import { setLang } from '../lib/i18n.js';
 
@@ -130,4 +132,61 @@ test('小窗在同刊登录框提供审稿连接，授权后给当前框架补�
   assert.deepEqual(requests, [['https://www.editorialmanager.com/*']]);
   assert.deepEqual(additions.map(m => [m.url, m.review, m.reviewLogin]), [[root, true, true]]);
   assert.deepEqual(injections, [{ files: ['content/login.js'], target: { tabId: 7, allFrames: true } }]);
+});
+
+test('EM 统一刊工作页展开期刊表单，只点一次 Author；验证码、跨刊及无折叠表单不填', async () => {
+  const folded = form.replace('False', 'True').replace('<form>', '<form method="post"><details id="traditionalLoginCollapsible"><summary>Login</summary>')
+    .replace('</form>', '</details></form>').replace('value="sample"', '').replace('value="offline"', '');
+  for (const [html, allow] of [
+    [folded + '<div id="onetrust-consent-sdk"></div>', true],
+    [folded + '<input name="captcha">', false],
+    [folded + '<input type="checkbox" required>', false],
+    [folded.replace('traditionalLoginCollapsible', 'other'), false],
+    [folded.replace('name="authorLogin"', 'name="authorLogin" formaction="/Other/login.asp"'), false],
+  ]) {
+    const { document, Event } = parseHTML('<html><body>' + html + '</body></html>');
+    const location = new URL('login.asp', root);
+    const details = document.querySelector('details'), login = document.querySelector('form');
+    login.action = location.href;
+    const clicks = [];
+    for (const input of document.querySelectorAll('input, div')) {
+      input.form = input.closest('form');
+      input.getClientRects = () => !input.closest('details') || details.open ? [{}] : [];
+      if (input.hasAttribute('formaction')) input.formAction = new URL(input.getAttribute('formaction'), location).href;
+      input.addEventListener('click', () => clicks.push(input.name));
+    }
+    document.querySelector('summary').addEventListener('click', () => { details.open = true; });
+    const sendMessage = async msg => {
+      if (msg.type === 'tracker:hello') return { role: 'worker', username: 'fake', password: 'offline' };
+      return { ok: true };
+    };
+    runInNewContext(source, { window: {}, document, location, URL, Event, top: { location: new URL(root) },
+      chrome: { runtime: { id: 'test', onMessage: { addListener() {} }, sendMessage } },
+      setTimeout(fn, ms) { if (ms === 400) queueMicrotask(fn); }, addEventListener() {} });
+    await new Promise(setImmediate);
+    assert.deepEqual(clicks, allow ? ['authorLogin'] : []);
+    assert.equal(document.querySelector('#passwordTextbox').value, allow ? 'offline' : '');
+  }
+});
+
+test('EM 折叠登录只向本刊工作页的登录表单交付账号', async t => {
+  const base = 'https://www.editorialmanager.com/';
+  const login = code => base + code + '/login.asp';
+  chrome.windows = { getLastFocused: async () => ({ type: 'normal', id: 1 }) };
+  chrome.tabs.create = async () => ({ id: 78 });
+  chrome.tabs.remove = async () => {};
+  const w = await openWorker({ site: 'demo', platform: 'web', credId: 'emsubmit', url: login('demo') });
+  t.after(() => closeWorker(w));
+  w.credential = { username: 'fake', password: 'offline' };
+  w.alive = () => true;
+  const hello = (url, patch = {}, top = base + 'demo/Default.aspx') => onContentMessage({
+    type: 'tracker:hello', platform: 'em', loginForm: true, emIdentity: true, foldedLogin: true, ...patch,
+  }, { tab: { id: w.tabId, url: top }, frameId: 2, url });
+  assert.equal((await hello(login('demo') + '?frame'))?.username, 'fake');
+  for (const url of [login('other'), login('demo/../demo'), login('demo').replace('www.', 'evil.'),
+    login('demo').replace('https:', 'http:'), base + 'demo/profile.asp', base + 'demo/x/login.asp',
+    'https://id.elsevier.com/', 'https://id.editorialmanager.com/']) assert.ok(!(await hello(url))?.password, url);
+  assert.ok(!(await hello(login('demo'), {}, login('other')))?.password);
+  for (const patch of [{ emIdentity: false }, { foldedLogin: false }, { challenge: true }, { loginForm: false }])
+    assert.ok(!(await hello(login('demo'), patch))?.password);
 });
