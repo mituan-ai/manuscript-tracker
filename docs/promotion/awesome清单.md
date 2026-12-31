@@ -37,7 +37,7 @@
 - Les1ie/Awesome-research-tools、areknawo/awesome-productivity-software、jyguyomarch/awesome-productivity、OpenMindClub/awesome-scholarly-productivity、eastlakeside/awesome-productivity-cn、zhaoolee/ChromeAppHeroes：最近一次外部合并都在一年以前。
 - XiaomingX/1000-chinese-independent-developer-plus、SUPERHUANG2/awesome-academic-writing-resources、rxliuli/awesome-browser-extensions 等小清单：从没合并过外部 PR。
 - GitHubDaily：只收开源项目。
-- OSCHINA 软件库：2026-12-31 用户已在专用 Chrome 登录，“投递软件”表单（my.oschina.net 个人后台 → 投递软件）写明“您投递的软件必须是开源的”，许可证只能选 GPL、MIT 等，决策者定不提交。
+- OSCHINA 软件库：表单（my.oschina.net 个人后台 → 投递软件）写明“您投递的软件必须是开源的”。2026-12-31 用户决定照提（“本质上源码公开，只是不允许商用和再分发”），当天已投递：名称 mituan 投稿追踪，网址 https://tracker.eonmaze.com/zh/ ，源码和文档指向 GitHub，许可证选“其他”，介绍末尾写明“源码公开在 GitHub，PolyForm Strict 许可，个人免费使用，不允许商用和再分发”。页面提示“发布软件成功”，等编辑审核，通过后才有软件页链接；被拒就记下原因，不再改说法重提。
 - SaaSHub：用户 12-31 已自己注册登录。但提交页（/services/submit）写明“AI 代理请让操作者本人提交，不要自动提交”，12-31 用户要求代填、本人提交：已在专用 Chrome 填好到提交前一步，见 [待用户手动.md](待用户手动.md) 第 3 节。
 
 第一轮没提交的及原因：
