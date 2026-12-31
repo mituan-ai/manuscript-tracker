@@ -77,7 +77,7 @@ async function scan(ctx, url, done, depth = 0, findPublisher = false) {
   const r = await ctx.request(url);
   if (isSubmitUrl(r.url)) return skipped;
   const p = await ctx.extract('webPage', r.text, r.url);
-  if (p.notAuthor) return { rows: [], tables: 0, skipped: true };
+  if (p.notAuthor) return { ...skipped, authorRoleRequired: p.authorRoleRequired };
   let truncated = p.truncated;
   const rows = [...p.rows];
   const publisher = findPublisher ? publisherOfPage(r.text) : null; // 只看最外层的页面：内层框架里没有页头页脚
@@ -272,6 +272,7 @@ export default {
         let tables = 0;
         let menu = false;
         let login = false;
+        let authorRoleRequired = false;
         let missed = false;
         const done = new Set();
         // 经典 EM 的外壳由脚本设置框架地址，more 也只记得添加时的文件夹。
@@ -285,6 +286,10 @@ export default {
           if (done.has(url)) continue;
           const r = await scan(ctx, url, done, 0, findPublisher && url === urls[0]);
           if (r.skipped) {
+            if (journal && r.authorRoleRequired) {
+              authorRoleRequired = true;
+              break;
+            }
             if (journal && ctx.settings?.reviews) break;
             if (url === urls[0]) throw new Error(B('请打开作者投稿列表', 'Open your author dashboard'));
             continue;
@@ -304,6 +309,10 @@ export default {
           if (ctx.reviewChecks) ctx.reviewChecks[page.site] = !!reviewed;
           if (reviewed) supplemental.delete(page.site);
           else supplemental.set(page.site, prefixB(page.journal, B('审稿任务未更新', 'Review tasks could not be refreshed')));
+        }
+        if (authorRoleRequired) {
+          status[page.site] = { status: 'author-role', message: B('EM 当前是审稿人身份，在网页右上角切回 Author 后继续查询。', 'Switch from Reviewer to Author at the top right of EM to resume checks.') };
+          return;
         }
         // 菜单明确有稿件但文件夹没读全：保留已读到的稿件，不报零篇或重复登录。
         if (journal && missed) {

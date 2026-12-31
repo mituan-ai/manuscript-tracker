@@ -162,6 +162,7 @@ function issueText(p) {
   if (p.fix === 'password') return L('密码被拒绝', 'Password rejected');
   if (p.status === 'link-expired') return L('链接过期', 'Link expired');
   if (p.status === 'expired') return L('登录过期', 'Sign-in expired');
+  if (p.status === 'author-role') return L('需切回 Author', 'Switch to Author');
   if (p.fix === 'open') return L('需要登录', 'Sign in needed');
   if (p.fix === 'account') return L('需要设置', 'Setup needed');
   if (p.status === 'blocked') return L('访问受限', 'Access blocked');
@@ -522,6 +523,7 @@ function webHtml(w) {
   const account = !multiple && saved;
   // 统一登录在同一张卡只列一份，单刊的站点操作仍留在原处。
   const sharedList = multiple && id === 'emsubmit' && familyOfPage(w).blocks.includes('session:emsubmit');
+  const authorStale = code && (w.status === 'expired' || w.status === 'author-role');
   const when =
     account?.rejected ? badText(L('密码被拒绝，请更新', 'Password rejected. Update your password.')) :
     !w.granted ? ''
@@ -529,13 +531,13 @@ function webHtml(w) {
     : (journalX || ojs) && w.status === 'expired' ? badText(L('需要登录', 'Sign in required'))
     : w.status === 'expired' && qinyun ? badText(qinyunHint())
     : w.status === 'expired' && ivyspringJournal(w.url) ? badText(ivyspringHint())
-    : code && w.status === 'expired' && w.message ? badText(loc(w.message))
+    : authorStale && w.message ? badText(loc(w.message))
     : w.status === 'review-only' ? L('仅审稿', 'Reviews only')
     : w.status === 'expired' ? `<span class="bad">${L('登录过期，请在网站上重新登录', 'Sign-in expired. Sign in again on the website.')}</span>`
     : w.status === 'error' ? badText((!journalX3 && loc(w.message)) || L('查询失败', 'Check failed'))
     : w.lastOkAt ? L(`${ago(w.lastOkAt)}更新`, `updated ${ago(w.lastOkAt)}`) : '';
   const n = w.count ?? 0;
-  const stale = (code && w.status === 'expired') || (journalX3 && w.status === 'error');
+  const stale = authorStale || (journalX3 && w.status === 'error');
   const count = stale && w.lastOkAt && w.count != null
     ? ' · ' + L(`${ago(w.lastOkAt)}查到 ${n} 篇`, `${n} manuscript${n === 1 ? '' : 's'} ${ago(w.lastOkAt)}`)
     : w.status === 'expired' || (hotcrp && w.status !== 'ok') || ((code || journalX || journalX3 || qinyun) && w.count == null) ? '' : ' · ' + L(`${n} 篇`, `${n} manuscript${n === 1 ? '' : 's'}`);

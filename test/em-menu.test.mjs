@@ -6,6 +6,8 @@ import { mockWorkerTab } from './helpers/fake.mjs';
 import web from '../adapters/web.js';
 import { EXTRACTORS } from '../lib/extract.js';
 import { siteOf, scanPage } from '../lib/scan.js';
+import { problems } from '../lib/view.js';
+import { loc, pair } from '../lib/i18n.js';
 
 const root = 'https://www.editorialmanager.com/DemoJ/';
 const menu = 'AuthorMainMenu.aspx';
@@ -32,7 +34,7 @@ function fixture(t, { url = root + 'Default.aspx', more = [], expired = false, h
       if (expired) return { ok: true, url, text: '<input type="password">' };
       const text = html[path] ?? (/^default2?\.aspx/i.test(path) ? shell : undefined);
       if (text == null) throw new Error('HTTP 410');
-      return { ok: true, url, text };
+      return { ok: true, url, ...(typeof text === 'string' ? { text } : text) };
     },
     getCred: async () => null,
     signIn: async () => { events.push('renew'); expired = false; return true; },
@@ -129,6 +131,45 @@ test('经典 EM 作者菜单要求登录时仍可用同刊审稿会话，两个�
   assert.match(mixed.page.message, /作者/);
   assert.deepEqual([mixed.page.count, mixed.page.lastOkAt], [1, author.page.lastOkAt]);
   assert.deepEqual(stored.reviews[siteOf(root)].tasks.map(r => r.id), ['INV-2']);
+  html[menu] = folders(0, 0);
+  const restored = await run();
+  assert.deepEqual([restored.page.status, restored.page.message, restored.page.count], ['ok', null, 0]);
+});
+
+test('EM 审稿身份被作者菜单拒绝时提示切回 Author，保留计数和时间且不续登', async t => {
+  const stored = { settings: { reviews: true } };
+  chrome.storage = { local: { get: async () => stored, set: async patch => Object.assign(stored, patch) } };
+  const invitations = root + 'Reviewer_NewInvitations.aspx';
+  mockWorkerTab(t, 50, { get: async () => ({ url: invitations, status: 'complete' }) });
+  chrome.scripting = { executeScript: async () => [{ result: [{ id: 'INV-3' }] }] };
+  t.after(() => { delete chrome.scripting; delete chrome.storage; });
+  const current = 'reviewer_current.asp';
+  const html = { [menu]: folders(1, 0), 'active.asp': list('Submitted'),
+    [current]: 'There are no documents currently assigned to you for review.' };
+  const run = fixture(t, { settings: stored.settings, html });
+  const author = await run();
+  assert.equal(author.page.count, 1);
+  delete stored.reviews;
+  // 拒绝页也可能留有菜单数字，不能据此判断作者零篇。
+  html[menu] = { url: root + 'Error.aspx?id=3', text: folders(0, 0) };
+  const { page, checked, events } = await run();
+  assert.deepEqual(events, [menu, current]);
+  assert.deepEqual(stored.reviews[page.site].tasks.map(r => r.id), ['INV-3']);
+  assert.deepEqual([checked, page.count, page.lastOkAt], [false, 1, author.page.lastOkAt]);
+  const [zh, en] = pair(page.message);
+  assert.match(zh, /审稿人.*切回 Author.*继续查询/);
+  assert.match(en, /Reviewer.*Author.*resume/i);
+  const [issue] = problems({ adapters: [web], platforms: {}, running: [], web: [page] });
+  assert.equal(issue.detail, loc(page.message));
+  assert.doesNotMatch(issue.title, /过期|expired/i);
+
+  stored.settings.reviews = false;
+  html[menu] = 'Security Warning: You must be logged in as an <b>author</b> to access the requested page.';
+  const denied = await run();
+  assert.deepEqual(denied.events, [menu]);
+  assert.deepEqual([denied.page.message, denied.page.count, denied.page.lastOkAt], [page.message, 1, author.page.lastOkAt]);
+  html[menu] = { url: root + 'Error.aspx?id=30', text: '<input type=password>' };
+  assert.deepEqual((await run()).events, [menu, 'renew', menu]);
   html[menu] = folders(0, 0);
   const restored = await run();
   assert.deepEqual([restored.page.status, restored.page.message, restored.page.count], ['ok', null, 0]);

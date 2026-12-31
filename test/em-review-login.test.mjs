@@ -82,6 +82,13 @@ test('经典 EM 手动登录按实际审稿按钮核对表单和同刊目的地'
   assert.equal((await getCredential('em:demo')).username, 'sample');
 });
 
+test('EM 切回 Author 后收到作者菜单会安排重查', async t => {
+  mockLoginStorage(t);
+  stored['state:web'].pages = { [site]: { site, url: root, status: 'author-role' } };
+  await frame('AuthorMainMenu.aspx', '<h1>Author Main Menu</h1>');
+  assert.ok(alarms.has('soon:web'));
+});
+
 test('经典 EM 未开启审稿追踪时不因审稿人菜单确认登录', async t => {
   const pending = mockLoginStorage(t);
   stored.settings = { reviews: false, captureLogins: true };
