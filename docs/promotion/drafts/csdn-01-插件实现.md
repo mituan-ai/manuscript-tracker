@@ -1,4 +1,4 @@
-站点：CSDN（账号已用 GitHub 授权创建，卡在绑定手机号，绑好后发）
+站点：CSDN（用用户本人账号直接发；GitHub 授权建的号作废）
 分类：浏览器扩展 / JavaScript；标签：Chrome扩展、Manifest V3、ScholarOne、科研工具
 
 # 写了个 Chrome 插件替我盯 SCI 投稿状态：Manifest V3 后台定时查询的几个坑
