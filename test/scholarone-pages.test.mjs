@@ -76,6 +76,70 @@ test('ScholarOne 打开作者中心后发现新刊，保存账号即读到首篇
   assert.deepEqual(calls, [[url, 'AUTHOR_VIEW_MANUSCRIPTS', null]]);
 });
 
+const list = `<form><input name="XIK_CUR_USER_ID" value="demo">
+  <input name="CURRENT_PAGE" value="AUTHOR_VIEW_MANUSCRIPTS">
+  <table id="authorDashboardQueue"><thead><tr><th>Status</th><th>ID</th><th>Title</th><th>Created</th><th>Submitted</th></tr></thead>
+  <tbody><tr><td><table><tr><td><span class="pagecontents">Under Review</span></td></tr></table></td>
+    <td>DEMO-42</td><td>Example paper <a>View</a></td><td></td><td>01-Jan-2026</td></tr>
+    <tr><td colspan="5">No results</td></tr></tbody></table></form>`;
+
+test('ScholarOne 队列链接排在角色入口前仍能取得作者令牌', async t => {
+  const { tabs } = pages(t, queue + author);
+  await new Promise(setImmediate);
+  assert.equal(tabs[0].tokens?.roleId, 'role');
+});
+
+test('ScholarOne 作者表无单元格标签时按表头读稿，排除表头和嵌套行', async t => {
+  const f = pages(t, list);
+  f.respond = () => list;
+  await tracker.runPlatform('scholarone');
+  assert.deepEqual(Object.keys(stored.items || {}), ['scholarone:ttrb:DEMO-42']);
+  const item = stored.items['scholarone:ttrb:DEMO-42'];
+  assert.equal(item.title, 'Example paper');
+  assert.equal(item.status, 'Under Review');
+  assert.deepEqual(f.calls, [[url, 'AUTHOR_VIEW_MANUSCRIPTS', null]]);
+});
+
+test('ScholarOne 已配置但无令牌时直接读同刊作者表，不续登、不串刊', async t => {
+  const { calls } = pages(t, list);
+  stored.settings = { scholaroneSites: ['ttrb', 'other'], reviews: true };
+  delete stored['state:scholarone'];
+  await tracker.runPlatform('scholarone');
+  assert.deepEqual(Object.keys(stored.items || {}), ['scholarone:ttrb:DEMO-42']);
+  assert.equal(stored.platforms.scholarone.status, 'ok');
+  assert.deepEqual(stored.platforms.scholarone.deferred, [{ site: 'ttrb', scope: 'reviews' }, { site: 'other', scope: 'check' }]);
+  assert.deepEqual(calls, []);
+});
+
+test('ScholarOne 令牌过期只读同一会话的作者表，无法核实时仍推迟', async t => {
+  const f = pages(t, list);
+  const token = stored['state:scholarone'].tokens.ttrb;
+  f.respond = () => login;
+  token.pairs = [['XIK_CUR_USER_ID', 'different']];
+  await tracker.runPlatform('scholarone');
+  assert.equal(stored.platforms.scholarone.status, 'skipped');
+  assert.deepEqual(stored.items || {}, {});
+  token.pairs = [['XIK_CUR_USER_ID', 'demo']];
+  await tracker.runPlatform('scholarone');
+  assert.equal(stored.platforms.scholarone.status, 'ok');
+  assert.ok(stored.items['scholarone:ttrb:DEMO-42']);
+  assert.deepEqual(f.calls, Array(2).fill([url, 'AUTHOR_VIEW_MANUSCRIPTS', null]));
+});
+
+test('ScholarOne 无令牌时作者表和审稿页同开不读取，空表也不能冒充查询成功', async t => {
+  const { tabs, calls } = pages(t, list, reviewer);
+  stored.settings = { scholaroneSites: ['ttrb'] };
+  delete stored['state:scholarone'];
+  await tracker.runPlatform('scholarone');
+  assert.equal(stored.platforms.scholarone.status, 'skipped');
+  tabs.pop();
+  tabs[0].document.querySelector('tbody').innerHTML = '';
+  await tracker.runPlatform('scholarone');
+  assert.equal(stored.platforms.scholarone.status, 'skipped');
+  assert.deepEqual(calls, []);
+  assert.deepEqual(stored.items || {}, {});
+});
+
 test('ScholarOne 同服只有作者中心时读取作者看板和队列，审稿推迟且保留缓存', async t => {
   const f = pages(t, author, author);
   stored.settings = { reviews: true };

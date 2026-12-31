@@ -11,7 +11,7 @@ import { openWorker, navigateWorker, waitWorker, closeWorker, fetchViaTab, isWor
 import { parseDate, fillDuplicateFields, manualEndOf } from '../lib/normalize.js';
 import { withTimeout } from '../lib/timeout.js';
 import { saveReviews } from '../lib/store.js';
-import { s1ItemKey, s1SiteKey, s1Sites, s1Url, s1Pattern, s1Ungranted } from '../lib/hosts.js';
+import { s1ItemKey, s1SiteKey, s1SiteOf, s1Sites, s1Url, s1Pattern, s1Ungranted } from '../lib/hosts.js';
 
 const ORIGIN = 'https://mc.manuscriptcentral.com';
 const LOGIN_PAGES = new Set(['LOGIN', 'SAGE_LOGIN']);
@@ -78,11 +78,11 @@ export function migrateS1(items, removedItems, removedAccounts, s1, rex) {
 
 const DEFERRED = B('等你关闭这台服务器上的 ScholarOne 页面后再查', 'Will retry after you close the ScholarOne tabs on this server');
 
-async function authorCenter(tab) {
+async function authorCenter(tab, table = false) {
   if (tab.pendingUrl || tab.status === 'loading' || tab.discarded || tab.frozen) return false;
   try {
-    const reply = chrome.tabs.sendMessage(tab.id, { type: 'tracker:s1Author' }, { frameId: 0 });
-    return await withTimeout(reply, 2000) === true;
+    const reply = chrome.tabs.sendMessage(tab.id, { type: 'tracker:s1Author', table }, { frameId: 0 });
+    return await withTimeout(reply, 2000);
   } catch {
     return false; // 未注入、休眠或正在跳转，无法确定角色。
   }
@@ -91,8 +91,8 @@ async function authorCenter(tab) {
 // 每次请求前重查同服所有用户页，不能用发现期刊时的角色代替当前角色。
 export async function assertScholarOneIdle(url, authorRead = false) {
   const tabs = (await chrome.tabs.query({ url: new URL(url).origin + '/*' })).filter(t => !isWorkerTab(t.id));
-  if (!tabs.length) return;
-  if (authorRead && (await Promise.all(tabs.map(authorCenter))).every(Boolean)) return;
+  if (!tabs.length) return tabs;
+  if (authorRead && (await Promise.all(tabs.map(tab => authorCenter(tab)))).every(reply => reply === true)) return tabs;
   throw new TrackerError('site-open', DEFERRED);
 }
 
@@ -205,6 +205,19 @@ async function tryTokens(ctx, s, site, authorRead = false) {
   return dash;
 }
 
+// 没有可用令牌时不打开登录页。当前列表只能证明看得见的稿件，不能据空表推断该刊无稿。
+async function readAuthorTable(ctx, site, tabs) {
+  const matching = tabs.filter(tab => s1SiteOf(tab.url) === site);
+  if (matching.length !== 1) return null;
+  const page = await authorCenter(matching[0], true);
+  if (!page?.html || !page.session || s1SiteOf(page.url) !== site) return null;
+  const tok = (await ctx.getState()).tokens?.[site];
+  if (tok && sessionOf(tok) !== page.session) return null;
+  const { rows } = await ctx.extract('s1Page', page.html, page.url);
+  if (!rows?.length) return null;
+  return { kind: 'dashboard', rows, queues: [], journal: page.journal, login: tok?.login, fromTab: true };
+}
+
 // 同一账号重新登录后 XIK_CUR_USER_ID 也会变，只用来核对本刊的两页是否属于同一会话。
 const sessionOf = (page) => page.pairs?.find(([name]) => name === 'XIK_CUR_USER_ID')?.[1]?.trim();
 
@@ -282,7 +295,9 @@ async function collect(ctx, s, site, venue, start, warnings, { temporary, scopes
     rows.push(...p.rows.map((r) => ({ ...r, queue: q.name })));
     last = p;
   }
-  if (!temporary) {
+  if (dash.fromTab) {
+    if (ctx.settings.reviews) ctx.deferred.push({ site, scope: 'reviews' });
+  } else if (!temporary) {
     await saveTokens(ctx, site, { pairs: last.pairs, roleId: last.roleId || dash.roleId, login: owner });
     if (ctx.settings.reviews) await readReviews(s, site, venue, last, last.reviewerRoleId || dash.reviewerRoleId || start.reviewerRoleId);
   }
@@ -440,8 +455,13 @@ export default {
       const batch = [];
       for (const site of needLogin) {
         try {
-          await assertScholarOneIdle(s1Url(site));
-          batch.push({ site, cred: await credFor(ctx, site) });
+          const scopes = retryScopes.get(site);
+          const tabs = await assertScholarOneIdle(s1Url(site), !scopes || scopes.has('check'));
+          if (tabs.length) {
+            const dash = await readAuthorTable(ctx, site, tabs);
+            if (!dash) throw new TrackerError('site-open', DEFERRED);
+            await record(site, dash);
+          } else batch.push({ site, cred: await credFor(ctx, site) });
         } catch (e) {
           fail(site, e);
         }

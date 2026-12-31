@@ -16,13 +16,16 @@ function s1Cells(tr, headers = []) {
 function s1Rows(doc) {
   const table = doc.getElementById('authorDashboardQueue');
   if (!table) return null;
+  const headers = [...table.querySelectorAll(':scope > thead > tr > th')].map(text);
   const rows = [];
   for (const tr of ownRows(table)) {
-    const cells = s1Cells(tr);
+    if (tr.closest('thead, tfoot')) continue;
+    // 部分作者表只有表头。合并单元格的占位行不能按列号解释。
+    const cells = s1Cells(tr, tr.children.length === headers.length ? headers : []);
     if (!cells.id) continue;
     const id = text(cells.id).replace(/\s*\(.*$/, '');
     // 作者看板首屏可能直接打开草稿队列，不经过侧栏的队列筛选。
-    if (/^draft$/i.test(id)) continue;
+    if (!id || /^draft$/i.test(id)) continue;
     const st = cells.status;
     const people = [];
     for (const nobr of st?.querySelectorAll('nobr') || []) {
