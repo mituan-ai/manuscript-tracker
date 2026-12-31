@@ -794,7 +794,10 @@ async function onAccountClick(e, render) {
     const id = t.dataset.sessionOff;
     const family = card.dataset.family;
     const name = sessionName(id, family);
-    if (confirm(L(`断开 ${name}？它的稿件记录和账号会一起删除。`, `Disconnect ${name}? Its manuscript records and account will be deleted.`))) await send('ui:session', { id, family, connect: false });
+    if (!confirm(L(`断开 ${name}？它的稿件记录和账号会一起删除。`, `Disconnect ${name}? Its manuscript records and account will be deleted.`))) return;
+    let result = await send('ui:session', { id, family, connect: false });
+    while (result?.reviewCleanupPending && confirm(L(`已断开 ${name}，审稿任务未清除。重试？`, `${name} disconnected. Review tasks were not cleared. Retry?`)))
+      result = await send('ui:session', { id, retryReviewCleanup: true });
   } else if (t.matches('[data-grant-s1]')) {
     const ok = await askAccess([s1Pattern(t.dataset.grantS1)]);
     toast(ok ? L('已允许，正在查询', 'Allowed. Checking now.') : L('请允许访问后重试', 'Allow access and try again'));

@@ -220,6 +220,7 @@ export default {
     const pages = Object.values((await ctx.getState()).pages || {}).filter((page) => !isSubmitUrl(page.url));
     const items = [];
     const warnings = [];
+    const supplemental = new Map();
     const status = {};
     const expired = [];
     async function read(page, retry = false) {
@@ -252,8 +253,11 @@ export default {
         if (reader) {
           const { rows, failedLoginAt, warning } = await reader(ctx, page);
           if (warning) {
-            if (!rows.length) throw new Error(warning);
-            warnings.push(prefixB(page.journal, warning));
+            supplemental.set(page.site, prefixB(page.journal, warning));
+            if (!rows.length) {
+              status[page.site] = { status: 'error', message: warning };
+              return;
+            }
           }
           status[page.site] = rows ? { status: 'ok', lastOkAt: Date.now(), count: rows.length, failedLoginAt: null }
             : { status: 'expired', failedLoginAt: failedLoginAt ?? page.failedLoginAt };
@@ -293,6 +297,10 @@ export default {
         }
         // 作者菜单要求登录时，审稿会话仍可能有效。两个审稿队列均可读才确认。
         const reviewed = journal && ctx.settings?.reviews && await emReviews(ctx, page).catch(() => false);
+        if (journal && ctx.settings?.reviews) {
+          if (reviewed) supplemental.delete(page.site);
+          else supplemental.set(page.site, prefixB(page.journal, B('审稿任务未更新', 'Review tasks could not be refreshed')));
+        }
         // 菜单明确有稿件但文件夹没读全：保留已读到的稿件，不报零篇或重复登录。
         if (journal && missed) {
           const message = B('部分稿件文件夹未能读取', 'Some manuscript folders could not be read');
@@ -358,7 +366,8 @@ export default {
       return { ...st, pages: next };
     });
     const reviewOnly = pages.length > 0 && pages.every(p => status[p.site]?.status === 'review-only');
-    return { items, warnings, skipped: reviewOnly || (pages.length === 1 && isReviewerHub(pages[0].url) && !['ok', 'error'].includes(status[pages[0].site]?.status)),
+    return { items, warnings, supplementalWarnings: [...supplemental.values()],
+      skipped: reviewOnly || (pages.length === 1 && isReviewerHub(pages[0].url) && !['ok', 'error'].includes(status[pages[0].site]?.status)),
       checked: Object.values(status).some((s) => s.status === 'ok'), note: pages.length ? B(`${pages.length} 个网站`, `${pages.length} site${pages.length > 1 ? 's' : ''}`) : B('还没有添加网站', 'No sites added yet') };
   },
 };

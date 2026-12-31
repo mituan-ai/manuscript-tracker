@@ -178,7 +178,7 @@ export default sessionAdapter({
         if (!Array.isArray(tasks)) throw new Error();
         await saveReviews(ctx, new URL(ORIGIN).hostname, tasks);
       } catch {
-        warnings.push(B('MDPI 审稿任务未读全', 'Could not read all MDPI review tasks'));
+        return { items, warnings, supplementalWarnings: [B('MDPI 审稿任务未更新', 'MDPI review tasks could not be refreshed')] };
       }
     }
     return { items, warnings };

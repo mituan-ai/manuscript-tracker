@@ -280,7 +280,7 @@ test('JournalX3 桌面或补查接口返回 200 HTML 时保留常规稿件并警
   const homePage = url => response(url, 200, '<title>首页</title>');
   for (const failure of ['desktop', 'navigation', 'page', 'doneList']) {
     const regular = new Set();
-    const { pages, items, warnings } = await run(t, (url, path) => {
+    const { pages, items, supplementalWarnings: warnings } = await run(t, (url, path) => {
       if (path.endsWith('/common/toAnotherjournal')) return failure === 'navigation' ? homePage(url) : navigate(url, author + 'demo');
       if (path === 'demo') return failure === 'page' ? homePage(url) : response(url, 200, table('doneList'));
       if (path === 'doneList') return homePage(url);
@@ -303,7 +303,7 @@ test('JournalX3 桌面 404 或结构异常仍查完八个常规文件夹，只�
     url => json(url, [{ ...current, thisJournal: false }]),
     url => json(url, [{ ...current, acceptedCount: undefined }]),
   ]) {
-    const { pages, items, calls, warnings, checked } = await run(t, (url, path) =>
+    const { pages, items, calls, supplementalWarnings: warnings, checked } = await run(t, (url, path) =>
       json(url, path === 'handlingManuList' ? [paper(1)] : []), [host], index);
     assert.equal(calls.filter(([, url]) => url.includes(author)).length, 8);
     assert.equal(checked, true);
@@ -321,7 +321,7 @@ test('JournalX3 桌面或处理完成列表计数不符只警告，保留常规�
     { ...current, rejectionCOunt: 2, processingCompletedTotal: 2 },
     { ...oneAccepted, rejectionCOunt: 2, processingCompletedTotal: 3 },
   ]) {
-    const { pages, items, warnings, checked } = await run(t, (url, path) => {
+    const { pages, items, supplementalWarnings: warnings, checked } = await run(t, (url, path) => {
       if (path.endsWith('/common/toAnotherjournal')) return navigate(url, author + 'demo' + new URL(url).searchParams.get('type'));
       if (path === 'demo13' || path === 'demo14') return response(url, 200, table(path + 'List'));
       if (path === 'demo13List' || path === 'demo14List') return json(url, [paper(2)]);
@@ -342,7 +342,7 @@ test('JournalX3 处理完成缺本刊、跨站跳转、无法辨认列表或篇�
     [oneAccepted, author + 'demo', '<div>error</div>'], [oneAccepted, author + 'demo', table('oneList') + table('twoList')],
     [oneAccepted, author + 'demo', table('oneList')],
   ]) {
-    const { pages, items, checked, calls, warnings } = await run(t, (url, path) => {
+    const { pages, items, checked, calls, supplementalWarnings: warnings } = await run(t, (url, path) => {
       if (path.endsWith('/common/toAnotherjournal')) return navigate(url, target);
       if (path === 'demo') return response(url, 200, html);
       return json(url, []);
@@ -372,7 +372,7 @@ test('JournalX3 桌面返回 401 或处理完成页面跳回登录时记过期�
 });
 
 test('JournalX3 处理完成不能把常规在审列表误认成录用列表', async t => {
-  const { pages, items, warnings } = await run(t, (url, path) => {
+  const { pages, items, supplementalWarnings: warnings } = await run(t, (url, path) => {
     if (path.endsWith('/common/toAnotherjournal')) return navigate(url, author + 'handlingManus');
     if (path === 'handlingManus') return response(url, 200, table('handlingManuList'));
     return json(url, path === 'handlingManuList' ? [paper(1)] : []);

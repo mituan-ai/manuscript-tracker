@@ -9,6 +9,8 @@ import { EXTRACTORS } from '../lib/extract.js';
 import { reviewRows } from '../lib/view.js';
 import { pageSummary } from '../lib/report.js';
 import { setLang } from '../lib/i18n.js';
+import { ADAPTERS, byId } from '../lib/platforms.js';
+import { runPlatform, runDue, busy } from '../lib/checks.js';
 
 const projects = 'https://ebhub-api.frontiersin.org/v2/projects';
 const status = 'https://susy.mdpi.com/user/reviewer/status';
@@ -45,6 +47,103 @@ const review = { assignmentType: 'reviewing', filterLabel: 'current', stage: 'in
 const author = { assignmentType: 'authoring', id: 2, stage: 'submitted' };
 const data = (...items) => ({ text: JSON.stringify({ total: items.length, items }) });
 
+test('Frontiers 已结束的未知身份不影响新任务，未确认身份保留上轮完整任务', async t => {
+  const { replies, ctx } = fixture(t);
+  const other = { assignmentType: 'newRole' };
+  replies.set(projects, data(author, review, { ...other, filterLabel: 'completed' }));
+  await frontiers.run(ctx);
+  assert.deepEqual(rows().map(r => r.id), ['101']);
+  replies.set(projects, data(author, { ...review, manuscriptId: 202 }, other));
+  const result = await frontiers.run(ctx);
+  assert.deepEqual(result.items.map(r => r.manuscriptId), ['2']);
+  assert.match(result.supplementalWarnings.join(''), /审稿/);
+  assert.deepEqual(rows().map(r => r.id), ['101']);
+});
+
+test('审稿缓存损坏不阻断 Frontiers 作者更新，MDPI 断开后能单独重试清理', async t => {
+  const { replies, ctx } = fixture(t);
+  stored.reviews = { [front]: previous, [susy]: previous };
+  stored['state:mdpi'] = { connected: true };
+  stored.items = { 'mdpi:test': mdpiItem({ ms_id: 'test' }) };
+  const get = chrome.storage.local.get;
+  const read = t.mock.method(chrome.storage.local, 'get', async key => {
+    if (key?.includes('reviews')) throw Error('synthetic');
+    return get(key);
+  });
+  replies.set(projects, data({ ...author, stage: 'accepted' }, review));
+  const result = await frontiers.run(ctx);
+  assert.equal(result.items[0].status, 'accepted');
+  assert.match(result.supplementalWarnings.join(''), /审稿/);
+  const disconnect = () => send('session', { id: 'mdpi', connect: false });
+  assert.equal((await disconnect()).reviewCleanupPending, true);
+  assert.equal(stored['state:mdpi'].connected, false);
+  assert.equal(stored.platforms.mdpi.status, 'disabled');
+  assert.deepEqual(stored.items, {});
+  assert.deepEqual(stored.reviews[susy], previous);
+  read.mock.restore();
+  assert.deepEqual(await send('session', { id: 'mdpi', retryReviewCleanup: true }), { ok: true });
+  assert.deepEqual(stored.reviews, { [front]: previous });
+});
+
+for (const platform of ['frontiers', 'mdpi', 'web', 'em']) test(platform + ' 补充警告不延长作者查询周期，主查询失败仍退避', async t => {
+  const { replies, ctx, calls } = fixture(t);
+  const id = platform === 'em' ? 'web' : platform;
+  const original = ADAPTERS.splice(0, ADAPTERS.length, byId[id]);
+  t.after(() => ADAPTERS.splice(0, ADAPTERS.length, ...original));
+  t.mock.method(console, 'log', () => {});
+  const interval = stored.settings.interval = platform === 'mdpi' ? 30 : 10;
+  const page = site => ({ site, journal: site, url: 'https://' + site + '/userInfo/common/userMain' });
+  const site = 'editorialmanager.com/demo';
+  stored['state:' + id] = id !== 'web' ? { connected: true } : { pages: platform === 'em'
+    ? { [site]: { site, journal: 'Demo', url: 'https://www.editorialmanager.com/demo/' } }
+    : { 'a.example.org': page('a.example.org'), 'b.example.org': page('b.example.org') } };
+  replies.set(projects, data(author, { assignmentType: 'unknown' }));
+  replies.set(status, { text: 'unexpected' });
+  const run = byId[id].run;
+  let broken = false, empty = false;
+  t.mock.method(byId[id], 'run', async runtime => {
+    if (broken) return { items: [], warnings: ['主列表缺行'], supplementalWarnings: ['补查失败'] };
+    return run.call(byId[id], { ...runtime, extract: ctx.extract, request: async url => {
+      if (id !== 'web') return ctx.request(url);
+      calls.push(url);
+      const desktop = url.includes('userIndexAuthorManuList');
+      const rows = desktop ? [{ journalId: 'self', thisJournal: true, acceptedCount: 0, rejectionCOunt: 0, processingCompletedTotal: 0 }]
+        : url.includes('handlingManuList') && !(empty && url.includes('a.example')) ? [{ manuId: 1, manuNumber: 'MS-1', phaseName: '外审' }] : [];
+      const text = platform === 'em' ? url.includes('AuthorMainMenu') ? '<h1>Author Main Menu</h1><a href="active.asp">Submissions Being Processed (0)</a><a href="decided.asp">Submissions with a Decision (0)</a>' : '<input type=password>'
+        : desktop && url.includes('a.example') ? '<html>error</html>' : JSON.stringify({ rows, total: rows.length, code: 200 });
+      return { url, ok: true, status: 200, text };
+    } });
+  });
+  await runPlatform(id);
+  const p = stored.platforms[id];
+  assert.match(p.message, /审稿|已录用/);
+  assert.equal(p.status, 'partial');
+  if (platform === 'web') assert.equal(p.count, 2);
+  const due = async () => {
+    stored.platforms[id].lastRunAt = Date.now() - (interval + 3) * 60000;
+    await runDue();
+    while (busy().length) await new Promise(setImmediate);
+  };
+  const before = calls.length;
+  await due();
+  assert.ok(calls.length > before);
+  if (platform === 'web') {
+    empty = true;
+    await runPlatform(id);
+    const a = stored['state:web'].pages['a.example.org'];
+    assert.deepEqual([a.status, a.count], ['error', 1]);
+    const mark = calls.length;
+    await due();
+    assert.ok(calls.slice(mark).some(url => url.includes('b.example')));
+  }
+  broken = true;
+  await runPlatform(id);
+  assert.match(stored.platforms[id].message, /主列表缺行/);
+  const checks = byId[id].run.mock.callCount();
+  await due();
+  assert.equal(byId[id].run.mock.callCount(), checks);
+});
+
 test('Frontiers 同一次列表查询分开投稿和审稿，排除已结束、编辑和草稿，区分邀请和再审', async t => {
   const { calls, replies, ctx } = fixture(t);
   replies.set(projects, data(author, review, { ...review, manuscriptId: 102, stage: 'inInteractiveReview', dueDate: '2027-03-04' },
@@ -68,7 +167,7 @@ test('Frontiers 登录过期、结构异常和列表不全时保留旧任务，�
   for (const response of [data({ ...review, dueDate: 'unknown' }), data({ ...review, manuscriptId: null }),
     data({ ...review, filterLabel: 'other' }), data({}), data(review, review), { text: '{"total":1,"items":[]}' }]) {
     replies.set(projects, response);
-    assert.match((await frontiers.run(ctx)).warnings?.join('') || '', /审稿/);
+    assert.match((await frontiers.run(ctx)).supplementalWarnings.join(''), /审稿/);
     assert.deepEqual(stored.reviews[front], previous);
   }
   replies.set(projects, data(author, { ...review, filterLabel: 'completed' }));
@@ -111,7 +210,7 @@ test('MDPI 登录过期、误入历史页、缺行、错列和日期异常均保
     { text: pending(3, table.replace('06-Mar-2027', 'bad')) }, { text: '<h1>Reviews</h1>' }]) {
     replies.set(status, response);
     const result = await mdpi.run(ctx);
-    assert.match(result.warnings.join(''), /审稿/);
+    assert.match(result.supplementalWarnings.join(''), /审稿/);
     assert.deepEqual(stored.reviews[susy], previous);
   }
   replies.set(status, { text: pending(0) });

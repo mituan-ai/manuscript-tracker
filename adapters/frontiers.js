@@ -75,8 +75,9 @@ function reviewTasks({ items, total }, url) {
   if (total !== undefined && total !== items.length) return null;
   const tasks = [];
   for (const row of items) {
+    if (row?.filterLabel === 'completed') continue;
     if (!['authoring', 'editing', 'draftSubmission', 'hosting', 'contributing', 'reviewing'].includes(row?.assignmentType)) return null;
-    if (row.assignmentType !== 'reviewing' || row.filterLabel === 'completed') continue;
+    if (row.assignmentType !== 'reviewing') continue;
     const id = idOf(row.manuscriptId) || idOf(row.id);
     const status = text(row.reviewAssignamentStatus);
     const invited = /^(invited|invitation pending)$/i.test(status) || /respond to invitation/i.test(text(row.actionLabel));
@@ -108,9 +109,13 @@ function frontiers(id) {
       if (!data) throw needHuman(B(`请登录一次 ${label}`, `Sign in to ${label} once`));
       const result = parseProjects(data, ctx.log, id);
       if (id === 'frontiers' && ctx.settings?.reviews) {
-        const tasks = reviewTasks(data, openUrl);
-        if (tasks) await saveReviews(ctx, new URL(openUrl).hostname, tasks);
-        else (result.warnings ||= []).push(B('Frontiers 审稿任务未读全', 'Could not read all Frontiers review tasks'));
+        try {
+          const tasks = reviewTasks(data, openUrl);
+          if (!tasks) throw invalid(label);
+          await saveReviews(ctx, new URL(openUrl).hostname, tasks);
+        } catch {
+          result.supplementalWarnings = [B('Frontiers 审稿任务未更新', 'Frontiers review tasks could not be refreshed')];
+        }
       }
       return result;
     },
