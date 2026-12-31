@@ -117,7 +117,7 @@
 
 ### 作者页和状态
 
-- **ScholarOne**　已进入作者看板后，空账号的侧栏可能只有说明和邮件。状态行出现 `a resubmission has been submitted` 表示作者已经重投。
+- **ScholarOne**　仅由 IEEE Author Portal 发现的期刊，没有令牌或可用账号时跳过。这些期刊若也被手动添加，则按刊提示，其他期刊成功时照常按原周期查询。已进入作者看板后，空账号的侧栏可能只有说明和邮件。状态行出现 `a resubmission has been submitted` 表示作者已经重投。
 - **经典 Editorial Manager**　`Default.aspx`、`default2.aspx` 可能只有一个未设 `src` 的框架。文件夹计数可能在链接旁的 `span`，所有计数为零时会话仍可能有效。审稿邀请页的固定列和滚动列分表渲染。
 - **转投**　Elsevier 的 `Transfer Pending` 表示本刊已拒，Springer 的同名状态含义未确认。Springer 的 `To transfer - action needed` 表示本刊已拒、待作者选刊。
 - **MDPI**　列表接口要求同时提供 `susy-auth-token` 和 `susy-csrf-token`，缺一返回 403。无头浏览器也可能拿到 CDN 的 403。共同作者稿件只见于 Co-Authored Manuscripts 网页。主列表翻页时遇到重复页或总数变化，报读取失败。

@@ -133,10 +133,10 @@ export function scholaroneReadStatus(st, sites, cred) {
   if (available.some((site) => st.rotationRead?.[site + ':' + cred.accountId] === cred.savedAt)) return 'ok';
 }
 
-async function credFor(ctx, site) {
+async function credFor(ctx, site, discovered = false) {
   const st = await ctx.getState();
   const cred = await renewalCredential(ctx, 'scholarone:' + site, st.tokens?.[site]?.login, rejectedAt(st, site));
-  if (!cred) throw needCredential(B('请打开一次该期刊的作者中心', "Open the journal's Author Center once"));
+  if (!cred && (!discovered || st.tokens?.[site])) throw needCredential(B('请打开一次该期刊的作者中心', "Open the journal's Author Center once"));
   return cred;
 }
 
@@ -403,11 +403,14 @@ export default {
     }
     if (!sites.length && warnings.length) return { items: [], warnings, checked: false };
     if (!sites.length) return { items: [], note: B('还没有要查的期刊：打开一次期刊的作者中心即可', 'No journals yet: open a journal\'s Author Center once') };
-    const names = (await ctx.getState('rex')).siteNames || {};
+    const rex = await ctx.getState('rex');
+    const names = rex.siteNames || {};
+    const discovered = new Set(s1Sites(rex.sites));
     const venue = (site) => names[site] || site;
     const s = new Session(ctx);
     const items = [];
     const done = new Set();
+    const unopened = [];
     let firstError = null;
     let attention = null; // 留给你处理的标签页
     const fail = (site, e) => {
@@ -462,7 +465,11 @@ export default {
             const dash = await readAuthorTable(ctx, site, tabs);
             if (!dash) throw new TrackerError('site-open', DEFERRED);
             await record(site, dash);
-          } else batch.push({ site, cred: await credFor(ctx, site) });
+          } else {
+            const cred = await credFor(ctx, site, discovered.has(site));
+            if (cred) batch.push({ site, cred });
+            else unopened.push(site);
+          }
         } catch (e) {
           fail(site, e);
         }
@@ -533,6 +540,12 @@ export default {
     if (!done.size && firstError) throw Object.assign(attention || firstError, retry);
     if (!done.size && warnings.length) return { items, warnings, checked: false, ...retry };
     if (!done.size && deferred.length) return { skipped: true, note: DEFERRED, ...retry };
+    // 门户发现后又手动添加、尚无登录方式的期刊单独提示，不延长其他期刊的查询周期。
+    if (unopened.length) {
+      const hint = B(`请打开一次 ${unopened.join('、')} 的作者中心`, `Open the Author Center once for ${unopened.join(', ')}`);
+      if (!done.size) throw needCredential(hint);
+      return { items, warnings, attention, supplementalWarnings: [hint], ...retry };
+    }
     return { items, warnings, attention, ...retry };
   },
 };

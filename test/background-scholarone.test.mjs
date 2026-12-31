@@ -167,6 +167,77 @@ function schedule(t, sites, interval = 720) {
   return { ...f, tick };
 }
 
+test('ScholarOne 仅门户发现的期刊不报错，有令牌后自动参加定时查询', async t => {
+  const { check, tick, tabs, requests, notes, issues } = schedule(t, [], 10);
+  tabs.pop();
+  stored['state:rex'] = { sites: ['one-j', 'two-j'] };
+  assert.equal((await check()).status, 'disabled');
+  assert.deepEqual(requests, []);
+  stored['state:scholarone'].tokens['two-j'] = { roleId: 'r', pairs: [] };
+  assert.deepEqual(await tick(11), [s1Url('two-j')]);
+  assert.equal(stored.platforms.scholarone.status, 'ok');
+  assert.deepEqual(issues(), []);
+  assert.deepEqual(notes, []);
+});
+
+test('ScholarOne 门户发现后又手动添加、未打开作者中心的期刊单独提示，正常刊按十分钟档续查', async t => {
+  const { check, tick, tabs, requests, notes, issues } = schedule(t, ['active', 'one-j'], 10);
+  tabs.pop();
+  delete stored['state:scholarone'].tokens['one-j'];
+  stored['state:rex'] = { sites: ['one-j', 'two-j'] };
+  chrome.runtime.sendMessage = async () => ({ ok: true, data: { kind: 'dashboard', queues: [],
+    rows: [{ id: 'EX-42', title: 'Example', status: 'Under Review' }] } });
+  const result = await check();
+  assert.deepEqual(requests.splice(0), [s1Url('active')]);
+  assert.equal(result.count, 1);
+  assert.ok(stored.items['scholarone:active:EX-42']);
+  assert.deepEqual(await tick(11), [s1Url('active')]);
+  assert.equal(issues().length, 1);
+  assert.match(issues()[0].title, /one-j/);
+  assert.doesNotMatch(issues()[0].title, /two-j|active/);
+  assert.deepEqual(notes, []);
+});
+
+test('ScholarOne 仅有门户发现又手动添加的期刊且未打开作者中心时点名提示，不记成功零篇', async t => {
+  const { check, tabs, requests, notes, issues } = setup(t, ['one-j', 'two-j']);
+  tabs.pop();
+  stored['state:scholarone'].tokens = {};
+  stored['state:rex'] = { sites: ['one-j', 'two-j', 'other'] };
+  for (const scheduled of [true, false]) {
+    const result = await check(scheduled);
+    assert.equal(result.status, 'need-credential');
+    assert.ok(!result.lastOkAt);
+    assert.match(issues()[0].detail, /one-j.*two-j/);
+    assert.doesNotMatch(issues()[0].detail, /other/);
+    assert.equal(issues()[0].level, 'quiet');
+  }
+  assert.deepEqual(requests, []);
+  assert.deepEqual(notes, []);
+});
+
+test('ScholarOne 曾打开作者中心的期刊令牌失效仍按真实失败处理', async t => {
+  const { check, tick, tabs, requests } = schedule(t, ['active', 'expired'], 10);
+  tabs.pop();
+  chrome.runtime.sendMessage = async () => ({ ok: true, data: requests.at(-1) === s1Url('expired')
+    ? { kind: 'login' } : { kind: 'dashboard', queues: [], rows: [] } });
+  const result = await check();
+  assert.equal(result.status, 'partial');
+  assert.equal(result.supplementalOnly, false);
+  assert.deepEqual(requests.splice(0), [s1Url('active'), s1Url('expired')]);
+  assert.deepEqual(await tick(11), []);
+});
+
+test('ScholarOne 补查后仍按站点提示未打开作者中心的期刊', async t => {
+  const { check, tick, tabs, issues, requests } = schedule(t, ['a', 'mc03/c', 'mc03/new-j']);
+  stored['state:rex'] = { sites: ['mc03/new-j'] };
+  delete stored['state:scholarone'].tokens['mc03/new-j'];
+  await check();
+  assert.deepEqual(requests.splice(0), [s1Url('mc03/c')]);
+  tabs.pop();
+  assert.deepEqual(await tick(16), [s1Url('a')]);
+  assert.match(issues()[0].title, /mc03\/new-j/);
+});
+
 test('ScholarOne 短周期仅补被挡的刊，不重查正常服，不推迟原到期时间', async t => {
   const { tabs, check, requests, tick, notes, issues } = schedule(t, ['a', 'b', 'mc03/c']);
   const c = s1Url('mc03/c');
