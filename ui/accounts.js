@@ -143,10 +143,13 @@ function passwordUser(form, account) {
   user.value = user.readOnly ? account.username : '';
 }
 
-function openForm(slot, adding = false) {
+function openForm(slot, adding = false, accountId) {
   const form = showForm(slot);
   const account = state.creds.creds[form.dataset.id];
-  if (account?.accountId) passwordUser(form, adding || account.others ? null : account);
+  if (account?.accountId) {
+    const selected = account.others ? [account, ...account.others].find(c => c.accountId === accountId) : account;
+    passwordUser(form, adding ? null : selected);
+  }
   $('input:not([hidden], [readonly])', form).focus({ preventScroll: true });
 }
 
@@ -291,7 +294,11 @@ export function renderAccounts() {
         if (!$('form[data-open="1"]', blk)) setHtml($('[data-s1]', blk), s1SitesOf(fam).map(s1Html).join(''));
       } else if (kind === 'web') {
         const pages = pagesOf(fam);
-        if (!$('form[data-open="1"]', blk)) setHtml($('[data-webs]', blk), pages.map(webHtml).join(''));
+        if (!$('form[data-open="1"]', blk)) {
+          // Elsevier 已有统一账号区，其他出版社也要能在原卡片管理旧账号，每张卡只列一次。
+          const shared = !fam.blocks.includes('session:emsubmit') && creds.emsubmit && pages.find(identityPage);
+          setHtml($('[data-webs]', blk), (shared ? emIdentityHtml(shared, creds.emsubmit) : '') + pages.map(webHtml).join(''));
+        }
       }
     }
     $('[data-more-ways]', card).hidden = !$('.blk.unused:not([hidden])', card) || card.classList.contains('all');
@@ -374,14 +381,15 @@ function accountList(ids) {
       const n = c.count;
       const [status, label] = c.rejected ? ['bad', L('密码被拒绝', 'Password rejected')]
         : c.confirmed || n ? ['ok', L('已登录过', 'Signed in before')] : ['idle', L('已保存', 'Saved')];
+      const remove = `<button class="sm ghost danger" type="button" data-delete="${esc(id)}" data-account-id="${c.accountId}"
+        aria-label="${L('移除', 'Remove')} ${esc(c.username)} ${esc(site)}">${L('移除', 'Remove')}</button>`;
       return `<div class="account-row">
         <span class="account-name"><b title="${esc(c.username)}">${esc(c.username)}</b>
           ${site ? `<span class="journal-code" title="${esc(site)}">· ${esc(journal)}</span>` : ''}
         </span>
         <span class="pill ${status}" role="img" aria-label="${label}" title="${label}"></span>
         <span>${L(`${n} 篇`, `${n} paper${n === 1 ? '' : 's'}`)}</span>
-        <button class="sm ghost danger" type="button" data-delete="${esc(id)}" data-account-id="${c.accountId}"
-          aria-label="${L('移除', 'Remove')} ${esc(c.username)} ${esc(site)}">${L('移除', 'Remove')}</button>
+        ${id === 'emsubmit' ? `<span><button class="sm ghost" type="button" data-edit="${c.accountId}">${L('更新密码', 'Update password')}</button> ${remove}</span>` : remove}
       </div>`;
     }).join('');
   }).join('');
@@ -427,7 +435,8 @@ function renderSession(blk, id, family) {
   if (loginBlocked && granted) acts.push(`<button class="sm primary" type="button" data-login-grant="${id}">${L('允许', 'Allow')}</button>`);
   const target = missing || (family === 'pnas' ? 'www.pnascentral.org' : '');
   if (sessionOn && !granted) acts.push(`<button class="sm primary" type="button" data-session-on="${id}" data-site="${esc(target)}">${L('允许', 'Allow')}</button>`);
-  if (canSave && (sessionOn || SESSION_SITES[id].directLogin) && !multiple) acts.push(c && id !== 'aip' ? `<button class="sm ghost" type="button" data-edit>${id === 'emsubmit' ? L('更新密码', 'Update password') : L('更换账号', 'Change account')}</button><button class="sm ghost danger" type="button" data-delete="${id}">${id === 'emsubmit' ? L('移除账号', 'Remove account') : L('删除账号', 'Delete account')}</button>` : `<button class="sm ghost" type="button" data-edit>${L('填写账号', 'Add account')}</button>${c ? `<button class="sm ghost danger" type="button" data-delete="${id}">${L('删除通用账号', 'Delete shared account')}</button>` : ''}`);
+  if (id === 'emsubmit' && c) acts.push(emIdentityActions(c));
+  else if (canSave && (sessionOn || SESSION_SITES[id].directLogin) && !multiple) acts.push(c && id !== 'aip' ? `<button class="sm ghost" type="button" data-edit>${L('更换账号', 'Change account')}</button><button class="sm ghost danger" type="button" data-delete="${id}">${L('删除账号', 'Delete account')}</button>` : `<button class="sm ghost" type="button" data-edit>${L('填写账号', 'Add account')}</button>${c ? `<button class="sm ghost danger" type="button" data-delete="${id}">${L('删除通用账号', 'Delete shared account')}</button>` : ''}`);
   if (sessionOn || !ejp || family === 'aip' || target) acts.push(sessionOn ? `<button class="sm ghost danger" type="button" data-session-off="${id}">${L('断开', 'Disconnect')}</button>` : `<button class="sm primary" type="button" data-session-on="${id}" data-site="${esc(target)}">${L('连接', 'Connect')}</button>`);
   // 只能从期刊网站发起连接的期刊，保留按需查看的操作入口。
   if (!acts.length && ejp) acts.push(`<details class="howto"><summary>${L('添加方法', 'How to add')}</summary>${esc(L(...SESSION_SITES.aip.connectHint))}</details>`);
@@ -510,6 +519,21 @@ function s1Html(site) {
     ${credFormHtml('scholarone:' + site, SLOT.scholarone.user)}</div>`;
 }
 
+const identityPage = w => w.emIdentity === true && classicPageCode(w);
+
+function emIdentityActions(c) {
+  return c.others ? '' : `<button class="sm ghost" type="button" data-edit>${L('更新密码', 'Update password')}</button>
+    <button class="sm ghost danger" type="button" data-delete="emsubmit">${L('移除账号', 'Remove account')}</button>`;
+}
+
+function emIdentityHtml(page, c) {
+  return `<div class="slot" data-em-identity="${esc(page.site)}">
+    <div class="slot-head"><span class="label">${L('EM 统一账号', 'EM Identity account')}</span>
+      <span class="grow"></span><span class="row">${emIdentityActions(c)}</span></div>
+    <div class="who">${c.others ? accountList(['emsubmit']) : accountText(c, c.rejected)}</div>
+    ${addAccount()}${credFormHtml('emsubmit', SESSION_CRED.emsubmit, L('保存', 'Save'))}</div>`;
+}
+
 function webHtml(w) {
   const code = classicPageCode(w);
   const journalX = classicJournalX(w);
@@ -586,8 +610,10 @@ async function onSubmit(e, render) {
   const fd = new FormData(form);
   let id = form.dataset.id;
   let origins = [];
-  const emSite = form.closest('[data-em-site]')?.dataset.emSite;
-  if (emSite) origins = emOrigins(false);
+  const emSite = id === 'emsubmit'
+    ? form.closest('[data-em-identity]')?.dataset.emIdentity || (!state.sessions?.emsubmit && state.web.find(identityPage)?.site)
+    : form.closest('[data-em-site]')?.dataset.emSite;
+  if (emSite) origins = emOrigins(id === 'emsubmit');
   else if (hotcrpAccount(id)) origins = [originPattern('https://' + id.slice(7))];
   else if (journalXAccount(id)) origins = [originPattern(journalXRoot(id.slice(9)))];
   else if (id.startsWith('scholarone:') || (id === 'scholarone' && fd.get('site')?.trim())) {
@@ -743,14 +769,14 @@ async function onAccountClick(e, render) {
       const current = $(`[data-em-site="${site}"]`);
       if (current) openForm(current, adding);
     } else {
-      openForm(slot, adding);
+      openForm(slot, adding, t.dataset.edit);
       if (adding) $('form', slot).scrollIntoView({ block: 'nearest' });
     }
   } else if (t.matches('[data-cancel]')) {
     closeForm(t.closest('form'));
     const add = $('[data-add-account]', t.closest('.slot'));
     if (add && !add.hidden) add.focus();
-    if (t.closest('[data-em-site], [data-s1]')) render(false);
+    if (t.closest('[data-em-site], [data-em-identity], [data-s1]')) render(false);
   }
   else if (t.matches('[data-delete]')) {
     const id = t.dataset.delete;

@@ -6,6 +6,7 @@ import { DOMParser, parseHTML } from 'linkedom';
 import { events, stored, scripts, popup, alarms, mockLoginStorage } from './helpers/background.mjs';
 import { openWorker, closeWorker } from '../lib/worker.js';
 import { onContentMessage } from '../lib/page-messages.js';
+import { classicLogin } from '../lib/em-login.js';
 import { getCredential, setCredential } from '../lib/vault.js';
 import { setLang } from '../lib/i18n.js';
 
@@ -200,10 +201,31 @@ test('EM 折叠登录只向本刊工作页的登录表单交付账号', async t 
     type: 'tracker:hello', platform: 'em', loginForm: true, emIdentity: true, foldedLogin: true, ...patch,
   }, { tab: { id: w.tabId, url: top }, frameId: 2, url });
   assert.equal((await hello(login('demo') + '?frame'))?.username, 'fake');
+  assert.ok(!(await hello(classicLogin('demo', true), {}, classicLogin('demo', true)))?.password);
   for (const url of [login('other'), login('demo/../demo'), login('demo').replace('www.', 'evil.'),
     login('demo').replace('https:', 'http:'), base + 'demo/profile.asp', base + 'demo/x/login.asp',
     'https://id.elsevier.com/', 'https://id.editorialmanager.com/']) assert.ok(!(await hello(url))?.password, url);
   assert.ok(!(await hello(login('demo'), {}, login('other')))?.password);
   for (const patch of [{ emIdentity: false }, { foldedLogin: false }, { challenge: true }, { loginForm: false }])
     assert.ok(!(await hello(login('demo'), patch))?.password);
+});
+
+test('旧 emsubmit 只交付给本刊顶层 Identity，拒绝跨刊回跳、本刊折叠表单和第三方', async t => {
+  chrome.windows = { getLastFocused: async () => ({ type: 'normal', id: 1 }) };
+  chrome.tabs.create = async () => ({ id: 79 });
+  chrome.tabs.remove = async () => {};
+  const url = classicLogin('demo', true);
+  const w = await openWorker({ site: 'demo', platform: 'web', credId: 'emsubmit', url });
+  t.after(() => closeWorker(w));
+  w.credential = { username: 'identity', password: 'offline' };
+  w.alive = () => true;
+  const hello = (url, frameId = 0, patch = {}) => onContentMessage({
+    type: 'tracker:hello', platform: 'em', loginForm: true, ...patch,
+  }, { tab: { id: w.tabId, url }, frameId, url });
+  assert.equal((await hello(url))?.password, 'offline');
+  assert.ok(!(await hello(url, 2))?.password);
+  assert.ok(!(await hello(url, 0, { challenge: true }))?.password);
+  assert.ok(!(await hello(classicLogin('demo', false), 0, { emIdentity: true, foldedLogin: true }))?.password);
+  for (const dest of [classicLogin('other', true), url.replace('Acronym=demo', 'Acronym=other'), 'https://id.elsevier.com/'])
+    assert.ok(!(await hello(dest))?.password);
 });

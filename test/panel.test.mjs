@@ -72,6 +72,47 @@ test('账号页在点击内申请权限，拒绝或抛错只复查一次必需�
   }
 });
 
+test('经典 EM 的旧统一账号在原出版社卡可更新和移除，按刊表单独立保留', () => {
+  state.creds.creds.emsubmit = { username: 'old@example.invalid', accountId: 'old', count: 0 };
+  for (const family of ['other-publishers', 'elsevier']) {
+    state.web = ['a', 'b'].map(code => ({
+      family, host: 'www.editorialmanager.com', journal: code, url: 'https://www.editorialmanager.com/' + code + '/',
+      site: 'editorialmanager.com/' + code, granted: true, emIdentity: true,
+    }));
+    renderAccounts();
+    const card = $('.fam[data-family="' + family + '"]');
+    const buttons = card.querySelectorAll('[data-delete="emsubmit"]');
+    assert.equal(buttons.length, 1);
+    const slot = buttons[0].closest('.slot');
+    assert.match(slot.textContent, /old@example.invalid/);
+    slot.querySelector('[data-edit]').click();
+    const form = slot.querySelector('form[data-id="emsubmit"]');
+    assert.equal(form.hidden, false);
+    assert.equal(form.elements.username.value, 'old@example.invalid');
+    assert.equal(form.elements.username.readOnly, true);
+    form.dataset.open = '';
+    for (const code of ['a', 'b']) assert.ok(card.querySelector('form[data-id="em:' + code + '"]'));
+  }
+});
+
+test('经典 EM 多个旧统一账号与本刊用户名并存，更新密码锁定所选登录名', () => {
+  state.web = [{ host: 'www.editorialmanager.com', site: 'editorialmanager.com/demo', journal: 'Demo',
+    url: 'https://www.editorialmanager.com/demo/', granted: true, emIdentity: true }];
+  state.creds.creds = {
+    emsubmit: { username: 'first', accountId: 'one', count: 1, others: [{ username: 'second', accountId: 'two', count: 0 }] },
+    'em:demo': { username: 'local', accountId: 'local', count: 0 },
+  };
+  renderAccounts();
+  const card = $('.fam[data-family="other-publishers"]');
+  assert.match(card.querySelector('.web').textContent, /local/);
+  assert.equal(card.querySelectorAll('[data-delete="emsubmit"]').length, 2);
+  card.querySelector('[data-edit="two"]').click();
+  const form = card.querySelector('form[data-id="emsubmit"]');
+  assert.equal(form.elements.username.value, 'second');
+  assert.equal(form.elements.username.readOnly, true);
+  form.dataset.open = '';
+});
+
 test('账号页同域 HTTP 站显示协议，HTTPS 仍只显示主机名', () => {
   const host = 'journals.example';
   state.web = ['http:', 'https:'].map(protocol => ({

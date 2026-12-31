@@ -176,9 +176,11 @@ for (const blocked of [false, true]) test('关闭轮换仍续登 ScholarOne，�
   assert.equal(result.items[0].owner.shortName, expected.username);
 });
 
-for (const identity of [false, true]) test('经典 EM 不提供轮换，仍续登并保留归属，在清掉失效会话前认出原账号 identity=' + identity, async (t) => {
-  const id = 'em:demo';
+for (const [id, identity] of [['em:demo', false], ['em:demo', true], ['emsubmit', true]])
+test('经典 EM 不提供轮换，仍续登并保留归属，在清掉失效会话前认出原账号 ' + id + ' identity=' + identity, async (t) => {
   const { ctx, mem } = fixture(t, id);
+  const getCreds = ctx.getCreds;
+  ctx.getCreds = key => key === id ? getCreds(key) : [];
   const site = 'editorialmanager.com/demo';
   const owner = await loginOwner(id, b.username);
   mem['emLogin:' + site] = owner;

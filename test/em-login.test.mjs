@@ -70,12 +70,13 @@ function fixture(journals, creds = {}) {
   return { run: (options) => web.run({ ...ctx, ...options }), events, logs, urls, state: () => state };
 }
 
-test('EM 有账号时两种刊均从本刊登录，只有无账号的统一刊才借 Identity 会话', async () => {
+test('EM 有按刊账号时两种刊均从本刊登录，统一刊没有任何账号时借 Identity 会话', async () => {
   const f = fixture({ a: { shared: true }, b: {} }, { 'em:a': {}, 'em:b': {} });
   assert.equal((await f.run()).items.length, 2);
   assert.deepEqual(f.urls, [login('a'), login('b')]);
   const borrowed = fixture({ c: { shared: true } });
   await borrowed.run();
+  assert.deepEqual(borrowed.events, ['read:c', 'login:c:-:1', 'read:c']);
   assert.equal(decodeURIComponent(borrowed.urls[0]), identity('c'));
 });
 
@@ -122,10 +123,12 @@ test('统一刊已有账号不依赖 Identity 权限，无账号未获授权时�
     const local = fixture({ a: { shared: true } }, { 'em:a': {} });
     await local.run();
     assert.deepEqual(local.urls, [login('a')]);
-    const denied = fixture({ a: { shared: true } });
-    await denied.run();
-    assert.deepEqual(denied.events, ['read:a']);
-    assert.equal(denied.state().pages['editorialmanager.com/a'].status, 'expired');
+    for (const creds of [{}, { emsubmit: {} }]) {
+      const denied = fixture({ a: { shared: true } }, creds);
+      await denied.run();
+      assert.deepEqual(denied.events, ['read:a']);
+      assert.equal(denied.state().pages['editorialmanager.com/a'].status, 'expired');
+    }
   } finally { chrome.permissions.contains = before; }
 });
 
@@ -155,10 +158,11 @@ test('折叠登录被拒只停本刊这份凭据，更新后可再续登', async
   assert.deepEqual(f.urls, [login('a'), login('b'), login('a')]);
 });
 
-test('同一出版社的两本 EM 期刊各取自己的用户名，保留中间空格，不回退到统一密码', async t => {
+test('EM 统一刊优先本刊用户名，保留中间空格，只有缺按刊账号才用旧 emsubmit 登录 Identity', async t => {
   t.mock.method(globalThis, 'setTimeout', fn => setImmediate(fn));
-  const f = fixture({ a: { shared: true }, b: { shared: true }, c: { shared: true } }, {
+  const f = fixture({ a: { shared: true }, b: { shared: true }, c: { shared: true }, d: {}, e: { shared: true } }, {
     'em:a': { username: 'DemoUser' }, 'em:b': { username: 'Demo User' }, emsubmit: { username: 'identity' },
+    'em:e': { rejected: true },
   });
   const sent = [];
   await f.run({ signIn: async opts => {
@@ -166,7 +170,7 @@ test('同一出版社的两本 EM 期刊各取自己的用户名，保留中间�
     return null;
   } });
   assert.deepEqual(sent, [
-    ['a', 'em:a', 'DemoUser', login('a')], ['b', 'em:b', 'Demo User', login('b')], ['c', null, undefined, identity('c')],
+    ['a', 'em:a', 'DemoUser', login('a')], ['b', 'em:b', 'Demo User', login('b')], ['c', 'emsubmit', 'identity', identity('c')],
   ]);
 });
 

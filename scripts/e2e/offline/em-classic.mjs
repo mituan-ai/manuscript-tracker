@@ -41,7 +41,7 @@ export async function classicEm({ ctx, sw, p, open, send, waitUntil, idle }) {
       'if (document.querySelector("details:not([open])") || username.value !== "sample@example.invalid" || passwordTextbox.value !== "private-pass") return;' +
       (mode === 'manual' ? '' : 'window.top.postMessage("author","*");') +
       (mode === 'wrong' ? 'document.body.insertAdjacentHTML("beforeend","<div class=error>Incorrect password sample@example.invalid</div>");'
-        : mode === 'success' ? 'top.location.href = "' + new URL('AuthorMainMenu.aspx', url).href + '";' : '') + '}</script>');
+        : mode === 'success' || mode === 'renew' ? 'top.location.href = "' + new URL('AuthorMainMenu.aspx', url).href + '";' : '') + '}</script>');
   };
   await ctx.addInitScript(() => addEventListener('message', (e) => { if (e.data === 'author') console.log('classic-author'); }));
   ctx.on('console', (m) => { if (m.text() === 'classic-author') attempts.push(mode); });
@@ -161,7 +161,8 @@ export async function classicEm({ ctx, sw, p, open, send, waitUntil, idle }) {
   const id = 'https://id.editorialmanager.com/**';
   let useForm = false;
   await ctx.route(id, (route) => route.fulfill({ contentType: 'text/html', body: useForm
-    ? '<form method="post" onsubmit="return false"><input id="username"><input type="password"><button type="submit">Sign in</button></form>'
+    ? '<form method="post"><input id="username"><input type="password"><button type="submit">Sign in</button></form>' +
+      '<script>document.forms[0].onsubmit = function(e) {e.preventDefault(); if(this.elements[0].value === "identity@example.invalid" && this.elements[1].value === "updated-pass") location.href="' + shared + '"}</script>'
     : '<script>location.replace("' + shared + '")</script>' }));
   await send('webAdd', { url: origin + 'shared/default2.aspx', rows: [] });
   await refresh('borrow');
@@ -170,6 +171,26 @@ export async function classicEm({ ctx, sw, p, open, send, waitUntil, idle }) {
   await refresh('form');
   assert.equal((await send('state')).web[0].status, 'expired');
   assert.ok(!ctx.pages().some((page) => page.url().startsWith('https://id.editorialmanager.com/')));
+  // 模拟升级前只保存过统一账号，未连接新版投稿。在原卡更新密码后，只有 Identity 表单接受它。
+  await p.evaluate(async () => (await import('../lib/vault.js')).setCredential('emsubmit', 'identity@example.invalid', 'old-pass'));
+  await open('settings');
+  await open('accounts/other-publishers');
+  const legacy = p.locator('[data-em-identity="editorialmanager.com/shared"]');
+  await legacy.locator('[data-edit]').click();
+  assert.equal(await legacy.locator('[name=username]').inputValue(), 'identity@example.invalid');
+  await legacy.locator('[name=password]').fill('updated-pass');
+  await legacy.locator('[type=submit]').click();
+  await waitUntil(async () => (await send('state')).web[0].status === 'ok', () => '旧统一账号没有通过 Identity 续登', 13000);
+  await idle();
+  const renewedIdentity = await send('state');
+  assert.equal(renewedIdentity.sessions.emsubmit, null);
+  assert.equal(renewedIdentity.items['web:editorialmanager.com/shared:E-5'].owners[0].shortName, 'identity');
+  await legacy.locator('[data-delete="emsubmit"]').click();
+  await p.click('#removeAccount [value=remove]');
+  await waitUntil(async () => !(await send('state')).creds.creds.emsubmit, () => '未移除旧统一账号');
+  await idle();
+  await sw.evaluate(() => { classic.active = false; });
+  console.log('✓ 经典 EM 在原卡更新旧统一账号后通过 Identity 续登，确认稿件归属并移除账号');
   mode = 'success';
   await send('saveCred', { id: 'em:shared', emSite: 'editorialmanager.com/shared', username: 'sample@example.invalid', password: 'private-pass' });
   await idle(13000);
@@ -185,6 +206,7 @@ export async function classicEm({ ctx, sw, p, open, send, waitUntil, idle }) {
   assert.equal(added.others[0].accountId, state.creds.creds['em:shared'].accountId);
   await refresh('renew');
   const renewed = await send('state');
+  assert.deepEqual(attempts.filter(mode => mode === 'renew'), ['renew']);
   assert.equal(renewed.web[0].status, 'ok');
   assert.deepEqual(renewed.items['web:editorialmanager.com/shared:E-5'].owners.map((o) => o.shortName), ['sample']);
   await send('deleteCred', { id: 'em:shared', accountId: added.accountId, savedAt: added.savedAt });

@@ -139,8 +139,10 @@ async function onUiMessage(msg) {
       if (msg.emSite || id.startsWith('em:')) {
         const site = msg.emSite || 'editorialmanager.com/' + id.slice(3);
         const page = (await getPlatformState('web')).pages?.[site];
-        if (!page || await identifyEm(page) !== id || !alive()) return { ok: false };
+        const journal = page && await identifyEm(page);
+        if (!journal || (id !== journal.id && !(id === 'emsubmit' && journal.identity)) || !alive()) return { ok: false };
         invalidate('web');
+        if (id === 'emsubmit') invalidate('emsubmit');
         await setCredential(id, msg.username.trim(), msg.password, 'manual');
         enqueue('web', { reason: '保存账号后验证', webSite: site });
         return { ok: true };
