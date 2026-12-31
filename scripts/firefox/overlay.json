@@ -1,0 +1,22 @@
+{
+  "remove": ["minimum_chrome_version"],
+  "removePermissions": ["background", "offscreen"],
+  "manifest": {
+    "background": { "scripts": ["background.js"], "type": "module" },
+    "browser_specific_settings": {
+      "gecko": {
+        "id": "manuscript-tracker@eonmaze.com",
+        "strict_min_version": "140.0",
+        "data_collection_permissions": {
+          "required": ["authenticationInfo", "websiteContent"],
+          "optional": ["technicalAndInteraction", "personallyIdentifyingInfo", "personalCommunications", "browsingActivity"]
+        }
+      }
+    }
+  },
+  "exclude": ["offscreen.html", "offscreen.js"],
+  "files": {
+    "lib/distribution.js": "scripts/firefox/distribution.js",
+    "ui/browsers/firefox.svg": "site/img/browsers/firefox.svg"
+  }
+}

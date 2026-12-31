@@ -1,7 +1,8 @@
 // 追踪面板入口。各页只在操作后请求刷新，统一在这里读状态和分发渲染。
 import { $, $$, send, showReadError, openIssue, ago, problems, lastCheckedAt, ICON, BRAND, footerHtml, toast,
   L, currentLangPref, localizeAttrs, setHtml, onlyLogs } from './common.js';
-import { state, loadState, IS_EDGE } from './panel.js';
+import { state, loadState } from './panel.js';
+import { browserHelp, isDev } from '../lib/distribution.js';
 import { initManuscripts, renderManuscripts, hideManuscripts, focusManuscript, showAll } from './manuscripts.js';
 import { initAccounts, renderAccounts, focusAccount } from './accounts.js';
 import { initSettings, renderSettings, renderLogs, updatePush } from './settings.js';
@@ -79,17 +80,19 @@ $('#home').href = BRAND.homepage;
 document.title = L('追踪面板 · mituan 投稿追踪', 'Dashboard · mituan Manuscript Tracker');
 localizeAttrs();
 $('#refreshAll').innerHTML = `${ICON.refresh}${L('立即查询', 'Check now')}`;
-// 安装成功提示里的按钮：扩展菜单里，Edge 用眼睛「在工具栏中显示」，Chrome 和其他 Chromium 浏览器用图钉「固定」
-const KI = {
-  puzzle: [ICON.puzzle, L('扩展', 'Extensions')],
-  toolbar: IS_EDGE ? [ICON.eye, L('在工具栏中显示', 'Show in toolbar')] : [ICON.pin, L('固定', 'Pin')],
-};
-$$('.ki').forEach((el) => {
-  [el.innerHTML, el.title] = KI[el.dataset.ki];
-  el.setAttribute('role', 'img');
-  el.setAttribute('aria-label', el.title);
-});
-$('#footer').innerHTML = footerHtml();
+const { toolbar, pinInstructions } = browserHelp();
+setHtml($('#pinHelp'), L(...pinInstructions));
+if (toolbar) {
+  const [icon, zh, en] = toolbar;
+  const buttons = { puzzle: [ICON.puzzle, L('扩展', 'Extensions')], toolbar: [ICON[icon], L(zh, en)] };
+  $$('.ki').forEach((el) => {
+    [el.innerHTML, el.title] = buttons[el.dataset.ki];
+    el.setAttribute('role', 'img');
+    el.setAttribute('aria-label', el.title);
+  });
+}
+const dev = await isDev();
+$('#footer').innerHTML = footerHtml(dev);
 $('#footer [data-panel="#feedback"]').addEventListener('click', (e) => {
   if (state) return;
   e.preventDefault();
@@ -98,7 +101,7 @@ $('#footer [data-panel="#feedback"]').addEventListener('click', (e) => {
 
 initManuscripts(render);
 initAccounts(render);
-initSettings(render);
+initSettings(render, dev);
 
 $('#tabs').addEventListener('click', (e) => {
   const b = e.target.closest('[data-tab]');

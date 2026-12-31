@@ -2,8 +2,6 @@
 import { send } from './common.js';
 import { DEFAULT_SETTINGS } from '../lib/store.js';
 
-export const IS_EDGE = /Edg\//.test(navigator.userAgent);
-
 export let state = null;
 
 export async function loadState() {

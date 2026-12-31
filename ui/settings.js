@@ -1,7 +1,8 @@
 // 通知、查询、外观、导出与备份、反馈和本机数据。
 import { $, L, loc, esc, send, toast, setHtml, readLocal, toMarkdown, BRAND, currentLangPref, setLangPref,
-  currentTheme, setTheme, THEME_TITLE, isDev } from './common.js';
-import { state, IS_EDGE } from './panel.js';
+  currentTheme, setTheme, THEME_TITLE } from './common.js';
+import { state } from './panel.js';
+import { browserHelp } from '../lib/distribution.js';
 import { openReport, showReceipts } from './feedback.js';
 import { dressSelect } from './select.js';
 import { deleteVaultDatabase } from '../lib/vault.js';
@@ -348,14 +349,14 @@ async function clearAll() {
   }
 }
 
-function initUpdateCheck() {
+function initUpdateCheck(dev) {
   const button = $('#checkUpdate'), result = $('#updateResult');
   const unsupported = L('当前浏览器不支持检查更新', 'Update checks aren’t supported.');
   $('#extensionVersion').textContent = L('扩展版本', 'Extension version') + ' v' + chrome.runtime.getManifest().version;
   button.textContent = L('检查更新', 'Check for updates');
   let ready;
   function downloaded(version) {
-    if (!version || isDev() || !chrome.runtime.reload) return;
+    if (!version || dev || !chrome.runtime.reload) return;
     ready = version;
     result.textContent = L(`v${version} 已下载`, `v${version} downloaded`);
     button.textContent = L('重新加载并更新', 'Reload to update');
@@ -379,7 +380,7 @@ function initUpdateCheck() {
       }
       return;
     }
-    if (isDev()) {
+    if (dev) {
       result.textContent = L('开发版请手动更新', 'Update this developer copy manually.');
       return;
     }
@@ -410,8 +411,8 @@ function initUpdateCheck() {
   };
 }
 
-export function initSettings(render) {
-  initUpdateCheck();
+export function initSettings(render, dev) {
+  initUpdateCheck(dev);
   $('#notify').addEventListener('change', (e) => saveSetting({ notify: e.target.checked }, $('#notifyResult')));
   initWeChat();
   for (const [kind, guide] of Object.entries(guides)) initPhone(kind, guide);
@@ -421,8 +422,11 @@ export function initSettings(render) {
   $('#freq').addEventListener('change', (e) => saveSetting({ interval: Number(e.target.value) }));
   $('#theme').addEventListener('change', (e) => setTheme(e.target.value));
   $('#lang').addEventListener('change', (e) => setLangPref(e.target.value));
-  $('#openBgSetting').addEventListener('click', () =>
-    chrome.tabs.create({ url: IS_EDGE ? 'edge://settings/system' : 'chrome://settings/system' }).catch(() => toast(L('无法打开，请在浏览器中进入「设置 → 系统」', 'Couldn’t open settings. Go to Settings → System in your browser.'))),
+  const { background, settingsUrl } = browserHelp();
+  $('#bgTip').textContent = L(...background);
+  $('#openBgSetting').hidden = !settingsUrl;
+  if (settingsUrl) $('#openBgSetting').addEventListener('click', () =>
+    chrome.tabs.create({ url: settingsUrl }).catch(() => toast(L('无法打开，请在浏览器中进入「设置 → 系统」', 'Couldn’t open settings. Go to Settings → System in your browser.'))),
   );
   $('#logsBox').addEventListener('toggle', () => $('#logsBox').open && renderLogs());
 

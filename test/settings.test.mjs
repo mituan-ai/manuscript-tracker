@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { parseHTML } from 'linkedom';
 import { setLang } from '../lib/i18n.js';
+import { isDev } from '../lib/distribution.js';
 import { events, send } from './helpers/background.mjs';
 import { byId } from '../lib/platforms.js';
 import { busy, enqueue } from '../lib/checks.js';
@@ -31,7 +32,7 @@ async function settings(t, lang, update_url, requestUpdateCheck, downloaded) {
   if (downloaded) await events.updateAvailable({ version: downloaded });
   // 设置模块加载时会保存控件引用，每个用例用自己的页面。
   const { initSettings } = await import(`../ui/settings.js?case=${encodeURIComponent(t.name)}`);
-  initSettings(() => {});
+  initSettings(() => {}, await isDev());
   const button = document.querySelector('#view-settings #checkUpdate');
   assert.ok(button, '设置里有检查更新按钮');
   assert.match(document.querySelector('#extensionVersion').textContent, /v1\.0/);

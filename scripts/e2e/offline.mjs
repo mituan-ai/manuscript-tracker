@@ -16,6 +16,7 @@ import { editorialSystem } from './offline/editorialsystem.mjs';
 import { sciCloud } from './offline/scicloud.mjs';
 import { accountUI, manualOwners, scholarDiscovery, scholarDots } from './offline/accounts.mjs';
 import { cookiesRoundTrip } from './offline/rotation.mjs';
+import { trackId, trackData, checkTracked } from './offline/samples.mjs';
 import { classicEm } from './offline/em-classic.mjs';
 import { elsevierCN } from './offline/elsevier-cn.mjs';
 import { harden } from './offline/harden.mjs';
@@ -128,11 +129,11 @@ try {
   await waitUntil(() => ctx.pages().some((x) => x.url().endsWith('/ui/options.html#welcome')), () => '首次安装没打开欢迎页');
   await open('settings');
   for (const tab of ctx.pages()) if (tab !== p) await tab.close();
-  await sw.evaluate(async () => {
+  await sw.evaluate(async data => {
     await chrome.alarms.clearAll();
     globalThis.fetch = async (url) => new Response(JSON.stringify(url.includes('tracker/')
-      ? { PubdNumber: 'DEMO-123', JournalName: 'Demo', Status: 3 } : { stage: 0 }), { headers: { 'Content-Type': 'application/json' } });
-  });
+      ? data : { stage: 0 }), { headers: { 'Content-Type': 'application/json' } });
+  }, trackData);
   const project = 'https://github.com/mituan-ai/manuscript-tracker';
   const projectLink = `a[href="${project}"]`;
   await editManuscript({ p, open, base, ctx });
@@ -754,12 +755,11 @@ try {
   await p.keyboard.press('Escape');
   await send('saveSettings', { patch: { captureLogins: false } });
   await p.waitForFunction(() => !document.querySelector('#capture').checked);
-  const text = '12345678-aaaa-bbbb-cccc-123456789012';
+  const text = trackId;
   assert.ok((await send('setElsevier', { text, append: true })).ok);
   await idle();
   const { items } = await send('state');
-  assert.ok(items['elsevier:DEMO-123'].trackRef);
-  assert.ok(!JSON.stringify(items).includes(text));
+  checkTracked(items);
   const password = 'test-only';
   const backup = await send('exportBackup', { password });
   assert.ok(backup.ok);

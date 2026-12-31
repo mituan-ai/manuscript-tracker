@@ -369,14 +369,11 @@ export const usedElsevierCN = s => !!(s.granted?.elsevierCN && s.platforms?.else
 export const onlyElsevierCN = s => usedElsevierCN(s) && !hasAutomaticSource(s);
 export const hasConnection = s => usedElsevierCN(s) || hasAutomaticSource(s);
 
-/** 「加载解压缩的扩展」装的开发版：商店安装时会往清单里加 update_url，开发版没有。开发版不会自动更新。 */
-export const isDev = () => !chrome.runtime.getManifest().update_url;
-
-const versionHtml = (dev = isDev()) =>
+const versionHtml = dev =>
   `<span class="ver" title="${dev ? L('从文件夹加载的开发版，不会自动更新', 'Developer copy loaded from a folder; it does not update automatically') : L('从扩展商店安装，会自动更新', 'Installed from the store; it updates automatically')}">v${chrome.runtime.getManifest().version}${dev ? L(' 开发版', ' dev') : ''}</span>`;
 
-export const footerHtml = () =>
-  `<span>© <a href="${BRAND.author}" target="_blank"><b>mituan</b></a></span><a href="${BRAND.homepage}" target="_blank">${L('官网', 'Website')}</a><a href="${BRAND.github}" target="_blank">GitHub</a><a href="#feedback" data-panel="#feedback">${L('问题反馈', 'Feedback')}</a>${versionHtml()}`;
+export const footerHtml = dev =>
+  `<span>© <a href="${BRAND.author}" target="_blank"><b>mituan</b></a></span><a href="${BRAND.homepage}" target="_blank">${L('官网', 'Website')}</a><a href="${BRAND.github}" target="_blank">GitHub</a><a href="#feedback" data-panel="#feedback">${L('问题反馈', 'Feedback')}</a>${versionHtml(dev)}`;
 
 /** 阶段徽章：只传阶段色，文字、底色和边框的深浅由 style.css 按亮暗主题混出来。 */
 function stageBadge(stage) {

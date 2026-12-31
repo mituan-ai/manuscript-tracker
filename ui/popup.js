@@ -1,3 +1,4 @@
+import { isDev } from '../lib/distribution.js';
 import { hotcrpSite } from '../lib/hotcrp.js';
 import { openReport } from './feedback.js';
 import { mountAsk } from './rate.js';
@@ -506,7 +507,7 @@ localizeAttrs();
 $('#home').href = BRAND.homepage;
 $('#refresh').innerHTML = ICON.refresh;
 $('#panel').innerHTML = `${ICON.panel}${L('追踪面板', 'Dashboard')}`;
-$('#footer').innerHTML = footerHtml();
+$('#footer').innerHTML = footerHtml(await isDev());
 $('#refresh').addEventListener('click', async () => {
   $('#refresh').classList.add('spin');
   $('#refresh').disabled = true;

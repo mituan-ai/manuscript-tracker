@@ -1,23 +1,18 @@
 import assert from 'node:assert/strict';
+import { classicSample, checkClassic } from './samples.mjs';
 
 // 一次性浏览器的网络已禁用。标签页、框架、消息来源、账号库和页面注入走正式路径。
 export async function classicEm({ ctx, sw, p, open, send, waitUntil, idle }) {
-  const origin = 'https://www.editorialmanager.com/';
-  const login = origin + 'local/login.asp';
-  const board = origin + 'local/AuthorMainMenu.aspx';
+  const { origin, login, board, menu, form, list, page } = classicSample();
   const row = '[data-site="editorialmanager.com/local"].web';
-  const menu = '<h1>Author Main Menu</h1><a href="list">Submissions Being Processed (1)</a>';
-  const form = '<form method="post" onsubmit="return false"><input id="hdnUseIdentityLogin" type="hidden" value="False">' +
-    '<input id="username"><input type="password" id="passwordTextbox"><button type="button" id="loginButton">Login</button>' +
-    '<input type="button" name="authorLogin" value="Author Login"></form>';
-  await sw.evaluate(({ origin, form, menu }) => {
+  await sw.evaluate(({ origin, form, menu, list }) => {
     const old = globalThis.fetch;
     globalThis.classic = { tabs: [], old, active: false };
     globalThis.fetch = async (url, opts) => {
       if (!url.startsWith(origin)) return old(url, opts);
       const text = url.endsWith('login.asp') ? form.replace('False', url.includes('/shared/') ? 'True' : 'False') :
         !classic.active ? form : url.endsWith('/AuthorMainMenu.aspx') ? menu :
-        url.endsWith('/list') ? '<table><tr><th>Manuscript ID</th><th>Status</th></tr><tr><td>E-5</td><td>Submitted</td></tr></table>' :
+        url.endsWith('/list') ? list :
         '<iframe id="content"></iframe>';
       return Object.defineProperty(new Response(text), 'url', { value: url });
     };
@@ -26,7 +21,7 @@ export async function classicEm({ ctx, sw, p, open, send, waitUntil, idle }) {
       classic.tabs.push(opts.active);
       return classic.create(opts);
     };
-  }, { origin, form, menu });
+  }, { origin, form, menu, list });
   let mode = 'manual';
   const attempts = [];
   const routePage = async (route) => {
@@ -61,7 +56,7 @@ export async function classicEm({ ctx, sw, p, open, send, waitUntil, idle }) {
   await send('setFamily', { site, family: 'springer-nature' });
   assert.equal(await stage(), 'unknown');
   await send('webRemove', { site });
-  await send('webAdd', { url: origin + 'local/Default.aspx', journal: 'Local', family: 'other-publishers', rows: [] });
+  await send('webAdd', page);
   const tab = await ctx.newPage();
   const manual = async (url) => {
     await tab.goto(url);
@@ -93,8 +88,7 @@ export async function classicEm({ ctx, sw, p, open, send, waitUntil, idle }) {
     await idle(13000);
   };
   await refresh('success');
-  assert.equal((await send('state')).items['web:editorialmanager.com/local:E-5']?.status, 'Submitted');
-  const key = 'web:editorialmanager.com/local:E-5';
+  const key = checkClassic((await send('state')).items);
   assert.equal((await send('state')).items[key].owners[0].shortName, 'sample');
   await refresh('captcha');
   await refresh('wrong');

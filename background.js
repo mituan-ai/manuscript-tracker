@@ -10,6 +10,7 @@ import { removeAccount, CRED_ID, setCredential, removeCredential, credentialSumm
 import { saveTracking, trackingLines, trackingUrl } from './lib/tracking.js';
 import { sealBackup, openBackup } from './lib/backup.js';
 import { openPanel } from './ui/common.js';
+import { isDev } from './lib/distribution.js';
 import { serial, saveSettings, getPlatformState, patchPlatformState, setPlatformStatus, applyResults, trackItem, markSeen, setManualEnd, setItemEdits, updateItems, clearLocal, clearReviews, log } from './lib/store.js';
 import { closeAllWorkers, closeHandedTab } from './lib/worker.js';
 import { stageOf, sameSubmission, duplicatePairs } from './lib/normalize.js';
@@ -39,9 +40,9 @@ chrome.storage.local.get('platforms').then(async ({ platforms = {} }) => {
 });
 
 /** 工具栏图标的提示里带上版本号；开发版另外标出来，和商店版同时装着时分得清。和扩展名称一样跟随浏览器语言。 */
-async function initialize() {
+async function initialize(temporary) {
   const m = chrome.runtime.getManifest();
-  await chrome.action.setTitle({ title: `${chrome.i18n.getMessage('actionTitle')} ${m.version}${m.update_url ? '' : chrome.i18n.getMessage('devSuffix')}` });
+  await chrome.action.setTitle({ title: `${chrome.i18n.getMessage('actionTitle')} ${m.version}${await isDev(temporary) ? chrome.i18n.getMessage('devSuffix') : ''}` });
   await ensureAlarms();
   await syncScriptsOnEvent();
 }
@@ -49,11 +50,11 @@ async function initialize() {
 // 下载可能早于面板打开。会话存储跨后台休眠保留，扩展重载后清空。
 chrome.runtime.onUpdateAvailable?.addListener(({ version }) => chrome.storage.session.set({ pendingUpdate: version }));
 
-chrome.runtime.onInstalled.addListener(async ({ reason }) => {
+chrome.runtime.onInstalled.addListener(async ({ reason, temporary }) => {
   // 第一次安装：马上打开追踪面板告诉用户装好了、下一步做什么（更新、重新加载时不打开）
   if (reason === 'install') openPanel('#welcome').catch(() => {});
   if (reason === 'update') await migrate();
-  await initialize();
+  await initialize(temporary);
   await updateBadge();
   await injectIntoOpenTabs();
   // 安装前已打开的稿件页当作刚打开，页面脚本负责上报的除外
@@ -114,7 +115,7 @@ async function onUiMessage(msg) {
       return { ...await uiState(), ...queueStatus() };
     case 'ui:reloadForUpdate': {
       const { pendingUpdate } = await chrome.storage.session.get('pendingUpdate');
-      if (!pendingUpdate || !chrome.runtime.getManifest().update_url || !chrome.runtime.reload) return { ok: false };
+      if (!pendingUpdate || await isDev() || !chrome.runtime.reload) return { ok: false };
       reloadAfterChecks();
       return { ok: true, waiting: busy().length > 0 };
     }

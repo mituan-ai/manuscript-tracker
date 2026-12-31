@@ -403,7 +403,7 @@
     <div class="onboard" id="onboard" hidden>
       <div class="installed" id="installed" hidden>
         <span class="ok">✓</span>
-        <div><b data-l="zh">安装成功</b><b data-l="en">Installed</b><span data-l="zh">把 mituan 固定到工具栏：点浏览器<span class="nb">右上角的<span class="ki" data-ki="puzzle"></span>，</span>再点 mituan 投稿追踪<span class="nb">旁的<span class="ki" data-ki="toolbar"></span>。</span></span><span data-l="en">Pin mituan to the toolbar: <span class="nb">click <span class="ki" data-ki="puzzle"></span></span> at the top right, <span class="nb">then <span class="ki" data-ki="toolbar"></span></span> next to mituan Manuscript Tracker.</span></div>
+        <div><b data-l="zh">安装成功</b><b data-l="en">Installed</b><span id="pinHelp"></span></div>
       </div>
       <img src="logo.svg" alt="">
       <h2 data-l="zh">连接投稿账号，开始自动追踪</h2><h2 data-l="en">Connect your submission accounts to start tracking</h2>
@@ -483,10 +483,7 @@
           <div class="push-title">
             <b data-l="zh">后台查询</b><b data-l="en">Background checks</b>
             <button class="link" aria-label="关于后台查询" data-en-aria-label="About background checks" aria-describedby="bgTip">ⓘ</button>
-            <div class="push-tip" id="bgTip" role="tooltip">
-              <span data-l="zh">关闭窗口后仍要查询，请开启「关闭后继续运行后台扩展和应用」。</span>
-              <span data-l="en">To keep checking after all windows close, turn on “Continue running background apps”.</span>
-            </div>
+            <div class="push-tip" id="bgTip" role="tooltip"></div>
           </div>
         </div>
         <div class="acts"><button class="sm" id="openBgSetting"><span data-l="zh">打开设置</span><span data-l="en">Open settings</span></button></div>
