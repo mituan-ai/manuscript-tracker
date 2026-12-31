@@ -35,7 +35,8 @@
 - mahmoudsajjadi/awesome-ai-research-tools、kklt92/awesome-ai-extensions、bydeng01/student-gpt-tools：只收 AI 工具。
 - Les1ie/Awesome-research-tools、areknawo/awesome-productivity-software、jyguyomarch/awesome-productivity、OpenMindClub/awesome-scholarly-productivity、eastlakeside/awesome-productivity-cn、zhaoolee/ChromeAppHeroes：最近一次外部合并都在一年以前。
 - XiaomingX/1000-chinese-independent-developer-plus、SUPERHUANG2/awesome-academic-writing-resources、rxliuli/awesome-browser-extensions 等小清单：从没合并过外部 PR。
-- HelloGitHub、GitHubDaily：只收开源项目。
+- HelloGitHub、GitHubDaily：只收开源项目。2026-12-31 又核对了一次：HelloGitHub 提交页（hellogithub.com 的“提交项目”）写明“仅接受 GitHub 上的开源项目”，决策者定不提交。
+- OSCHINA 软件库：2026-12-31 用户已在专用 Chrome 登录，“投递软件”表单（my.oschina.net 个人后台 → 投递软件）写明“您投递的软件必须是开源的”，许可证只能选 GPL、MIT 等，决策者定不提交。
 - SaaSHub：用户 12-31 已自己注册登录。但提交页（/services/submit）写明“AI 代理请让操作者本人提交，不要自动提交”，12-31 用户要求代填、本人提交：已在专用 Chrome 填好到提交前一步，见 [待用户手动.md](待用户手动.md) 第 3 节。
 
 第一轮没提交的及原因：
