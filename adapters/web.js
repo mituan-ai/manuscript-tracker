@@ -298,10 +298,17 @@ export default {
           const message = B('部分稿件文件夹未能读取', 'Some manuscript folders could not be read');
           if (!rows.length) throw new Error(message);
           warnings.push(prefixB(page.journal, message));
-        } else if ((!tables && !menu && !reviewed) || missed) {
+        } else if ((!tables && !menu) || missed) {
+          if (reviewed) {
+            // 不用审稿成功覆盖作者计数和时间，也不为纯审稿人切换角色。
+            status[page.site] = page.lastOkAt || page.count != null
+              ? { status: 'expired', message: B('请重新登录作者账号', 'Sign in again as an author') }
+              : { status: 'review-only' };
+            return;
+          }
           // 打开的是登录页或别的页面：多半是登录过期了
           status[page.site] = { ...status[page.site], status: 'expired' };
-          if (!retry && journal) {
+          if (!retry && journal && !(ctx.settings?.reviews && !page.lastOkAt && page.count == null)) {
             expired.push({ page, previous: await emLogin(page.site) });
             await setEmLogin(page.site, null);
             return;
@@ -350,7 +357,8 @@ export default {
         if (next[site]) next[site] = { ...next[site], message: null, lastRunAt: Date.now(), ...s, ...(family && !next[site].family && { family }) };
       return { ...st, pages: next };
     });
-    return { items, warnings, skipped: pages.length === 1 && isReviewerHub(pages[0].url) && !['ok', 'error'].includes(status[pages[0].site]?.status),
+    const reviewOnly = pages.length > 0 && pages.every(p => status[p.site]?.status === 'review-only');
+    return { items, warnings, skipped: reviewOnly || (pages.length === 1 && isReviewerHub(pages[0].url) && !['ok', 'error'].includes(status[pages[0].site]?.status)),
       checked: Object.values(status).some((s) => s.status === 'ok'), note: pages.length ? B(`${pages.length} 个网站`, `${pages.length} site${pages.length > 1 ? 's' : ''}`) : B('还没有添加网站', 'No sites added yet') };
   },
 };

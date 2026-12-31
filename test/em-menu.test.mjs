@@ -71,7 +71,9 @@ test('经典 EM 只读两个审稿列表，按表头取在审日期和异步邀�
   t.after(() => { delete chrome.scripting; delete chrome.storage; });
   const result = await run();
   assert.deepEqual(result.events, [menu, current]);
-  assert.deepEqual([result.items, result.warnings, result.page.status, result.page.count], [[], [], 'ok', 0]);
+  assert.deepEqual([result.items, result.warnings, result.page.status, result.page.count], [[], [], 'review-only', undefined]);
+  assert.equal(result.page.lastOkAt, undefined);
+  assert.equal(result.skipped, true);
   assert.deepEqual(opened, [{ windowId: 1, url: invitations, active: false }]);
   assert.deepEqual([reads, closed], [2, [47]]);
   const previous = stored.reviews[site];
@@ -104,13 +106,32 @@ test('经典 EM 作者菜单要求登录时仍可用同刊审稿会话，两个�
   chrome.scripting = { executeScript: async () => [{ result: [] }] };
   t.after(() => { delete chrome.scripting; delete chrome.storage; });
   const current = 'reviewer_current.asp';
-  const run = fixture(t, { settings: stored.settings, html: {
-    [menu]: '<input type=password>', [current]: 'There are no documents currently assigned to you for review.',
-  } });
+  const html = { [menu]: '<input type=password>', [current]: 'There are no documents currently assigned to you for review.' };
+  const run = fixture(t, { settings: stored.settings, html });
   const result = await run();
   assert.deepEqual(result.events, [menu, current]);
-  assert.equal(result.page.status, 'ok');
+  assert.equal(result.page.status, 'review-only');
+  assert.equal(result.page.count, undefined);
   assert.deepEqual(stored.reviews[siteOf(root)].tasks, []);
+  const empty = html[current];
+  html[current] = '<input type=password>';
+  assert.deepEqual((await run()).events, [menu, current], '纯审稿账号过期不尝试作者续登');
+  html[current] = empty;
+  html[menu] = folders(1, 0);
+  html['active.asp'] = list('Submitted');
+  const author = await run();
+  assert.equal(author.page.count, 1);
+  html[menu] = '<input type=password>';
+  chrome.scripting.executeScript = async () => [{ result: [{ id: 'INV-2' }] }];
+  const mixed = await run();
+  assert.equal(mixed.checked, false);
+  assert.equal(mixed.page.status, 'expired');
+  assert.match(mixed.page.message, /作者/);
+  assert.deepEqual([mixed.page.count, mixed.page.lastOkAt], [1, author.page.lastOkAt]);
+  assert.deepEqual(stored.reviews[siteOf(root)].tasks.map(r => r.id), ['INV-2']);
+  html[menu] = folders(0, 0);
+  const restored = await run();
+  assert.deepEqual([restored.page.status, restored.page.message, restored.page.count], ['ok', null, 0]);
 });
 
 test('EM 邀请页跳到同刊外壳后等待邀请框架，忽略外壳和其他期刊的表格', async t => {

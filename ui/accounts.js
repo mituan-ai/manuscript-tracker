@@ -528,11 +528,15 @@ function webHtml(w) {
     : (journalX || ojs) && w.status === 'expired' ? badText(L('需要登录', 'Sign in required'))
     : w.status === 'expired' && qinyun ? badText(qinyunHint())
     : w.status === 'expired' && ivyspringJournal(w.url) ? badText(ivyspringHint())
+    : code && w.status === 'expired' && w.message ? badText(loc(w.message))
+    : w.status === 'review-only' ? L('仅审稿', 'Reviews only')
     : w.status === 'expired' ? `<span class="bad">${L('登录过期，请在网站上重新登录', 'Sign-in expired. Sign in again on the website.')}</span>`
     : w.status === 'error' ? `<span class="bad">${esc(loc(w.message) || L('查询失败', 'Check failed'))}</span>`
     : w.lastOkAt ? L(`${ago(w.lastOkAt)}更新`, `updated ${ago(w.lastOkAt)}`) : '';
   const n = w.count ?? 0;
-  const count = w.status === 'expired' || (hotcrp && w.status !== 'ok') || ((journalX || qinyun) && w.count == null) ? '' : ' · ' + L(`${n} 篇`, `${n} manuscript${n === 1 ? '' : 's'}`);
+  const count = code && w.status === 'expired' && w.lastOkAt && w.count != null
+    ? ' · ' + L(`${ago(w.lastOkAt)}查到 ${n} 篇`, `${n} manuscript${n === 1 ? '' : 's'} ${ago(w.lastOkAt)}`)
+    : w.status === 'expired' || (hotcrp && w.status !== 'ok') || ((code || journalX || qinyun) && w.count == null) ? '' : ' · ' + L(`${n} 篇`, `${n} manuscript${n === 1 ? '' : 's'}`);
   const row = `<div class="web" data-site="${esc(w.site)}" data-pattern="${esc(originPattern(w.url))}">
     <div class="grow"><b>${esc(w.journal)}</b><div class="small muted">${esc(w.url.startsWith('http://') ? 'http://' + w.host : w.host)}${account ? ' · <b>' + esc(account.username) + '</b>' : ''}${count}${when ? ` · ${when}` : ''}</div></div>
     ${w.granted ? '' : `<button class="sm" type="button" data-grant>${L('允许后台更新', 'Allow background updates')}</button>`}

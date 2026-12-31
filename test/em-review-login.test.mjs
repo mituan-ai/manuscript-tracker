@@ -28,6 +28,7 @@ async function frame(path, body, top = root + 'Default.aspx') {
   for (const input of document.querySelectorAll('input')) {
     input.form = input.closest('form');
     if (input.form) input.form.action = location.href;
+    if (input.hasAttribute('formaction')) input.formAction = new URL(input.getAttribute('formaction'), location).href;
     input.getClientRects = () => [{}];
   }
   runInNewContext(source, { window: {}, document, location, URL, top: { location: new URL(top) },
@@ -60,6 +61,25 @@ test('经典 EM 登录页连接后点击 Reviewer Login，仅同刊审稿菜单�
   assert.equal((await getCredential('em:demo')).username, 'sample');
   assert.ok(alarms.has('soon:web'));
   assert.ok(!stored.items || !Object.keys(stored.items).length);
+});
+
+test('经典 EM 手动登录按实际审稿按钮核对表单和同刊目的地', async t => {
+  const pending = mockLoginStorage(t);
+  stored.settings = { reviews: true, captureLogins: true };
+  stored['state:web'].pages = { [site]: { site, url: root, journal: 'Demo', emIdentity: false } };
+  for (const html of [
+    form.replace('name="reviewerLogin"', 'name="reviewerLogin" formaction="/Other/login.asp"'),
+    form.replace('name="reviewerLogin"', 'name="reviewerLogin" formaction="https://example.invalid/"'),
+    form.replace('<input type="button" name="reviewerLogin"', '</form><form><input type="button" name="reviewerLogin"'),
+    form + '<input name="captcha">',
+  ]) {
+    await (await frame('login.asp', html))();
+    assert.equal(pending['capture:7'], undefined);
+  }
+  await (await frame('login.asp', form.replace('<input type="button" name="authorLogin">', '')))();
+  assert.equal(pending['capture:7']?.credential, 'em:demo');
+  await frame('ReviewerMainMenu.aspx', menu);
+  assert.equal((await getCredential('em:demo')).username, 'sample');
 });
 
 test('经典 EM 未开启审稿追踪时不因审稿人菜单确认登录', async t => {

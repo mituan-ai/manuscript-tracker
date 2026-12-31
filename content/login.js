@@ -513,13 +513,14 @@
     const value = fields.length === 1 && fields[0].value.toLowerCase();
     return value === 'true' ? true : value === 'false' ? false : null;
   }
-  function classicForm() {
+  function classicForm(clicked) {
     const f = FORMS.em;
     const form = $(f.pass)?.form;
     if (!classicLogin || !sameJournal() || location.href !== pageUrl.href || emMode() !== false || !form || $(f.user)?.form !== form) return false;
-    const button = form.querySelector(f.submit);
+    // 手动登录校验实际按钮，自动填表仍只用作者入口。
+    const button = clicked || form.querySelector(f.submit);
     const selected = form.querySelector('[name=loginJournalCode]')?.value;
-    if (!button || (selected && selected.toLowerCase() !== journal)) return false;
+    if (button?.form !== form || (selected && selected.toLowerCase() !== journal)) return false;
     const action = button.hasAttribute('formaction') ? button.formAction : form.action;
     return URL.canParse(action) && emCode(new URL(action)) === journal;
   }
@@ -784,8 +785,9 @@
   function captureOn(getValues, { clickSelector, formSelector, keySelector }) {
     const f = FORMS[platform];
     let sent = '';
-    const fire = () => {
-      if (!capture || (f?.valid && !f.valid())) return;
+    const fire = (button) => {
+      if (!capture || (classicLogin && (emChallenge() || (button && !button.matches(clickSelector))))) return;
+      if (f?.valid && !f.valid(classicLogin ? button : undefined)) return;
       const v = getValues();
       const twoStep = f?.twoStep;
       if (twoStep ? !v.username && !v.password : !v.username || !v.password) return;
@@ -805,11 +807,11 @@
     if (clickSelector)
       document.addEventListener('click', (e) => {
         const button = e.target.closest?.(clickSelector);
-        if (button && (!f?.submitButton || button === f.submitButton())) fire();
+        if (button && (!f?.submitButton || button === f.submitButton())) fire(button);
       }, true);
     if (formSelector)
       document.addEventListener('submit', (e) => {
-        if (e.target.matches?.(formSelector)) fire();
+        if (e.target.matches?.(formSelector)) fire(e.submitter);
       }, true);
     if (keySelector)
       document.addEventListener('keydown', (e) => {
