@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { openWorker, waitWorker, handedTab, closeHandedTab, closeWorker, isWorkerTab, signInTab } from '../lib/worker.js';
+import { openWorker, waitWorker, handedTab, closeHandedTab, closeWorker, isWorkerTab, signInTab, fetchViaTab, readDashboardTab } from '../lib/worker.js';
+import { fetchTabPage } from '../adapters/session.js';
 
 const home = 'https://simax.siam.org/cgi-bin/main.plex?form_type=home';
 const simax = { platform: 'aip', site: 'simax.siam.org', label: 'SIMAX', url: home };
@@ -130,6 +131,52 @@ test('eJP 同刊跨轮不借给新账号，另一刊独立，原标签页关闭�
   assert.equal(opened.length, 3);
   await closeHandedTab(next.tabId);
   assert.deepEqual(removed, [other.tabId, next.tabId]);
+});
+
+test('标签内请求发送失败后只在原工作标签已消失时清理并提示登录', async () => {
+  const { tabs } = setup();
+  const w = await openWorker(simax);
+  const failure = new Error('No receiving end');
+  chrome.tabs.sendMessage = async id => {
+    if (!tabs.has(id)) throw new Error('No tab with id: ' + id + '.');
+    throw failure;
+  };
+  try {
+    await assert.rejects(fetchViaTab(w.tabId, home), e => e === failure);
+    assert.ok(isWorkerTab(w.tabId));
+    tabs.delete(w.tabId);
+    await assert.rejects(fetchTabPage(w.tabId, home, assert.fail), { code: 'need-human', message: /SIMAX.*请.*登录.*Sign in/ });
+    assert.equal(isWorkerTab(w.tabId), false);
+  } finally {
+    await closeWorker(w);
+  }
+});
+
+test('标签内请求在工作记录已清理后才失败，仍不暴露标签编号', async () => {
+  setup();
+  chrome.tabs.sendMessage = chrome.tabs.get = async () => { throw new Error('No tab with id: 8.'); };
+  await assert.rejects(fetchTabPage(8, home, assert.fail), e => {
+    assert.equal(e.code, 'need-human', e.message);
+    assert.match(e.message, /请.*登录.*Sign in/);
+    assert.doesNotMatch(e.message, /undefined|No tab/);
+    return true;
+  });
+});
+
+test('标签内请求读看板失败后区分站内跳转、解析失败和关页', async () => {
+  const { tabs } = setup();
+  const w = await openWorker(acs);
+  const read = () => readDashboardTab(w.tabId, async () => { throw new Error('No receiver'); }, /login/, '读取失败');
+  try {
+    await assert.rejects(read(), { code: 'parse-error', message: '读取失败' });
+    tabs.get(w.tabId).status = 'loading';
+    assert.equal(await read(), null);
+    tabs.delete(w.tabId);
+    await assert.rejects(read(), { code: 'need-human', message: /ACS.*请.*登录/ });
+    assert.equal(isWorkerTab(w.tabId), false);
+  } finally {
+    await closeWorker(w);
+  }
 });
 
 test('续登超时后再次运行仍指向原标签页，存储中没有凭据或重定向参数', async () => {

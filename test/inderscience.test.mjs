@@ -7,7 +7,7 @@ import { mockWorkerTab } from './helpers/fake.mjs';
 import inderscience from '../adapters/inderscience.js';
 import { EXTRACTORS } from '../lib/extract.js';
 import { platformOrigins, connectionOrigins, queryOrigins, sessionSiteOf, SESSION_SITES } from '../lib/hosts.js';
-import { SIGN_IN_FAILED, signInTab, onWorkerAttempt, onWorkerPage } from '../lib/worker.js';
+import { SIGN_IN_FAILED, signInTab, isWorkerTab, onWorkerAttempt, onWorkerPage } from '../lib/worker.js';
 import { credentialOriginOk } from '../lib/http.js';
 import { stageOf } from '../lib/normalize.js';
 import { cleanVault } from '../lib/backup.js';
@@ -215,13 +215,41 @@ test('Inderscience 后台读取 www，续登标签页同源读列表和缺日期
   }
 });
 
+test('Inderscience 标签内请求发送时关页，不把消失的标签交给用户验证', async t => {
+  const ctx = context(login);
+  const read = ctx.request;
+  ctx.request = async target => typeof target === 'function' ? target() : read(target);
+  ctx.getCred = async () => ({ id: 'inderscience' });
+  ctx.signIn = opts => signInTab(ctx, opts);
+  t.mock.method(globalThis, 'setTimeout', fn => setImmediate(fn));
+  let closed = false;
+  mockWorkerTab(t, 8, {
+    get: async id => {
+      if (closed) throw new Error('No tab with id: ' + id + '.');
+      onWorkerPage(id, { kind: 'signed-in', url: list });
+      return { status: 'complete', url: list };
+    },
+    sendMessage: async id => {
+      closed = true;
+      throw new Error('No tab with id: ' + id + '.');
+    },
+  });
+  await assert.rejects(inderscience.run(ctx), e => {
+    assert.equal(e.code, 'need-human', e.message);
+    assert.match(e.message, /Inderscience.*请.*登录.*Sign in/);
+    assert.equal(e.tabId, undefined);
+    return true;
+  });
+  assert.equal(isWorkerTab(8), false);
+});
+
 test('Inderscience 续登标签页被拦截保留验证窗口，超时按网络失败处理', async t => {
   const ctx = context(login);
   const read = ctx.request;
   ctx.signIn = ({ check }) => check({ tabId: 7, page: { kind: 'signed-in', url: list } });
   ctx.request = async target => typeof target === 'function' ? target() : read(target);
   t.after(() => { delete chrome.tabs; });
-  chrome.tabs = { sendMessage: async () => { throw { code: 'blocked' }; } };
+  chrome.tabs = { get: async id => ({ id, url: list }), sendMessage: async () => { throw { code: 'blocked' }; } };
   await assert.rejects(inderscience.run(ctx), { code: 'need-human', keep: true });
   chrome.tabs.sendMessage = () => new Promise(() => {});
   t.mock.method(globalThis, 'setTimeout', (fn, ms) => { assert.equal(ms, 25000); return setImmediate(fn); });
