@@ -2,6 +2,8 @@
   "remove": ["minimum_chrome_version"],
   "removePermissions": ["background", "offscreen"],
   "manifest": {
+    "optional_host_permissions": ["https://*/*"],
+    "content_security_policy": { "extension_pages": "script-src 'self'; object-src 'self'; connect-src 'self' https:" },
     "background": { "scripts": ["background.js"], "type": "module" },
     "browser_specific_settings": {
       "gecko": {

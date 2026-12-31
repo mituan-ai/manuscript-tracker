@@ -2,7 +2,7 @@
 import { cmsId, cmsItem } from './adapters/cmsworkshops.js';
 import { journalXLabel } from './lib/journalx.js';
 import { ejpCredFamily } from './lib/ejp.js';
-import { parseS1Site, PERMISSION, SITE_PERMISSION, SESSION_SITES, platformOrigins, connectionOrigins, ORCID_PERMISSION } from './lib/hosts.js';
+import { backgroundAllowed, parseS1Site, PERMISSION, SITE_PERMISSION, SESSION_SITES, platformOrigins, connectionOrigins, ORCID_PERMISSION } from './lib/hosts.js';
 import { extract } from './lib/dom.js';
 import { request, formWith } from './lib/http.js';
 import { supportsOwners } from './lib/accounts.js';
@@ -312,6 +312,10 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   const fromExtensionPage = sender.id === chrome.runtime.id && sender.url?.startsWith(chrome.runtime.getURL('ui/'));
   const handler = msg.type.startsWith('ui:') ? (fromExtensionPage ? onUiMessage : null) : msg.type.startsWith('tracker:') && sender.tab ? onContentMessage : null;
   if (!handler) return false;
+  if (!fromExtensionPage && sender.url && !backgroundAllowed(sender.url)) {
+    sendResponse(null);
+    return false;
+  }
   if (clearing) {
     sendResponse({ ok: false, code: 'clearing' });
     return false;

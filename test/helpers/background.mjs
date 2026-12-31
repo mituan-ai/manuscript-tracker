@@ -13,7 +13,7 @@ const mockChrome = () => ({
   runtime: {
     onInstalled: event('installed'), onStartup: event('startup'), onMessage: event('message'), onUpdateAvailable: event('updateAvailable'),
     sendMessage: async () => {}, getContexts: async () => [{}],
-    getManifest: () => ({ content_scripts: [] }), id: 'test', getURL: (path) => 'chrome-extension://test/' + path,
+    getManifest: () => ({ content_scripts: [], optional_host_permissions: ['https://*/*', 'http://*/*'] }), id: 'test', getURL: (path) => 'chrome-extension://test/' + path,
   },
   i18n: { getMessage: () => '' },
   action: { setTitle() {}, setBadgeBackgroundColor() {}, setBadgeText() {} },

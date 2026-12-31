@@ -39,6 +39,9 @@ async function until(check, message, timeout = 15000, interval = 200) {
 const { origin, login, board, menu, form, list, page } = classicSample();
 const track = 'https://tnlkuelk67.execute-api.us-east-1.amazonaws.com/tracker/' + trackId;
 const routes = new Map([[track, JSON.stringify(trackData)], [login, form], [board, menu], [origin + 'local/list', list]]);
+const reports = [], httpRequests = [];
+const feedback = 'https://report.eonmaze.com/';
+routes.set(feedback, JSON.stringify({ id: 'offline-id' }));
 const hosts = [...new Set([...routes.keys()].map(url => new URL(url).hostname))];
 const requests = [], missed = [];
 function offlineProxy() {
@@ -47,6 +50,14 @@ function offlineProxy() {
     '-addext', 'subjectAltName=' + hosts.map(h => 'DNS:' + h).join(','), '-keyout', key, '-out', cert], { stdio: 'ignore' });
   const tls = secureServer({ key: readFileSync(key), cert: readFileSync(cert) }, (req, res) => {
     const url = 'https://' + req.headers.host + req.url;
+    if (url === feedback && req.method === 'POST') {
+      let body = '';
+      req.setEncoding('utf8').on('data', chunk => body += chunk).on('end', () => {
+        reports.push(JSON.parse(body));
+        res.writeHead(200, { 'Access-Control-Allow-Origin': '*', 'Content-Type': 'application/json' }).end(routes.get(url));
+      });
+      return;
+    }
     if (req.method !== 'GET' || !routes.has(url)) {
       missed.push(url);
       return res.writeHead(404).end();
@@ -54,7 +65,10 @@ function offlineProxy() {
     requests.push(url);
     res.writeHead(200, { 'Content-Type': url === track ? 'application/json' : 'text/html; charset=utf-8' }).end(routes.get(url));
   });
-  const server = createServer((_, res) => res.writeHead(403).end());
+  const server = createServer((req, res) => {
+    if (req.headers.host === 'journals.example') httpRequests.push(req.url);
+    res.writeHead(403).end();
+  });
   server.on('connect', (req, socket, head) => {
     socket.on('error', () => socket.destroy());
     if (!hosts.some(h => req.url === h + ':443')) return socket.end('HTTP/1.1 403 Forbidden\r\n\r\n');
@@ -119,6 +133,61 @@ async function start() {
   }, '未打开安装欢迎页');
 }
 
+async function feedbackConsent() {
+  const types = ['technicalAndInteraction', 'personalCommunications'];
+  const consent = () => js('return browser.permissions.getAll().then(p=>p.data_collection)');
+  assert.ok(Array.isArray(await consent()));
+  await js('return browser.permissions.remove({data_collection:arguments[0]})', types);
+  assert.ok(!(await consent()).some(type => types.includes(type)));
+  assert.ok((await send('openPanel', { hash: '#settings' })).ok);
+  await js("document.querySelector('#sendReport').click()");
+  await until(() => js("return !!document.querySelector('dialog [data-send]')"), '未打开反馈表单');
+  await js("document.querySelector('dialog textarea').value='offline'; document.querySelector('dialog [type=checkbox]').checked=false");
+  for (const allow of [false, true]) {
+    const button = await wd('element', { using: 'css selector', value: 'dialog [data-send]' });
+    await wd('element/' + button['element-6066-11e4-a52e-4f735466cecf'] + '/click', {});
+    await wd('moz/context', { context: 'chrome' });
+    try {
+      await until(() => js(`const prompt = document.querySelector('#addon-webext-permissions-notification');
+        if (!prompt?.getClientRects().length || prompt.button.disabled) return false;
+        (arguments[0] ? prompt.button : prompt.secondaryButton).click();
+        return true;`, allow), '未出现数据同意弹窗', 8000);
+    } finally {
+      await wd('moz/context', { context: 'content' });
+    }
+    if (!allow) {
+      await until(() => js("return document.querySelector('dialog [role=alert]')?.textContent"), '拒绝后未提示');
+      assert.equal(await js("return document.querySelector('dialog textarea').value"), 'offline');
+      assert.ok(!(await consent()).some(type => types.includes(type)));
+      assert.equal(reports.length, 0);
+    }
+  }
+  await until(() => js("return document.querySelector('dialog code')?.textContent === 'offline-id'"), '反馈未送达本地模拟服务');
+  assert.deepEqual((await consent()).filter(t => types.includes(t)).sort(), types.sort());
+  assert.equal(reports.length, 1);
+  assert.equal(reports[0].note, 'offline');
+  assert.ok(!reports[0].logs);
+  await js("document.querySelector('dialog').close()");
+  console.log('✓ 原生数据同意弹窗拒绝后保留草稿、请求 0 次，重试授权后本地收到 1 条反馈');
+}
+
+async function httpPage(idle) {
+  const site = 'http://journals.example/journalx_demo';
+  const url = site + '/author/Author!disposing.action';
+  const rows = [{ id: 'H-1', title: 'Demo', status: '初审' }];
+  assert.ok((await send('webAdd', { url, journal: 'Offline Journal', rows })).ok);
+  assert.ok((await send('refresh', { id: 'web' })).ok);
+  const state = await idle();
+  assert.equal(state.items['web:' + site + ':H-1'].status, '初审');
+  assert.ok(!manifest.optional_host_permissions.includes('http://*/*'));
+  assert.ok(!state.web.find(w => w.site === site).granted);
+  assert.ok((await send('openPanel', { hash: '#accounts' })).ok);
+  await until(() => js(`const row = document.querySelector('.web[data-site="' + arguments[0] + '"]');
+    return row?.textContent.includes('HTTP') && !row.querySelector('[data-grant],[data-edit]');`, site), 'HTTP 网站仍可授权或填账号');
+  assert.deepEqual(httpRequests, []);
+  console.log('✓ HTTP 已打开页面保存 H-1 初审，手动刷新后对该站请求 0 次，无后台授权和代填入口');
+}
+
 async function smoke() {
   const panel = await start();
   const info = await js(`return (async()=>({
@@ -146,6 +215,8 @@ async function smoke() {
     const state = await send('state');
     return !state.running.length && state;
   }, '查询未结束');
+  await feedbackConsent();
+  await httpPage(idle);
   assert.ok((await send('setElsevier', { text: trackId, append: true })).ok);
   const first = await idle();
   assert.equal(first.platforms.elsevier.status, 'ok', JSON.stringify(first.platforms.elsevier));
@@ -177,6 +248,7 @@ async function smoke() {
   assert.equal(after.platforms.elsevier.checks.length, count + 1);
   assert.equal(requests.filter(u => u === track).length, before + 1);
   assert.deepEqual(missed, []);
+  assert.deepEqual(httpRequests, []);
   checkTracked(after.items);
   console.log(`✓ 事件页 stopped → running，soon:elsevier 检查历史 ${count} → ${count + 1}，本地请求 ${requests.length} 次`);
 }

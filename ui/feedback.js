@@ -1,6 +1,6 @@
 import { withTimeout } from '../lib/timeout.js';
 import { L, esc, BRAND, openIssue, readLocal, FAMILIES, PLATFORM_NAME, prepareItems, isActive, cleanStatus, STAGES } from './common.js';
-import { buildReport, sendReport, isIssueNumber, REPORT_URL, pagePlatform, submissionUrl, reportRedactor, scrub } from '../lib/report.js';
+import { buildReport, reportDataTypes, sendReport, isIssueNumber, REPORT_URL, pagePlatform, submissionUrl, reportRedactor, scrub } from '../lib/report.js';
 import { ejpFamily, ejpItemSite } from '../lib/ejp.js';
 
 const categories = {
@@ -220,6 +220,17 @@ function platformOptions(adapters, selected) {
     + group(L('更多平台', 'More platforms'), more);
 }
 
+// undefined 表示没有内置同意机制。读取失败单独处理，不能视为已授权。
+async function dataGrants() {
+  try {
+    const permissions = await withTimeout(chrome.permissions.getAll(), 5000);
+    if (!Object.hasOwn(permissions, 'data_collection')) return undefined;
+    return Array.isArray(permissions.data_collection) ? permissions.data_collection : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function openReport({ state, pages = [], category = 'auto', platform = '', context = {} }) {
   if (!state) return openIssue();
   if (document.querySelector('dialog.report')) return;
@@ -228,7 +239,7 @@ export async function openReport({ state, pages = [], category = 'auto', platfor
   let diagnosticKey = category === 'support' ? undefined : context.focus;
   const loadDiagnostics = () => withTimeout(buildReport(state, pages, { ...context, focus: diagnosticKey }), 5000).catch(() => null);
   let diagnostics = loadDiagnostics();
-  const report = await diagnostics;
+  let [report, granted] = await Promise.all([diagnostics, dataGrants()]);
   if (document.querySelector('dialog.report')) return;
   const connected = Object.keys(report?.platforms || {});
   platform = pagePlatform(pages[0]?.url || url) || platform || state.items?.[context.focus]?.platform;
@@ -299,7 +310,9 @@ export async function openReport({ state, pages = [], category = 'auto', platfor
     if (diagnosticKey === key) return;
     diagnosticKey = key;
     preview.hidden = true;
-    diagnostics = loadDiagnostics();
+    report = null;
+    const current = diagnostics = loadDiagnostics();
+    current.then(snapshot => { if (current === diagnostics) report = snapshot; });
   };
   kind.onchange = () => {
     focus.hidden = kind.value === 'support';
@@ -353,11 +366,32 @@ export async function openReport({ state, pages = [], category = 'auto', platfor
     q('[data-close]').disabled = true;
     d.oncancel = (e) => e.preventDefault();
     try {
+      const denied = () => {
+        error.textContent = L('未获数据发送许可，反馈未发送。请确认授权后重试。', 'Feedback not sent. Allow data sharing and try again.');
+        btn.disabled = q('[data-close]').disabled = false;
+      };
+      if (granted !== undefined) {
+        if (granted === null) {
+          granted = await dataGrants();
+          return denied();
+        }
+        // 先用已就绪的诊断快照和表单字段同步申请，避免丢掉点击的用户手势。
+        if (include && !report) throw Error('Diagnostics unavailable');
+        const hasImage = !q('canvas').parentElement.hidden;
+        const required = reportDataTypes({ ...(include && report), ...fields, image: hasImage });
+        const missing = required.filter(type => !granted.includes(type));
+        if (missing.length && !await chrome.permissions.request({ data_collection: missing }).catch(() => false)) return denied();
+      }
       const snapshot = await (include ? diagnostics : buildReport(state, [], { from: context.from, focus: selected()?.key, include }));
       if (!snapshot) throw Error('Diagnostics unavailable');
       const payload = { ...snapshot, ...fields };
       payload.image = image(1024 * 1024 - new Blob([JSON.stringify(payload)]).size - 32);
       if (new Blob([JSON.stringify(payload)]).size > 1024 * 1024) throw { status: 413 };
+      if (granted !== undefined) {
+        // 送出前按真实载荷复查，覆盖打开弹框后撤权和异步更新的诊断。
+        granted = await dataGrants() ?? null;
+        if (!granted || reportDataTypes(payload).some(type => !granted.includes(type))) return denied();
+      }
       const receipt = await sendReport(payload);
       const { id, key, issue } = receipt;
       let saved = false;

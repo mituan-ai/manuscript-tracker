@@ -14,7 +14,7 @@ import { originPattern } from '../lib/scan.js';
 import { classicJournalX, journalX3Desktop, journalXAccount, journalXRoot } from '../lib/journalx.js';
 import { qinyunHint, qinyunPage } from '../lib/qinyun.js';
 import { ojsPage } from '../lib/ojs.js';
-import { ELSEVIER_CN_QUERY, parseS1Site, s1Pattern, SESSION_SITES, LOGIN_PERMISSION, platformOrigins, connectionOrigins, pxpNeedsGrant, pxpPattern, ORCID_PERMISSION, ivyspringJournal, ivyspringHint } from '../lib/hosts.js';
+import { pageOnlyHint, ELSEVIER_CN_QUERY, parseS1Site, s1Pattern, SESSION_SITES, LOGIN_PERMISSION, platformOrigins, connectionOrigins, pxpNeedsGrant, pxpPattern, ORCID_PERMISSION, ivyspringJournal, ivyspringHint } from '../lib/hosts.js';
 
 const idCount = (fam) => (fam === 'elsevier' ? state.creds.elsevierCount : state.creds.trackCounts?.[fam]) || 0;
 const adapterUrl = (id) => state.adapters.find((a) => a.id === id)?.openUrl || '#';
@@ -525,6 +525,7 @@ function webHtml(w) {
   const sharedList = multiple && id === 'emsubmit' && familyOfPage(w).blocks.includes('session:emsubmit');
   const authorStale = code && (w.status === 'expired' || w.status === 'author-role');
   const when =
+    w.pageOnly ? pageOnlyHint() :
     account?.rejected ? badText(L('密码被拒绝，请更新', 'Password rejected. Update your password.')) :
     !w.granted ? ''
     : hotcrp && w.status === 'expired' ? badText(L('需要登录。联合登录请在网页登录后再点扩展图标。', 'Sign in required. For federated sign-in, sign in on the web and click the extension icon again.'))
@@ -543,13 +544,14 @@ function webHtml(w) {
     : w.status === 'expired' || (hotcrp && w.status !== 'ok') || ((code || journalX || journalX3 || qinyun) && w.count == null) ? '' : ' · ' + L(`${n} 篇`, `${n} manuscript${n === 1 ? '' : 's'}`);
   const row = `<div class="web" data-site="${esc(w.site)}" data-pattern="${esc(originPattern(w.url))}">
     <div class="grow"><b>${esc(w.journal)}</b><div class="small muted">${esc(w.url.startsWith('http://') ? 'http://' + w.host : w.host)}${account ? ' · <b>' + esc(account.username) + '</b>' : ''}${count}${when ? ` · ${when}` : ''}</div></div>
-    ${w.granted ? '' : `<button class="sm" type="button" data-grant>${L('允许后台更新', 'Allow background updates')}</button>`}
-    ${(code || journalX || hotcrp) && !multiple ? `<button class="sm ghost" type="button" data-edit>${account ? L('更新密码', 'Update password') : L('填写账号', 'Add account')}</button>` : ''}
+    ${w.pageOnly || w.granted ? '' : `<button class="sm" type="button" data-grant>${L('允许后台更新', 'Allow background updates')}</button>`}
+    ${!w.pageOnly && (code || journalX || hotcrp) && !multiple ? `<button class="sm ghost" type="button" data-edit>${account ? L('更新密码', 'Update password') : L('填写账号', 'Add account')}</button>` : ''}
     ${account ? `<button class="sm ghost danger" type="button" data-delete="${id}">${code ? L('移除账号', 'Remove account') : L('删除账号', 'Delete account')}</button>` : ''}
     ${familySelect('web', w.site, familyOfPage(w))}
     <a class="button sm" href="${esc(qinyun && w.status === 'expired' ? qinyun.login : w.url)}" target="_blank" rel="noopener">${L('打开', 'Open')}</a>
     <button class="sm ghost danger" type="button" data-remove-web>${L('移除', 'Remove')}</button>
   </div>`;
+  if (w.pageOnly) return row;
   if (journalX || hotcrp) return `<div class="slot">${row}${credFormHtml(id, hotcrp ? L('会议本地账号邮箱', 'Local conference account email') : L('用户名', 'Username'), L('保存', 'Save'))}</div>`;
   return !code || sharedList ? row : `<div class="slot" data-em-site="${esc(w.site)}">${row}
     ${multiple ? `<div class="who">${accountList([id])}</div>` : ''}

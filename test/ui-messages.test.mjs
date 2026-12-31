@@ -29,7 +29,7 @@ test('申请支持关闭诊断后，自动带入的网址仍隐去暂停稿的�
   const { document } = parseHTML('<html><body></body></html>');
   globalThis.document = document;
   t.after(() => { delete globalThis.document; });
-  globalThis.chrome = { runtime: { getManifest: () => ({ version: '1' }) }, storage: { local: { get: async () => ({}) } } };
+  globalThis.chrome = { runtime: { getManifest: () => ({ version: '1' }) }, permissions: { getAll: async () => ({ origins: [], permissions: [] }) }, storage: { local: { get: async () => ({}) } } };
   // linkedom 缺少模态框、默认选中的选项和表单校验。
   const create = document.createElement.bind(document);
   document.createElement = tag => {

@@ -14,7 +14,7 @@ import { pagesSummary, pagePlatform } from '../lib/report.js';
 import { classicCode, emOrigins } from '../lib/em-login.js';
 import { isReviewerHub, reviewPage } from '../lib/reviews.js';
 import { isCbpt, scanPage, siteOf, originPattern, NATIVE_HOSTS } from '../lib/scan.js';
-import { ELSEVIER_CN_QUERY, ELSEVIER_CN_STATUS, MSTRACK, S1_HOST, s1SiteOf, s1Pattern, SESSION_SITES, publisherOfPage, platformOrigins, connectionOrigins, sessionSiteOf, pxpSite, pxpNeedsGrant, pxpPattern, isSiam, ORCID_PERMISSION, ivyspringJournal, ivyspringHint } from '../lib/hosts.js';
+import { backgroundAllowed, pageOnlyHint, ELSEVIER_CN_QUERY, ELSEVIER_CN_STATUS, MSTRACK, S1_HOST, s1SiteOf, s1Pattern, SESSION_SITES, publisherOfPage, platformOrigins, connectionOrigins, sessionSiteOf, pxpSite, pxpNeedsGrant, pxpPattern, isSiam, ORCID_PERMISSION, ivyspringJournal, ivyspringHint } from '../lib/hosts.js';
 import { journalXSite } from '../lib/journalx.js';
 import { ojsSite } from '../lib/ojs.js';
 
@@ -183,6 +183,15 @@ async function detectHere(s) {
   const matched = pagePlatform(tab.url);
   const platform = matched === 'web' ? '' : matched;
   bindReport(s, tab, platform);
+  if (!backgroundAllowed(tab.url)) {
+    // 只用这次点击取得的可见页面。不要在页面里 fetch 其余文件夹，也不进入登录流程。
+    if (NATIVE_HOSTS.test(host)) return slim(pageOnlyHint(), '', 'i');
+    const frames = await readFrames(tab).catch(() => []);
+    const scans = frames.map(f => scanPage(new DOMParser().parseFromString(f.html, 'text/html'), f.url, { visibleOnly: true }));
+    const rows = uniqueRows(scans.filter(x => !x.notAuthor).flatMap(x => x.rows));
+    if (!rows.length || scans[0]?.notAuthor) return slim(pageOnlyHint(), '', 'i');
+    return offerWeb(s, tab, scans.find(x => x.journal)?.journal || host, rows, scans.some(x => x.truncated));
+  }
   if (s.settings.reviews && isReviewerHub(tab.url)) return reviewHere(s, new URL(tab.url).origin + '/', 'elsevier');
   if ([ELSEVIER_CN_QUERY, ELSEVIER_CN_STATUS].includes(tab.url.split(/[?#]/)[0])) {
     const name = PLATFORM_NAME.elsevierCN;
@@ -386,12 +395,13 @@ function cmsHere(s, { cms, rows, url }) {
 async function offerWeb(s, tab, journalName, rows, truncated, folders = [], frames = [], { ojs, journalX, hotcrp, qinyun } = {}) {
   const dashboard = hotcrp || journalX || qinyun;
   const url = dashboard || tab.url;
+  const pageOnly = !backgroundAllowed(url);
   const tracked = s.web.find((w) => w.site === (hotcrpSite(hotcrp) || ojs || siteOf(url)));
   const limit = truncated || rows.length > 300 ? L('列表较长，可能未查全。', 'Long list. Some entries may be missing.') : '';
   rows = rows.slice(0, 300);
   const data = { url, rows, folders, ojs, journalX, hotcrp };
   const classic = journalXSite(journalX);
-  const hint = hotcrp ? L('本地账号可在面板填写。联合登录请在网页登录后再点图标。', 'Add a local account in the dashboard. For federated sign-in, sign in on the web and click the icon again.')
+  const hint = pageOnly ? pageOnlyHint() : hotcrp ? L('本地账号可在面板填写。联合登录请在网页登录后再点图标。', 'Add a local account in the dashboard. For federated sign-in, sign in on the web and click the icon again.')
     : qinyun ? L('每次登录都要验证码，请在网页上登录并允许后台更新。', 'Each sign-in requires a CAPTCHA. Sign in on the website and allow background updates.')
     : classic ? L('请允许后台更新以读取各文件夹。', 'Allow background updates to read the folders.') : journalX && ivyspringHint();
   const title = hotcrp ? L('追踪 HotCRP 会议稿件', 'Track HotCRP submissions')
@@ -401,6 +411,7 @@ async function offerWeb(s, tab, journalName, rows, truncated, folders = [], fram
     // 已在追踪：顺手用当前页面更新
     const saved = await send('ui:webAdd', data);
     if (!saved?.ok) return saveFailed();
+    if (pageOnly) return slim(L(`已根据本页更新 ${rows.length} 篇稿件`, `Updated ${rows.length} from this page`), pageOnlyHint());
     grantPatterns = classicCode(tracked.url) ? emOrigins(tracked.emIdentity) : [originPattern(tracked.url)];
     const grant = tracked.granted ? '' : ` · <a href="#" id="hereGrant">${L('允许后台更新', 'Allow background updates')}</a>`;
     return slim(L(`正在追踪「${esc(tracked.journal)}」`, `Tracking ${esc(tracked.journal)}`), ((classic || hotcrp || qinyun) && tracked.granted ? L('已开始查询。', 'Checking now.') : hint || L(`已根据本页更新 ${rows.length} 篇稿件`, `Updated ${rows.length} manuscript${rows.length === 1 ? '' : 's'} from this page`)) + grant + limit);
@@ -423,6 +434,7 @@ async function offerWeb(s, tab, journalName, rows, truncated, folders = [], fram
     // 后台更新要能访问这个网站：权限请求必须在点击的同一时刻发起
     const name = esc(journal || journalName);
     const started = L(`已开始追踪「${name}」`, `Now tracking ${name}`);
+    if (pageOnly) return saved.then(r => r?.ok ? slim(started, pageOnlyHint()) : saveFailed()).catch(saveFailed);
     const granted = chrome.permissions.request({ origins: classicCode(tab.url) ? emOrigins() : [originPattern(tab.url)] }).catch(() => false);
     Promise.all([saved, granted]).then(([r, ok]) => {
       if (!r?.ok) return saveFailed();
