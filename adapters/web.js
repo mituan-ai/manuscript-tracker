@@ -263,6 +263,7 @@ export default {
           }
           status[page.site] = rows ? { status: 'ok', lastOkAt: Date.now(), count: rows.length, failedLoginAt: null }
             : { status: 'expired', failedLoginAt: failedLoginAt ?? page.failedLoginAt };
+          if (warning) status[page.site].message = warning;
           if (rows) items.push(...toItems(page, rows));
           else ctx.log(prefixB(page.journal, B('登录已过期，请在网页上登录', 'Sign-in expired. Sign in on the website.')));
           return;

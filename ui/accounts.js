@@ -11,7 +11,7 @@ import { s1CredentialIds } from '../lib/vault.js';
 import { parseIds, passwordKinds, trackingKeys } from '../lib/tracking.js';
 import { classicPageCode, emAccount, emOrigins } from '../lib/em-login.js';
 import { originPattern } from '../lib/scan.js';
-import { classicJournalX, journalXAccount, journalXRoot } from '../lib/journalx.js';
+import { classicJournalX, journalX3Desktop, journalXAccount, journalXRoot } from '../lib/journalx.js';
 import { qinyunHint, qinyunPage } from '../lib/qinyun.js';
 import { ojsPage } from '../lib/ojs.js';
 import { ELSEVIER_CN_QUERY, parseS1Site, s1Pattern, SESSION_SITES, LOGIN_PERMISSION, platformOrigins, connectionOrigins, pxpNeedsGrant, pxpPattern, ORCID_PERMISSION, ivyspringJournal, ivyspringHint } from '../lib/hosts.js';
@@ -512,6 +512,7 @@ function s1Html(site) {
 function webHtml(w) {
   const code = classicPageCode(w);
   const journalX = classicJournalX(w);
+  const journalX3 = journalX3Desktop(w);
   const qinyun = qinyunPage(w.url);
   const ojs = ojsPage(w);
   const hotcrp = hotcrpPage(w);
@@ -531,12 +532,13 @@ function webHtml(w) {
     : code && w.status === 'expired' && w.message ? badText(loc(w.message))
     : w.status === 'review-only' ? L('仅审稿', 'Reviews only')
     : w.status === 'expired' ? `<span class="bad">${L('登录过期，请在网站上重新登录', 'Sign-in expired. Sign in again on the website.')}</span>`
-    : w.status === 'error' ? `<span class="bad">${esc(loc(w.message) || L('查询失败', 'Check failed'))}</span>`
+    : w.status === 'error' ? badText((!journalX3 && loc(w.message)) || L('查询失败', 'Check failed'))
     : w.lastOkAt ? L(`${ago(w.lastOkAt)}更新`, `updated ${ago(w.lastOkAt)}`) : '';
   const n = w.count ?? 0;
-  const count = code && w.status === 'expired' && w.lastOkAt && w.count != null
+  const stale = (code && w.status === 'expired') || (journalX3 && w.status === 'error');
+  const count = stale && w.lastOkAt && w.count != null
     ? ' · ' + L(`${ago(w.lastOkAt)}查到 ${n} 篇`, `${n} manuscript${n === 1 ? '' : 's'} ${ago(w.lastOkAt)}`)
-    : w.status === 'expired' || (hotcrp && w.status !== 'ok') || ((code || journalX || qinyun) && w.count == null) ? '' : ' · ' + L(`${n} 篇`, `${n} manuscript${n === 1 ? '' : 's'}`);
+    : w.status === 'expired' || (hotcrp && w.status !== 'ok') || ((code || journalX || journalX3 || qinyun) && w.count == null) ? '' : ' · ' + L(`${n} 篇`, `${n} manuscript${n === 1 ? '' : 's'}`);
   const row = `<div class="web" data-site="${esc(w.site)}" data-pattern="${esc(originPattern(w.url))}">
     <div class="grow"><b>${esc(w.journal)}</b><div class="small muted">${esc(w.url.startsWith('http://') ? 'http://' + w.host : w.host)}${account ? ' · <b>' + esc(account.username) + '</b>' : ''}${count}${when ? ` · ${when}` : ''}</div></div>
     ${w.granted ? '' : `<button class="sm" type="button" data-grant>${L('允许后台更新', 'Allow background updates')}</button>`}

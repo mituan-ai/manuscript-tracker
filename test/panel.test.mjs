@@ -227,3 +227,44 @@ test('ScholarOne 分清仅审稿、跨服轮换和待验证的页面', () => {
   assert.match($('#alerts').textContent, /请先验证/);
   assert.doesNotMatch($('#alerts').textContent, /关闭/);
 });
+
+test('JournalX3 补查提示在账号页和稿件横幅各按刊显示一次，恢复后清除', () => {
+  const site = 'author.example/webm';
+  const page = { site, host: 'author.example', url: 'https://' + site + '/userInfo/common/userMain',
+    journal: '示例刊', granted: true, status: 'ok', count: 1, lastOkAt: Date.now() };
+  state.adapters = [{ id: 'web' }];
+  state.web = [page];
+  const render = () => { renderAccounts(); renderManuscripts(); };
+  for (const lang of ['zh', 'en']) {
+    setLang(lang);
+    page.message = B('未能读取已录用和退稿', 'Could not read accepted and rejected manuscripts');
+    render();
+    const account = $('.fam[data-family="other-sites"]');
+    const detail = lang === 'zh' ? '未能读取已录用和退稿' : 'Could not read accepted and rejected manuscripts';
+    for (const el of [account, $('#alerts')]) {
+      assert.ok(el.textContent.includes('示例刊'));
+      assert.equal(el.textContent.split(detail).length, 2);
+    }
+    assert.equal($('#alerts button').dataset.goto, '#accounts/other-sites');
+    page.message = null;
+    render();
+    assert.ok(!account.textContent.includes(detail));
+    assert.equal($('#alerts').textContent, '');
+  }
+});
+
+test('JournalX3 未查全不显示虚假的零篇，有旧计数时标明上次查询时间', () => {
+  const site = 'author.example';
+  const page = { site, host: site, url: 'https://' + site + '/userInfo/common/userMain',
+    journal: '示例刊', granted: true, status: 'error', message: B('未能读取已录用和退稿', 'Missing decisions') };
+  state.adapters = [{ id: 'web' }];
+  state.web = [page];
+  renderAccounts();
+  const row = () => $('.web[data-site="author.example"]').textContent;
+  assert.doesNotMatch(row(), /0 篇/);
+  assert.equal($('.fam[data-family="other-sites"]').textContent.split('未能读取已录用和退稿').length, 2);
+  page.count = 3;
+  page.lastOkAt = Date.now() - 600000;
+  renderAccounts();
+  assert.match(row(), /10 分钟前查到 3 篇/);
+});

@@ -52,6 +52,10 @@ test('JournalX3 录用和退稿在读到、失败、恢复三轮中不回退、�
     assert.ok(!item(1).unseen && !item(2).unseen);
     assert.equal(item(1, other).status, '外审');
     assert.equal(item(3).status, '外审');
+    const page = stored['state:web'].pages[site];
+    assert.equal(stored.platforms.web.supplementalOnly, failed);
+    if (failed) assert.match(page.message, /已录用.*退稿/);
+    else assert.equal(page.message, null);
     assert.deepEqual(notes, []);
   }
 
@@ -75,6 +79,8 @@ test('JournalX3 两栏决定冲突保留旧稿，首次冲突不猜决定，其�
   assert.equal(item(3).status, '已录用');
   assert.equal(item(4).status, '外审');
   assert.deepEqual(notes, []);
+  assert.equal(stored.platforms.web.supplementalOnly, true);
+  assert.match(stored['state:web'].pages[site].message, /冲突/);
   const [zh, en] = pair(stored.platforms.web.message);
   assert.match(zh, /示例刊.*冲突/);
   assert.match(en, /示例刊.*conflict/i);
