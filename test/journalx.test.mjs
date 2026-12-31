@@ -71,13 +71,16 @@ test('JournalX3 子路径仍须是 HTTPS、普通目录、已知作者页且有�
 const paper = (manuId, extra) => ({ manuId, manuNumber: 'T-' + manuId, titleCnDisplay: '样稿' + manuId,
   titleEnDisplay: 'Paper ' + manuId, submissionTime: '2026-08-01', phaseName: '外审', ...extra });
 const json = (url, rows, total = rows.length) => response(url, 200, JSON.stringify({ rows, total, code: 200 }), 'application/json');
-async function run(t, reply, sites = [host]) {
+const desktop = '/userInfo/common/userIndexAuthorManuList';
+const current = { thisJournal: true, journalId: 'here', acceptedCount: 0, rejectionCOunt: 0, processingCompletedTotal: 0 };
+async function run(t, reply, sites = [host], index = url => json(url, [current])) {
   const pages = Object.fromEntries(sites.map((site) => [site, { site, url: 'https://' + site + home, journal: '示例学报' }]));
   let state = { pages };
   const calls = [];
   t.mock.method(globalThis, 'fetch', async (url, opts) => {
     const path = new URL(url).pathname.split(author).at(-1);
     calls.push([opts.method, url, opts.body?.toString(), opts.credentials]);
+    if (path.endsWith(desktop)) return index(url);
     return reply(url, path, opts.method);
   });
   const result = await web.run({ request, extract: (_, html, url) => scan(url, html), getState: async () => state, updateState: async (fn) => { state = fn(state); }, log() {} });
@@ -100,8 +103,9 @@ test('JournalX3 子路径详情页没有内联菜单事件时，凭登录名和�
 
   const site = siteOf(scanResult.journalX);
   const { calls, items } = await run(t, (url, path) => json(url, path === 'handlingManuList' ? [paper(8)] : []), [site]);
-  assert.equal(calls.length, 8);
-  assert.ok(calls.every(([method, url]) => method === 'GET' && url.startsWith(base + '/webm' + author)));
+  assert.equal(calls.length, 9);
+  assert.ok(calls.every(([method, url]) => method === 'GET' && url.startsWith(base + '/webm/userInfo/')));
+  assert.equal(calls.filter(([, url]) => url.startsWith(base + '/webm' + author)).length, 8);
   assert.equal(items[0].key, 'web:' + host + '/webm:8');
 });
 
@@ -121,7 +125,7 @@ test('JournalX3 跳回本目录的登录页，即使没有 HTML 类型也记过�
   const site = host + '/webm';
   const { items, pages, calls } = await run(t, (url, path) => path === 'newManuRejectList' ? json(url, [paper(6)])
     : response(base + '/webm/login?callback=/webm/sso/loginCb/kx', 200, '', 'text/plain'), [site]);
-  assert.equal(calls.length, 2);
+  assert.equal(calls.filter(([, url]) => url.includes(author)).length, 2);
   assert.equal(pages[site].status, 'expired');
   assert.deepEqual(items, []);
 });
@@ -155,7 +159,7 @@ test('JournalX3 八个列表按文件夹或正处理阶段归类，未编号稿�
   assert.equal(current.url, base + author + 'manuscriptDetailsView?statusflag=blank&returnbackType=blank&entrance=handlingManuList&manuId=6&handlingManu=true');
 });
 
-test('JournalX3 全空才报零篇，八个列表都用 GET 查询串，不查草稿或跨刊计数', async (t) => {
+test('JournalX3 全空才报零篇，八个常规列表和桌面都用 GET 查询串，不查草稿或其他期刊的稿件', async (t) => {
   const { pages, checked, calls } = await run(t, (url) => json(url, []));
   assert.equal(checked, true);
   assert.equal(pages[host].count, 0);
@@ -163,7 +167,9 @@ test('JournalX3 全空才报零篇，八个列表都用 GET 查询串，不查�
   const urls = ['handlingManuList', 'manuscriptModifyRejectEditList', 'manuscriptModifiedRejectEditList',
     'manuscriptModifyPublishList', 'manuscriptModifiedPublishList', 'newManuRejectList'].map((name) => name + '?' + params);
   urls.push('newManuList?sort=submission_time&' + params, 'newManuDismissedList?sort=dismissed_time&' + params);
-  assert.deepEqual(calls.sort(), urls.map((url) => ['GET', base + author + url, undefined, 'include']).sort());
+  const expected = urls.map(url => base + author + url);
+  expected.push(base + desktop + '?' + params);
+  assert.deepEqual(calls.sort(), expected.map(url => ['GET', url, undefined, 'include']).sort());
 });
 
 test('JournalX3 中途返回登录 HTML 记过期，丢弃本刊半次结果，不影响另一个子域', async (t) => {
@@ -208,4 +214,89 @@ test('JournalX3 服务器拒绝扩展 POST（403 Origin not allowed）时仍能�
     : json(url, lists[path] ?? [])));
   assert.equal(pages[host].status, 'ok');
   assert.deepEqual(items.map((it) => it.title).sort(), ['样稿1', '样稿2']);
+});
+
+// 桌面上的 13、14 来自 JournalX3 样本。目标页和表名刻意用示例名，由导航响应和页面脚本提供。
+const navigate = (url, returnUrl) =>
+  response(url, 200, JSON.stringify({ status: 1, data: { returnUrl } }), 'application/json');
+const oneAccepted = { ...current, acceptedCount: 1, processingCompletedTotal: 1 };
+const table = name => `<script>$('#example').bootstrapTable({
+  url : GlobalVar.contextPath + '/userInfo/author/${name}?version=' + new Date().valueOf()
+});</script>`;
+
+test('JournalX3 处理完成只查本刊，录用和退稿跨页去重并保留在审稿', async t => {
+  const site = host + '/webm';
+  const index = url => new URL(url).searchParams.get('offset') === '0'
+    ? json(url, [{ ...current, thisJournal: false, journalId: 'other', acceptedCount: 1 }], 2)
+    : json(url, [{ ...current, acceptedCount: 2, rejectionCOunt: 1, processingCompletedTotal: 3 }], 2);
+  const { items, pages, calls } = await run(t, (url, path) => {
+    if (path.endsWith('/common/toAnotherjournal')) return navigate(url, author + 'demo' + new URL(url).searchParams.get('type'));
+    if (path === 'demo13') return response(url, 200, table('firstList'));
+    if (path === 'demo14') return response(url, 200, table('secondList'));
+    if (path === 'firstList') return json(url, [url.includes('offset=0') ? paper(2) : paper(3, { manuNumber: null, submissionTime: null })], 2);
+    if (path === 'secondList') return json(url, [paper(4)]);
+    if (path === 'handlingManuList') return json(url, [paper(1, { phaseName: '已送专家评审' }), paper(3)]);
+    if (path === 'manuscriptModifiedRejectEditList') return json(url, [paper(3), paper(4)]);
+    return json(url, []);
+  }, [site], index);
+  assert.equal(pages[site].count, 4);
+  const resolved = resolveItems(Object.fromEntries(items.map(it => [it.key, it])));
+  assert.deepEqual(resolved.map(it => [it.manuscriptId, it.status, it.stage]).sort(), [
+    ['T-1', '已送专家评审', 'reviewing'], ['T-2', '已录用', 'accepted'],
+    ['T-3', '已录用', 'accepted'], ['T-4', '退稿', 'rejected'],
+  ]);
+  assert.equal(items.find(it => it.manuscriptId === 'T-3').submittedAt, parseDate('2026-08-01'));
+  assert.ok(calls.every(([method, url]) => method === 'GET' && url.startsWith(base + '/webm/userInfo/')));
+  const jumps = calls.filter(([, url]) => url.includes('/toAnotherjournal?')).map(([, url]) => new URL(url).searchParams);
+  assert.deepEqual(jumps.map(q => [q.get('type'), q.get('journalId')]), [['13', 'here'], ['14', 'here']]);
+});
+
+test('JournalX3 处理完成缺本刊、跨站跳转、无法辨认列表或篇数不符都不能报零篇', async t => {
+  for (const [row, target, html] of [
+    [{ ...oneAccepted, thisJournal: false }], [{ ...oneAccepted, acceptedCount: 0 }],
+    [oneAccepted, 'https://other.example/userInfo/author/demo'], [oneAccepted, '/userInfo/reviewer/demo'],
+    [oneAccepted, author + 'demo', '<div>error</div>'], [oneAccepted, author + 'demo', table('oneList') + table('twoList')],
+    [oneAccepted, author + 'demo', table('oneList')],
+  ]) {
+    const { pages, items, checked, calls } = await run(t, (url, path) => {
+      if (path.endsWith('/common/toAnotherjournal')) return navigate(url, target);
+      if (path === 'demo') return response(url, 200, html);
+      return json(url, []);
+    }, [host], url => json(url, [row]));
+    assert.equal(pages[host].status, 'error');
+    assert.equal(checked, false);
+    assert.deepEqual(items, []);
+    assert.ok(calls.every(([, url]) => url.startsWith(base + '/userInfo/') && !url.includes('/reviewer/')));
+  }
+});
+
+test('JournalX3 处理完成页面跳回登录时记过期', async t => {
+  const { pages, items } = await run(t, (url, path) => {
+    if (path.endsWith('/common/toAnotherjournal')) return navigate(url, author + 'demo');
+    if (path === 'demo') return response(base + '/login?callback=demo', 200, '<title>登录</title>');
+    return json(url, []);
+  }, [host], url => json(url, [oneAccepted]));
+  assert.equal(pages[host].status, 'expired');
+  assert.deepEqual(items, []);
+});
+
+test('JournalX3 处理完成不能把常规在审列表误认成录用列表', async t => {
+  const { pages, items } = await run(t, (url, path) => {
+    if (path.endsWith('/common/toAnotherjournal')) return navigate(url, author + 'handlingManus');
+    if (path === 'handlingManus') return response(url, 200, table('handlingManuList'));
+    return json(url, path === 'handlingManuList' ? [paper(1)] : []);
+  }, [host], url => json(url, [oneAccepted]));
+  assert.equal(pages[host].status, 'error');
+  assert.deepEqual(items, []);
+});
+
+test('JournalX3 处理完成与待校样重复时仍显示校样待办', async t => {
+  const { pages, items } = await run(t, (url, path) => {
+    if (path.endsWith('/common/toAnotherjournal')) return navigate(url, author + 'demo');
+    if (path === 'demo') return response(url, 200, table('doneList'));
+    return json(url, ['doneList', 'manuscriptModifyPublishList'].includes(path) ? [paper(1)] : []);
+  }, [host], url => json(url, [oneAccepted]));
+  assert.equal(pages[host].count, 1);
+  assert.equal(items[0].status, '需要校样');
+  assert.equal(resolveItems({ [items[0].key]: items[0] })[0].stage, 'accepted');
 });

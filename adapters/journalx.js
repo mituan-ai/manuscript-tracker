@@ -63,39 +63,98 @@ async function readClassic(ctx, page) {
   return { rows: await classicRows(ctx, page), failedLoginAt: credential.savedAt };
 }
 
+// 工作桌面和稿件列表都是 bootstrap-table。跨刊桌面按刊号翻页，稿件按内部编号翻页。
+async function readTable(get, path, key, sort) {
+  const pages = pagination(invalid);
+  const rows = [];
+  for (;;) {
+    const query = new URLSearchParams({ ...sort && { sort }, order: 'asc', offset: pages.offset, limit: 10 });
+    const data = await get(path + '?' + query);
+    if (!data) return null;
+    if (data.code !== 200 || !Array.isArray(data.rows)) throw invalid();
+    for (const row of data.rows) {
+      const id = String(row?.[key] ?? '').trim();
+      if (!id) throw invalid();
+      pages.add(id);
+      rows.push(row);
+    }
+    if (pages.complete(data.total)) return rows;
+  }
+}
+
+// 工作桌面「处理完成」下的已录用、退稿由服务器分别返回目标页，和新投稿的拒收不同。
+// 只用本刊的站内跳转，不跟随跨刊登录，也不执行页面脚本。
+async function completedFolders(get) {
+  const journals = await readTable(get, '/userInfo/common/userIndexAuthorManuList', 'journalId');
+  if (!journals) return null;
+  const current = journals.filter(j => j.thisJournal === true);
+  if (current.length !== 1) throw invalid();
+  const { journalId, acceptedCount, rejectionCOunt, processingCompletedTotal } = current[0];
+  if (![acceptedCount, rejectionCOunt].every(n => Number.isSafeInteger(n) && n >= 0) ||
+      acceptedCount + rejectionCOunt !== processingCompletedTotal) throw invalid();
+
+  const result = [];
+  const seen = new Set(['draftList', ...folders.map(([name]) => name)]);
+  for (const [type, count, status] of [[13, acceptedCount, '已录用'], [14, rejectionCOunt, '退稿']]) {
+    if (!count) continue;
+    const nav = await get('/userInfo/common/toAnotherjournal?' + new URLSearchParams({ type, journalId }));
+    if (!nav) return null;
+    const path = nav.data?.returnUrl;
+    if (String(nav.status) !== '1' || typeof path !== 'string' || !/^\/userInfo\/author\/\w+$/.test(path)) throw invalid();
+    const html = await get(path, true);
+    if (html === null) return null;
+    const tables = [...html.matchAll(/\.bootstrapTable\s*\(\s*\{\s*url\s*:\s*GlobalVar\.contextPath\s*\+\s*['"]\/userInfo\/author\/(\w+List)(?:\?(?:sort=(\w+)&)?version=)?['"]/g)];
+    if (tables.length !== 1) throw invalid();
+    const [, name, sort] = tables[0];
+    if (seen.has(name)) throw invalid();
+    seen.add(name);
+    result.push([name, status, sort, count]);
+  }
+  return result;
+}
+
 export async function readJournalX(ctx, page) {
   if (classicJournalX(page)) return readClassic(ctx, page);
   const { root } = journalX3Page(new URL(page.url));
-  const base = root + '/userInfo/author/';
+  const author = '/userInfo/author/';
+  async function get(path, html = false) {
+    const url = root + path;
+    const r = await ctx.request(url);
+    const target = r.url.split(/[?#]/)[0];
+    if (r.status === 401 || target === root + '/login' || (!html && /text\/html/i.test(r.contentType))) return null;
+    if (!r.ok || target !== url.split('?')[0]) throw invalid();
+    if (html) return r.text;
+    const data = jsonPage(r, invalid);
+    if (!data) throw invalid();
+    return data;
+  }
+
+  const completed = await completedFolders(get);
+  if (!completed) return { rows: null };
   const rows = new Map();
-  for (const [name, status, sort] of folders) {
-    const pages = pagination(invalid);
-    for (;;) {
-      const r = await ctx.request(base + name + '?' + new URLSearchParams({ ...sort && { sort }, order: 'asc', offset: pages.offset, limit: 10 }));
-      if (/text\/html/i.test(r.contentType) || r.url.split(/[?#]/)[0] === root + '/login') return { rows: null };
-      const data = jsonPage(r, invalid);
-      if (!r.ok || data?.code !== 200 || !Array.isArray(data.rows)) throw invalid();
-      for (const m of data.rows) {
-        const manuId = String(m?.manuId ?? '').trim();
-        if (!manuId) throw invalid();
-        pages.add(manuId);
-        const id = String(m.manuNumber ?? '').trim();
-        // 修改、校样页只有任务提交时间，原投稿日期从同稿的正处理记录补。
-        const existing = rows.get(manuId);
-        if (existing) {
-          existing.submitted ||= m.submissionTime;
-          existing.id ||= id;
-          continue;
-        }
-        rows.set(manuId, {
-          manuId, id,
-          title: m.titleCnDisplay?.trim() || m.titleEnDisplay?.trim() || '',
-          status: status || m.phaseName?.trim() || '正处理稿件',
-          submitted: m.submissionTime,
-          url: base + 'manuscriptDetailsView?statusflag=blank&returnbackType=blank&entrance=handlingManuList&manuId=' + encodeURIComponent(manuId) + '&handlingManu=true',
-        });
+  for (const [name, status, sort, count] of [...completed, ...folders]) {
+    const list = await readTable(get, author + name, 'manuId', sort);
+    if (!list) return { rows: null };
+    if (count != null && count !== list.length) throw invalid();
+    for (const m of list) {
+      const manuId = String(m.manuId).trim();
+      const id = String(m.manuNumber ?? '').trim();
+      const title = m.titleCnDisplay?.trim() || m.titleEnDisplay?.trim() || '';
+      // 决定优先，同稿其他列表可以补齐稿号、标题和原投稿日期。
+      const existing = rows.get(manuId);
+      if (existing) {
+        if (existing.status === '已录用' && status === '需要校样') existing.status = status;
+        existing.submitted ||= m.submissionTime;
+        existing.id ||= id;
+        existing.title ||= title;
+        continue;
       }
-      if (pages.complete(data.total)) break;
+      rows.set(manuId, {
+        manuId, id, title,
+        status: status || m.phaseName?.trim() || '正处理稿件',
+        submitted: m.submissionTime,
+        url: root + author + 'manuscriptDetailsView?statusflag=blank&returnbackType=blank&entrance=handlingManuList&manuId=' + encodeURIComponent(manuId) + '&handlingManu=true',
+      });
     }
   }
   return { rows: [...rows.values()] };
