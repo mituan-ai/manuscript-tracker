@@ -1,27 +1,25 @@
-# Reviewer notes for mituan Manuscript Tracker
+# mituan Manuscript Tracker
 
-mituan checks the status of manuscripts and review assignments from the user's browser. It does not submit, edit or withdraw papers or accept review invitations.
+mituan checks submissions and review assignments from the browser. It never submits, edits or withdraws papers or accepts review invitations.
 
 ## How to test
 
-1. Install the extension on Firefox Desktop 140 or later. The welcome page opens automatically. Open the toolbar popup and choose Dashboard twice. Both actions should take you to the same tab.
-2. Open Accounts to see connection options. In Settings, switch between English and Simplified Chinese, change the check interval and try the theme selector. Review tracking is optional and off by default.
-3. In Settings, open Feedback. Turn off diagnostics, enter a sample note, then select Submit and decline the permission request. The draft stays open and nothing is sent. Close the draft. Accepting the prompt sends a real report to the developer.
-4. To check a live submission, use an authorized author account with a submission on a supported system, such as Editorial Manager. Sign in on the journal's website, open the author menu and click the toolbar icon to connect the journal. Allow the requested site access, then choose Check now in the dashboard. Compare the status with the author list. The first check establishes a baseline. Later changes trigger notifications.
+1. Install on Firefox Desktop 140 or later. From the toolbar popup, open Dashboard twice. Both actions should reuse the welcome tab. Try Accounts, the language and theme settings, and optional review tracking.
+2. In Settings, open Feedback, disable diagnostics, enter a sample note and select Submit. Decline the permission request. The draft stays open and nothing is sent. Close it. Accepting sends a real report.
+3. For a live check, use your own authorized author account with a submission, for example on Editorial Manager. Sign in, open the author menu and click the extension icon to connect. Allow site access, choose Check now in the dashboard and compare the result with the author list. Alerts start with the next change.
 
-Publisher access is controlled by the journals. The offline tests use synthetic data. From WSL with Windows Firefox and geckodriver, set FIREFOX_BIN and GECKODRIVER to their Windows paths and run `npm run test:firefox`. It installs the packaged extension in a disposable headless profile and directs requests to a local mock service. It tests both consent choices, HTTP page-only tracking, Elsevier and Editorial Manager results, and a scheduled check after the background page goes to sleep.
+For an offline test with synthetic data, use WSL with Windows Firefox and geckodriver. Set FIREFOX_BIN and GECKODRIVER to their Windows paths and run `npm run test:firefox`. A disposable headless profile uses a local mock service to test both consent choices, HTTP page-only tracking, Elsevier and Editorial Manager results, and alarm wake-up.
 
 ## Data and permissions
 
-- Authentication information and website content are required for status checks. The extension uses session cookies, saved login details when enabled, and manuscript references to query the corresponding submission systems. Records and encrypted passwords are kept on the device. Some sites require a temporary background sign-in tab. For HTTP sites, click the toolbar icon to read the open list.
-- Phone and WeChat notifications are optional. Only a channel the user sets up receives its delivery key or private ntfy topic and an alert. The topic functions as a delivery credential. A status alert includes the journal, manuscript number and status. A sign-in alert may identify a journal by its domain so the user knows which account needs attention.
-- The feedback form requests optional data permissions based on the report. Even with diagnostics off, the report includes technical information such as the extension version and operating system. The user's note, optional contact email and screenshot can contain communications and identifying information. A screenshot can also show visited URLs.
-- Browsing activity in a report helps identify the affected submission system, journal and page layout when a status check fails. A report can include a submitted URL, page structure, connected journal domains and addresses in diagnostic logs. Users can preview diagnostics or turn them off. The extension does not request access to browser history. Refusing permission leaves the draft unsent.
+Authentication information and website content are required. The extension uses cookies, saved sign-in details when enabled, and manuscript references to query the relevant sites. Records and encrypted passwords stay on the device. A background tab may handle sign-in. HTTP sites are read only when you click the icon on an open list.
 
-See the [privacy policy](https://tracker.eonmaze.com/privacy.html).
+Optional phone and WeChat alerts send the selected service a delivery key or private ntfy topic and the notification. The topic acts as a delivery credential. Alerts can include journal, manuscript number and status. A sign-in reminder may show a journal domain to identify the affected account.
 
-## Source and packaging
+Feedback requests optional data permissions based on the report. Technical and interaction data include the version and operating system even with diagnostics off. Notes, email and screenshots may contain personal communications and identifying information. Browsing activity such as a submitted URL, journal domains, page structure and addresses in logs helps identify the submission site and page where checks failed. Users can preview or disable diagnostics. No browser history permission is requested.
 
-The [repository](https://github.com/mituan-ai/manuscript-tracker) contains the source and packaging scripts.
+Privacy policy https://tracker.eonmaze.com/privacy.html
 
-Run `npm run package -- --firefox` from the repository root. The packager applies scripts/firefox/overlay.json to manifest.json, swaps the distribution module and copies the Firefox icon. The extension's own JavaScript is shipped as written. lib/qrcodegen.js is the unmodified ES6 file from Project Nayuki's MIT-licensed QR Code generator v1.8.0 release at https://github.com/nayuki/QR-Code-generator/releases/tag/v1.8.0.
+## Source
+
+Run `npm run package -- --firefox` in https://github.com/mituan-ai/manuscript-tracker. Packaging overlays the manifest, replaces the distribution module and copies the Firefox icon. JavaScript ships as written. lib/qrcodegen.js is the unmodified MIT-licensed ES6 release from https://github.com/nayuki/QR-Code-generator/releases/tag/v1.8.0.

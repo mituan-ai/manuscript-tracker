@@ -40,6 +40,8 @@ function client(conf, fetcher) {
     }
     const response = await fetcher(url, { method, headers, body, redirect: 'error', signal: AbortSignal.timeout(45000) });
     if (allow404 && response.status === 404) return null;
+    // 首次送审后，AMO 对未公开条目的匿名读取返回 401。作者请求仍需报告鉴权失败。
+    if (!auth && response.status === 401) return null;
     if (!response.ok) {
       const error = await response.text();
       const reason = error.match(/version_exists|version_not_greater|duplicate_addon_id|listed_not_allowed/)?.[0];
@@ -66,7 +68,9 @@ export function submissionMetadata() {
   const en = messages('en'), zh = messages('zh_CN');
   const listing = read('docs/promotion/商店文案.md').split('\n## Firefox\n')[1] || '';
   const descriptions = [...listing.matchAll(/^```text\n([\s\S]*?)\n```$/gm)].map(match => match[1]);
-  if (descriptions.length !== 2 || ![en, zh].every(m => [m.extName, m.extDescription].every(x => listing.includes(x.message))))
+  const names = local(listing.match(/^\*\*Name\*\*[ \t　]+(.+)$/m)?.[1].trim(),
+    listing.match(/^\*\*名称\*\*[ \t　]+(.+)$/m)?.[1].trim());
+  if (!Object.values(names).every(Boolean) || descriptions.length !== 2 || ![en, zh].every(m => listing.includes(m.extDescription.message)))
     fail('请核对 Firefox 中英文商店文案与清单');
   const license = read('LICENSE');
   const name = license.match(/^# (PolyForm Strict License [\d.]+)$/m)?.[1];
@@ -74,7 +78,7 @@ export function submissionMetadata() {
   return {
     listing: {
       default_locale: 'en-US', categories: { firefox: ['alerts-updates'] },
-      name: local(en.extName.message, zh.extName.message),
+      name: names,
       summary: local(en.extDescription.message, zh.extDescription.message),
       description: local(descriptions[1], descriptions[0]),
       homepage: local(home, home + 'zh/'), support_email: local('mituan@eonmaze.com', 'mituan@eonmaze.com'),
@@ -155,6 +159,12 @@ async function privacyPolicy(call) {
 export async function publishFirefox(conf, { check, status, stateDir, fetcher = fetch, packageFile = checkedPackage,
   attempts = 120, delay = 5000 }) {
   const pkg = status ? null : packageFile();
+  if (pkg) {
+    for (const [locale, name] of Object.entries(pkg.listing.name)) {
+      if ([...name].length > 50) fail(`${locale} 商店名称不能超过 50 个字符`);
+    }
+    if ([...pkg.fields.approval_notes].length > 3000) fail('审核说明不能超过 3000 个字符');
+  }
   const call = client(conf, fetcher);
   const profile = await call('accounts/profile/');
   if (!profile?.id) fail('无法验证开发者身份');

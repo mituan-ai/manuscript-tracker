@@ -15,6 +15,7 @@ const publicVersion = { version: '0.0.1', file: { status: 'public', url: 'https:
 
 // 在内存中读真实的 Request（含 multipart 边界），只返回合成响应。
 function service(t, initial = null) {
+  t.mock.method(console, 'log', () => {}); // 假服务的发布进度不混入测试进程的输出。
   const stateDir = mkdtempSync(join(tmpdir(), 'amo-test-'));
   t.after(() => rmSync(stateDir, { force: true, recursive: true }));
   const state = { calls: [], tokens: new Set(), versions: initial ? [publicVersion] : [], item: initial,
@@ -29,6 +30,7 @@ function service(t, initial = null) {
     state.calls.push(route);
     if (!req.headers.has('Authorization')) {
       assert.equal(route, 'GET ' + detail);
+      if (state.publicStatus) return Response.json({}, { status: state.publicStatus });
       return state.item?.status === 'public' ? Response.json(state.item) : Response.json({}, { status: 404 });
     }
     const auth = req.headers.get('Authorization');
@@ -188,4 +190,43 @@ test('AMO 互斥参数、撤回和只提交均在访问商店前拒绝', () => {
     assert.equal(child.status, 1);
     assert.match(child.stderr, /只能|不支持|仅用于|未知参数/);
   }
+});
+
+test('AMO 用独立商店名称，英文包内名称不跟着缩短', () => {
+  const { listing } = submissionMetadata();
+  assert.equal(listing.name['en-US'], 'mituan Manuscript Tracker · Submission Alerts');
+  assert.equal(listing.name['zh-CN'], 'mituan 投稿追踪 · 论文投稿状态与审稿进度提醒');
+  const en = JSON.parse(readFileSync(new URL('../_locales/en/messages.json', import.meta.url)));
+  assert.equal(en.extName.message, 'mituan Manuscript Tracker · Submission Status Alerts');
+});
+
+for (const check of [true, false]) {
+  test(`AMO ${check ? '--check' : '提交'} 在访问商店前检查双语名称 50 字和审核说明 3000 字上限`, async t => {
+    const s = service(t);
+    const pkg = { bytes: Buffer.from('synthetic'), filename: 'offline.zip', ...submissionMetadata() };
+    const run = () => s.run({ check, packageFile: () => pkg });
+    for (const locale of ['zh-CN', 'en-US']) {
+      pkg.listing.name[locale] = '稿'.repeat(51);
+      await assert.rejects(run(), /名称.*50/);
+      pkg.listing.name[locale] = '稿'.repeat(50);
+    }
+    pkg.fields.approval_notes = 'a'.repeat(3001);
+    await assert.rejects(run(), /审核说明.*3000/);
+    assert.deepEqual(s.calls, []);
+    assert.deepEqual(s.receipts(), []);
+    pkg.fields.approval_notes = 'a'.repeat(3000);
+    await run();
+    assert.equal(s.calls[0], 'GET /accounts/profile/');
+    assert.equal(s.writes().length, check ? 0 : 3);
+  });
+}
+
+test('AMO 在审条目的匿名查询返回 401 时仍能核对作者版本，重跑不再上传', async t => {
+  const s = service(t, { guid, id: 123, status: 'nominated' });
+  s.publicStatus = 401;
+  s.versions = [{ version, file: { status: 'unreviewed' } }];
+  await s.run({ status: true });
+  await s.run();
+  assert.ok(s.calls.includes('GET ' + detail + 'versions/'));
+  assert.deepEqual(s.writes(), []);
 });
