@@ -266,7 +266,12 @@ export async function accountUI({ p, sw, send, open, idle, waitUntil }) {
   const ieee = p.locator('[data-cred=ieee]');
   await ieee.locator('[data-delete]').waitFor();
   assert.equal(await ieee.locator('[data-who] b').innerText(), 'alpha@example.invalid');
-  assert.equal(await ieee.locator('[data-acts] button').count(), 2);
+  const actions = ieee.locator('[data-acts]');
+  assert.equal(await actions.locator('button').count(), 3);
+  const pause = actions.locator('button[data-pause="rex"]');
+  assert.ok(await pause.isVisible());
+  assert.match(await pause.innerText(), /^(暂停自动查询|Pause automatic checks)$/);
+  assert.ok(await actions.locator('button[data-delete="ieee"]').isVisible());
   assert.ok(await ieee.locator('[data-edit]').isVisible() && await ieee.locator('form').isHidden());
   assert.match(await ieee.locator('[data-edit]').innerText(), /^(更新密码|Update password)$/);
   await ieee.locator('[data-edit]').click();
