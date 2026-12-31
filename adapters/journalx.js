@@ -123,7 +123,12 @@ export async function readJournalX(ctx, page) {
     const target = r.url.split(/[?#]/)[0];
     if (r.status === 401 || target === root + '/login') return null;
     if (!r.ok) throw invalid();
-    if (!html && /text\/html/i.test(r.contentType)) return null;
+    if (!html && /text\/html/i.test(r.contentType)) {
+      // 补查接口不存在时也可能返回首页，只有常规列表沿用 HTML 判过期。
+      const route = path.split('?')[0];
+      if (folders.some(([name]) => route === author + name)) return null;
+      throw invalid();
+    }
     if (target !== url.split('?')[0]) throw invalid();
     if (html) return r.text;
     const data = jsonPage(r, invalid);

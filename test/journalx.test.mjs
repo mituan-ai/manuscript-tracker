@@ -259,6 +259,27 @@ function checkWarning(warnings) {
   assert.match(en, /^示例学报: .*accepted.*rejected/i);
 }
 
+test('JournalX3 桌面或补查接口返回 200 HTML 时保留常规稿件并警告，常规列表返回 HTML 仍记过期', async t => {
+  const homePage = url => response(url, 200, '<title>首页</title>');
+  for (const failure of ['desktop', 'navigation', 'page', 'doneList']) {
+    const regular = new Set();
+    const { pages, items, warnings } = await run(t, (url, path) => {
+      if (path.endsWith('/common/toAnotherjournal')) return failure === 'navigation' ? homePage(url) : navigate(url, author + 'demo');
+      if (path === 'demo') return failure === 'page' ? homePage(url) : response(url, 200, table('doneList'));
+      if (path === 'doneList') return homePage(url);
+      regular.add(path);
+      return json(url, path === 'handlingManuList' ? [paper(1)] : []);
+    }, [host], failure === 'desktop' ? homePage : url => json(url, [oneAccepted]));
+    assert.equal(pages[host].status, 'ok');
+    assert.equal(regular.size, 8);
+    assert.deepEqual(items.map(it => [it.manuscriptId, it.status]), [['T-1', '外审']]);
+    checkWarning(warnings);
+  }
+  const expired = await run(t, homePage);
+  assert.equal(expired.pages[host].status, 'expired');
+  assert.deepEqual(expired.warnings, []);
+});
+
 test('JournalX3 桌面 404 或结构异常仍查完八个常规文件夹，只给本刊一条双语警告', async t => {
   for (const index of [
     url => response(url, 404, '<h1>Not Found</h1>'),
