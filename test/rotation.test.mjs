@@ -176,7 +176,8 @@ for (const blocked of [false, true]) test('关闭轮换仍续登 ScholarOne，�
   assert.equal(result.items[0].owner.shortName, expected.username);
 });
 
-for (const id of ['em:demo', 'emsubmit']) test('经典 EM 不提供轮换，仍续登并保留归属，在清掉失效会话前认出原账号 ' + id, async (t) => {
+for (const identity of [false, true]) test('经典 EM 不提供轮换，仍续登并保留归属，在清掉失效会话前认出原账号 identity=' + identity, async (t) => {
+  const id = 'em:demo';
   const { ctx, mem } = fixture(t, id);
   const site = 'editorialmanager.com/demo';
   const owner = await loginOwner(id, b.username);
@@ -184,12 +185,13 @@ for (const id of ['em:demo', 'emsubmit']) test('经典 EM 不提供轮换，仍�
   mem.pages = { [site]: { site, url: 'https://www.editorialmanager.com/demo/default.aspx', journal: 'demo' } };
   let signed = false;
   ctx.request = async (url) => ({ url, ok: true });
-  ctx.extract = async (kind) => kind === 'emIdentity' ? id === 'emsubmit' : {
+  ctx.extract = async (kind) => kind === 'emIdentity' ? identity : {
     login: !signed, menu: signed, tables: 0, folders: [], frames: [], rows: signed ? [{ id: 'E', status: 'Submitted' }] : [],
   };
   const selected = [];
   ctx.signIn = async (opts) => {
     assert.equal(mem['emLogin:' + site], undefined);
+    assert.equal(opts.credId, id);
     selected.push(opts.credential.username);
     signed = true;
     return opts.check({ attempts: 1 });

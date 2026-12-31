@@ -141,9 +141,8 @@ async function onUiMessage(msg) {
         const page = (await getPlatformState('web')).pages?.[site];
         if (!page || await identifyEm(page) !== id || !alive()) return { ok: false };
         invalidate('web');
-        if (id === 'emsubmit') invalidate('emsubmit');
         await setCredential(id, msg.username.trim(), msg.password, 'manual');
-        enqueue('web', { reason: '保存账号后验证' });
+        enqueue('web', { reason: '保存账号后验证', webSite: site });
         return { ok: true };
       }
       if (id === 'emsubmit') invalidate('web');

@@ -71,7 +71,7 @@ function fixture(journals, creds = {}) {
 }
 
 test('EM 有账号时两种刊均从本刊登录，只有无账号的统一刊才借 Identity 会话', async () => {
-  const f = fixture({ a: { shared: true }, b: {} }, { emsubmit: {}, 'em:b': {} });
+  const f = fixture({ a: { shared: true }, b: {} }, { 'em:a': {}, 'em:b': {} });
   assert.equal((await f.run()).items.length, 2);
   assert.deepEqual(f.urls, [login('a'), login('b')]);
   const borrowed = fixture({ c: { shared: true } });
@@ -115,11 +115,11 @@ test('统一登录借会话，真停在表单就结束，独立账号缺失和�
 test('统一刊已有账号不依赖 Identity 权限，无账号未获授权时保持过期', async () => {
   const f = fixture({ a: { shared: true } }, { emsubmit: {}, 'em:a': {} });
   await f.run();
-  assert.deepEqual(f.events, ['read:a', 'login:a:emsubmit:1', 'read:a']);
+  assert.deepEqual(f.events, ['read:a', 'login:a:em:a:1', 'read:a']);
   const before = chrome.permissions.contains;
   try {
     chrome.permissions.contains = async ({ origins }) => !origins.includes('https://id.editorialmanager.com/*');
-    const local = fixture({ a: { shared: true } }, { emsubmit: {} });
+    const local = fixture({ a: { shared: true } }, { 'em:a': {} });
     await local.run();
     assert.deepEqual(local.urls, [login('a')]);
     const denied = fixture({ a: { shared: true } });
@@ -144,13 +144,37 @@ test('经典 EM 在网址规范化前拒绝显式的 HTTPS 默认端口', () => 
 test('折叠登录被拒只停本刊这份凭据，更新后可再续登', async t => {
   t.mock.method(globalThis, 'setTimeout', fn => setImmediate(fn));
   const a = { shared: true, error: authRejected() };
-  const emsubmit = { savedAt: 1 };
-  const f = fixture({ a, b: { shared: true } }, { emsubmit });
+  const local = { savedAt: 1 };
+  const f = fixture({ a, b: { shared: true } }, { 'em:a': local, 'em:b': { savedAt: 1 } });
   assert.equal((await f.run()).items.length, 1);
   await f.run();
   assert.deepEqual(f.urls, [login('a'), login('b')]);
   a.error = null;
-  emsubmit.savedAt++;
+  local.savedAt++;
   await f.run();
   assert.deepEqual(f.urls, [login('a'), login('b'), login('a')]);
+});
+
+test('同一出版社的两本 EM 期刊各取自己的用户名，保留中间空格，不回退到统一密码', async t => {
+  t.mock.method(globalThis, 'setTimeout', fn => setImmediate(fn));
+  const f = fixture({ a: { shared: true }, b: { shared: true }, c: { shared: true } }, {
+    'em:a': { username: 'DemoUser' }, 'em:b': { username: 'Demo User' }, emsubmit: { username: 'identity' },
+  });
+  const sent = [];
+  await f.run({ signIn: async opts => {
+    sent.push([opts.site, opts.credId, opts.credential?.username, decodeURIComponent(opts.url)]);
+    return null;
+  } });
+  assert.deepEqual(sent, [
+    ['a', 'em:a', 'DemoUser', login('a')], ['b', 'em:b', 'Demo User', login('b')], ['c', null, undefined, identity('c')],
+  ]);
+});
+
+test('保存 EM 账号后仅验证本刊，常规查询仍读所有刊', async t => {
+  t.mock.method(globalThis, 'setTimeout', fn => setImmediate(fn));
+  const f = fixture({ a: { active: true }, b: { active: true } });
+  await f.run({ webSites: new Set(['editorialmanager.com/b']) });
+  assert.deepEqual(f.events, ['read:b']);
+  await f.run();
+  assert.deepEqual(f.events, ['read:b', 'read:a', 'read:b']);
 });

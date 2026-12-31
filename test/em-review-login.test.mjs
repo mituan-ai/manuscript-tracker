@@ -6,7 +6,7 @@ import { DOMParser, parseHTML } from 'linkedom';
 import { events, stored, scripts, popup, alarms, mockLoginStorage } from './helpers/background.mjs';
 import { openWorker, closeWorker } from '../lib/worker.js';
 import { onContentMessage } from '../lib/page-messages.js';
-import { getCredential } from '../lib/vault.js';
+import { getCredential, setCredential } from '../lib/vault.js';
 import { setLang } from '../lib/i18n.js';
 
 const root = 'https://www.editorialmanager.com/Demo/';
@@ -103,6 +103,23 @@ test('经典 EM 未开启审稿追踪时不因审稿人菜单确认登录', asyn
   assert.ok(!alarms.has('soon:web'));
 });
 
+test('手动登录折叠表单只记本刊用户名，不能覆盖独立的 Identity 账号', async t => {
+  const pending = mockLoginStorage(t);
+  stored.settings = { captureLogins: true };
+  stored['state:web'].pages = { [site]: { site, url: root, journal: 'Demo', emIdentity: true } };
+  await setCredential('emsubmit', 'identity@example.invalid', 'shared-test');
+  const sender = { tab: { id: 7, url: root + 'Default.aspx' }, frameId: 2, url: root + 'login.asp' };
+  const login = { type: 'tracker:capture', platform: 'em', username: 'Demo Author', password: 'offline' };
+  for (const url of [root + 'author.asp', root.replace('Demo', 'Else') + 'login.asp', 'https://id.elsevier.com/']) {
+    assert.equal((await onContentMessage(login, { ...sender, url })).ok, false);
+  }
+  assert.ok((await onContentMessage(login, sender)).ok);
+  assert.equal(pending['capture:7'].credential, 'em:demo');
+  await frame('AuthorMainMenu.aspx', '<h1>Author Main Menu</h1>');
+  assert.equal((await getCredential('em:demo')).username, 'Demo Author');
+  assert.equal((await getCredential('emsubmit')).username, 'identity@example.invalid');
+});
+
 test('小窗在同刊登录框提供审稿连接，授权后给当前框架补注入登录脚本', async () => {
   setLang('zh');
   globalThis.DOMParser = DOMParser;
@@ -175,7 +192,7 @@ test('EM 折叠登录只向本刊工作页的登录表单交付账号', async t 
   chrome.windows = { getLastFocused: async () => ({ type: 'normal', id: 1 }) };
   chrome.tabs.create = async () => ({ id: 78 });
   chrome.tabs.remove = async () => {};
-  const w = await openWorker({ site: 'demo', platform: 'web', credId: 'emsubmit', url: login('demo') });
+  const w = await openWorker({ site: 'demo', platform: 'web', credId: 'em:demo', url: login('demo') });
   t.after(() => closeWorker(w));
   w.credential = { username: 'fake', password: 'offline' };
   w.alive = () => true;

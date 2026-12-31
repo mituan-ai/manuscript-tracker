@@ -517,12 +517,10 @@ function webHtml(w) {
   const qinyun = qinyunPage(w.url);
   const ojs = ojsPage(w);
   const hotcrp = hotcrpPage(w);
-  const id = hotcrp ? 'hotcrp:' + w.site : journalX ? 'journalx:' + w.site : ojs ? 'ojs:' + w.site : code && emAccount(code, w.emIdentity);
+  const id = hotcrp ? 'hotcrp:' + w.site : journalX ? 'journalx:' + w.site : ojs ? 'ojs:' + w.site : code && emAccount(code);
   const saved = id && state.creds.creds[id];
   const multiple = !!saved?.others;
   const account = !multiple && saved;
-  // 统一登录在同一张卡只列一份，单刊的站点操作仍留在原处。
-  const sharedList = multiple && id === 'emsubmit' && familyOfPage(w).blocks.includes('session:emsubmit');
   const authorStale = code && (w.status === 'expired' || w.status === 'author-role');
   const when =
     w.pageOnly ? pageOnlyHint() :
@@ -553,10 +551,10 @@ function webHtml(w) {
   </div>`;
   if (w.pageOnly) return row;
   if (journalX || hotcrp) return `<div class="slot">${row}${credFormHtml(id, hotcrp ? L('会议本地账号邮箱', 'Local conference account email') : L('用户名', 'Username'), L('保存', 'Save'))}</div>`;
-  return !code || sharedList ? row : `<div class="slot" data-em-site="${esc(w.site)}">${row}
+  return !code ? row : `<div class="slot" data-em-site="${esc(w.site)}">${row}
     ${multiple ? `<div class="who">${accountList([id])}</div>` : ''}
     ${saved ? addAccount() : ''}
-    ${credFormHtml(id, w.emIdentity ? SESSION_CRED.emsubmit : L('用户名', 'Username'), L('保存', 'Save'))}</div>`;
+    ${credFormHtml(id, L('用户名', 'Username'), L('保存', 'Save'))}</div>`;
 }
 
 // 点击或提交时同步发起申请。若被拒或手势已失效，只复查一次操作所需的权限。
@@ -589,7 +587,7 @@ async function onSubmit(e, render) {
   let id = form.dataset.id;
   let origins = [];
   const emSite = form.closest('[data-em-site]')?.dataset.emSite;
-  if (emSite) origins = emOrigins(state.web.find((w) => w.site === emSite)?.emIdentity);
+  if (emSite) origins = emOrigins(false);
   else if (hotcrpAccount(id)) origins = [originPattern('https://' + id.slice(7))];
   else if (journalXAccount(id)) origins = [originPattern(journalXRoot(id.slice(9)))];
   else if (id.startsWith('scholarone:') || (id === 'scholarone' && fd.get('site')?.trim())) {

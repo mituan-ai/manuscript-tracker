@@ -171,29 +171,27 @@ export async function classicEm({ ctx, sw, p, open, send, waitUntil, idle }) {
   assert.equal((await send('state')).web[0].status, 'expired');
   assert.ok(!ctx.pages().some((page) => page.url().startsWith('https://id.editorialmanager.com/')));
   mode = 'success';
-  await send('saveCred', { id: 'emsubmit', emSite: 'editorialmanager.com/shared', username: 'sample@example.invalid', password: 'private-pass' });
+  await send('saveCred', { id: 'em:shared', emSite: 'editorialmanager.com/shared', username: 'sample@example.invalid', password: 'private-pass' });
   await idle(13000);
   const state = await send('state');
   assert.equal(state.web[0].status, 'ok');
   assert.equal(state.items['web:editorialmanager.com/shared:E-5'].owners[0].shortName, 'sample');
   assert.equal(state.sessions.emsubmit, null);
-  assert.deepEqual(Object.keys(state.creds.creds), ['emsubmit']);
+  assert.deepEqual(Object.keys(state.creds.creds), ['em:shared']);
   // 新填账号排第一，但页面只接受上次登录的账号。过期后必须把后者送进真实的登录标签页。
-  await send('saveCred', { id: 'emsubmit', emSite: 'editorialmanager.com/shared', username: 'other@example.invalid', password: 'other-offline' });
+  await send('saveCred', { id: 'em:shared', emSite: 'editorialmanager.com/shared', username: 'other@example.invalid', password: 'other-offline' });
   await idle(13000);
-  const added = (await send('state')).creds.creds.emsubmit;
-  assert.equal(added.others[0].accountId, state.creds.creds.emsubmit.accountId);
+  const added = (await send('state')).creds.creds['em:shared'];
+  assert.equal(added.others[0].accountId, state.creds.creds['em:shared'].accountId);
   await refresh('renew');
   const renewed = await send('state');
   assert.equal(renewed.web[0].status, 'ok');
   assert.deepEqual(renewed.items['web:editorialmanager.com/shared:E-5'].owners.map((o) => o.shortName), ['sample']);
-  await send('deleteCred', { id: 'emsubmit', accountId: added.accountId, savedAt: added.savedAt });
+  await send('deleteCred', { id: 'em:shared', accountId: added.accountId, savedAt: added.savedAt });
   await idle();
-  console.log('✓ 经典 EM 统一登录保存两个账号，只读当前登录，过期后标签页仍用上次登录的账号');
+  console.log('✓ 经典 EM 折叠表单按刊保存两个账号，只读当前登录，过期后标签页仍用上次登录的账号');
   await send('webRemove', { site: 'editorialmanager.com/shared' });
-  assert.ok((await send('state')).creds.creds.emsubmit);
-  await send('deleteCred', { id: 'emsubmit' });
-  await idle();
+  assert.equal((await send('state')).creds.creds['em:shared'], undefined);
   await ctx.unroute(id);
   await ctx.unroute(origin + '**', routePage);
   await sw.evaluate(async () => {
@@ -202,5 +200,5 @@ export async function classicEm({ ctx, sw, p, open, send, waitUntil, idle }) {
     await chrome.alarms.clear('soon:web');
   });
   await open('settings');
-  console.log('✓ 经典 EM 外壳页续登后从作者菜单读稿、框架内记账号、开关、作者登录、验证码、错密停用、更新和移除、借会话及共用账号');
+  console.log('✓ 经典 EM 外壳页续登后从作者菜单读稿、框架内记账号、开关、作者登录、验证码、错密停用、更新和移除、借会话及按刊账号');
 }

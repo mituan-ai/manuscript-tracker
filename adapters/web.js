@@ -119,7 +119,7 @@ async function renew(ctx, page, status, previous) {
   const identity = await readEmIdentity(ctx, site);
   if (identity == null) return false;
   status.emIdentity = identity;
-  const id = emAccount(site, identity);
+  const id = emAccount(site);
   const cred = await renewalCredential(ctx, id, previous);
   if (cred?.rejected || (!identity && !cred)) return false;
   // Identity 入口可能直接跳到第三方。已有账号只在本刊的登录页填表，没有账号才借统一登录会话。
@@ -224,7 +224,7 @@ export default {
   },
 
   async run(ctx) {
-    const pages = Object.values((await ctx.getState()).pages || {}).filter((page) => !isSubmitUrl(page.url));
+    const pages = Object.values((await ctx.getState()).pages || {}).filter((page) => !isSubmitUrl(page.url) && (!ctx.webSites || ctx.webSites.has(page.site)));
     const items = [];
     const warnings = [];
     const supplemental = new Map();

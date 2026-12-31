@@ -10,7 +10,7 @@ import { reviewRows } from '../lib/view.js';
 import { pageSummary } from '../lib/report.js';
 import { setLang } from '../lib/i18n.js';
 import { ADAPTERS, byId } from '../lib/platforms.js';
-import { runPlatform, runDue, busy } from '../lib/checks.js';
+import { runPlatform, runDue, busy, enqueue } from '../lib/checks.js';
 
 const projects = 'https://ebhub-api.frontiersin.org/v2/projects';
 const status = 'https://susy.mdpi.com/user/reviewer/status';
@@ -277,4 +277,24 @@ test('关闭审稿不加请求、不写缓存，断开只清本平台，审稿�
   assert.deepEqual(Object.keys(stored.reviews), ['demo']);
   for (const url of [status + '/test-123456', frontiers.openUrl, 'https://review.frontiersin.org/review/test-123456/1/2'])
     assert.doesNotMatch(JSON.stringify(pageSummary(doc(table), url)), /test-123456|private/i);
+});
+
+test('EM 两次保存合并只查两刊，保留其他刊审稿结果和常规时钟；合入全量时查全部', async t => {
+  fixture(t);
+  t.mock.method(console, 'log', () => {});
+  const seen = [];
+  stored.platforms = { web: { lastRunAt: 123, reviewChecks: { other: true } } };
+  t.mock.method(byId.web, 'enabled', async () => true);
+  t.mock.method(byId.web, 'run', async ctx => {
+    seen.push(ctx.webSites ? [...ctx.webSites] : 'all');
+    return { items: [] };
+  });
+  const a = { webSite: 'editorialmanager.com/a' }, b = { webSite: 'editorialmanager.com/b' };
+  await Promise.all([enqueue('web', a), enqueue('web', b)]);
+  assert.deepEqual(seen, [[a.webSite, b.webSite]]);
+  assert.equal(stored.platforms.web.regularAt, 123);
+  assert.equal(stored.platforms.web.reviewChecks.other, true);
+  await Promise.all([enqueue('web', a), enqueue('web')]);
+  assert.deepEqual(seen, [[a.webSite, b.webSite], 'all']);
+  assert.equal(stored.platforms.web.regularAt, null);
 });
