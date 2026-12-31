@@ -1,5 +1,6 @@
 // mituan 投稿追踪 · 后台事件、界面消息与清除流程。
 import { cmsId, cmsItem } from './adapters/cmsworkshops.js';
+import { validUnit } from './lib/pause.js';
 import { journalXLabel } from './lib/journalx.js';
 import { ejpCredFamily } from './lib/ejp.js';
 import { backgroundAllowed, parseS1Site, PERMISSION, SITE_PERMISSION, SESSION_SITES, platformOrigins, connectionOrigins, ORCID_PERMISSION } from './lib/hosts.js';
@@ -11,8 +12,8 @@ import { saveTracking, trackingLines, trackingUrl } from './lib/tracking.js';
 import { sealBackup, openBackup } from './lib/backup.js';
 import { openPanel } from './ui/common.js';
 import { isDev } from './lib/distribution.js';
-import { serial, saveSettings, getPlatformState, patchPlatformState, setPlatformStatus, applyResults, trackItem, markSeen, setManualEnd, setItemEdits, updateItems, clearLocal, clearReviews, log } from './lib/store.js';
-import { closeAllWorkers, closeHandedTab } from './lib/worker.js';
+import { serial, getSettings, saveSettings, getPlatformState, patchPlatformState, setPlatformStatus, applyResults, trackItem, markSeen, setManualEnd, setItemEdits, updateItems, clearLocal, clearReviews, log } from './lib/store.js';
+import { closeAllWorkers, closeHandedTab, isWorkerTab } from './lib/worker.js';
 import { stageOf, sameSubmission, duplicatePairs } from './lib/normalize.js';
 import { L, B } from './lib/i18n.js';
 import { platformEnabled, ADAPTERS, byId, credStamp, adapterOfCred, clearNoSession } from './lib/platforms.js';
@@ -194,6 +195,18 @@ async function onUiMessage(msg) {
     }
     case 'ui:linkWeChat':
       return linkWeChat(msg.key, alive);
+    case 'ui:pauseCheck': {
+      const { unit, paused } = msg;
+      if (!validUnit(unit, byId) || typeof paused !== 'boolean') return { ok: false };
+      await saveSettings(({ pausedChecks }) => {
+        const next = new Set(pausedChecks);
+        if (paused) next.add(unit);
+        else next.delete(unit);
+        return { pausedChecks: [...next] };
+      });
+      await updateBadge();
+      return { ok: true };
+    }
     case 'ui:saveSettings': {
       const patch = msg.patch || {};
       if (patch.push) await cancelWeChatLink();
@@ -307,11 +320,18 @@ async function onUiMessage(msg) {
   return null;
 }
 
+// IEEE 普通看板的 hello 会单独请求本人接口，不经过查询队列。登录表单和工作页仍按原流程处理。
+async function onPageMessage(msg, sender) {
+  if (msg.type === 'tracker:hello' && msg.platform === 'rex' && !msg.loginForm && !msg.loginError &&
+      !isWorkerTab(sender.tab.id) && (await getSettings()).pausedChecks.includes('rex')) return null;
+  return onContentMessage(msg, sender);
+}
+
 const messages = new Set();
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (!msg?.type || msg.target === 'offscreen') return false;
   const fromExtensionPage = sender.id === chrome.runtime.id && sender.url?.startsWith(chrome.runtime.getURL('ui/'));
-  const handler = msg.type.startsWith('ui:') ? (fromExtensionPage ? onUiMessage : null) : msg.type.startsWith('tracker:') && sender.tab ? onContentMessage : null;
+  const handler = msg.type.startsWith('ui:') ? (fromExtensionPage ? onUiMessage : null) : msg.type.startsWith('tracker:') && sender.tab ? onPageMessage : null;
   if (!handler) return false;
   if (!fromExtensionPage && sender.url && !backgroundAllowed(sender.url)) {
     sendResponse(null);

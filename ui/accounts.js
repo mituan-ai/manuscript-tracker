@@ -1,7 +1,8 @@
 // 账号页的连接状态、网站与账号操作。原有输入框在刷新期间保留。
 import { $, $$, L, loc, esc, send, toast, setHtml, ago, deferredHtml, problemHtml, prepareItems, problems, familyOfItem,
   elsevierCNHint, usedElsevierCN, familyOfPage, familyOfS1, familyById, s1Clues, FAMILY_CHOICES, accountName, ejpSession, ADD_GROUPS, ADD_GUIDES } from './common.js';
-import { state } from './panel.js';
+import { state, pauseButton, pausedText } from './panel.js';
+import { checkUnit, isPaused } from '../lib/pause.js';
 import { openReport } from './feedback.js';
 import { buildFamilies, SLOT, ID_SLOTS, SESSION_CRED, accountRows, orcid, credFormHtml, sessionName, addAccount,
   tileTitle, closeIds, idMode, slotHead } from './account-forms.js';
@@ -258,7 +259,6 @@ export function renderAccounts() {
     reason.classList.toggle('warn', !!issue && issue.level !== 'action');
     reason.textContent = issue ? issueText(issue) : '';
     setHtml($('[data-fix]', card), issue ? problemHtml(issue, state.adapters, 'inline') : '');
-    $('[data-run]', card).hidden = !connected || !adapters.size;
     const open = $('a[data-open]', card);
     if (open) {
       const current = (fam.conferences || fam.id === 'frontiers') && fam.adapters.find((id) => active['session:' + id]);
@@ -303,6 +303,10 @@ export function renderAccounts() {
     }
     $('[data-more-ways]', card).hidden = !$('.blk.unused:not([hidden])', card) || card.classList.contains('all');
     renderCredSlots(card, fam);
+    const allPaused = !!$('[data-resume]', card) && !$('[data-pause]:not([data-resume])', card);
+    $('[data-run]', card).hidden = !connected || !adapters.size || allPaused;
+    reason.classList.toggle('paused', allPaused && !issue);
+    if (allPaused && !issue) reason.textContent = pausedText();
     const user = $('[data-user]', card);
     const s1 = active.s1 ? s1SitesOf(fam).flatMap((site) => s1CredentialIds(creds, site)) : [];
     user.title = user.textContent = $('.account-row + .account-row', card) ? '' : accountName(fam, creds, ejp?.accounts, s1);
@@ -357,7 +361,7 @@ function renderIdSlot(blk, kind) {
   const n = idCount(kind);
   const form = $('form[data-ids]', blk);
   $('[data-who]', blk).innerHTML = n ? c.count(n) : '';
-  setHtml($('[data-acts]', blk), n ? `<button class="sm ghost" type="button" data-ids-add>${L('添加', 'Add')}</button><button class="sm ghost" type="button" data-ids-edit>${L('管理', 'Manage')}</button>` : '');
+  setHtml($('[data-acts]', blk), n ? pauseButton(kind) + `<button class="sm ghost" type="button" data-ids-add>${L('添加', 'Add')}</button><button class="sm ghost" type="button" data-ids-edit>${L('管理', 'Manage')}</button>` : '');
   if (editingForm(form)) return;
   // 还没有内容：表单就是连接的入口，一直显示；有了以后收起，点「添加」「管理」再打开
   form.hidden = n > 0;
@@ -402,7 +406,8 @@ function renderSession(blk, id, family) {
   const sessionOn = ejp ? ejp.connected : !!session;
   const missing = ejp && ejp.checks.find((c) => c.status === 'need-credential')?.site;
   const site = missing || L(...SESSION_SITES[id].site);
-  const journals = SESSION_SITES[id].journalFromPage ? session?.journals : ejp && sessionOn ? ejp.journals : null;
+  const journals = sessionOn && session.sites?.map(([site, journal]) =>
+    `<span class="row"><span>${esc(journal)}</span>${pauseButton(checkUnit(id, site))}</span>`).join('');
   const granted = ejp && family !== 'aip' ? !missing : !!state.granted?.[id];
   const canSave = !!SESSION_CRED[id] && (!ejp || family === 'aip' || ejp.sites.length);
   const c = canSave && (!ejp || family === 'aip') && state.creds.creds[id];
@@ -414,8 +419,7 @@ function renderSession(blk, id, family) {
   // 没允许访问登录页（MDPI 的 auth.mdpi.com，0.8.1 及以前连接时没申请）：没法自动填表，也记不下你的手动登录
   const loginPermission = session?.loginPermission || LOGIN_PERMISSION[id];
   const loginBlocked = (sessionOn || !!c) && loginPermission && !state.loginGranted?.[id];
-  const conn = sessionOn && !granted ? badText(L(`浏览器收回了访问 ${site} 的权限`, `The browser has withdrawn access to ${site}`))
-    : journals?.length ? esc(L(`期刊：${journals.join('、')}`, `Journals: ${journals.join(', ')}`)) : '';
+  const conn = sessionOn && !granted ? badText(L(`浏览器收回了访问 ${site} 的权限`, `The browser has withdrawn access to ${site}`)) : '';
   const multiple = !!c?.others;
   if (id === 'emsubmit') $('[data-add-account]', blk).hidden = !c;
   const account = multiple ? accountList([id]) : c
@@ -430,8 +434,9 @@ function renderSession(blk, id, family) {
   const blockedLine = loginBlocked ? badText(id === 'aip'
     ? L('允许访问 CONNECT，才能自动登录', 'Allow access to CONNECT for automatic sign-in')
     : L(`允许访问 ${loginHost}，才能自动登录 ${name}`, `Allow access to ${loginHost} for automatic ${name} sign-in`)) : '';
-  setHtml($('[data-who]', blk), [conn, account, ownLine, blockedLine, (id === 'oae' || id === 'edas') && L(...SESSION_SITES[id].connectHint)].filter(Boolean).join('<br>'));
+  setHtml($('[data-who]', blk), [conn, journals, account, ownLine, blockedLine, (id === 'oae' || id === 'edas') && L(...SESSION_SITES[id].connectHint)].filter(Boolean).join('<br>'));
   const acts = [];
+  if (sessionOn && checkUnit(id)) acts.push(pauseButton(id));
   if (loginBlocked && granted) acts.push(`<button class="sm primary" type="button" data-login-grant="${id}">${L('允许', 'Allow')}</button>`);
   const target = missing || (family === 'pnas' ? 'www.pnascentral.org' : '');
   if (sessionOn && !granted) acts.push(`<button class="sm primary" type="button" data-session-on="${id}" data-site="${esc(target)}">${L('允许', 'Allow')}</button>`);
@@ -475,9 +480,10 @@ function renderCredSlots(card, fam) {
     setHtml($('[data-who]', slot), multiple ? accountList([s.cred, ...journals]) : c
       ? accountText(c, rejected)
       : '');
-    setHtml($('[data-acts]', slot), multiple ? '' : c
+    const pause = c || (['rex', 'tcct'].includes(s.adapter) && p.status === 'ok') ? pauseButton(checkUnit(s.adapter)) : '';
+    setHtml($('[data-acts]', slot), pause + (multiple ? '' : c
       ? `<button class="sm ghost" type="button" data-edit>${c.accountId ? L('更新密码', 'Update password') : L('更换', 'Change')}</button><button class="sm ghost danger" type="button" data-delete="${s.cred}">${c.exclusive != null ? L('移除', 'Remove') : L('删除', 'Delete')}</button>`
-      : `<button class="sm${s.optional ? ' ghost' : ''}" type="button" data-edit>${L('填写', 'Add')}</button>`);
+      : `<button class="sm${s.optional ? ' ghost' : ''}" type="button" data-edit>${L('填写', 'Add')}</button>`));
     // 单账号密码被拒时直接展开表单。
     const form = $('form', slot);
     if (!editingForm(form)) {
@@ -493,7 +499,7 @@ function renderCredSlots(card, fam) {
   const all = s1SitesOf(fam);
   const ungranted = new Set(state.discovered.s1Ungranted || []);
   setHtml($('[data-sites]', card), all.length
-    ? all.map((x) => `<span>${names[x] ? `${esc(names[x])} ` : ''}<code>${esc(x)}</code>${ungranted.has(x) ? ` <button class="sm" type="button" data-grant-s1="${esc(x)}">${L('允许', 'Allow')}</button>` : ''} ${familySelect('s1', x, fam)}</span>`).join('')
+    ? all.map((x) => `<span>${names[x] ? `${esc(names[x])} ` : ''}<code>${esc(x)}</code>${ungranted.has(x) ? ` <button class="sm" type="button" data-grant-s1="${esc(x)}">${L('允许', 'Allow')}</button>` : ''} ${pauseButton(checkUnit('scholarone', x))} ${familySelect('s1', x, fam)}</span>`).join('')
     : '');
   const input = $('[data-manual-sites]', card);
   if (!input.dataset.editing && document.activeElement !== input) input.value = manual.join(', ');
@@ -512,6 +518,7 @@ function s1Html(site) {
   const row = `<div class="web" data-s1site="${esc(site)}">
     <div class="grow"><b>${esc(name)}</b><div class="small muted">ScholarOne · <code>${esc(site)}</code></div></div>
     ${ungranted ? `<button class="sm" type="button" data-grant-s1="${esc(site)}">${L('允许', 'Allow')}</button>` : ''}
+    ${pauseButton(checkUnit('scholarone', site))}
     ${familySelect('s1', site, familyOfS1(site, clues))}
   </div>`;
   return !ids.length ? row : `<div class="slot">${row}
@@ -548,6 +555,7 @@ function webHtml(w) {
   const authorStale = code && (w.status === 'expired' || w.status === 'author-role');
   const when =
     w.pageOnly ? pageOnlyHint() :
+    isPaused(state.settings, 'web', w.site) ? pausedText() :
     account?.rejected ? badText(L('密码被拒绝，请更新', 'Password rejected. Update your password.')) :
     !w.granted ? ''
     : hotcrp && w.status === 'expired' ? badText(L('需要登录。联合登录请在网页登录后再点扩展图标。', 'Sign in required. For federated sign-in, sign in on the web and click the extension icon again.'))
@@ -569,6 +577,7 @@ function webHtml(w) {
     ${w.pageOnly || w.granted ? '' : `<button class="sm" type="button" data-grant>${L('允许后台更新', 'Allow background updates')}</button>`}
     ${!w.pageOnly && (code || journalX || hotcrp) && !multiple ? `<button class="sm ghost" type="button" data-edit>${account ? L('更新密码', 'Update password') : L('填写账号', 'Add account')}</button>` : ''}
     ${account ? `<button class="sm ghost danger" type="button" data-delete="${id}">${code ? L('移除账号', 'Remove account') : L('删除账号', 'Delete account')}</button>` : ''}
+    ${w.pageOnly ? '' : pauseButton(checkUnit('web', w.site))}
     ${familySelect('web', w.site, familyOfPage(w))}
     <a class="button sm" href="${esc(qinyun && w.status === 'expired' ? qinyun.login : w.url)}" target="_blank" rel="noopener">${L('打开', 'Open')}</a>
     <button class="sm ghost danger" type="button" data-remove-web>${L('移除', 'Remove')}</button>

@@ -103,6 +103,23 @@ initManuscripts(render);
 initAccounts(render);
 initSettings(render, dev);
 
+document.addEventListener('click', async e => {
+  const button = e.target.closest('[data-pause]');
+  if (!button || button.disabled) return;
+  const unit = button.dataset.pause;
+  const card = button.closest('.fam');
+  const key = button.closest('.detail')?.previousElementSibling?.dataset.key;
+  button.disabled = true;
+  const result = await send('ui:pauseCheck', { unit, paused: !button.hasAttribute('data-resume') });
+  if (!result?.ok) {
+    button.disabled = false;
+    return toast(L('操作失败，请重试', 'Could not update. Try again.'));
+  }
+  await render();
+  const root = card || $(`.ms[data-key="${CSS.escape(key)}"] + .detail`);
+  root?.querySelector(`[data-pause="${CSS.escape(unit)}"]`)?.focus({ preventScroll: true });
+});
+
 $('#tabs').addEventListener('click', (e) => {
   const b = e.target.closest('[data-tab]');
   if (b) location.hash = b.dataset.tab === 'manuscripts' ? '' : b.dataset.tab;

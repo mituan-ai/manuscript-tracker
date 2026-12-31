@@ -1,4 +1,5 @@
 // 弹窗、追踪面板和后台共用的工具。页面事件只在扩展页面注册。
+import { isPaused } from '../lib/pause.js';
 import { s1Server } from '../lib/hosts.js';
 import { withTimeout } from '../lib/timeout.js';
 import { STAGES, stageOf, fmtDate, workId } from '../lib/normalize.js';
@@ -47,7 +48,7 @@ export function deferredHtml(state, sites) {
   const servers = new Map();
   let rotation = false;
   for (const { site, scope } of p?.deferred || []) {
-    if (sites && !sites.includes(site)) continue;
+    if ((sites && !sites.includes(site)) || isPaused(state.settings, 'scholarone', site)) continue;
     if (scope === 'rotation') {
       rotation = true;
       continue;
@@ -99,8 +100,8 @@ export const onlyLogs = (changes) => Object.keys(changes).every((k) => k === 'lo
 export const esc = (s) =>
   String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
-/** 投稿系统的名称：只用于诊断信息和运行日志，界面上按期刊展示。 */
-const PLATFORM_LABEL = {
+/** 投稿系统的名称：导出和暂停查询时标明来源。 */
+export const PLATFORM_LABEL = {
   scholarone: 'ScholarOne',
   rex: 'IEEE Author Portal',
   paperplaza: 'PaperPlaza',
@@ -177,7 +178,7 @@ export const cleanStatus = (s) => String(s || '').replace(/\s*\(\d{1,2}-[A-Za-z]
 /** 一篇稿件一行：阶段、标题、稿件号，下面一行是原始状态和时间。
  *  没有标题的（IOP、APS 只给稿件号）用稿件号当标题，右边不再重复。
  *  compact（弹窗）：下面一行只留原始状态和最近一次变化，窄，放不下更多。 */
-export function msRow(it, { interactive = false, compact = false, expanded = false } = {}) {
+export function msRow(it, { interactive = false, compact = false, expanded = false, hint } = {}) {
   const active = isActive(it);
   const waited = days(it.submittedAt);
   const ch = changedAt(it);
@@ -193,6 +194,7 @@ export function msRow(it, { interactive = false, compact = false, expanded = fal
     decided,
     changed,
   ]).filter(Boolean);
+  if (hint) meta.unshift(esc(hint));
   if (it.accountLabel) meta.push(`<span class="account-label">${esc(it.accountLabel)}</span>`);
   const info = meta.join('&nbsp;· ');
   const idAsTitle = !it.title && !!it.manuscriptId;

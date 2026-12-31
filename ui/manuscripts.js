@@ -2,7 +2,7 @@
 import { $, $$, L, esc, send, toast, setHtml, watchUnread, deferredHtml, problemHtml, ICON, STAGES, stageOf, fmtDate, workId,
   prepareItems, isActive, groupByJournal, FILTERS, ENDED_FILTERS, problems, msRow, canNotify,
   journalList, cleanStatus, peopleText, reviewText, reviewChange, elsevierCNHint, onlyElsevierCN, hasConnection } from './common.js';
-import { state } from './panel.js';
+import { state, itemUnit, pausedText, pauseButton } from './panel.js';
 import { mountAsk } from './rate.js';
 import { dialog, openReport } from './feedback.js';
 import { sendReport } from '../lib/report.js';
@@ -105,6 +105,7 @@ function detailHtml(it) {
     ${it.platform === 'elsevierCN' ? `<div class="small muted">${elsevierCNHint()}</div>` : ''}
     ${timelineHtml(it)}
     <div class="row">${['elsevier', 'aps', 'ams'].includes(it.platform) ? `<button class="sm" data-tracked="${esc(it.key)}">${ICON.external}${L('去投稿网站查看', 'View on website')}</button>` : it.url ? `<a class="button sm" href="${esc(it.url)}" target="_blank">${ICON.external}${L('去投稿网站查看', 'View on website')}</a>` : ''}${it.manuscriptId ? `<button class="sm ghost" data-copy="${esc(it.manuscriptId)}">${L('复制稿件号', 'Copy ID')}</button>` : ''}${it.relation === 'resubmission' ? unlinkButton(it) : ''}${endActions(it)}
+      ${pauseButton(itemUnit(it), true)}
       <button class="sm ghost" data-edit-item="${esc(it.key)}">${L('编辑', 'Edit')}</button>
       <button class="sm ghost danger" data-stop="${esc(it.key)}">${L('不再追踪', 'Stop tracking')}</button>
       <button class="sm ghost" data-report-item="${esc(it.key)}">${L('反馈这篇', 'Report this manuscript')}</button>
@@ -289,7 +290,8 @@ export function renderManuscripts() {
   }
   setHtml($('#journals'), journalList(groupByJournal(items, state.journalAbbrs), (it) => {
     const open = expanded.has(it.key);
-    return msRow(it, { interactive: true, expanded: open }) + (open ? detailHtml(it) : '');
+    const hint = state.settings.pausedChecks.includes(itemUnit(it)) && pausedText();
+    return msRow(it, { interactive: true, expanded: open, hint }) + (open ? detailHtml(it) : '');
   }));
   observeList(state.items);
 }

@@ -1,5 +1,6 @@
 // 小窗审稿页。开关关闭时还原单段标题，保留投稿列表的节点和焦点。
 import { $, L, esc, setHtml, ago, readLocal, reviewRows, showReadError } from './common.js';
+import { isPaused } from '../lib/pause.js';
 import { classicPageCode } from '../lib/em-login.js';
 import { isReviewerHub } from '../lib/reviews.js';
 import { SITE_PERMISSION } from '../lib/hosts.js';
@@ -10,7 +11,7 @@ export async function readReviewList(state) {
   const sources = new Map();
   const add = (platform, site, name) => {
     const success = state.platforms[platform]?.reviewChecks?.[site] === true;
-    sources.set(site, { name, success });
+    sources.set(site, { name, success, paused: isPaused(state.settings, platform, site) });
   };
   for (const id of ['frontiers', 'mdpi']) {
     if (state.sessions[id]) add(id, new URL(SITE_PERMISSION[id]).hostname, id === 'mdpi' ? 'MDPI' : 'Frontiers');
@@ -25,10 +26,10 @@ export async function readReviewList(state) {
   }
   const cached = {}, previous = [];
   let stale = !sources.size;
-  for (const [site, { name, success }] of sources) {
+  for (const [site, { name, success, paused }] of sources) {
     const entry = reviews[site];
     if (entry) cached[site] = entry;
-    if (success && entry?.at && Array.isArray(entry.tasks)) continue;
+    if (paused || (success && entry?.at && Array.isArray(entry.tasks))) continue;
     stale = true;
     if (entry?.tasks.length && entry.at) previous.push(name + ' · ' + L(`上次更新于${ago(entry.at)}`, `Last updated ${ago(entry.at)}`));
   }
