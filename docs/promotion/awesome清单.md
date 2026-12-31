@@ -9,7 +9,36 @@
 | xyNNN/awesome-chrome（Chrome 扩展总表，近期常合并） | PR | https://github.com/xyNNN/awesome-chrome/pull/430 | Productivity 末尾 |
 | iamvista/awesome-academic-map-tw（学术研究地图，有“投稿与口试”站） | issue（该清单规定推荐工具走“推薦工具”issue，不收 PR） | https://github.com/iamvista/awesome-academic-map-tw/issues/27 | 第 09 投稿站；已勾选利益揭露，正体中文 |
 
-没提交的及原因：
+## 第二轮（2026-12-31）
+
+用户要求多找对口清单。按“对口、近一年有外部贡献者的 PR 被合并、没禁止作者自荐”筛了约 60 个仓库，真正符合的只有下面这些；描述里都写明是作者本人，非 OSI 开源的地方如实写了 PolyForm Strict。
+
+| 清单 | 方式 | 链接 | 位置 | 状态 |
+| --- | --- | --- | --- | --- |
+| 1c7/chinese-independent-developer（★63k，中国独立开发者项目列表，每天合并） | PR | https://github.com/1c7/chinese-independent-developer/pull/2898 | 主版面“2026 年 12 月 31 号添加” | 待合并 |
+| gendotnew/chrome-extensions（★485，2026-03 合并过学术引用插件） | PR | https://github.com/gendotnew/chrome-extensions/pull/183 | General，按字母序放在 Linkclump 后 | 待合并 |
+| Shashwat-19/awesome-student-resources（★28，近期常合并） | PR | https://github.com/Shashwat-19/awesome-student-resources/pull/55 | Productivity Tools for Students 表格末尾 | 待合并 |
+| letswish/fkphd（博士科研工具合集，中文） | PR | https://github.com/letswish/fkphd/pull/4 | 效率工具末尾 | 待合并 |
+| anabastos/awesome-pesquisa（★211，葡语科研资源，12 月刚合并过两条工具） | PR | https://github.com/anabastos/awesome-pesquisa/pull/34 | Outros，HumanPen 后；葡语描述 | 待合并 |
+| amardeeplakshkar/awesome-browser-extensions（浏览器扩展精选，近期常合并） | PR | https://github.com/amardeeplakshkar/awesome-browser-extensions/pull/9 | Productivity 表格末尾 | 待合并 |
+| OpenGithubs/weekly（★2k，GitHub 项目精选周刊，收作者自荐） | PR | https://github.com/OpenGithubs/weekly/pull/582 | 新增 `recommend/manuscript-tracker-20261231.md` | 待合并；已写明不是 OSI 开源，只收开源就关 |
+| kausalflow/tools（tools.kausalflow.com，科研工具目录，由 awesome-research 发展来） | issue 表单（规定走表单） | https://github.com/kausalflow/tools/issues/774 | 维护者自动审核后建 PR | 待审核 |
+| ruanyf/weekly（科技爱好者周刊，收软件自荐） | issue（规定投稿走 issue） | https://github.com/ruanyf/weekly/issues/16653 | 【软件自荐】 | 待选用 |
+| AlternativeTo | 目录站，GitHub（mituan-ai）登录，用户名 eonmaze | https://alternativeto.net/software/mituan-manuscript-tracker/about/ | 分类 Education & Reference，标 Source available、Free | 免费队列待审（排队很久；没付 25 美元加速） |
+
+查过但没提交的（第二轮）：
+
+- themeselection/best-chrome-extensions：只有开发者和设计师分类，没有对口栏目，且积压 100 个 PR。
+- awesome-thesis/awesome-thesis、nkrusch/awesome-research-guides、poloclub/awesome-grad-school、pliang279/awesome-phd-advice：只收写作和读博建议类文章，不收工具；后者 2024 年后无合并。
+- StudentSuite/awesome-student-resources、serithemage/awesome-student-developer-resources、lusfern/awesome-education：面向中学生或学生折扣，不对口。
+- asoplata/open-science-resources、tyson-swetnam/awesome-open-science、ASSERT-KTH/awesome-open-science-software：开放科学清单，我们不是 OSI 开源。
+- mahmoudsajjadi/awesome-ai-research-tools、kklt92/awesome-ai-extensions、bydeng01/student-gpt-tools：只收 AI 工具。
+- Les1ie/Awesome-research-tools、areknawo/awesome-productivity-software、jyguyomarch/awesome-productivity、OpenMindClub/awesome-scholarly-productivity、eastlakeside/awesome-productivity-cn、zhaoolee/ChromeAppHeroes：最近一次外部合并都在一年以前。
+- XiaomingX/1000-chinese-independent-developer-plus、SUPERHUANG2/awesome-academic-writing-resources、rxliuli/awesome-browser-extensions 等小清单：从没合并过外部 PR。
+- HelloGitHub、GitHubDaily：只收开源项目。
+- SaaSHub：注册页的 hCaptcha 图形题没能自己解开，账号没建成，未提交。
+
+第一轮没提交的及原因：
 
 - helenahartmann/awesome-PhD：贡献规范写明“不收新工具”，我们的仓库历史从 2026-12 开始，不符合。
 - writing-resources/awesome-scientific-writing：只收 OSI 开源授权（我们是 PolyForm Strict），且规定 PR 内容不能由 AI 写。
@@ -17,6 +46,6 @@
 
 ## 跟进
 
-- 每周看一次这 4 个链接的评论，维护者要求改格式就在原 PR 上改，不新开。
+- 每周看一次上面所有链接的评论，维护者要求改格式就在原 PR 上改，不新开。
 - 被拒就记下原因，不换个说法再提。
 - 半年后（仓库满半年）可以再看 helenahartmann/awesome-PhD 是否符合。

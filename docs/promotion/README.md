@@ -26,7 +26,7 @@
 | Product Hunt | eonmaze（GitHub 登录） | [已排期](https://www.producthunt.com/products/mituan-manuscript-tracker?launch=mituan-manuscript-tracker) | 2027-01-06 北京时间 16:01 上线 |
 | 丁香园 | 用户本人账号（专用 Chrome 已登录，凭据 dxy.default） | 草稿 | 可直接发 |
 | 豆瓣小组 | 用户本人账号（专用 Chrome 已登录） | 草稿 | 可直接发，见 [豆瓣.md](豆瓣.md) |
-| awesome 清单 | mituan-ai | 3 个 PR + 1 个 issue | 见 [awesome清单.md](awesome清单.md) |
+| awesome 清单 | mituan-ai | 第一轮 3 PR + 1 issue；第二轮 7 PR + 2 issue + AlternativeTo | 见 [awesome清单.md](awesome清单.md) |
 | 机构与公众号 | 东大邮箱 | 3 封草稿 + 7 条私信 | 见 [机构与公众号.md](机构与公众号.md) |
 
 已放弃：[百度经验](百度经验.md)、[V2EX](V2EX.md)。
