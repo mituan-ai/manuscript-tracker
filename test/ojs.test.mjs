@@ -7,6 +7,7 @@ import { EXTRACTORS } from '../lib/extract.js';
 import { resolveItems, stageOf, parseDate } from '../lib/normalize.js';
 import { cleanVault } from '../lib/backup.js';
 import { request } from '../lib/http.js';
+import { ojsSite } from '../lib/ojs.js';
 
 const site = 'journals.example/index.php/alpha';
 const base = 'https://' + site;
@@ -91,6 +92,7 @@ const mixed = [paper(1), paper(2, { stages: [{ currentUserAssignedRoles: [4096] 
 const json = (u, items, itemsMax = items.length) => response(u, 200, JSON.stringify({ itemsMax, items }), 'application/json');
 const cred = { id: 'ojs:' + site, username: 'demo', password: 'offline', savedAt: 42 };
 function fixture(t, dashboard, fetch, account = null) {
+  const site = ojsSite(dashboard);
   let state = { pages: { [site]: { site, url: dashboard, journal: 'Demo' } } };
   const calls = [];
   t.mock.method(globalThis, 'fetch', async (u, opts) => {
@@ -98,7 +100,7 @@ function fixture(t, dashboard, fetch, account = null) {
     return fetch(u, opts);
   });
   const ctx = { getState: async () => state, updateState: async (fn) => { state = fn(state); },
-    getCred: async (id) => id === cred.id ? account : null, extract, request, log() {} };
+    getCred: async (id) => id === 'ojs:' + site ? account : null, extract, request, log() {} };
   return { calls, run: () => web.run(ctx), status: () => state.pages[site].status, count: () => state.pages[site].count };
 }
 
@@ -128,6 +130,74 @@ test('OJS 3.4 只查询本人的分配，混合队列逐篇核对作者角色', 
   assert.deepEqual((await f.run()).items.map((x) => x.status), ['Review (Round 2)', 'Revisions submitted', 'Revisions requested']);
   assert.equal(f.calls[1][0].split('?')[0], base + '/api/v1/_submissions');
   assert.equal(new URL(f.calls[1][0]).searchParams.get('assignedTo'), '17');
+});
+
+const origin = 'https://journals.example';
+const rootList = origin + '/submissions';
+const board33 = oldPage.replace('</body>', '<script>pkp.app = {"contextPath":"alpha","apiBasePath":"/api/v1"};</script></body>');
+const endpoint = '/api/v1/_submissions';
+const draft = { id: 31, dateSubmitted: null, submissionProgress: 1 };
+
+test('OJS 3.3 根目录接口 307 到 index.php 本刊，后页保留本人筛选并跳过草稿', async t => {
+  const f = fixture(t, rootList, u => {
+    if (u === rootList) return response(u, 200, board33);
+    // fetch 已跟随 307，首个响应只暴露最终 200 的网址。后页不沿用跳转附带的参数。
+    if (new URL(u).searchParams.get('offset') === '0') return json(base + endpoint + '?extra=1', [draft], 3);
+    return json(u, [paper(32, { submissionProgress: 0 }), paper(33, { stages: [{ currentUserAssignedRoles: [4096] }] })], 3);
+  });
+  const result = await f.run();
+  assert.equal(f.status(), 'ok');
+  assert.deepEqual(result.items.map(it => [it.manuscriptId, it.title, it.status]), [['32', 'Test & code', 'Review (Round 2)']]);
+  assert.deepEqual(f.calls.map(([u]) => u), [rootList, origin + endpoint + '?assignedTo=17&count=100&offset=0',
+    base + endpoint + '?assignedTo=17&count=100&offset=1']);
+});
+
+test('OJS 3.3 根目录 307 到 index.php 后只有草稿，成功返回零篇', async t => {
+  const f = fixture(t, rootList, u => u === rootList ? response(u, 200, oldPage) : json(base + endpoint, [draft]));
+  const result = await f.run();
+  assert.equal(result.checked, true);
+  assert.deepEqual([f.status(), f.count(), result.items, result.warnings], ['ok', 0, [], []]);
+});
+
+test('OJS 3.5 同刊 index.php 改写保留 assigned 接口，跨刊和换接口仍报错', async t => {
+  let target = base + endpoint + '/assigned';
+  const f = fixture(t, origin + '/alpha/dashboard/mySubmissions', () => json(target, [paper(34)]));
+  assert.deepEqual((await f.run()).items.map(it => it.manuscriptId), ['34']);
+  for (target of [base + endpoint, base.replace('alpha', 'beta') + endpoint + '/assigned']) {
+    assert.equal((await f.run()).checked, false);
+    assert.equal(f.status(), 'error');
+  }
+});
+
+test('OJS 3.3 根目录 index.php 跳转拒绝跨源、跨刊、换接口和后页换刊', async t => {
+  let reply;
+  const f = fixture(t, rootList, u => u === rootList ? response(u, 200, board33) : reply(u));
+  const other = base.replace('alpha', 'beta') + endpoint;
+  for (reply of [
+    () => json('https://other.example/index.php/alpha' + endpoint, [paper(35)]),
+    () => json(other, [paper(35)]),
+    () => json(base + endpoint + '/assigned', [paper(35)]),
+    () => json(base + '/api/v1/submissions', [paper(35)]),
+    () => json(origin + '/other/index.php/alpha' + endpoint, [paper(35)]),
+    () => response('https://other.example/index.php/alpha/login', 401, '<body class="pkp_page_login">'),
+    u => u.includes('offset=0') ? json(base + endpoint, [paper(35)], 2) : json(other, [paper(36)], 2),
+    u => u.includes('offset=0') ? json(base + endpoint, [paper(35)], 2) : json(base + '/index.php/alpha' + endpoint, [paper(36)], 2),
+  ]) {
+    const result = await f.run();
+    assert.equal(f.status(), 'error');
+    assert.equal(result.checked, false);
+    assert.deepEqual(result.items, []);
+  }
+});
+
+test('OJS 3.3 看板或接口跳到同源 index.php 登录页都按过期处理', async t => {
+  let board;
+  const f = fixture(t, rootList, u => u === rootList && board ? response(u, 200, board33)
+    : response(base + '/login?source=dashboard', 200, '<form></form>'));
+  for (board of [true, false]) {
+    assert.equal((await f.run()).checked, false);
+    assert.equal(f.status(), 'expired');
+  }
 });
 
 const login = base + '/login';

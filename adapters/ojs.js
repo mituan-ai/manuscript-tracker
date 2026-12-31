@@ -32,19 +32,34 @@ function titleOf(s) {
 const invalid = () => new Error(B('没有读到 OJS 作者列表', 'Could not read the OJS author list'));
 // PKP 的 Y-m-d H:i:s 不带时区，按期刊日历日显示，不把服务器时钟当作用户当地时间。
 const journalDate = (value) => value?.replace(/ \d{2}:\d{2}:\d{2}$/, '');
-const expired = (r, base) => [401, 403].includes(r.status) || r.url?.split('?')[0] === base + '/login' ||
-  /<body\b[^>]*\bpkp_page_login\b/i.test(r.text);
+const expired = r => [401, 403].includes(r.status) || /<body\b[^>]*\bpkp_page_login\b/i.test(r.text);
+
+// fetch 已跟随 307。只接受原地址或同源的 /index.php/刊代码 改写，登录页返回 null。
+function checkedPath(r, base, expected, journal) {
+  const u = new URL(r.url);
+  if (u.origin !== new URL(base).origin || u.username || u.password) throw invalid();
+  const address = u.origin + u.pathname;
+  if (address === base + '/login') return null;
+  if (address === expected) return u.pathname;
+  const rewrite = /^\/index\.php\/([\w.-]+)(\/login|\/api\/.*)$/.exec(u.pathname);
+  if (!rewrite || (journal && rewrite[1] !== journal)) throw invalid();
+  if (rewrite[2] === '/login') return null;
+  if (base + rewrite[2] !== expected) throw invalid();
+  return u.pathname;
+}
 
 async function list(ctx, page, base) {
   const modern = new URL(page.url).pathname.includes('/dashboard/mySubmissions');
   const api = new URL(base + '/api/v1/_submissions' + (modern ? '/assigned' : ''));
+  let journal = base === api.origin ? null : base.split('/').at(-1);
   if (modern) {
     api.searchParams.set('assignedWithRoles[]', AUTHOR);
     api.searchParams.set('orderBy', 'id');
   } else {
     const r = await ctx.request(page.url);
-    if (expired(r, base)) return null;
-    if (!r.ok || r.url?.split('?')[0] !== page.url.split('?')[0]) throw invalid();
+    if (!checkedPath(r, base, page.url.split('?')[0], journal) || expired(r)) return null;
+    if (!r.ok) throw invalid();
+    journal ||= /"contextPath"\s*:\s*"([\w.-]+)"/.exec(r.text)?.[1];
     const id = await ctx.extract('ojsUserId', r.text, r.url);
     if (!Number.isSafeInteger(id) || id <= 0) throw invalid();
     api.searchParams.set('assignedTo', id);
@@ -55,16 +70,19 @@ async function list(ctx, page, base) {
   for (;;) {
     api.searchParams.set('offset', pages.offset);
     const r = await ctx.request(api.href, { headers: { Accept: 'application/json' } });
-    const sameEndpoint = r.url?.split('?')[0] === api.origin + api.pathname;
+    const path = checkedPath(r, base, api.origin + api.pathname, journal);
+    if (!path) return null;
+    // 后页沿用核过的路径，保留本人筛选和本地计算的 offset，不复制跳转参数。
+    api.pathname = path;
     let data;
     try { data = JSON.parse(r.text); } catch { /* 登录页和未登录的 401 可能不是 JSON。 */ }
     // OJS 3.5 对已登录但没有作者身份的读者也返回 401，重新登录不会改变角色。
-    if (sameEndpoint && r.status === 401 && data?.error === 'user.authorization.roleBasedAccessDenied') {
+    if (r.status === 401 && data?.error === 'user.authorization.roleBasedAccessDenied') {
       if (pages.offset) throw invalid();
       return [];
     }
-    if (expired(r, base)) return null;
-    if (!r.ok || !sameEndpoint) throw invalid();
+    if (expired(r)) return null;
+    if (!r.ok) throw invalid();
     if (!Array.isArray(data?.items)) throw invalid();
     for (const s of data.items) {
       if (!Number.isSafeInteger(s?.id)) throw invalid();
