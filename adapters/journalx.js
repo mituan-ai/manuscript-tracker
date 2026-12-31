@@ -64,12 +64,11 @@ async function readClassic(ctx, page) {
 }
 
 // 工作桌面和稿件列表都是 bootstrap-table。跨刊桌面按刊号翻页，稿件按内部编号翻页。
-async function readTable(get, path, key, sort) {
+async function readTable(key, readPage) {
   const pages = pagination(invalid);
   const rows = [];
   for (;;) {
-    const query = new URLSearchParams({ ...sort && { sort }, order: 'asc', offset: pages.offset, limit: 10 });
-    const data = await get(path + '?' + query);
+    const data = await readPage(pages.offset);
     if (!data) return null;
     if (data.code !== 200 || !Array.isArray(data.rows)) throw invalid();
     for (const row of data.rows) {
@@ -84,8 +83,11 @@ async function readTable(get, path, key, sort) {
 
 // 工作桌面「处理完成」下的已录用、退稿由服务器分别返回目标页，和新投稿的拒收不同。
 // 只用本刊的站内跳转，不跟随跨刊登录，也不执行页面脚本。
-async function completedFolders(get) {
-  const journals = await readTable(get, '/userInfo/common/userIndexAuthorManuList', 'journalId');
+async function completedFolders(read) {
+  // 桌面 GET 会返回 HTTP 200 但业务报错，按页面配置用 POST 表单，每页 4 刊。
+  const journals = await readTable('journalId', offset => read('/userInfo/common/userIndexAuthorManuList?version=' + Date.now(), {
+    form: { order: 'asc', offset, limit: 4 },
+  }));
   if (!journals) return null;
   const current = journals.filter(j => j.thisJournal === true);
   if (current.length !== 1) throw invalid();
@@ -97,11 +99,11 @@ async function completedFolders(get) {
   const seen = new Set(['draftList', ...folders.map(([name]) => name)]);
   for (const [type, count, status] of [[13, acceptedCount, '已录用'], [14, rejectionCOunt, '退稿']]) {
     if (!count) continue;
-    const nav = await get('/userInfo/common/toAnotherjournal?' + new URLSearchParams({ type, journalId }));
+    const nav = await read('/userInfo/common/toAnotherjournal?' + new URLSearchParams({ type, journalId }));
     if (!nav) return null;
     const path = nav.data?.returnUrl;
     if (String(nav.status) !== '1' || typeof path !== 'string' || !/^\/userInfo\/author\/\w+$/.test(path)) throw invalid();
-    const html = await get(path, true);
+    const html = await read(path, { html: true });
     if (html === null) return null;
     const tables = [...html.matchAll(/\.bootstrapTable\s*\(\s*\{\s*url\s*:\s*GlobalVar\.contextPath\s*\+\s*['"]\/userInfo\/author\/(\w+List)(?:\?(?:sort=(\w+)&)?version=)?['"]/g)];
     if (tables.length !== 1) throw invalid();
@@ -117,9 +119,9 @@ export async function readJournalX(ctx, page) {
   if (classicJournalX(page)) return readClassic(ctx, page);
   const { root } = journalX3Page(new URL(page.url));
   const author = '/userInfo/author/';
-  async function get(path, html = false) {
+  async function read(path, { html, form } = {}) {
     const url = root + path;
-    const r = await ctx.request(url);
+    const r = await ctx.request(url, { form });
     const target = r.url.split(/[?#]/)[0];
     if (r.status === 401 || target === root + '/login') return null;
     if (!r.ok) throw invalid();
@@ -138,7 +140,10 @@ export async function readJournalX(ctx, page) {
 
   const rows = new Map();
   async function readFolder([name, status, sort, count]) {
-    const list = await readTable(get, author + name, 'manuId', sort);
+    const list = await readTable('manuId', offset => {
+      const query = new URLSearchParams({ ...sort && { sort }, order: 'asc', offset, limit: 10 });
+      return read(author + name + '?' + query);
+    });
     if (!list) return false;
     if (count != null && count !== list.length) throw invalid();
     for (const m of list) {
@@ -167,7 +172,7 @@ export async function readJournalX(ctx, page) {
   // 有些部署没有可用的工作桌面。补查不完整时丢弃这部分结果，常规文件夹仍照常读取。
   let warning;
   try {
-    const completed = await completedFolders(get);
+    const completed = await completedFolders(read);
     if (!completed) return { rows: null };
     for (const folder of completed) if (!await readFolder(folder)) return { rows: null };
   } catch (e) {

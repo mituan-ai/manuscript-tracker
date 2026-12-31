@@ -81,7 +81,13 @@ async function run(t, reply, sites = [host], index = url => json(url, [current])
   t.mock.method(globalThis, 'fetch', async (url, opts) => {
     const path = new URL(url).pathname.split(author).at(-1);
     calls.push([opts.method, url, opts.body?.toString(), opts.credentials]);
-    if (path.endsWith(desktop)) return index(url);
+    if (path.endsWith(desktop)) {
+      if (opts.method !== 'POST') {
+        const message = '系统异常,未知错误';
+        return response(url, 200, JSON.stringify({ code: 0, data: { message }, message, status: 500 }), 'application/json');
+      }
+      return index(url, opts.body);
+    }
     return reply(url, path, opts.method);
   });
   const result = await web.run({ request, extract: (_, html, url) => scan(url, html), getState: async () => state, updateState: async (fn) => { state = fn(state); }, log() {} });
@@ -105,7 +111,8 @@ test('JournalX3 子路径详情页没有内联菜单事件时，凭登录名和�
   const site = siteOf(scanResult.journalX);
   const { calls, items } = await run(t, (url, path) => json(url, path === 'handlingManuList' ? [paper(8)] : []), [site]);
   assert.equal(calls.length, 9);
-  assert.ok(calls.every(([method, url]) => method === 'GET' && url.startsWith(base + '/webm/userInfo/')));
+  assert.ok(calls.every(([, url]) => url.startsWith(base + '/webm/userInfo/')));
+  assert.ok(calls.every(([method, url]) => method === (url.includes(desktop) ? 'POST' : 'GET')));
   assert.equal(calls.filter(([, url]) => url.startsWith(base + '/webm' + author)).length, 8);
   assert.equal(items[0].key, 'web:' + host + '/webm:8');
 });
@@ -160,17 +167,24 @@ test('JournalX3 八个列表按文件夹或正处理阶段归类，未编号稿�
   assert.equal(current.url, base + author + 'manuscriptDetailsView?statusflag=blank&returnbackType=blank&entrance=handlingManuList&manuId=6&handlingManu=true');
 });
 
-test('JournalX3 全空才报零篇，八个常规列表和桌面都用 GET 查询串，不查草稿或其他期刊的稿件', async (t) => {
-  const { pages, checked, calls } = await run(t, (url) => json(url, []));
+test('JournalX3 桌面只接受 POST 表单，八个常规列表仍用 GET，全空才报零篇', async t => {
+  const { pages, checked, calls, warnings } = await run(t, url => json(url, []));
+  assert.equal(pages[host].status, 'ok');
   assert.equal(checked, true);
   assert.equal(pages[host].count, 0);
+  assert.deepEqual(warnings, []);
+  const [[method, url, body, credentials], ...lists] = calls;
+  assert.equal(method, 'POST');
+  assert.equal(url.split('?')[0], base + desktop);
+  assert.match(new URL(url).search, /^\?version=\d+$/);
+  assert.equal(body, 'order=asc&offset=0&limit=4');
+  assert.equal(credentials, 'include');
   const params = 'order=asc&offset=0&limit=10';
   const urls = ['handlingManuList', 'manuscriptModifyRejectEditList', 'manuscriptModifiedRejectEditList',
     'manuscriptModifyPublishList', 'manuscriptModifiedPublishList', 'newManuRejectList'].map((name) => name + '?' + params);
   urls.push('newManuList?sort=submission_time&' + params, 'newManuDismissedList?sort=dismissed_time&' + params);
   const expected = urls.map(url => base + author + url);
-  expected.push(base + desktop + '?' + params);
-  assert.deepEqual(calls.sort(), expected.map(url => ['GET', url, undefined, 'include']).sort());
+  assert.deepEqual(lists.sort(), expected.map(url => ['GET', url, undefined, 'include']).sort());
 });
 
 test('JournalX3 中途返回登录 HTML 记过期，丢弃本刊半次结果，不影响另一个子域', async (t) => {
@@ -208,7 +222,7 @@ test('JournalX3 同一文件夹重复返回前一页或中途缩减总数，不�
   }
 });
 
-test('JournalX3 服务器拒绝扩展 POST（403 Origin not allowed）时仍能读出新投和驳回稿件', async (t) => {
+test('JournalX3 常规列表拒绝扩展 POST（403 Origin not allowed）时仍能读出新投和驳回稿件', async (t) => {
   const lists = { newManuList: [paper(1)], newManuDismissedList: [paper(2)] };
   const { items, pages } = await run(t, (url, path, method) => (method === 'POST'
     ? response(url, 403, JSON.stringify({ status: 0, message: 'Origin not allowed' }), 'application/json')
@@ -227,7 +241,7 @@ const table = name => `<script>$('#example').bootstrapTable({
 
 test('JournalX3 处理完成只查本刊，录用和退稿跨页去重并保留在审稿', async t => {
   const site = host + '/webm';
-  const index = url => new URL(url).searchParams.get('offset') === '0'
+  const index = (url, form) => form.get('offset') === '0'
     ? json(url, [{ ...current, thisJournal: false, journalId: 'other', acceptedCount: 1 }], 2)
     : json(url, [{ ...current, acceptedCount: 2, rejectionCOunt: 1, processingCompletedTotal: 3 }], 2);
   const { items, pages, calls } = await run(t, (url, path) => {
@@ -247,7 +261,10 @@ test('JournalX3 处理完成只查本刊，录用和退稿跨页去重并保留�
     ['T-3', '已录用', 'accepted'], ['T-4', '退稿', 'rejected'],
   ]);
   assert.equal(items.find(it => it.manuscriptId === 'T-3').submittedAt, parseDate('2026-08-01'));
-  assert.ok(calls.every(([method, url]) => method === 'GET' && url.startsWith(base + '/webm/userInfo/')));
+  assert.ok(calls.every(([, url]) => url.startsWith(base + '/webm/userInfo/')));
+  assert.ok(calls.every(([method, url]) => method === (url.includes(desktop) ? 'POST' : 'GET')));
+  assert.deepEqual(calls.filter(([, url]) => url.includes(desktop)).map(([, , body]) => body),
+    ['order=asc&offset=0&limit=4', 'order=asc&offset=1&limit=4']);
   const jumps = calls.filter(([, url]) => url.includes('/toAnotherjournal?')).map(([, url]) => new URL(url).searchParams);
   assert.deepEqual(jumps.map(q => [q.get('type'), q.get('journalId')]), [['13', 'here'], ['14', 'here']]);
 });
