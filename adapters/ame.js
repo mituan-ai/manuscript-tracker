@@ -10,12 +10,16 @@ import { SIGN_IN_FAILED } from '../lib/worker.js';
 const id = 'ame';
 const journals = (state) => Object.keys(state.sites || {}).filter(ameJournalCode);
 const author = (code) => 'https://' + code + '.amegroups.org/author';
-const invalid = () => parseError(B('未能读全 AME 稿件列表', 'Could not read the full AME manuscript list'));
 
 async function submissions(ctx, code) {
   const active = author(code);
   const result = await readOjs2Lists(ctx, [active, active + '/index/completed'], {
-    extractor: 'amePage', invalid, options: { redirect: 'manual' },
+    extractor: 'amePage', options: { redirect: 'manual' },
+    invalid(base, page, reason) {
+      // 只记录栏位、请求页码和固定原因，不记录页面内容或地址。
+      ctx.log(`list=${base === active ? 'active' : 'archive'} page=${page} reason=${reason}`, 'warn');
+      return parseError(B('未能读全 AME 稿件列表', 'Could not read the full AME manuscript list'));
+    },
     // 会话过期时会跨站跳转，交给浏览器走单点登录。
     expired: (r) => [0, 302, 401].includes(r.status),
   });

@@ -29,7 +29,7 @@ function list(rows = empty, done = false, journal = 'Test Journal') {
   const cell = done ? 'td' : 'th';
   const headers = ['ID', 'Submitted Date', 'Section', 'Authors', 'Title', 'Status'].map((s) => `<${cell}><a>${s}</a></${cell}>`).join('');
   return `<html><head><title>${done ? 'Archive' : 'Active Submissions'}  - ${journal}</title></head>
-    <body><table class="listing"><thead><tr>${headers}</tr>${done ? rows + '</thead>' : '</thead><tbody>' + rows + '</tbody>'}</table></body></html>`;
+    <body><table class="listing"><thead><tr${done ? ' class="heading"' : ''}>${headers}</tr>${done ? rows + '</thead>' : '</thead><tbody>' + rows + '</tbody>'}</table></body></html>`;
 }
 
 function context(t, pages, codes = ['tlcr']) {
@@ -44,7 +44,7 @@ function context(t, pages, codes = ['tlcr']) {
     return typeof page === 'string' ? response(url, 200, page) : page;
   });
   const ctx = {
-    urls, state, platform: 'ame', log() {}, request: trackedRequest([]),
+    urls, state, platform: 'ame', log: t.mock.fn(), request: trackedRequest([]),
     getState: async () => state, updateState: async (fn) => Object.assign(state, fn(state)),
     extract: (key, html, url) => EXTRACTORS[key](parseHTML(html).document, url),
     signIn: (opts) => signInTab(ctx, opts),
@@ -116,6 +116,45 @@ test('AME 两栏明确为空或只有草稿才报零，缺列、残行、陌生�
     list(paper).replace('Submitted Date', 'Other'), list(paper + row('TEST-2', '01-01', '')),
     list(row('', '10-12', review)), response(archive.replace('tlcr', 'jtd'), 200, list())])
     await assert.rejects(ame.run(context(t, [list(), page])), { code: 'parse-error' });
+});
+
+test('AME TP 在投空行在 tbody、归档空行在 thead，两栏空表和正式稿均查询成功且不记诊断', async (t) => {
+  const active = row('TP-2026-01', '01-02', 'Under Review');
+  const archived = row('TP-2025-02', '10-11', 'Accepted');
+  for (const [a, b, expected] of [[empty, empty, []], [active, archived, ['TP-2026-01', 'TP-2025-02']]]) {
+    const ctx = context(t, [list(a), list(b, true)], ['tp']);
+    const { items } = await ame.run(ctx);
+    assert.deepEqual(items.map(it => it.manuscriptId), expected);
+    assert.ok(ctx.state.sites.tp.okAt);
+    assert.equal(ctx.log.mock.callCount(), 0);
+  }
+});
+
+test('AME TP 归档读不全时仍报错，诊断只含栏位、页码和失败原因', async (t) => {
+  const active = list(row('TP-2026-01', '01-02', 'Under Review'));
+  for (const [page, reason] of [
+    ['<p>Maintenance</p>', 'no-table'],
+    [list(empty, true).replace('Status', 'Other'), 'headers'],
+    [list('', true), 'no-rows'],
+    [list(row('TP-2025-02', '04-05', ''), true), 'missing-status'],
+    [list(paper + '<tr><td>1 - 2 of 2 Items</td></tr>', true), 'range'],
+    [list(row('TP-2026-01', '01-02', 'Accepted'), true), 'duplicate-id'],
+    [response('https://example.invalid/?secret=private', 200, list(empty, true)), 'url'],
+  ]) {
+    const ctx = context(t, [active, page], ['tp']);
+    await assert.rejects(ame.run(ctx), { code: 'parse-error' });
+    assert.equal(ctx.state.sites.tp.okAt, undefined);
+    assert.deepEqual(ctx.log.mock.calls.map(c => c.arguments), [[`list=archive page=1 reason=${reason}`, 'warn']]);
+  }
+});
+
+test('AME TP 第二次请求也可能是在投第 2 页，总数变化按实际页码记诊断', async (t) => {
+  const first = list(draft + '<tr><td>1 - 1 of 2 Items</td><td><a href="?submissionsPage=2">2</a></td></tr>');
+  const next = list(paper + '<tr><td>2 - 2 of 3 Items</td><td><a href="?submissionsPage=3">3</a></td></tr>');
+  const ctx = context(t, [first, next], ['tp']);
+  await assert.rejects(ame.run(ctx), { code: 'parse-error' });
+  assert.equal(ctx.urls[1], 'https://tp.amegroups.org/author?submissionsPage=2');
+  assert.deepEqual(ctx.log.mock.calls.map(c => c.arguments), [['list=active page=2 reason=total-changed', 'warn']]);
 });
 
 test('AME 共用 OJS 2 分页，核对草稿在内的总数并保留本刊的稿号年份', async (t) => {

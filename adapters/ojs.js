@@ -89,15 +89,19 @@ export async function readOjs2Lists(ctx, urls, { extractor, options, expired, in
     const u = new URL(base);
     let last = 0, total;
     for (let page = 1; ; page++) {
+      const fail = reason => invalid(base, page, reason);
       if (page > 1) u.searchParams.set('submissionsPage', page);
       const r = await ctx.request(u.href, options);
       if (expired(r)) return null;
-      if (!r.ok || r.url !== u.href) throw invalid();
+      if (!r.ok) throw fail('http');
+      if (r.url !== u.href) throw fail('url');
       const list = await ctx.extract(extractor, r.text, u.href);
-      if (!list || list.first !== last + 1 || (page > 1 && list.total !== total)) throw invalid();
+      if (!list || list.reason) throw fail(list?.reason || 'unrecognized');
+      if (list.first !== last + 1) throw fail('page-start');
+      if (page > 1 && list.total !== total) throw fail('total-changed');
       journal ||= list.journal;
       for (const row of list.rows) {
-        if (seen.has(row.id)) throw invalid();
+        if (seen.has(row.id)) throw fail('duplicate-id');
         seen.add(row.id);
         rows.push({ ...row, url: u.href });
       }

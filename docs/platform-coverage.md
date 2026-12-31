@@ -40,7 +40,7 @@
 | Dove Medical Press | Dove 期刊 | 🔶 实测空列表、登录和过期跳转。非空列表和续登仅离线验证 |
 | OAE Publishing MESAS（测试中） | OAE 旗下期刊，`www.oaecenter.com` | 🔶 实测网页登录、草稿、刷新和清除会话后提示登录。正式稿与详情链接据草稿和反馈截图推断，分页、合著行和自然过期未实测（#208） |
 | SPIE AuthorHub（测试中） | SPIE 期刊与会议，`authorhub.spie.org` | 🔶 实测登录、空列表、草稿、两步密码续登。正式稿仅离线验证（#167） |
-| AME（测试中） | Translational Lung Cancer Research 等（`*.amegroups.org`） | 🔶 有空列表、草稿和登录页样本。正式稿、日期补年和续登仅离线验证（#201、#202） |
+| AME（测试中） | Translational Lung Cancer Research、Translational Pediatrics 等（`*.amegroups.org`） | 🔶 两刊在投和归档空表结构相同，另有 TLCR 草稿和登录页样本。正式稿、日期补年和续登仅离线验证。TP 缺稿未复现，解析失败时记录栏位、页码和原因（#201、#202、#279） |
 | Tech Science Press IJS（测试中） | Computers, Materials & Continua（CMC）等，[Submitted](https://ijs.tspsubmission.com/page/index.html#/v2/home/submitted) | 🔶 实测草稿、刷新、记账号和续登。正式稿字段据前端推断，翻页仅离线验证（#218） |
 | ManuscriptManager（测试中） | [Annals, Academy of Medicine, Singapore](https://aams.manuscriptmanager.net/aams) 等，`*.manuscriptmanager.net` | 🔶 aams 有登录、空表、草稿和过期样本。扩展续登和正式稿仅离线验证，稿号位置、各分类标签和 v4 作者页待核实（#247） |
 | IMR Press（ProPub Submit，测试中） | [Submitted Manuscripts](https://submit.imrpress.com/author/submitted-manuscripts)，同一账号覆盖 23 本刊 | 🔶 开发版实测授权、保存账号、空列表、弹窗识别和断开清令牌。另有草稿和合著空表样本。正式稿与合著字段、作者端状态文字、翻页和共用网页令牌仅离线验证（#267） |
