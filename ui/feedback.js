@@ -1,7 +1,11 @@
 import { withTimeout } from '../lib/timeout.js';
-import { L, esc, BRAND, openIssue, readLocal, FAMILIES, PLATFORM_NAME, prepareItems, isActive, cleanStatus, STAGES } from './common.js';
+import { L, esc, BRAND, openIssue, readLocal, FAMILIES, familyById, ADD_GUIDES, S1_HOW, EM_HOW, PLATFORM_NAME, prepareItems, isActive, cleanStatus, STAGES } from './common.js';
 import { buildReport, reportDataTypes, sendReport, isIssueNumber, REPORT_URL, pagePlatform, submissionUrl, reportRedactor, scrub } from '../lib/report.js';
 import { ejpFamily, ejpItemSite } from '../lib/ejp.js';
+import { classicCode } from '../lib/em-login.js';
+import { SESSION_SITES } from '../lib/hosts.js';
+import { isCbpt, isJournalX } from '../lib/scan.js';
+import { qinyunPage } from '../lib/qinyun.js';
 
 const categories = {
   auto: ['问题类型（选填）', 'Issue type (optional)'],
@@ -183,6 +187,24 @@ function platformChoice(id, item, url) {
   return family === 'aip' ? id : 'aip:' + family;
 }
 
+// 账号页能直接连接的打开对应卡片，必须从期刊网站添加的沿用账号页说明。
+function connectionFor(address) {
+  const id = pagePlatform(address);
+  if (!id) return;
+  if (id === 'scholarone') return { how: L(...S1_HOW) };
+  if (id === 'web') {
+    // web 还包含完全未知的网站，仅凭通用分类不能拦截申请。
+    if (classicCode(address)) return { how: L(...EM_HOW) };
+    if (isCbpt(new URL(address).hostname)) return ADD_GUIDES.cnki;
+    if (isJournalX(address)) return ADD_GUIDES.journalx;
+    if (qinyunPage(address)) return ADD_GUIDES.qinyun;
+    return;
+  }
+  const family = familyById(id === 'aip' ? ejpFamily(new URL(address).hostname) : id);
+  if (family?.id === 'other-publishers') return { how: L(...SESSION_SITES.aip.connectHint) };
+  if (family) return { name: family.name, target: ['css', 'ras'].includes(id) ? id : family.id };
+}
+
 function manuscriptLabel(it) {
   // ReX 补上正式稿号后仍沿用原来的内部键。
   const internal = /^rex:(code|id|stage|archive):/.test(it.key) && it.key.endsWith(':' + it.manuscriptId);
@@ -261,6 +283,11 @@ export async function openReport({ state, pages = [], category = 'auto', platfor
     </select>
     <input type="url" name="siteUrl" maxlength="2048" autocomplete="off" hidden
       aria-label="${L('投稿网址','Submission URL')}" placeholder="${L('投稿网址','Submission URL')}" value="${esc(url)}">
+    <div class="row" role="status" hidden>
+      <span>${L('这个网站已经支持', 'This site is already supported')}</span>
+      <span class="small"></span>
+      <button class="sm primary" type="button"></button>
+    </div>
     <textarea autofocus aria-describedby="reportHint" aria-label="${L('问题描述','Description')}" rows="3" maxlength="1000"></textarea>
     <span id="reportHint" class="small">${L('请勿填写密码。', 'Do not enter passwords.')}</span>
     <button type="button" class="screenshot-drop" title="${L('拖入、粘贴或点击', 'Drop, paste or click')}">
@@ -298,8 +325,26 @@ export async function openReport({ state, pages = [], category = 'auto', platfor
   const image = screenshot(d, error);
   const kind = q('[name=category]');
   const site = q('[name=siteUrl]');
+  const btn = q('[data-send]');
+  const supported = q('[role=status]');
+  const connect = supported.querySelector('button');
+  connect.onclick = () => d.close();
   let siteEdited = false;
-  site.oninput = () => { siteEdited = true; };
+  const syncSite = () => {
+    const match = !site.hidden && connectionFor(site.value.trim());
+    supported.hidden = !match;
+    btn.hidden = !!match;
+    if (!match) return false;
+    error.textContent = '';
+    supported.querySelector('.small').textContent = match.how || '';
+    connect.hidden = !match.target;
+    if (match.target) {
+      connect.dataset[context.from === 'popup' ? 'panel' : 'goto'] = '#accounts/' + match.target;
+      connect.textContent = L(`去连接 ${match.name}`, `Connect to ${match.name}`);
+    } else connect.textContent = '';
+    return true;
+  };
+  site.oninput = () => { siteEdited = true; syncSite(); };
   const focus = q('[name=focus]');
   const note = q('textarea');
   const preview = q('pre');
@@ -317,6 +362,7 @@ export async function openReport({ state, pages = [], category = 'auto', platfor
   kind.onchange = () => {
     focus.hidden = kind.value === 'support';
     site.hidden = !focus.hidden;
+    syncSite();
     syncManuscript();
     note.placeholder = kind.value === 'support' ? L('期刊、会议或补充说明','Journal, conference or details') :
       kind.value === 'other' ? L('问题或建议','Issue or suggestion') :
@@ -342,12 +388,12 @@ export async function openReport({ state, pages = [], category = 'auto', platfor
     preview.textContent = snapshot ? JSON.stringify(snapshot, null, 2) : L('诊断信息不可用','Diagnostics unavailable');
     preview.hidden = !preview.hidden;
   };
-  const btn = q('[data-send]');
   btn.onclick = async () => {
+    if (syncSite()) return;
     const mail = q('[type=email]');
     const include = checkbox.checked;
     if (!mail.validity.valid) return mail.reportValidity();
-    const siteUrl = site.hidden ? '' : site.value;
+    const siteUrl = site.hidden ? '' : site.value.trim();
     if (siteUrl && !submissionUrl(siteUrl)) {
       error.textContent = L('请输入 http 或 https 投稿网址。','Enter an HTTP or HTTPS submission URL.');
       return site.focus();

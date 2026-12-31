@@ -2,8 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseHTML } from 'linkedom';
 import { openReport } from '../ui/feedback.js';
+import { getLang, setLang } from '../lib/i18n.js';
 
-async function draft(t, permissions) {
+async function draft(t, permissions, category = 'other', context = {}, language = 'en') {
+  const lang = getLang();
+  setLang(language);
+  t.after(() => setLang(lang));
   const dom = parseHTML('<html><body></body></html>');
   globalThis.document = dom.document;
   dom.HTMLElement.prototype.showModal = () => {};
@@ -17,7 +21,7 @@ async function draft(t, permissions) {
     sent.push(JSON.parse(body));
     return Response.json({ id: 'test' });
   });
-  await openReport({ state: { settings: {}, adapters: [], platforms: {}, items: {} }, category: 'other' });
+  await openReport({ state: { settings: {}, adapters: [{ id: 'snapp' }, { id: 'mdpi' }, { id: 'web' }], platforms: {}, items: {} }, category, context });
   const q = sel => document.querySelector('dialog ' + sel);
   Object.defineProperty(q('[type=email]'), 'validity', { value: { valid: true } });
   Object.defineProperty(q('[name=platform]'), 'value', { value: '' });
@@ -25,6 +29,70 @@ async function draft(t, permissions) {
   q('textarea').value = '草稿';
   return { q, sent, submit: () => q('[data-send]').onclick() };
 }
+
+test('申请支持粘贴带空格的 Snapp 详情页，显示连接入口，不申请发送权限也不上传', async t => {
+  const request = t.mock.fn(async () => true);
+  const { q, sent, submit } = await draft(t, { getAll: async () => ({ data_collection: [] }), request }, 'support', { from: 'dashboard' }, 'zh');
+  const site = q('[name=siteUrl]');
+  site.value = '  https://submission.springernature.com/submission-details/00000000-0000-4000-8000-000000000000  ';
+  site.oninput();
+  await submit();
+  assert.equal(request.mock.callCount(), 0);
+  assert.equal(sent.length, 0);
+  assert.match(q('[role=status]').textContent, /这个网站已经支持/);
+  const link = q('[data-goto="#accounts/springer-nature"]');
+  assert.match(link.textContent, /连接.*Springer Nature/);
+  assert.equal(q('[data-send]').hidden, true);
+  let closed = false;
+  document.querySelector('dialog').close = () => { closed = true; };
+  link.click();
+  assert.ok(closed);
+});
+
+test('申请支持自动带入已支持网站，换成相似的未知主机后仍能提交', async t => {
+  const { q, sent, submit } = await draft(t, { getAll: async () => ({}) }, 'support',
+    { from: 'popup', url: 'https://susy.mdpi.com/user/manuscripts' });
+  assert.ok(q('[data-panel="#accounts/mdpi"]'));
+  assert.match(q('[role=status]').textContent, /already supported/i);
+  const site = q('[name=siteUrl]');
+  site.value = ' https://susy.mdpi.com.example.invalid/user/manuscripts ';
+  site.oninput();
+  assert.equal(q('[data-send]').hidden, false);
+  await submit();
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].siteUrl, site.value.trim());
+});
+
+test('申请支持提交前复核网址，切回登录反馈后不会拦截', async t => {
+  const { q, sent, submit } = await draft(t, { getAll: async () => ({}) }, 'support');
+  q('[name=siteUrl]').value = 'https://submission.springernature.com/your-submissions';
+  await submit();
+  assert.equal(sent.length, 0);
+  const category = q('[name=category]');
+  category.querySelector('[value=login]').selected = true;
+  category.onchange();
+  assert.equal(q('[data-send]').hidden, false);
+  await submit();
+  assert.equal(sent[0].category, 'login');
+  assert.equal(sent[0].siteUrl, undefined);
+});
+
+test('从期刊网站连接的平台显示原有添加方法，不把 ScholarOne 统一指向 IEEE', async t => {
+  const { q, sent, submit } = await draft(t, { getAll: async () => ({}) }, 'support');
+  const site = q('[name=siteUrl]');
+  for (const [url, hint] of [
+    ['https://mc.manuscriptcentral.com/demo', /Author Center/],
+    ['https://www.editorialmanager.com/demo/default.aspx', /Author Main Menu/],
+    ['https://demo.cbpt.cnki.net/', /author center/i],
+  ]) {
+    site.value = url;
+    site.oninput();
+    await submit();
+    assert.equal(sent.length, 0);
+    assert.match(q('[role=status]').textContent, hint);
+    assert.doesNotMatch(q('[role=status]').textContent, /IEEE/);
+  }
+});
 
 test('点击同步申请缺项，拒绝保留草稿，重试同意才发送', async t => {
   const granted = ['technicalAndInteraction'];
