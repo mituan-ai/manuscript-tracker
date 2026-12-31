@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { parseHTML } from 'linkedom';
 import { stored, send, events } from './helpers/background.mjs';
 import { guard, invalidate } from '../lib/checks.js';
-import { notifyChanges, notifyAttention } from '../lib/notifications.js';
+import { notifyChanges, notifyAttention, linkWeChat, cancelWeChatLink } from '../lib/notifications.js';
 import { onWebPage } from '../lib/web-sites.js';
 import { pair } from '../lib/i18n.js';
 
@@ -120,4 +121,41 @@ test('清除通知失败仍打开原稿件，日志不含通知编号和异常�
   assert.deepEqual(opened, ['chrome-extension://test/ui/options.html#ms=PRIVATE-1']);
   assert.ok(stored.logs.some(l => l.level === 'error' && l.msg.includes('清除失败')));
   assert.doesNotMatch(JSON.stringify(stored.logs), /PRIVATE/);
+});
+
+test('微信扫码只关闭原绑定页，保留已切换、前台、导航中、无法确认或已取消的页面', async t => {
+  setup(t);
+  const url = 'https://sct.ftqq.com/account';
+  globalThis.location = new URL(url);
+  globalThis.document = parseHTML('<html><body></body></html>').document;
+  globalThis.localStorage = { SC2_SAVED: JSON.stringify({ user: { sendkey: push.key } }) };
+  t.after(() => { delete globalThis.location; delete globalThis.document; delete globalThis.localStorage; });
+  t.mock.method(globalThis, 'setTimeout', fn => setImmediate(fn));
+  chrome.storage.session.set = async () => {};
+  const closed = [];
+  let tab, patch;
+  chrome.windows = { getLastFocused: async () => ({ id: 1, type: 'normal' }) };
+  chrome.tabs.create = async ({ url }) => {
+    if (url.startsWith('chrome-extension:')) {
+      Object.assign(tab, patch);
+      if (patch.cancel) await cancelWeChatLink();
+    }
+    return { id: 7 };
+  };
+  chrome.tabs.get = async () => {
+    if (tab.closed) throw Error('closed');
+    return { ...tab };
+  };
+  chrome.tabs.remove = async id => closed.push(id);
+  chrome.scripting.executeScript = async ({ func, args = [] }) =>
+    [{ result: func(...args), documentId: tab.documentId }];
+  for (patch of [{ url: 'https://other.example/' }, { url: url + '/other' }, { active: true },
+    { pendingUrl: 'https://other.example/' }, { status: 'loading' }, { url: undefined },
+    { documentId: 'other' }, { documentId: undefined }, { closed: true }, { cancel: true }, {}]) {
+    tab = { id: 7, url, active: false, status: 'complete', documentId: 'original' };
+    await linkWeChat(undefined, () => true);
+    assert.equal(stored.settings.push.key, push.key);
+    assert.equal(document.getElementById('mituan-wechat-notice'), null);
+    assert.deepEqual(closed.splice(0), Object.keys(patch).length ? [] : [7], JSON.stringify(patch));
+  }
 });
