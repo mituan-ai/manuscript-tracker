@@ -275,6 +275,52 @@ test('新版 EM 续登只认本刊首页，首页不触发自动连接或填入�
   await emsubmit.run(ctx);
 });
 
+for (const saved of [false, true]) {
+  test(`新版 EM 续登跳转时标签消失，提示登录且不交接无效标签（${saved ? '已存账号' : '无账号'}）`, async t => {
+    t.mock.method(globalThis, 'setTimeout', fn => fn());
+    let reads = 0, redirects = 0;
+    mockWorkerTab(t, 8, {
+      get: async id => {
+        if (redirects) throw new Error('No tab with id: ' + id + '.');
+        return { status: 'complete', url: board };
+      },
+      update: async (id, opts) => {
+        assert.equal(decodeURIComponent(opts.url), login);
+        redirects++;
+        throw new Error('No tab with id: ' + id + '.');
+      },
+    });
+    const ctx = {
+      platform: 'emsubmit', log() {}, getState: async () => ({ journal: 'DEMO' }), getCred: async () => saved ? {} : null,
+      request: async () => { reads++; return response(401, {}); },
+      signIn: opts => signInTab(ctx, opts),
+    };
+    await assert.rejects(emsubmit.run(ctx), e => {
+      assert.equal(e.code, 'need-human', e.message);
+      assert.match(e.message, /请.*登录.*Sign in/i);
+      assert.doesNotMatch(e.message, /No tab with id/);
+      assert.equal(e.tabId, undefined);
+      return true;
+    });
+    assert.deepEqual([reads, redirects, getWorker(8)], [2, 1, undefined]);
+  });
+}
+
+test('新版 EM 续登跳转的其他错误仍按原错误报告', async t => {
+  t.mock.method(globalThis, 'setTimeout', fn => fn());
+  const failure = new Error('Navigation denied');
+  mockWorkerTab(t, 8, {
+    get: async () => ({ status: 'complete', url: board }),
+    update: async () => { throw failure; },
+  });
+  const ctx = {
+    platform: 'emsubmit', log() {}, getState: async () => ({ journal: 'DEMO' }), getCred: async () => null,
+    request: async () => response(401, {}), signIn: opts => signInTab(ctx, opts),
+  };
+  await assert.rejects(emsubmit.run(ctx), e => e === failure);
+  assert.equal(getWorker(8), undefined);
+});
+
 test('新版 EM 跳转一次后仍未登录，立即关闭标签页并结束等待', async (t) => {
   t.mock.method(globalThis, 'setTimeout', (fn) => fn());
   let closed, redirects = 0, reads = 0;

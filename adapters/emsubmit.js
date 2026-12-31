@@ -2,7 +2,7 @@
 import { textField as text } from './pages.js';
 import { sessionAdapter } from './session.js';
 import { EM_CORE, EM_SUBMIT, EM_ID, emJournal, emJournalCode, SESSION_SITES } from '../lib/hosts.js';
-import { SIGN_IN_FAILED } from '../lib/worker.js';
+import { requireWorkerTab, SIGN_IN_FAILED } from '../lib/worker.js';
 import { needHuman } from '../lib/errors.js';
 import { parseDate, resolveItems } from '../lib/normalize.js';
 import { isActive } from '../lib/view.js';
@@ -159,7 +159,12 @@ export default sessionAdapter({
         if (redirected) return SIGN_IN_FAILED;
         redirected = true;
         const query = new URLSearchParams({ provider: 'ELSEVIER', journalAcronym: journal, redirectUrl: EM_SUBMIT + '/' + journal + '/login-callback' });
-        await chrome.tabs.update(w.tabId, { url: EM_ID + '/?' + query });
+        try {
+          await chrome.tabs.update(w.tabId, { url: EM_ID + '/?' + query });
+        } catch (e) {
+          await requireWorkerTab(w);
+          throw e;
+        }
         return null;
       },
     });
