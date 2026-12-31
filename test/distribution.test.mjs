@@ -1,5 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { cpSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { buildReport } from '../lib/report.js';
 import { browserHelp, reviewLink, STORE_REVIEW } from '../lib/distribution.js';
 import * as overlay from '../scripts/firefox/distribution.js';
 
@@ -13,6 +18,51 @@ test('跨商店安装时评分跟随商店，固定按钮和后台设置跟随�
   assert.equal(browserHelp(ua).toolbar[0], 'eye');
   assert.equal(browserHelp('Chrome/150').toolbar[0], 'pin');
   assert.equal(browserHelp('Chrome/150').settingsUrl, 'chrome://settings/system');
+});
+
+// 和打包脚本一样替换发行信息，直接检查序列化后的反馈载荷。
+async function firefoxReport(t) {
+  const dir = mkdtempSync(join(tmpdir(), 'tracker-report-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const root = new URL('../', import.meta.url);
+  const { files } = JSON.parse(readFileSync(new URL('scripts/firefox/overlay.json', root)));
+  cpSync(new URL('package.json', root), join(dir, 'package.json'));
+  for (const folder of ['lib', 'adapters']) cpSync(new URL(folder, root), join(dir, folder), { recursive: true });
+  cpSync(new URL(files['lib/distribution.js'], root), join(dir, 'lib/distribution.js'));
+  return (await import(pathToFileURL(join(dir, 'lib/report.js')))).buildReport;
+}
+
+function environment(t, userAgent) {
+  t.mock.getter(globalThis, 'navigator', () => ({ userAgent, language: 'en-US' }));
+  globalThis.chrome = { runtime: { getManifest: () => ({ version: '1' }) }, storage: { local: { get: async () => ({}) } } };
+  t.after(() => { delete globalThis.chrome; });
+  return { settings: {}, adapters: [], platforms: {}, items: {} };
+}
+
+for (const include of [true, false]) {
+  test(`Firefox 反馈只带名称和主版本（${include ? '附诊断' : '不附诊断'}）`, async t => {
+    const state = environment(t, 'Mozilla/5.0 (Linux; PrivateDevice) Gecko/20100101 Firefox/140.4');
+    const report = await firefoxReport(t);
+    const check = async expected => {
+      const payload = JSON.stringify(await report(state, [], { include }));
+      const data = JSON.parse(payload);
+      assert.equal(data.browser, expected);
+      assert.equal('logs' in data, include);
+      assert.doesNotMatch(payload, /Mozilla|PrivateDevice|Gecko|140\.4|141\.2|private-build/);
+    };
+    await check('Firefox/140');
+    chrome.runtime.getBrowserInfo = async () => ({ name: 'Firefox', version: '141.2.1', buildID: 'private-build' });
+    await check('Firefox/141');
+    chrome.runtime.getBrowserInfo = async () => { throw Error('unavailable'); };
+    await check('Firefox/140');
+  });
+}
+
+test('Chrome 和 Edge 反馈保留原标识，只取主版本', async t => {
+  const state = environment(t, 'Chrome/150.0.1 Edg/149.3');
+  assert.equal((await buildReport(state)).browser, 'Edg/149');
+  t.mock.getter(globalThis, 'navigator', () => ({ userAgent: 'Chrome/150.0.1' }));
+  assert.equal((await buildReport(state)).browser, 'Chrome/150');
 });
 
 test('没有 update_url 的商店包与临时安装按安装来源区分', async t => {
