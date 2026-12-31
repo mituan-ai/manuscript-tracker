@@ -14,7 +14,7 @@
 
 1. 先养号两三周：在 r/PhD、r/AskAcademia 用真实经验回答别人的投稿问题（不带链接），攒到几十 karma。
 2. 之后用 old.reddit 的 Message the mods 请 r/PhD 版主看一下那条被过滤的帖子，不要重新发。
-3. 每个版块一个月最多 1 帖；下一站 r/chrome_extensions（Self Promotion flair），正文要改写，不复制 r/PhD 那篇。
+3. 账号能正常发帖后按总规矩每天发 1–2 帖、回复尽量多；同一篇不在多个版块重复贴，每个版块单独写，并守各版块自己的发帖规则。下一站 r/chrome_extensions（Self Promotion flair）。
 
 ## 发布流程
 
