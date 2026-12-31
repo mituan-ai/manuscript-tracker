@@ -395,7 +395,7 @@ export default {
       if (!retryScopes.has(site)) retryScopes.set(site, new Set());
       retryScopes.get(site).add(scope);
     }
-    const all = (await scholaroneSites(ctx)).filter(site => !ctx.retryDeferred || retryScopes.has(site));
+    const all = (ctx.s1Sites || await scholaroneSites(ctx)).filter(site => !ctx.retryDeferred || retryScopes.has(site));
     if (ctx.reviewChecks) for (const site of all) {
       const scopes = retryScopes.get(site);
       if (!scopes || scopes.has('check') || scopes.has('reviews')) ctx.reviewChecks[site] = false;
