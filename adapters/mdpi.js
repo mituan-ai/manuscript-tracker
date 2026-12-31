@@ -176,7 +176,9 @@ export default sessionAdapter({
         const tasks = r.ok && (page === REVIEW_PAGE || page === REVIEW_PAGE + '/pending') &&
           await ctx.extract('mdpiReviews', r.text, REVIEW_PAGE);
         if (!Array.isArray(tasks)) throw new Error();
-        await saveReviews(ctx, new URL(ORIGIN).hostname, tasks);
+        const site = new URL(ORIGIN).hostname;
+        await saveReviews(ctx, site, tasks);
+        if (ctx.reviewChecks) ctx.reviewChecks[site] = true;
       } catch {
         return { items, warnings, supplementalWarnings: [B('MDPI 审稿任务未更新', 'MDPI review tasks could not be refreshed')] };
       }

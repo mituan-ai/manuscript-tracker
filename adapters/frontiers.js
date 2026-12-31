@@ -112,7 +112,9 @@ function frontiers(id) {
         try {
           const tasks = reviewTasks(data, openUrl);
           if (!tasks) throw invalid(label);
-          await saveReviews(ctx, new URL(openUrl).hostname, tasks);
+          const site = new URL(openUrl).hostname;
+          await saveReviews(ctx, site, tasks);
+          if (ctx.reviewChecks) ctx.reviewChecks[site] = true;
         } catch {
           result.supplementalWarnings = [B('Frontiers 审稿任务未更新', 'Frontiers review tasks could not be refreshed')];
         }

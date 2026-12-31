@@ -1,5 +1,39 @@
 // 小窗审稿页。开关关闭时还原单段标题，保留投稿列表的节点和焦点。
-import { $, L, esc, setHtml } from './common.js';
+import { $, L, esc, setHtml, ago, readLocal, reviewRows, showReadError } from './common.js';
+import { classicPageCode } from '../lib/em-login.js';
+import { isReviewerHub } from '../lib/reviews.js';
+import { SITE_PERMISSION } from '../lib/hosts.js';
+
+// 只展示仍连接的来源。新连接、首次失败和旧版缓存都不能证明本轮列表为空。
+export async function readReviewList(state) {
+  const { reviews = {} } = await readLocal('reviews');
+  const sources = new Map();
+  const add = (platform, site, name) => {
+    const success = state.platforms[platform]?.reviewChecks?.[site] === true;
+    sources.set(site, { name, success });
+  };
+  for (const id of ['frontiers', 'mdpi']) {
+    if (state.sessions[id]) add(id, new URL(SITE_PERMISSION[id]).hostname, id === 'mdpi' ? 'MDPI' : 'Frontiers');
+  }
+  for (const page of state.web) {
+    if (classicPageCode(page) || isReviewerHub(page.url)) add('web', page.site, page.journal);
+  }
+  const s1 = state.platforms.scholarone?.reviewChecks || {};
+  for (const site of state.settings.scholaroneSites || []) add('scholarone', site, site);
+  for (const site of state.discovered?.scholaroneSites || []) {
+    if (Object.hasOwn(s1, site) || reviews[site]) add('scholarone', site, site);
+  }
+  const cached = {}, previous = [];
+  let stale = !sources.size;
+  for (const [site, { name, success }] of sources) {
+    const entry = reviews[site];
+    if (entry) cached[site] = entry;
+    if (success && entry?.at && Array.isArray(entry.tasks)) continue;
+    stale = true;
+    if (entry?.tasks.length && entry.at) previous.push(name + ' · ' + L(`上次更新于${ago(entry.at)}`, `Last updated ${ago(entry.at)}`));
+  }
+  return { tasks: reviewRows(cached), stale, previous };
+}
 
 export function mountReviews(switcher) {
   const submissionTitle = [...switcher.children];
@@ -54,9 +88,9 @@ export function mountReviews(switcher) {
     };
   }
 
-  return function renderReviews(tasks) {
+  return function renderReviews(list) {
     const pages = $('#pages');
-    if (!tasks) {
+    if (!list) {
       if (!pages) return;
       switcher.replaceChildren(...submissionTitle);
       switcher.removeAttribute('role');
@@ -65,11 +99,15 @@ export function mountReviews(switcher) {
       return;
     }
     if (!pages) mountPages();
-    setHtml($('#reviews'), tasks.length ? `<section class="journal">${tasks.map((t) =>
+    if (list.readError) return showReadError($('#reviews'));
+    const { tasks, stale, previous } = list;
+    const notice = stale ? `<div class="empty small" role="status">${L('审稿任务未更新', 'Review tasks could not be refreshed')}${
+      previous.map(label => `<div>${esc(label)}</div>`).join('')}</div>` : '';
+    setHtml($('#reviews'), notice + (tasks.length ? `<section class="journal">${tasks.map((t) =>
       `<a class="ms" href="${esc(t.url)}" target="_blank" rel="noreferrer">
         <span class="${t.abbr ? 'abbr' : ''}" title="${esc(t.journal)}">${esc(t.abbr || t.journal)}</span>
         <span class="id">${esc(t.id)}</span><span>${t.revision ? L('再审', 'Re-review') : ''}</span>
         <span class="${t.overdue ? 'overdue' : t.soon ? 'soon' : ''}">${t.label}</span></a>`).join('')}</section>`
-      : `<div class="empty small">${L('暂无审稿任务', 'No review tasks')}</div>`);
+      : stale ? '' : `<div class="empty small">${L('暂无审稿任务', 'No review tasks')}</div>`));
   };
 }

@@ -236,6 +236,7 @@ async function readReviews(s, site, journal, page, role) {
       tasks.push(...page.review.tasks.map((task) => ({ ...task, journal, url })));
     }
     await saveReviews(ctx, site, tasks);
+    if (ctx.reviewChecks) ctx.reviewChecks[site] = true;
   } catch (e) {
     if (e.code === 'site-open') {
       // 作者看板已经读完，只推迟审稿队列，保留原审稿缓存。
@@ -369,6 +370,10 @@ export default {
       retryScopes.get(site).add(scope);
     }
     const all = (await scholaroneSites(ctx)).filter(site => !ctx.retryDeferred || retryScopes.has(site));
+    if (ctx.reviewChecks) for (const site of all) {
+      const scopes = retryScopes.get(site);
+      if (!scopes || scopes.has('check') || scopes.has('reviews')) ctx.reviewChecks[site] = false;
+    }
     if (!all.length && ctx.retryDeferred) return { skipped: true, note: B('无需补查', 'No pending checks') };
     const denied = new Set(await s1Ungranted(all));
     const sites = [];

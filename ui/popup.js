@@ -1,9 +1,9 @@
 import { hotcrpSite } from '../lib/hotcrp.js';
 import { openReport } from './feedback.js';
 import { mountAsk } from './rate.js';
-import { mountReviews } from './reviews.js';
+import { mountReviews, readReviewList } from './reviews.js';
 // 弹窗：一眼看到各期刊里进行中的稿件和未读结果。账号、全部稿件和设置在追踪面板里。
-import { $, watchUnread, send, readLocal, reviewRows, showReadError, deferredHtml, problemHtml, esc, ago, prepareItems, isActive, showInPopup, groupByJournal, problems, lastCheckedAt, msRow, journalList, ICON, openPanel, openIssue, BRAND, footerHtml, L, localizeAttrs, setHtml, overlayScrollbar, onlyLogs, onlyElsevierCN, hasConnection, isEditorialManager, familyById, elsevierCNHint, PLATFORM_NAME, ACCOUNT_LABEL } from './common.js';
+import { $, watchUnread, send, showReadError, deferredHtml, problemHtml, esc, ago, prepareItems, isActive, showInPopup, groupByJournal, problems, lastCheckedAt, msRow, journalList, ICON, openPanel, openIssue, BRAND, footerHtml, L, localizeAttrs, setHtml, overlayScrollbar, onlyLogs, onlyElsevierCN, hasConnection, isEditorialManager, familyById, elsevierCNHint, PLATFORM_NAME, ACCOUNT_LABEL } from './common.js';
 import { editFlowLink, parseAmsEntries } from '../adapters/ams.js';
 import { amsPage, ivyspringPage } from '../lib/extract.js';
 import { trackRef } from '../adapters/elsevier.js';
@@ -71,7 +71,7 @@ async function render() {
     renderAsk(s.settings);
   } else askBox.hidden = true;
 
-  renderReviews(s.settings.reviews ? reviewRows((await readLocal('reviews').catch(() => ({}))).reviews) : null);
+  renderReviews(s.settings.reviews ? await readReviewList(s).catch(() => ({ readError: true })) : null);
 
   if (!all.length && s.storageErrors?.length) return setHtml($('#list'), '');
   if (!all.length) {

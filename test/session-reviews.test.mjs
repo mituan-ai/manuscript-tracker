@@ -118,6 +118,7 @@ for (const platform of ['frontiers', 'mdpi', 'web', 'em']) test(platform + ' 补
   const p = stored.platforms[id];
   assert.match(p.message, /审稿|已录用/);
   assert.equal(p.status, 'partial');
+  if (platform !== 'web') assert.equal(p.reviewChecks[platform === 'em' ? site : platform === 'frontiers' ? front : susy], false);
   if (platform === 'web') assert.equal(p.count, 2);
   const due = async () => {
     stored.platforms[id].lastRunAt = Date.now() - (interval + 3) * 60000;
@@ -142,6 +143,20 @@ for (const platform of ['frontiers', 'mdpi', 'web', 'em']) test(platform + ' 补
   const checks = byId[id].run.mock.callCount();
   await due();
   assert.equal(byId[id].run.mock.callCount(), checks);
+});
+
+test('审稿结果按来源单独记录，Frontiers 主查询失败不能沿用前次成功标记', async t => {
+  t.mock.method(console, 'log', () => {});
+  stored.settings = { reviews: true };
+  stored['state:frontiers'] = { connected: true };
+  const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json({ total: 0, items: [] }));
+  await runPlatform('frontiers');
+  assert.equal(stored.platforms.frontiers.reviewChecks[front], true);
+  const at = stored.reviews[front].at;
+  fetch.mock.mockImplementation(async () => new Response('bad', { status: 200 }));
+  await runPlatform('frontiers');
+  assert.equal(stored.platforms.frontiers.reviewChecks[front], false);
+  assert.equal(stored.reviews[front].at, at);
 });
 
 test('Frontiers 同一次列表查询分开投稿和审稿，排除已结束、编辑和草稿，区分邀请和再审', async t => {

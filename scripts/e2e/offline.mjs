@@ -144,7 +144,7 @@ try {
     const sentence = zh ? '觉得好用？请您支持！' : 'Like it? Pleasesupport us!';
     assert.equal(await github.innerText(), 'GitHub');
     const before = await sw.evaluate(async () => {
-      const saved = await chrome.storage.local.get(['items', 'settings']);
+      const saved = await chrome.storage.local.get(['items', 'settings', 'platforms']);
       const key = 'mdpi:demo';
       await chrome.storage.local.set({ items: { [key]: { key, platform: 'mdpi', venue: 'Demo', manuscriptId: 'DEMO', status: 'Under Review' } } });
       return saved;
@@ -259,7 +259,7 @@ try {
     const single = await measure();
     assert.equal(await p.getAttribute('#reviews', 'aria-label'), zh ? '审稿追踪' : 'Reviews');
     await p.hover('[aria-describedby=reviewsTip]');
-    assert.equal(await p.innerText('#reviewsTip'), zh ? '测试中，限 ScholarOne、经典版 Editorial Manager 和 Elsevier Reviewer Hub。' : 'In testing for ScholarOne, classic Editorial Manager and Elsevier Reviewer Hub.');
+    assert.equal(await p.innerText('#reviewsTip'), zh ? '测试中，支持 ScholarOne、经典版 Editorial Manager、Elsevier Reviewer Hub、Frontiers 和 MDPI。' : 'In testing for ScholarOne, classic Editorial Manager, Elsevier Reviewer Hub, Frontiers and MDPI.');
     await p.click('label:has(#reviews)');
     await waitUntil(async () => (await send('state')).settings.reviews, () => '未开启审稿追踪');
     await popup.waitForSelector('#submissions:not([inert]) #list .ms');
@@ -273,6 +273,14 @@ try {
     assert.ok(capsule.height <= 26 && (await popup.locator('#refresh').boundingBox()).x - capsule.x - capsule.width >= 10);
     await popup.click('#switcher [aria-controls=reviews]');
     await popup.waitForSelector('#reviews:not([inert]) .empty');
+    assert.equal(await popup.innerText('#reviews'), zh ? '审稿任务未更新' : 'Review tasks could not be refreshed');
+    await sw.evaluate(async () => {
+      const { settings, platforms } = await chrome.storage.local.get(['settings', 'platforms']);
+      await chrome.storage.local.set({ settings: { ...settings, scholaroneSites: ['demo'] },
+        platforms: { ...platforms, scholarone: { status: 'ok', reviewChecks: { demo: true } } },
+        reviews: { demo: { at: Date.now(), tasks: [] } } });
+    });
+    await popup.waitForSelector('#reviews .empty:not([role=status])');
     assert.equal(await popup.innerText('#reviews'), zh ? '暂无审稿任务' : 'No review tasks');
     await popup.click('#switcher [aria-controls=submissions]');
     await popup.waitForSelector('#submissions:not([inert]) #list .ms');
@@ -293,7 +301,7 @@ try {
     assert.ok(await popup.isVisible('#list .ms'));
     assert.deepEqual(await sw.evaluate(() => chrome.storage.local.get('reviews')), {});
     await Promise.all([panel.close(), popup.close()]);
-    await restore(['items', 'settings']);
+    await restore(['items', 'settings', 'platforms']);
     await open('settings');
     console.log('✓ 「觉得好用？请您…支持！」在稿件页筛选行和小窗统计行，放不下整块换行不藏字，顶栏不动；点一个藏一个，都点过或点 × 整句收起，两页共用并写入备份');
   }

@@ -165,6 +165,7 @@ test('ScholarOne 审稿日期或稿号无法确认时保留上轮完整列表，
     await check();
     assert.deepEqual(stored.reviews.demo, previous);
     assert.equal(stored.platforms.scholarone.status, 'ok');
+    assert.equal(stored.platforms.scholarone.reviewChecks.demo, false);
   }
   const warnings = stored.logs.filter(l => l.level === 'warn');
   assert.equal(warnings.length, 3);
@@ -220,6 +221,7 @@ test('Reviewer Hub 只读授权源的两队列，翻页、保留旧结果、按�
     [0, 10].map(offset => [hub + '/api/v1/sessionUser/reviews?limit=10&offset=' + offset + '&status=' + status, 'GET', 'include', 'manual']));
   assert.deepEqual(calls, expected, '无推送或其他请求');
   const previous = stored.reviews[site];
+  assert.equal(stored.platforms.web.reviewChecks[site], true);
   assert.equal(previous.tasks.length, 21);
   assert.equal(previous.tasks[1].url, hub + '/reviewer/reviews/invitations');
   assert.equal(previous.tasks[11].url, hub + '/reviewer/reviews/in-progress');
@@ -311,6 +313,7 @@ for (const status of [401, 302]) test('Reviewer Hub 单站 ' + status + ' 保留
   assert.deepEqual([p.status, p.retryAt, p.lastRunAt, p.lastOkAt], ['skipped', null, now, 1]);
   assert.equal(stored['state:web'].pages[site].status, status === 401 ? 'expired' : 'ok');
   assert.equal(stored.reviews[site].tasks[0].id, 'OLD');
+  assert.equal(p.reviewChecks[site], false);
   assert.doesNotMatch(JSON.stringify(stored), /PRIVATE-REVIEW/);
   for (const [minutes, calls] of [[16, 1], [800, 2]]) {
     t.mock.timers.setTime(now + minutes * 60000);

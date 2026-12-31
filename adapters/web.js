@@ -226,6 +226,7 @@ export default {
     async function read(page, retry = false) {
       const hub = isReviewerHub(page.url);
       if (hub && !ctx.settings.reviews) return;
+      if (ctx.reviewChecks && (hub || classicPageCode(page))) ctx.reviewChecks[page.site] = false;
       if (!(await chrome.permissions.contains({ origins: [originPattern(page.url)] }))) {
         if (!hub) status[page.site] = { status: 'no-permission' };
         return;
@@ -233,6 +234,7 @@ export default {
       try {
         if (hub) {
           const result = await hubReviews(ctx, page);
+          if (ctx.reviewChecks) ctx.reviewChecks[page.site] = result === 'ok';
           if (result) status[page.site] = result === 'ok' ? { status: 'ok', lastOkAt: Date.now() } : { status: result };
           return;
         }
@@ -298,6 +300,7 @@ export default {
         // 作者菜单要求登录时，审稿会话仍可能有效。两个审稿队列均可读才确认。
         const reviewed = journal && ctx.settings?.reviews && await emReviews(ctx, page).catch(() => false);
         if (journal && ctx.settings?.reviews) {
+          if (ctx.reviewChecks) ctx.reviewChecks[page.site] = !!reviewed;
           if (reviewed) supplemental.delete(page.site);
           else supplemental.set(page.site, prefixB(page.journal, B('审稿任务未更新', 'Review tasks could not be refreshed')));
         }
