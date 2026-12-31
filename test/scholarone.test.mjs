@@ -80,7 +80,7 @@ test('ScholarOne 中文作者看板只有邮件和开始新投稿才可按空看
 });
 
 test('站点大小写混用只查询一次，升级保留最新令牌和门户缓存', async () => {
-  const token = (at) => ({ at, pairs: [['X', String(at)]], roleId: 'r' });
+  const token = (at) => ({ at, pairs: [['PAGE_TOKEN', String(at)]], roleId: 'r' });
   const ctx = siteContext({ manual: ['Demo'], discovered: ['DEMO'], tokens: { DEMO: token(2), demo: token(1) } });
   ctx.credIds = async () => ['scholarone:DeMo'];
   assert.deepEqual(await adapter.scholaroneSites(ctx), ['demo']);
@@ -90,7 +90,7 @@ test('站点大小写混用只查询一次，升级保留最新令牌和门户�
   const result = await scholarone.run(ctx);
   assert.deepEqual(result.items.map((i) => i.key), ['scholarone:demo:EX-1']);
   assert.equal(ctx.forms.length, 1);
-  assert.equal(ctx.forms[0].get('X'), '2');
+  assert.equal(ctx.forms[0].get('PAGE_TOKEN'), '2');
 });
 
 test('R2 Sage 从首页取登录页名，普通站、缺失和其他页面只请求 LOGIN', async (t) => {

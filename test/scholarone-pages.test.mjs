@@ -8,6 +8,7 @@ import { events, mockLoginStorage, send, stored } from './helpers/background.mjs
 import { s1Url } from '../lib/hosts.js';
 import { s1Page } from '../lib/extract.js';
 import { setLang } from '../lib/i18n.js';
+import { migrate } from '../lib/restore.js';
 import { deferredHtml } from '../ui/common.js';
 
 const script = readFileSync(new URL('../content/login.js', import.meta.url), 'utf8');
@@ -138,6 +139,107 @@ test('ScholarOne 令牌失效时旧标签不能回退状态或重复通知', asy
   }
   assert.deepEqual(notes, []);
   assert.equal(stored.items['scholarone:ttrb:DEMO-42'].history.length, 1);
+});
+
+const submitTokens = data => new Promise(resolve => events.message({ type: 'tracker:s1tokens', ...data }, { tab: { id: 1 }, url }, resolve));
+const input = (name, value) => `<input name="${name}" value="${value}">`;
+const fields = [['PAGE_TOKEN', 'page'], ['XIK_CUR_USER_ID', 'session'], ['XIK_CNFID', 'journal'],
+  ['CURRENT_PAGE', 'AUTHOR_VIEW_MANUSCRIPTS'], ['PAGE_LOADED_FLAG', 'Y'], ['NATURAL_TIMEOUT', '60']];
+const form = pairs => '<form>' + pairs.map(([k, v]) => input(k, v)).join('') + '</form>';
+const privateFields = [['DRAFT_FIELD', 'private'], ['XIK_DOCUMENT_TASK_ID', 'private'], ['XIK_TAGACT', 'private']];
+
+for (const [name, marker] of [
+  ['投稿', ['CURRENT_PAGE', 'SUBMIT_MANUSCRIPT']], ['修稿', ['PAGE_NAME', 'REVISE_MANUSCRIPT']],
+  ['审稿', ['CURRENT_PAGE', 'REVIEWER_VIEW_MANUSCRIPTS']], ['角色冲突', ['XIK_CUR_ROLE_ID', 'other']],
+]) test('ScholarOne ' + name + '页不采集令牌，后台拒绝旧脚本上报，关页后只用原令牌', async t => {
+  const pairs = [...fields, marker, ...privateFields];
+  const f = pages(t, queue + link + form(pairs));
+  stored['state:scholarone'].tokens.ttrb.pairs = [['PAGE_TOKEN', 'original']];
+  await new Promise(setImmediate);
+  const reply = await submitTokens({ roleId: 'role', pairs });
+  const saved = stored['state:scholarone'].tokens.ttrb.pairs;
+  const sent = !!f.tabs[0].tokens;
+  await tracker.runPlatform('scholarone');
+  assert.deepEqual(f.calls, []);
+  f.tabs.pop();
+  let posted;
+  f.respond = body => { posted = body; return author; };
+  await tracker.runPlatform('scholarone');
+  assert.deepEqual({ sent, accepted: reply.ok, saved, posted: posted.get('PAGE_TOKEN'), draft: posted.has('DRAFT_FIELD') },
+    { sent: false, accepted: false, saved: [['PAGE_TOKEN', 'original']], posted: 'original', draft: false });
+});
+
+test('ScholarOne 页面脚本标明修稿或首页角色匹配审稿入口时不采集', async t => {
+  const pairs = [['PAGE_TOKEN', 'page']];
+  const f = pages(t,
+    link + form(pairs) + "<script>var AKA_PAGE_NAME='REVISE_MANUSCRIPT';</script>",
+    link + reviewLink + form([...pairs, ['CURRENT_PAGE', 'HOME'], ['XIK_CUR_ROLE_ID', 'reviewer']]));
+  await new Promise(setImmediate);
+  assert.ok(f.tabs.every(tab => !tab.tokens));
+  assert.equal((await submitTokens({ roleId: 'role', pairs, pageName: 'REVISE_MANUSCRIPT' })).ok, false);
+  assert.equal((await submitTokens({ roleId: 'role', reviewerRoleId: 'reviewer', pageName: 'HOME',
+    pairs: [...pairs, ['XIK_CUR_ROLE_ID', 'reviewer']] })).ok, false);
+});
+
+test('ScholarOne 首页菜单可发现作者入口，只保留导航和会话字段', async t => {
+  const menu = [['CURRENT_PAGE', 'HOME'], ['PAGE_TOKEN', 'page'], ['XIK_CUR_USER_ID', 'session']];
+  const f = pages(t, link + reviewLink + form([...menu, ['XIK_CUR_ROLE_ID', 'home'], ...privateFields]));
+  delete stored['state:scholarone'];
+  await new Promise(setImmediate);
+  const msg = f.tabs[0].tokens;
+  assert.equal(msg?.roleId, 'role');
+  assert.doesNotMatch(JSON.stringify(msg), /private/);
+  assert.ok((await submitTokens(msg)).ok);
+  assert.deepEqual(structuredClone(stored['state:scholarone'].tokens.ttrb.pairs), menu);
+  await tracker.runPlatform('scholarone');
+  assert.deepEqual(f.calls, []);
+  f.tabs.pop();
+  await tracker.runPlatform('scholarone');
+  assert.ok(stored.items['scholarone:ttrb:NEW-1']);
+});
+
+test('ScholarOne 作者令牌在后台接收、后续队列和再次写入时均过滤表单字段', async t => {
+  const f = pages(t);
+  const pairs = [...fields, ['XIK_CUR_ROLE_ID', 'role'], ...privateFields];
+  assert.ok((await submitTokens({ roleId: 'role', pairs })).ok);
+  const saved = stored['state:scholarone'].tokens.ttrb.pairs;
+  const posted = [];
+  f.respond = body => {
+    posted.push(body);
+    return link + form(pairs) + list.slice(list.indexOf('<table')) + (body.has('MS_LIST_TO_DISPLAY') ? '' : queue);
+  };
+  await tracker.runPlatform('scholarone');
+  assert.equal(posted.length, 2);
+  for (const body of posted) {
+    assert.doesNotMatch(String(body), /private|DRAFT_FIELD|XIK_DOCUMENT_TASK_ID/);
+    assert.equal(body.get('XIK_CUR_ROLE_ID'), 'role');
+    for (const [k, v] of fields) assert.equal(body.get(k), v);
+  }
+  assert.deepEqual(saved, fields);
+  assert.deepEqual(stored['state:scholarone'].tokens.ttrb.pairs, fields);
+});
+
+test('ScholarOne 旧令牌复用和升级迁移均剔除多余字段', async t => {
+  const f = pages(t);
+  const token = stored['state:scholarone'].tokens.ttrb;
+  token.pairs = [...fields, ...privateFields];
+  let posted;
+  f.respond = body => { posted = body; return list; };
+  await tracker.runPlatform('scholarone');
+  stored['state:scholarone'].tokens.old = { roleId: 'role', pairs: [['CURRENT_PAGE', 'SUBMIT_MANUSCRIPT'], ...privateFields] };
+  await migrate();
+  assert.equal(stored['state:scholarone'].tokens.old.pairs, undefined);
+  assert.doesNotMatch(String(posted), /private|DRAFT_FIELD|XIK_DOCUMENT_TASK_ID/);
+  assert.equal(posted.get('PAGE_TOKEN'), 'page');
+  assert.deepEqual(stored['state:scholarone'].tokens.ttrb.pairs, fields);
+});
+
+test('ScholarOne 仅有审稿入口且当前角色匹配时，同服两刊零请求', async t => {
+  const f = pages(t, list.replace(input('CURRENT_PAGE', 'AUTHOR_VIEW_MANUSCRIPTS'), input('XIK_CUR_ROLE_ID', 'reviewer')) + reviewLink);
+  stored['state:scholarone'].tokens.other = { pairs: [], roleId: 'second' };
+  await tracker.runPlatform('scholarone');
+  assert.deepEqual(f.calls, []);
+  assert.deepEqual(stored.platforms.scholarone.deferred.map(x => x.site), ['ttrb', 'other']);
 });
 
 test('ScholarOne 同服只有作者中心时读取作者看板和队列，审稿推迟且保留缓存', async t => {

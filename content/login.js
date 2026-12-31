@@ -87,7 +87,7 @@
     if (msg?.type === 'tracker:captureSetting') capture = msg.enabled;
     if (msg?.type === 'tracker:s1Author' && sender.id === chrome.runtime.id && platform === 'scholarone') {
       // 只回答当前页面是否为作者中心。同一标签页可能已经切换角色。
-      sendResponse(role === 'normal' && s1AuthorCenter());
+      sendResponse(role === 'normal' && s1Info().authorCenter === true);
       return false;
     }
     // 工作标签页：交回当前页面（SIAM 读稿件时，标签页逐页打开，见 lib/worker.js 的 readViaTab）
@@ -119,35 +119,36 @@
     el.dispatchEvent(new Event('change', { bubbles: true }));
   }
 
-  function formPairs(form) {
-    const pairs = [];
-    for (const el of form?.elements || []) {
-      const name = el.getAttribute('name');
-      const type = (el.getAttribute('type') || '').toLowerCase();
-      if (!name || ['button', 'submit', 'image', 'reset', 'file'].includes(type) || el.tagName === 'BUTTON') continue;
-      if ((type === 'checkbox' || type === 'radio') && !el.checked) continue;
-      if (type === 'password') continue;
-      pairs.push([name, el.value ?? '']);
-    }
-    return pairs;
-  }
-
   function s1Info() {
-    const authorHref = $('a[href*="XIK_CUR_ROLE_ID"][href*="AUTHOR_VIEW_MANUSCRIPTS"]')?.getAttribute('href');
-    const roleId = authorHref ? /'XIK_CUR_ROLE_ID'\s*,\s*'([^']+)'/.exec(authorHref)?.[1] : null;
-    const kind = $('input[name=USERID]') && $('input[type=password]') ? 'login' : $('#authorDashboardQueue') ? 'dashboard' : roleId ? 'menu' : 'other';
-    return { kind, roleId };
+    if ($('input[name=USERID]') && $('input[type=password]')) return { kind: 'login' };
+    const other = { kind: 'other' };
+    if ($('#reviewerDashboardQueue')) return other;
+    const roleOf = page => /'XIK_CUR_ROLE_ID'\s*,\s*'([^']+)'/.exec(
+      $('a[href*="XIK_CUR_ROLE_ID"][href*="' + page + '"]')?.getAttribute('href'))?.[1];
+    const roleId = roleOf('AUTHOR_VIEW_MANUSCRIPTS');
+    const reviewerRoleId = roleOf('REVIEWER_VIEW_MANUSCRIPTS');
+    const values = selector => [...document.querySelectorAll(selector)].map(el => el.value.trim()).filter(Boolean);
+    const pages = values('input[name=CURRENT_PAGE], input[name=PAGE_NAME]');
+    const pageName = [...document.querySelectorAll('script')].map(el =>
+      /\bvar\s+(?:AKA_)?PAGE_NAME\s*=\s*['"]([^'"]+)['"]/.exec(el.textContent)?.[1]).find(Boolean);
+    if (pageName) pages.push(pageName);
+    const roles = values('input[name=XIK_CUR_ROLE_ID]');
+    const dashboard = !!$('#authorDashboardQueue');
+    // HOME 使用独立的菜单角色。只有明确的作者页才允许开着标签查询。
+    const home = !dashboard && pages.length > 0 && pages.every(page => page === 'HOME');
+    if (!home && pages.some(page => page !== 'AUTHOR_VIEW_MANUSCRIPTS')) return other;
+    if ((roleId && roleId === reviewerRoleId) || roles.some(id => id === reviewerRoleId || (!home && id !== roleId))) return other;
+    if (!dashboard && !roleId) return other;
+    return { kind: dashboard ? 'dashboard' : 'menu', roleId, reviewerRoleId, pageName,
+      authorCenter: dashboard || (!home && pages.length > 0) };
   }
 
-  function s1AuthorCenter() {
-    const { kind, roleId } = s1Info();
-    if (kind === 'login' || $('#reviewerDashboardQueue')) return false;
-    const current = $('input[name=XIK_CUR_ROLE_ID]')?.value;
-    if (current && roleId && current !== roleId) return false;
-    // 首页、审稿页和投稿流程也可能有 Author 链接。空看板无表时还要确认当前页名。
-    const pages = [...document.querySelectorAll('input[name=CURRENT_PAGE], input[name=PAGE_NAME]')].map(el => el.value).filter(Boolean);
-    return pages.every(page => page === 'AUTHOR_VIEW_MANUSCRIPTS') &&
-      (kind === 'dashboard' || (kind === 'menu' && pages.length > 0));
+  // 角色和页名只供后台复核。会话字段与适配器的 sessionPairs 一致。
+  function s1Pairs() {
+    const names = ['PAGE_TOKEN', 'XIK_CUR_USER_ID', 'XIK_CNFID', 'CURRENT_PAGE', 'PAGE_LOADED_FLAG', 'NATURAL_TIMEOUT',
+      'XIK_CUR_ROLE_ID', 'PAGE_NAME'];
+    return [...(document.forms[0]?.elements || [])].filter(el =>
+      el.tagName === 'INPUT' && el.type !== 'password' && names.includes(el.name)).map(el => [el.name, el.value]);
   }
 
   // ───────── 工作标签页：自动登录 ─────────
@@ -948,10 +949,8 @@
         if (entry && matchesOrcid(f, entry)) send({ type: 'tracker:orcidUse', platform });
       }, true);
     if (platform === 'scholarone') {
-      const s1 = s1Info();
-      if ((s1.kind === 'menu' || s1.kind === 'dashboard') && s1.roleId) {
-        send({ type: 'tracker:s1tokens', roleId: s1.roleId, journal: textOf($('a.brand')), pairs: formPairs(document.forms[0]) });
-      }
+      const { kind, roleId, reviewerRoleId, pageName } = s1Info();
+      if (roleId) send({ type: 'tracker:s1tokens', kind, roleId, reviewerRoleId, pageName, journal: textOf($('a.brand')), pairs: s1Pairs() });
     }
   });
 })();

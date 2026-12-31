@@ -19,6 +19,20 @@ const REVIEWER = 'REVIEWER_VIEW_MANUSCRIPTS';
 const ALLOWED_NEXT = new Set([...LOGIN_PAGES, 'HOME', 'AUTHOR_VIEW_MANUSCRIPTS', REVIEWER]);
 const DASH = { XIK_TAGACT: '', NEXT_PAGE: 'AUTHOR_VIEW_MANUSCRIPTS', DATATABLE_CURRENT_PAGE_AUTHOR_CENTER: 0, DATATABLE_PAGE_LENGTH_AUTHOR_CENTER: 100 };
 
+// 作者与审稿请求共用的会话字段。目标页、角色、队列和操作由查询代码指定。
+const sessionPairs = pairs => pairs.filter(([name]) =>
+  ['PAGE_TOKEN', 'XIK_CUR_USER_ID', 'XIK_CNFID', 'CURRENT_PAGE', 'PAGE_LOADED_FLAG', 'NATURAL_TIMEOUT'].includes(name));
+
+export function authorTokenPairs({ pairs, roleId, reviewerRoleId, pageName, kind, review }) {
+  if (!roleId || roleId === reviewerRoleId || review || (kind && !['dashboard', 'menu'].includes(kind))) return null;
+  if (!Array.isArray(pairs) || pairs.some(p => !Array.isArray(p) || p.length !== 2 || typeof p[1] !== 'string')) return null;
+  const pages = pairs.filter(([k]) => k === 'CURRENT_PAGE' || k === 'PAGE_NAME').map(([, v]) => v).concat(pageName).filter(Boolean);
+  const home = kind !== 'dashboard' && pages.length > 0 && pages.every(page => page === 'HOME');
+  if (!home && pages.some(page => page !== 'AUTHOR_VIEW_MANUSCRIPTS')) return null;
+  if (pairs.some(([k, v]) => k === 'XIK_CUR_ROLE_ID' && v && (v === reviewerRoleId || (!home && v !== roleId)))) return null;
+  return sessionPairs(pairs);
+}
+
 /** 要查询的站点：设置里手动填的 + IEEE Author Portal 自动发现的 + 你自己打开过作者中心的（记下了令牌）+ 单独记了账号的（从备份恢复后也能查）。 */
 export async function scholaroneSites(ctx) {
   const rex = await ctx.getState('rex');
@@ -47,6 +61,12 @@ export function migrateS1(items, removedItems, removedAccounts, s1, rex) {
       if (site && (!Object.hasOwn(map, id) || (map === s1.tokens && value?.at > (map[id]?.at || 0)))) map[id] = value;
       delete map[key];
     }
+  }
+  for (const tok of Object.values(s1.tokens || {})) {
+    if (!tok?.pairs) continue;
+    const pairs = authorTokenPairs(tok);
+    if (pairs) tok.pairs = pairs;
+    else delete tok.pairs; // 保留站点和登录归属，关页后重新获取会话。
   }
   for (const rows of [items, removedItems]) for (const key of Object.keys(rows)) {
     const it = rows[key], id = s1ItemKey(key);
@@ -191,16 +211,18 @@ async function loginTab(ctx, s, site, cred, temporary = false) {
 }
 
 async function saveTokens(ctx, site, page) {
-  if (!page?.pairs?.length || !page.roleId) return;
+  const pairs = authorTokenPairs(page);
+  if (!pairs?.length) return;
   await ctx.updateState((st) => ({ ...confirmedLogin(st, page.login?.accountId),
-    tokens: { ...st.tokens, [site]: { pairs: page.pairs, roleId: page.roleId, login: page.login, at: Date.now() } } }));
+    tokens: { ...st.tokens, [site]: { pairs, roleId: page.roleId, login: page.login, at: Date.now() } } }));
 }
 
 /** 用保存的令牌打开作者看板；会话已失效时返回 null。 */
 async function tryTokens(ctx, s, site, authorRead = false) {
   const tok = (await ctx.getState()).tokens?.[site];
-  if (!tok?.pairs || !tok.roleId) return null;
-  const dash = await s.page(s1Url(site), formWith(tok.pairs, { ...DASH, XIK_CUR_ROLE_ID: tok.roleId }), authorRead);
+  const pairs = tok && authorTokenPairs(tok);
+  if (!pairs) return null;
+  const dash = await s.page(s1Url(site), formWith(pairs, { ...DASH, XIK_CUR_ROLE_ID: tok.roleId }), authorRead);
   if (dash.kind !== 'dashboard') return null;
   dash.login = sameSessionLogin(tok, dash);
   return dash;
@@ -224,7 +246,7 @@ async function readReviews(s, site, journal, page, role) {
     for (const queue of ['0', '2']) {
       await sleep(600);
       if (!ctx.alive()) return;
-      const tokens = page.pairs.filter(([k]) => ['PAGE_TOKEN', 'XIK_CUR_USER_ID', 'XIK_CNFID', 'CURRENT_PAGE', 'PAGE_LOADED_FLAG', 'NATURAL_TIMEOUT'].includes(k));
+      const tokens = sessionPairs(page.pairs);
       page = await s.page(url, formWith(tokens, {
         XIK_TAGACT: '', NEXT_PAGE: REVIEWER, XIK_CUR_ROLE_ID: role, MS_LIST_TO_DISPLAY_FOR_REVIEWER: queue,
         DATATABLE_CURRENT_PAGE_REVIEWER_CENTER: 0, DATATABLE_PAGE_LENGTH_REVIEWER_CENTER: 100,
@@ -252,7 +274,7 @@ async function readReviews(s, site, journal, page, role) {
 async function collect(ctx, s, site, venue, start, warnings, { temporary, scopes, authorRead } = {}) {
   const url = s1Url(site);
   let dash = start;
-  if (dash.kind !== 'dashboard') dash = await s.page(start.action || url, formWith(start.pairs, { ...DASH, XIK_CUR_ROLE_ID: start.roleId }));
+  if (dash.kind !== 'dashboard') dash = await s.page(start.action || url, formWith(sessionPairs(start.pairs), { ...DASH, XIK_CUR_ROLE_ID: start.roleId }));
   if (dash.kind !== 'dashboard') throw parseError(B(`没有打开作者看板（${dash.kind}：${dash.title}）`, `The author dashboard did not open (${dash.kind}: ${dash.title})`));
   // 期刊名：优先用 IEEE Author Portal 给的，没有时用页面顶部的
   if (venue === site) venue = dash.journal || start.journal || site;
@@ -274,7 +296,10 @@ async function collect(ctx, s, site, venue, start, warnings, { temporary, scopes
   let last = dash;
   for (const q of dash.queues.filter((x) => !x.skip)) {
     await sleep(600);
-    const p = await s.page(last.action || url, formWith(last.pairs, { ...DASH, MS_LIST_TO_DISPLAY: q.value }), authorRead);
+    const roleId = last.roleId || dash.roleId || start.roleId;
+    const p = await s.page(last.action || url, formWith(sessionPairs(last.pairs), {
+      ...DASH, ...(roleId && { XIK_CUR_ROLE_ID: roleId }), MS_LIST_TO_DISPLAY: q.value,
+    }), authorRead);
     if (p.kind !== 'dashboard' || (session && sessionOf(p) && sessionOf(p) !== session)) {
       warnings.push(prefixB(site, B('部分队列未能读取', 'Some queues could not be read')));
       ctx.log(B(`${site}：队列「${q.name}」没有打开（${p.kind}）`, `${site}: could not open ${q.name} (${p.kind})`), 'error');
@@ -284,7 +309,7 @@ async function collect(ctx, s, site, venue, start, warnings, { temporary, scopes
     last = p;
   }
   if (!temporary) {
-    await saveTokens(ctx, site, { pairs: last.pairs, roleId: last.roleId || dash.roleId, login: owner });
+    await saveTokens(ctx, site, { ...last, roleId: last.roleId || dash.roleId, login: owner });
     if (ctx.settings.reviews) await readReviews(s, site, venue, last, last.reviewerRoleId || dash.reviewerRoleId || start.reviewerRoleId);
   }
 
