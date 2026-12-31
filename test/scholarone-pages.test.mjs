@@ -100,44 +100,44 @@ test('ScholarOne 作者表无单元格标签时按表头读稿，排除表头和
   assert.deepEqual(f.calls, [[url, 'AUTHOR_VIEW_MANUSCRIPTS', null]]);
 });
 
-test('ScholarOne 已配置但无令牌时直接读同刊作者表，不续登、不串刊', async t => {
-  const { calls } = pages(t, list);
-  stored.settings = { scholaroneSites: ['ttrb', 'other'], reviews: true };
-  delete stored['state:scholarone'];
-  await tracker.runPlatform('scholarone');
-  assert.deepEqual(Object.keys(stored.items || {}), ['scholarone:ttrb:DEMO-42']);
-  assert.equal(stored.platforms.scholarone.status, 'ok');
-  assert.deepEqual(stored.platforms.scholarone.deferred, [{ site: 'ttrb', scope: 'reviews' }, { site: 'other', scope: 'check' }]);
-  assert.deepEqual(calls, []);
-});
-
-test('ScholarOne 令牌过期只读同一会话的作者表，无法核实时仍推迟', async t => {
+test('ScholarOne 无令牌时不从打开的列表建立首次成功记录，关页读全不发新稿通知', async t => {
   const f = pages(t, list);
-  const token = stored['state:scholarone'].tokens.ttrb;
-  f.respond = () => login;
-  token.pairs = [['XIK_CUR_USER_ID', 'different']];
-  await tracker.runPlatform('scholarone');
-  assert.equal(stored.platforms.scholarone.status, 'skipped');
-  assert.deepEqual(stored.items || {}, {});
-  token.pairs = [['XIK_CUR_USER_ID', 'demo']];
-  await tracker.runPlatform('scholarone');
-  assert.equal(stored.platforms.scholarone.status, 'ok');
-  assert.ok(stored.items['scholarone:ttrb:DEMO-42']);
-  assert.deepEqual(f.calls, Array(2).fill([url, 'AUTHOR_VIEW_MANUSCRIPTS', null]));
-});
-
-test('ScholarOne 无令牌时作者表和审稿页同开不读取，空表也不能冒充查询成功', async t => {
-  const { tabs, calls } = pages(t, list, reviewer);
+  const notes = [];
+  chrome.notifications.create = (_, n) => notes.push(n.message);
   stored.settings = { scholaroneSites: ['ttrb'] };
   delete stored['state:scholarone'];
   await tracker.runPlatform('scholarone');
-  assert.equal(stored.platforms.scholarone.status, 'skipped');
-  tabs.pop();
-  tabs[0].document.querySelector('tbody').innerHTML = '';
-  await tracker.runPlatform('scholarone');
-  assert.equal(stored.platforms.scholarone.status, 'skipped');
-  assert.deepEqual(calls, []);
+  const p = stored.platforms.scholarone;
+  assert.equal(p.status, 'skipped');
+  assert.ok(!p.lastOkAt);
+  assert.deepEqual(p.deferred, [{ site: 'ttrb', scope: 'check' }]);
+  setLang('zh');
+  assert.match(deferredHtml(stored), /关闭 mc 上的 ScholarOne 页面后会自动重试/);
   assert.deepEqual(stored.items || {}, {});
+  assert.deepEqual(f.calls, []);
+  f.tabs.pop();
+  stored['state:scholarone'] = { tokens: { ttrb: { pairs: [['PAGE_TOKEN', 't']], roleId: 'role' } } };
+  const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
+  f.respond = body => body.has('MS_LIST_TO_DISPLAY')
+    ? list.replace('DEMO-42', 'MS-73').replace('Example paper', 'Other paper').replace('01-Jan-2026', yesterday) : list + queue;
+  await tracker.runPlatform('scholarone');
+  assert.equal(stored.platforms.scholarone.count, 2);
+  assert.deepEqual(notes, []);
+});
+
+test('ScholarOne 令牌失效时旧标签不能回退状态或重复通知', async t => {
+  const f = pages(t, list);
+  stored['state:scholarone'].tokens.ttrb.pairs = [['XIK_CUR_USER_ID', 'demo']];
+  const notes = [];
+  chrome.notifications.create = (_, n) => notes.push(n.message);
+  const latest = list.replace('Under Review', 'Awaiting Decision');
+  for (const page of [latest, login, latest]) {
+    f.respond = () => page;
+    await tracker.runPlatform('scholarone');
+    assert.equal(stored.items['scholarone:ttrb:DEMO-42'].status, 'Awaiting Decision');
+  }
+  assert.deepEqual(notes, []);
+  assert.equal(stored.items['scholarone:ttrb:DEMO-42'].history.length, 1);
 });
 
 test('ScholarOne 同服只有作者中心时读取作者看板和队列，审稿推迟且保留缓存', async t => {

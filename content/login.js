@@ -86,13 +86,8 @@
   chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     if (msg?.type === 'tracker:captureSetting') capture = msg.enabled;
     if (msg?.type === 'tracker:s1Author' && sender.id === chrome.runtime.id && platform === 'scholarone') {
-      // 同一标签页可能已经切换角色。仅在后台无法读到看板时交回当前作者表，不传表单。
-      const author = role === 'normal' && s1AuthorCenter();
-      const table = author && msg.table && $('table#authorDashboardQueue');
-      sendResponse(table ? {
-        url: location.href, html: table.outerHTML, journal: textOf($('a.brand')),
-        session: $('input[name=XIK_CUR_USER_ID]')?.value.trim(),
-      } : author);
+      // 只回答当前页面是否为作者中心。同一标签页可能已经切换角色。
+      sendResponse(role === 'normal' && s1AuthorCenter());
       return false;
     }
     // 工作标签页：交回当前页面（SIAM 读稿件时，标签页逐页打开，见 lib/worker.js 的 readViaTab）
