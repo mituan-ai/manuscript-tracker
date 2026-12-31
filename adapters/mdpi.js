@@ -9,6 +9,7 @@ import { parseDate } from '../lib/normalize.js';
 import { B, mapB } from '../lib/i18n.js';
 import { loginPlan } from '../lib/orcid.js';
 import { pagination, jsonPage } from './pages.js';
+import { saveReviews } from '../lib/store.js';
 
 const ORIGIN = 'https://susy.mdpi.com';
 const LIST_PAGE = `${ORIGIN}/user/my_manuscripts/status`;
@@ -16,6 +17,7 @@ const LIST_PAGE = `${ORIGIN}/user/my_manuscripts/status`;
 const ORCID_LOGIN =
   'https://orcid.org/oauth/authorize?client_id=APP-WRQOUAK78G5F7GMD&response_type=code&scope=%2Fread-limited%2B%2Factivities%2Fupdate%2B%2Fperson%2Fupdate&redirect_uri=https%3A%2F%2Fauth.mdpi.com%2Forcid%2Flogin';
 const CO_PAGE = `${ORIGIN}/user/manuscripts/co-authored`;
+const REVIEW_PAGE = `${ORIGIN}/user/reviewer/status`;
 const TYPES = ['under_processing', 'published', 'rejected'];
 const PAGE_SIZE = 50;
 const MAX_PAGES = 20; // 每类最多 1000 篇
@@ -166,6 +168,18 @@ export default sessionAdapter({
       // 自己的稿件已经查到了：共同作者这一步出什么错（被拦截、超时、登录状态不对）都只提示，下次再试
       warnings.push(mapB(e.message, (t, l) => (l === 'zh' ? `共同作者的稿件暂时没查到：${t}` : `Co-authored manuscripts could not be checked: ${t}`)));
       ctx.log(warnings.at(-1), 'error');
+    }
+    if (ctx.settings?.reviews && ctx.alive()) {
+      try {
+        const r = await ctx.request(REVIEW_PAGE);
+        const page = r.url.replace(/\/$/, '');
+        const tasks = r.ok && (page === REVIEW_PAGE || page === REVIEW_PAGE + '/pending') &&
+          await ctx.extract('mdpiReviews', r.text, REVIEW_PAGE);
+        if (!Array.isArray(tasks)) throw new Error();
+        await saveReviews(ctx, new URL(ORIGIN).hostname, tasks);
+      } catch {
+        warnings.push(B('MDPI 审稿任务未读全', 'Could not read all MDPI review tasks'));
+      }
     }
     return { items, warnings };
   },

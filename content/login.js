@@ -528,13 +528,14 @@
       'input[name*=captcha i], input[id*=captcha i], img[src*=captcha i], iframe[src*=captcha i], .g-recaptcha, .h-captcha, input[autocomplete=new-password], input[type=checkbox][required], [id*=consent i], [name*=agree i]'
     )].some(shown) || /verify (?:that )?you are human|complete your (?:profile|registration)|accept the terms|人机验证|请完善资料/i.test(document.body?.innerText || '');
   }
-  function emAuthorPage() {
-    if (!sameJournal()) return false;
+  function emMenu() {
+    if (!sameJournal()) return;
     const headings = [document.title, ...[...document.querySelectorAll('h1,h2,.title')].map(textOf)].join(' ');
-    if (/\b(?:editor|reviewer) (?:main menu|dashboard)/i.test(headings)) return false;
-    return /\bauthor (?:main menu|dashboard)\b/i.test(headings) ||
+    if (/\beditor (?:main menu|dashboard)/i.test(headings)) return;
+    if (/\breviewer (?:main menu|dashboard)\b/i.test(headings)) return 'reviewer';
+    if (/\bauthor (?:main menu|dashboard)\b/i.test(headings) ||
       /\bAuthorMainMenu\.aspx?$/i.test(location.pathname) && !!$('a[href*="Submission" i], a[href*="logout" i]') ||
-      [...document.querySelectorAll('a,span,li,td')].filter((e) => /^(?:submissions|revisions) (?:being processed|with a decision|needing revision)/i.test(textOf(e))).length >= 2;
+      [...document.querySelectorAll('a,span,li,td')].filter((e) => /^(?:submissions|revisions) (?:being processed|with a decision|needing revision)/i.test(textOf(e))).length >= 2) return 'author';
   }
   function emSignInForm() {
     if (location.href !== pageUrl.href || $('input[autocomplete=new-password]')) return false;
@@ -816,7 +817,7 @@
       }, true);
   }
 
-  function setupCapture() {
+  function setupCapture(reviews) {
     if (platform === 'scholarone') {
       // journal：页面顶部的期刊全名，后台据此判断是不是 IEEE 期刊、账号放在哪张卡
       captureOn(() => ({ username: $('input[name=USERID]')?.value.trim(), password: $('input[name=PASSWORD]')?.value, journal: textOf($('a.brand')) }), {
@@ -838,7 +839,7 @@
       // 两步登录：填邮箱提交时记在这个标签页里（下一步可能没有邮箱框了），填密码登录时一起交给后台
       const f = FORMS[platform];
       captureOn(() => ({ username: $(f.user)?.value.trim(), password: $(f.pass)?.value }), {
-        clickSelector: platform === 'em' && journal ? f.submit + ', #loginButton' : f.submit,
+        clickSelector: platform === 'em' && journal ? f.submit + ', #loginButton' + (reviews ? ', [name=reviewerLogin], #reviewerLogin' : '') : f.submit,
         formSelector: f.formSelector || 'form',
         keySelector: `${f.user}, ${f.pass}`,
       });
@@ -884,7 +885,8 @@
   // 补资料页可能也含用户名、密码框。既不填，也不把它当成返回登录页。
   const challenge = platform === 'em' && emChallenge();
   if (journal && !classicLogin && loginForm && !loginError && !challenge) return;
-  const authorPage = platform === 'em' ? !challenge && !loginForm && !loginError && emAuthorPage()
+  const menu = platform === 'em' && !challenge && !loginForm && !loginError && emMenu();
+  const authorPage = platform === 'em' ? menu === 'author'
     : platform === 'journalx' ? pageUrl.pathname.endsWith('/author/Author.action') && !loginForm &&
       !!$('a[href$="/Logout.action"]') && textOf(document.body).includes('需要您进行操作的稿件')
     : pageKind ? pageKind === 'signed-in'
@@ -894,10 +896,10 @@
     : platform === 'tcct' ? !!$('a[href*="logout"]') || /投稿编号/.test(textOf(document.body))
     : platform === 'scholarone' && ['dashboard', 'menu'].includes(s1Info().kind);
   send({ type: 'tracker:hello', platform, loginForm, loginError, authorPage, signedIn,
-    ...(platform === 'em' && { challenge, emIdentity: emMode() }) }).then((info) => {
+    ...(platform === 'em' && { challenge, emIdentity: emMode(), reviewerPage: menu === 'reviewer' }) }).then((info) => {
     if (!info) {
       // 断开后在当前页重新连接时允许补注入。
-      if (needsLoginForm || ['nestor', 'easychair', 'science', 'ijs', 'manuscriptmanager', 'scholastica', 'imrpress'].includes(platform)) delete window.__submissionTracker;
+      if (classicLogin || needsLoginForm || ['nestor', 'easychair', 'science', 'ijs', 'manuscriptmanager', 'scholastica', 'imrpress'].includes(platform)) delete window.__submissionTracker;
       return;
     }
     role = info.role;
@@ -917,7 +919,7 @@
     if (needsLoginForm && !loginForm) return;
     if (platform === 'nestor' && (!nestorForm || nestorChallenge)) return;
     capture = info.capture;
-    setupCapture();
+    setupCapture(info.reviews);
     // 你在用 ORCID 登录投稿网站：记下是哪个平台（以后它的登录过期时用 ORCID 自动登录）。不含账号
     if (platform === 'orcid') send({ type: 'tracker:orcidUse', platform });
     else if (FORMS[platform]?.orcid)

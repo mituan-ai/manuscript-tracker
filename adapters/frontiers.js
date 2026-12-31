@@ -6,6 +6,7 @@ import { loginPlan } from '../lib/orcid.js';
 import { parseDate } from '../lib/normalize.js';
 import { needHuman, parseError } from '../lib/errors.js';
 import { B } from '../lib/i18n.js';
+import { saveReviews } from '../lib/store.js';
 
 const dashboard = (id) => `https://myfrontiers.${FRONTIERS[id]}/overview`;
 const invalid = (name) => parseError(B(`无法读取 ${name} 项目列表`, `Could not read the ${name} project list`));
@@ -69,6 +70,24 @@ export async function frontiersProjects(request, id = 'frontiers') {
   return data;
 }
 
+// 项目列表也包含已结束的审稿。只保留稿号，链接回看板，避免带入邀请操作和个人标识。
+function reviewTasks({ items, total }, url) {
+  if (total !== undefined && total !== items.length) return null;
+  const tasks = [];
+  for (const row of items) {
+    if (!['authoring', 'editing', 'draftSubmission', 'hosting', 'contributing', 'reviewing'].includes(row?.assignmentType)) return null;
+    if (row.assignmentType !== 'reviewing' || row.filterLabel === 'completed') continue;
+    const id = idOf(row.manuscriptId) || idOf(row.id);
+    const status = text(row.reviewAssignamentStatus);
+    const invited = /^(invited|invitation pending)$/i.test(status) || /respond to invitation/i.test(text(row.actionLabel));
+    const due = parseDate(row.dueDate);
+    if (!id || !['current', 'notStarted'].includes(row.filterLabel) || (!invited && due == null)) return null;
+    const revision = row.stage === 'inInteractiveReview' || /re-?review|revised manuscript/i.test(status);
+    tasks.push({ id, journal: text(row.journal) || 'Frontiers', url, revision, due, invited });
+  }
+  return new Set(tasks.map(t => t.id)).size === tasks.length ? tasks : null;
+}
+
 function frontiers(id) {
   const { name: label, pages } = SESSION_SITES[id];
   const openUrl = dashboard(id);
@@ -87,7 +106,13 @@ function frontiers(id) {
         check,
       });
       if (!data) throw needHuman(B(`请登录一次 ${label}`, `Sign in to ${label} once`));
-      return parseProjects(data, ctx.log, id);
+      const result = parseProjects(data, ctx.log, id);
+      if (id === 'frontiers' && ctx.settings?.reviews) {
+        const tasks = reviewTasks(data, openUrl);
+        if (tasks) await saveReviews(ctx, new URL(openUrl).hostname, tasks);
+        else (result.warnings ||= []).push(B('Frontiers 审稿任务未读全', 'Could not read all Frontiers review tasks'));
+      }
+      return result;
     },
   });
 }

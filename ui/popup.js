@@ -108,6 +108,8 @@ const slim = (title, sub, ico = '✓') => here(`<div class="card here slim"><spa
 async function readFrames(tab) {
   const res = await chrome.scripting.executeScript({ target: { tabId: tab.id, allFrames: true }, func: () => ({
     html: document.documentElement.outerHTML, url: location.href, reviewer: document.querySelector('select#RoleDropdown')?.value.toLowerCase() === 'reviewer',
+    reviewerLogin: /^\/[^/]+\/login\.asp$/i.test(location.pathname) && !!document.querySelector('[name=reviewerLogin], #reviewerLogin'),
+    identity: document.querySelector('#hdnUseIdentityLogin')?.value.toLowerCase() === 'true',
   }) });
   const origin = new URL(tab.url).origin;
   return res.map((r) => r.result).filter((r) => r?.url && /^https?:/.test(r.url) && new URL(r.url).origin === origin);
@@ -148,23 +150,28 @@ function uniqueRows(rows) {
   });
 }
 
-function offerConnection(name, connect) {
+function offerConnection(name, connect, title = L(`追踪你的 ${name} 稿件`, `Track your ${name} manuscripts`)) {
   here(`<div class="card here">
-    <div class="here-head"><span class="ico">${ICON.search}</span><div class="grow"><b>${L(`追踪你的 ${name} 稿件`, `Track your ${name} manuscripts`)}</b></div></div>
+    <div class="here-head"><span class="ico">${ICON.search}</span><div class="grow"><b>${title}</b></div></div>
     <button class="primary" id="hereSession" type="button">${L(`连接 ${name}`, `Connect ${name}`)}</button>
   </div>`);
   $('#hereSession').addEventListener('click', connect);
 }
 
-function reviewHere(s, url, family) {
+function reviewHere(s, url, family, login) {
   const name = isReviewerHub(url) ? 'Elsevier Reviewer Hub' : classicCode(url).toUpperCase();
   if (s.web.some(w => w.site === siteOf(url) && w.granted)) return slim(L(`${name} 已在追踪`, `Tracking ${name}`));
   offerConnection(name, async () => {
-    if (!await chrome.permissions.request({ origins: [originPattern(url)] }).catch(() => false)) return;
-    const r = await send('ui:webAdd', { url, journal: name, family, review: true });
+    const origins = login ? emOrigins(login.identity) : [originPattern(url)];
+    if (!await chrome.permissions.request({ origins }).catch(() => false)) return;
+    const r = await send('ui:webAdd', { url, journal: name, family, review: true, reviewLogin: !!login });
     if (!r?.ok) return saveFailed();
+    if (login) {
+      await chrome.scripting.executeScript({ target: { tabId: login.tabId, allFrames: true }, files: ['content/login.js'] }).catch(() => {});
+      return slim(L(`已连接 ${name}`, `${name} connected`), L('用 Reviewer Login 登录后开始查询', 'Sign in with Reviewer Login to start tracking'));
+    }
     slim(L(`已连接 ${name}`, `${name} connected`), L('正在查询', 'Checking now'));
-  });
+  }, L(`追踪 ${name} 审稿任务`, `Track ${name} reviews`));
 }
 
 async function detectHere(s) {
@@ -315,8 +322,11 @@ async function detectHere(s) {
   const frames = await readFrames(tab).catch(() => []);
   if (!frames.length) return;
   const em = classicCode(tab.url);
-  if (s.settings.reviews && em && frames.some(f => classicCode(f.url) === em && (f.reviewer || reviewPage(f.url))))
-    return reviewHere(s, new URL('./', tab.url).href, publisherOfPage(frames[0].html));
+  if (s.settings.reviews && em) {
+    const frame = frames.find(f => classicCode(f.url) === em && (f.reviewerLogin || f.reviewer || reviewPage(f.url)));
+    if (frame) return reviewHere(s, new URL('./', tab.url).href, publisherOfPage(frames[0].html),
+      frame.reviewerLogin && { tabId: tab.id, identity: frame.identity });
+  }
   const scans = frames.map((f) => ({ ...parse(f.html, f.url), url: f.url }));
   const scan = scans.find((x) => x.url === tab.url) || scans[0]; // 最外层页面：期刊名取它的
   if (scan.cms) return cmsHere(s, scan);

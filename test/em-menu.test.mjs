@@ -97,6 +97,22 @@ test('经典 EM 只读两个审稿列表，按表头取在审日期和异步邀�
   assert.deepEqual((await run()).events, [menu]);
 });
 
+test('经典 EM 作者菜单要求登录时仍可用同刊审稿会话，两个队列读完才确认', async t => {
+  const stored = { settings: { reviews: true } };
+  chrome.storage = { local: { get: async () => stored, set: async patch => Object.assign(stored, patch) } };
+  mockWorkerTab(t, 49, { get: async () => ({ url: root + 'Reviewer_NewInvitations.aspx', status: 'complete' }) });
+  chrome.scripting = { executeScript: async () => [{ result: [] }] };
+  t.after(() => { delete chrome.scripting; delete chrome.storage; });
+  const current = 'reviewer_current.asp';
+  const run = fixture(t, { settings: stored.settings, html: {
+    [menu]: '<input type=password>', [current]: 'There are no documents currently assigned to you for review.',
+  } });
+  const result = await run();
+  assert.deepEqual(result.events, [menu, current]);
+  assert.equal(result.page.status, 'ok');
+  assert.deepEqual(stored.reviews[siteOf(root)].tasks, []);
+});
+
 test('EM 邀请页跳到同刊外壳后等待邀请框架，忽略外壳和其他期刊的表格', async t => {
   const shellUrl = root + 'Default.aspx', invitations = root + 'Reviewer_NewInvitations.aspx';
   const stored = { settings: { reviews: true } }, targets = [];

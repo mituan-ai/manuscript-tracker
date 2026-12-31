@@ -71,7 +71,7 @@
 | 勤云（测试中） | 《中国软科学》（`www.cssm.com.cn`） | 🔶 实测连接、两栏空列表、过期和网页重登后恢复。非空列表、翻页和状态仅离线验证（#233） |
 | 其他用表格列出稿件的网站 | 部分中文期刊采编系统 | ⚠️ 通用识别，未逐站核对 |
 
-**审稿任务**　默认关闭，仅支持 ScholarOne、经典 Editorial Manager 和 Elsevier Reviewer Hub。后两者已实测空列表，三个系统都缺非空的邀请和在审列表（#225）。
+**审稿任务**　默认关闭，支持 ScholarOne、经典 Editorial Manager、Elsevier Reviewer Hub、Frontiers 和 MDPI。经典 EM 可在期刊登录页点扩展图标连接，再用 Reviewer Login 登录。EM 和 Reviewer Hub 已实测空列表，Frontiers 见过已结束的审稿，MDPI 依据公开截图。五家都缺真实的邀请和在审样本（#225）。
 
 ### 官网示例的公开依据
 

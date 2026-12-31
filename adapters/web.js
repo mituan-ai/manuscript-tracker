@@ -287,8 +287,8 @@ export default {
           missed ||= r.missed;
           await sleep(600);
         }
-        // 只审稿的账号可能没有作者菜单。两个审稿队列均可读时也能确认已登录。
-        const reviewed = journal && ctx.settings?.reviews && !login && await emReviews(ctx, page).catch(() => false);
+        // 作者菜单要求登录时，审稿会话仍可能有效。两个审稿队列均可读才确认。
+        const reviewed = journal && ctx.settings?.reviews && await emReviews(ctx, page).catch(() => false);
         // 菜单明确有稿件但文件夹没读全：保留已读到的稿件，不报零篇或重复登录。
         if (journal && missed) {
           const message = B('部分稿件文件夹未能读取', 'Some manuscript folders could not be read');
