@@ -75,6 +75,15 @@ test('从稿件号取期刊缩写', () => {
   assert.equal(abbrOf(''), null);
 });
 
+test('期刊简称按用户自定、内置刊名、稿号前缀的顺序选取', () => {
+  const name = 'Journal of Software: Evolution and Process';
+  const group = (venue, custom) => groupByJournal([{ venue, manuscriptId: 'SMR-2026-1234' }], custom)[0];
+  assert.equal(group(name).abbr, 'JSEP');
+  assert.equal(group('Journal of Software Evolution & Process').abbr, 'JSEP');
+  assert.equal(group(name, { [journalKey(name)]: '自定' }).abbr, '自定');
+  assert.equal(group('Another Journal').abbr, 'SMR');
+});
+
 test('期刊名归一：大小写、标点、& 与 and', () => {
   assert.equal(
     journalKey('IEEE Transactions on Systems, Man, and Cybernetics: Systems'),
