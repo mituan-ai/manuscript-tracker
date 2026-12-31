@@ -284,9 +284,7 @@ export function openPanel(hash = '') {
 
 async function focusOrCreatePanel(hash) {
   const base = chrome.runtime.getURL('ui/options.html');
-  const contexts = chrome.runtime.getContexts
-    ? await chrome.runtime.getContexts({ contextTypes: ['TAB'] })
-    : (await chrome.tabs.query({})).map(tab => ({ tabId: tab.id, windowId: tab.windowId, documentUrl: tab.url }));
+  const contexts = await chrome.runtime.getContexts({ contextTypes: ['TAB'] });
   const ctx = contexts.find(c => c.documentUrl?.startsWith(base));
   if (ctx) {
     if (ctx.documentUrl === base + hash && hash) {

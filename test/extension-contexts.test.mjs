@@ -64,7 +64,6 @@ test('无 DOM 时并发请求共用 offscreen，有 DOM 时本地解析，数据
   await fail();
   delete chrome.runtime.getContexts;
   delete chrome.offscreen;
-  await assert.rejects(parse(), /DOMParser.*offscreen/);
   globalThis.DOMParser = DOMParser;
   t.after(() => { delete globalThis.DOMParser; });
   assert.equal(await parse(), 'Issue 42');
@@ -72,13 +71,15 @@ test('无 DOM 时并发请求共用 offscreen，有 DOM 时本地解析，数据
   assert.deepEqual(sent, ['offscreen', 'offscreen', 'offscreen']);
 });
 
-test('缺少上下文接口时只复用本扩展面板，同页重定位、跨页导航、无面板新建', async () => {
-  delete chrome.runtime.getContexts;
+test('只复用本扩展面板，同页重定位、跨页导航、无面板新建', async () => {
   const url = chrome.runtime.getURL('ui/options.html');
-  const panel = { id: 7, windowId: 9, url: url + '#accounts' };
-  const tabs = [{ id: 1 }, { id: 2, url: 'https://example.org/ui/options.html' }, panel];
+  const panel = { tabId: 7, windowId: 9, documentUrl: url + '#accounts' };
+  const tabs = [{ tabId: 1 }, { tabId: 2, documentUrl: 'https://example.org/ui/options.html' }, panel];
   const calls = [];
-  chrome.tabs.query = async () => tabs;
+  chrome.runtime.getContexts = async filter => {
+    assert.deepEqual(filter, { contextTypes: ['TAB'] });
+    return tabs;
+  };
   chrome.tabs.update = async (...args) => calls.push(args);
   chrome.tabs.create = async args => calls.push(args);
   chrome.runtime.sendMessage = async msg => calls.push(msg);
