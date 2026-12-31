@@ -1,0 +1,123 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { stored, send, events } from './helpers/background.mjs';
+import { guard, invalidate } from '../lib/checks.js';
+import { notifyChanges, notifyAttention } from '../lib/notifications.js';
+import { onWebPage } from '../lib/web-sites.js';
+import { pair } from '../lib/i18n.js';
+
+const item = { key: 'mdpi:1', platform: 'mdpi', manuscriptId: 'PRIVATE-1', venue: 'Private journal', status: 'Accepted' };
+const change = () => notifyChanges([{ item, from: 'Submitted' }], guard('mdpi'));
+const attention = () => notifyAttention({ id: 'mdpi' }, { tabId: 7, message: 'Private message' }, guard('mdpi'));
+const push = { on: true, key: 'SCTsynthetic' };
+
+function setup(t, settings) {
+  t.mock.method(console, 'log', () => {});
+  t.mock.method(console, 'warn', () => {});
+  stored.items = { [item.key]: item };
+  stored.settings = { notify: false, ...settings };
+  const requests = [];
+  t.mock.method(globalThis, 'fetch', async url => {
+    requests.push(new URL(url).host);
+    return { ok: true };
+  });
+  return requests;
+}
+
+for (const notify of [change, attention]) {
+  test((notify === change ? '稿件变化' : '登录提醒') + '等待手机权限时作废查询，不再发送', async t => {
+    const sent = setup(t, { push });
+    let checked = false;
+    chrome.permissions.contains = async () => {
+      checked = true;
+      invalidate('mdpi');
+      return true;
+    };
+    await notify();
+    await new Promise(setImmediate);
+    assert.ok(checked);
+    assert.deepEqual(sent, []);
+  });
+}
+
+test('权限返回后逐个复核解绑、换地址和仍启用的手机通道', async t => {
+  const sent = setup(t, { push, phones: { bark: { on: true, key: 'old' }, ntfy: { on: true, key: 'same' } } });
+  const updated = Promise.withResolvers();
+  chrome.permissions.contains = async ({ origins }) => {
+    if (origins[0].includes('ftqq')) {
+      const patch = { push: { on: false, key: '' }, phones: { bark: { on: true, key: 'new' } } };
+      await send('saveSettings', { patch });
+      updated.resolve();
+    }
+    await updated.promise;
+    return true;
+  };
+  await change();
+  await new Promise(setImmediate);
+  assert.deepEqual(sent, ['ntfy.sh']);
+  assert.ok(stored.logs.some(l => l.source.includes('安卓') && l.msg.includes('成功')));
+  assert.doesNotMatch(JSON.stringify(stored.logs), /通知已关闭|PRIVATE|synthetic|ntfy\.sh/i);
+});
+
+test('页面合并稿件后在通知阶段移除站点，沿用原查询的失效判断', async t => {
+  const sent = setup(t, { push, notify: true });
+  const site = 'journal.example.org', url = 'https://' + site + '/author';
+  const key = 'web:' + site + ':A';
+  stored['state:web'] = { pages: { [site]: { site, url, journal: 'Demo' } } };
+  stored.items = { [key]: { key, site, platform: 'web', manuscriptId: 'A', status: 'Submitted' } };
+  chrome.runtime.sendMessage = async () => ({ ok: true, data: { rows: [{ id: 'A', status: 'Accepted' }] } });
+  chrome.storage.local.get = async keys => {
+    if (keys === 'settings') invalidate('web');
+    return stored;
+  };
+  const desktop = [];
+  chrome.notifications.create = async id => desktop.push(id);
+  const result = await onWebPage({ html: '' }, { url, tab: { id: 1 } });
+  await new Promise(setImmediate);
+  assert.equal(stored.items[key].status, 'Accepted');
+  assert.deepEqual([desktop.length, sent.length], [0, 0]);
+  assert.equal(result.ok, false);
+});
+
+test('桌面创建失败不误报成功，不影响手机发送，诊断不含失败原文', async t => {
+  const sent = setup(t, { notify: true, push });
+  chrome.notifications.create = async () => { throw Error('PRIVATE-1 SCTsynthetic'); };
+  await change();
+  await attention();
+  await new Promise(setImmediate);
+  assert.equal(sent.length, 2);
+  const errors = stored.logs.filter(l => l.level === 'error');
+  assert.equal(errors.length, 2);
+  for (const entry of errors) {
+    const [zh, en] = pair(entry.msg);
+    assert.match(zh, /创建失败/);
+    assert.match(en, /creat/i);
+  }
+  assert.doesNotMatch(JSON.stringify(stored.logs), /PRIVATE|synthetic|notified|创建成功/i);
+});
+
+test('桌面按实际创建结果记日志，重复和已结束的变化不计入发送', async t => {
+  setup(t, { notify: true });
+  const notices = [];
+  chrome.notifications.create = async (id, opts) => notices.push([id, opts]);
+  await notifyChanges([{ item, from: 'Submitted' }, { item: { ...item, key: 'missing' } }], guard('mdpi'));
+  assert.equal(notices.length, 1);
+  assert.match(notices[0][0], /:mdpi%3A1$/);
+  const logs = stored.logs.map(l => pair(l.msg)[0]).join(' ');
+  assert.match(logs, /2 处变化.*1 处重复或已结束/);
+  assert.match(logs, /创建成功/);
+  assert.doesNotMatch(JSON.stringify(stored.logs), /PRIVATE/i);
+});
+
+test('清除通知失败仍打开原稿件，日志不含通知编号和异常原文', async t => {
+  setup(t);
+  const opened = [];
+  chrome.notifications.clear = async id => { throw Error(id); };
+  chrome.windows = { getLastFocused: async () => ({ type: 'normal', id: 1 }) };
+  chrome.tabs.create = async ({ url }) => opened.push(url);
+  await events.clicked('changes:1:PRIVATE-1');
+  await new Promise(setImmediate);
+  assert.deepEqual(opened, ['chrome-extension://test/ui/options.html#ms=PRIVATE-1']);
+  assert.ok(stored.logs.some(l => l.level === 'error' && l.msg.includes('清除失败')));
+  assert.doesNotMatch(JSON.stringify(stored.logs), /PRIVATE/);
+});
