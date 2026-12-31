@@ -82,7 +82,7 @@ async function run(t, reply, sites = [host]) {
     calls.push([opts.method, url, opts.body?.toString(), opts.credentials]);
     return reply(url, path, opts.method);
   });
-  const result = await web.run({ request, extract: (_, html, url) => scan(url, html), getState: async () => state, updateState: async (fn) => { state = fn(state); }, log() {} });
+  const result = await web.run({ request, known: async () => [], extract: (_, html, url) => scan(url, html), getState: async () => state, updateState: async (fn) => { state = fn(state); }, log() {} });
   return { ...result, pages: state.pages, calls };
 }
 

@@ -101,24 +101,40 @@ export async function readJournalX(ctx, page) {
   if (classicJournalX(page)) return readClassic(ctx, page);
   const { root } = journalX3Page(new URL(page.url));
   const rows = new Map();
+  const conflicts = new Set();
   let warning;
   for (const folder of decisions) {
     try {
       const list = await readFolder(ctx, root, folder, true);
       if (!list) return { rows: null };
-      for (const row of list) if (!rows.has(row.manuId)) rows.set(row.manuId, row);
+      for (const row of list) {
+        // 栏内重复已由分页检查拦截。两栏同时出现时整篇留给上次记录，常规行也不能代替决定。
+        if (rows.has(row.manuId)) {
+          rows.delete(row.manuId);
+          conflicts.add(row.manuId);
+        } else rows.set(row.manuId, row);
+      }
     } catch (e) {
       if (e.code === 'blocked' || e.name === 'AbortError' || ctx.alive?.() === false) throw e;
       warning = B('未能读取已录用和退稿', 'Could not read accepted and rejected manuscripts');
     }
   }
-  if (warning) rows.clear();
+  // 只在补查缺栏时取本刊旧决定。已读到的决定仍优先，待校样也可正常更新。
+  const previous = new Map();
+  if (warning) {
+    for (const it of await ctx.known()) {
+      if (it.site === page.site && decisions.some(([, status]) => status === it.status)) previous.set(it.key, it.status);
+    }
+  }
   for (const folder of folders) {
     const list = await readFolder(ctx, root, folder, false);
     if (!list) return { rows: null };
     for (const row of list) {
+      if (conflicts.has(row.manuId)) continue;
       const existing = rows.get(row.manuId);
       if (!existing) {
+        const prior = previous.get(`web:${page.site}:${row.manuId}`);
+        if (prior && row.status !== '需要校样') row.status = prior;
         rows.set(row.manuId, row);
         continue;
       }
@@ -129,5 +145,6 @@ export async function readJournalX(ctx, page) {
       existing.title ||= row.title;
     }
   }
+  if (conflicts.size) warning = B('录用和退稿记录冲突，未更新冲突稿件', 'Conflicting decisions. Affected manuscripts were not updated.');
   return { rows: [...rows.values()], warning };
 }
