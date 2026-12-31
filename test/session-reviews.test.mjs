@@ -106,11 +106,9 @@ for (const platform of ['frontiers', 'mdpi', 'web', 'em']) test(platform + ' 补
     return run.call(byId[id], { ...runtime, extract: ctx.extract, request: async url => {
       if (id !== 'web') return ctx.request(url);
       calls.push(url);
-      const desktop = url.includes('userIndexAuthorManuList');
-      const rows = desktop ? [{ journalId: 'self', thisJournal: true, acceptedCount: 0, rejectionCOunt: 0, processingCompletedTotal: 0 }]
-        : url.includes('handlingManuList') && !(empty && url.includes('a.example')) ? [{ manuId: 1, manuNumber: 'MS-1', phaseName: '外审' }] : [];
+      const rows = url.includes('handlingManuList') && !(empty && url.includes('a.example')) ? [{ manuId: 1, manuNumber: 'MS-1', phaseName: '外审' }] : [];
       const text = platform === 'em' ? url.includes('AuthorMainMenu') ? '<h1>Author Main Menu</h1><a href="active.asp">Submissions Being Processed (0)</a><a href="decided.asp">Submissions with a Decision (0)</a>' : '<input type=password>'
-        : desktop && url.includes('a.example') ? '<html>error</html>' : JSON.stringify({ rows, total: rows.length, code: 200 });
+        : url.includes('acceptedgManuList') && url.includes('a.example') ? '<html>error</html>' : JSON.stringify({ rows, total: rows.length, code: 200 });
       return { url, ok: true, status: 200, text };
     } });
   });

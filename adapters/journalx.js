@@ -5,6 +5,8 @@ import { needHuman } from '../lib/errors.js';
 import { B } from '../lib/i18n.js';
 import { pagination, jsonPage } from './pages.js';
 
+// 云版作者端的录用接口确实拼作 acceptedg，和新投拒收分属不同列表。
+const decisions = [['acceptedgManuList', '已录用'], ['rejectionManuList', '退稿']];
 const folders = [
   ['newManuRejectList', '拒稿'],
   ['manuscriptModifyPublishList', '需要校样'],
@@ -63,123 +65,69 @@ async function readClassic(ctx, page) {
   return { rows: await classicRows(ctx, page), failedLoginAt: credential.savedAt };
 }
 
-// 工作桌面和稿件列表都是 bootstrap-table。跨刊桌面按刊号翻页，稿件按内部编号翻页。
-async function readTable(key, readPage) {
+async function readFolder(ctx, root, [name, status, sort], supplemental) {
+  const base = root + '/userInfo/author/';
   const pages = pagination(invalid);
   const rows = [];
   for (;;) {
-    const data = await readPage(pages.offset);
-    if (!data) return null;
-    if (data.code !== 200 || !Array.isArray(data.rows)) throw invalid();
-    for (const row of data.rows) {
-      const id = String(row?.[key] ?? '').trim();
-      if (!id) throw invalid();
-      pages.add(id);
-      rows.push(row);
+    const query = new URLSearchParams({ ...sort && { sort }, order: 'asc', offset: pages.offset, limit: 10 });
+    const r = await ctx.request(base + name + '?' + query);
+    const target = r.url.split(/[?#]/)[0];
+    if (r.status === 401 || target === root + '/login') return null;
+    if (/text\/html/i.test(r.contentType)) {
+      if (!supplemental) return null;
+      throw invalid();
+    }
+    if (!r.ok || target !== base + name) throw invalid();
+    const data = jsonPage(r, invalid);
+    if (data?.code !== 200 || !Array.isArray(data.rows)) throw invalid();
+    for (const m of data.rows) {
+      const manuId = String(m?.manuId ?? '').trim();
+      if (!manuId) throw invalid();
+      pages.add(manuId);
+      rows.push({
+        manuId, id: String(m.manuNumber ?? '').trim(),
+        title: m.titleCnDisplay?.trim() || m.titleEnDisplay?.trim() || '',
+        status: status || m.phaseName?.trim() || '正处理稿件',
+        submitted: m.submissionTime,
+        url: base + 'manuscriptDetailsView?statusflag=blank&returnbackType=blank&entrance=handlingManuList&manuId=' + encodeURIComponent(manuId) + '&handlingManu=true',
+      });
     }
     if (pages.complete(data.total)) return rows;
   }
 }
 
-// 工作桌面「处理完成」下的已录用、退稿由服务器分别返回目标页，和新投稿的拒收不同。
-// 只用本刊的站内跳转，不跟随跨刊登录，也不执行页面脚本。
-async function completedFolders(read) {
-  // 桌面 GET 会返回 HTTP 200 但业务报错，按页面配置用 POST 表单，每页 4 刊。
-  const journals = await readTable('journalId', offset => read('/userInfo/common/userIndexAuthorManuList?version=' + Date.now(), {
-    form: { order: 'asc', offset, limit: 4 },
-  }));
-  if (!journals) return null;
-  const current = journals.filter(j => j.thisJournal === true);
-  if (current.length !== 1) throw invalid();
-  const { journalId, acceptedCount, rejectionCOunt, processingCompletedTotal } = current[0];
-  if (![acceptedCount, rejectionCOunt].every(n => Number.isSafeInteger(n) && n >= 0) ||
-      acceptedCount + rejectionCOunt !== processingCompletedTotal) throw invalid();
-
-  const result = [];
-  const seen = new Set(['draftList', ...folders.map(([name]) => name)]);
-  for (const [type, count, status] of [[13, acceptedCount, '已录用'], [14, rejectionCOunt, '退稿']]) {
-    if (!count) continue;
-    const nav = await read('/userInfo/common/toAnotherjournal?' + new URLSearchParams({ type, journalId }));
-    if (!nav) return null;
-    const path = nav.data?.returnUrl;
-    if (String(nav.status) !== '1' || typeof path !== 'string' || !/^\/userInfo\/author\/\w+$/.test(path)) throw invalid();
-    const html = await read(path, { html: true });
-    if (html === null) return null;
-    const tables = [...html.matchAll(/\.bootstrapTable\s*\(\s*\{\s*url\s*:\s*GlobalVar\.contextPath\s*\+\s*['"]\/userInfo\/author\/(\w+List)(?:\?(?:sort=(\w+)&)?version=)?['"]/g)];
-    if (tables.length !== 1) throw invalid();
-    const [, name, sort] = tables[0];
-    if (seen.has(name)) throw invalid();
-    seen.add(name);
-    result.push([name, status, sort, count]);
-  }
-  return result;
-}
-
 export async function readJournalX(ctx, page) {
   if (classicJournalX(page)) return readClassic(ctx, page);
   const { root } = journalX3Page(new URL(page.url));
-  const author = '/userInfo/author/';
-  async function read(path, { html, form } = {}) {
-    const url = root + path;
-    const r = await ctx.request(url, { form });
-    const target = r.url.split(/[?#]/)[0];
-    if (r.status === 401 || target === root + '/login') return null;
-    if (!r.ok) throw invalid();
-    if (!html && /text\/html/i.test(r.contentType)) {
-      // 补查接口不存在时也可能返回首页，只有常规列表沿用 HTML 判过期。
-      const route = path.split('?')[0];
-      if (folders.some(([name]) => route === author + name)) return null;
-      throw invalid();
-    }
-    if (target !== url.split('?')[0]) throw invalid();
-    if (html) return r.text;
-    const data = jsonPage(r, invalid);
-    if (!data) throw invalid();
-    return data;
-  }
-
   const rows = new Map();
-  async function readFolder([name, status, sort, count]) {
-    const list = await readTable('manuId', offset => {
-      const query = new URLSearchParams({ ...sort && { sort }, order: 'asc', offset, limit: 10 });
-      return read(author + name + '?' + query);
-    });
-    if (!list) return false;
-    if (count != null && count !== list.length) throw invalid();
-    for (const m of list) {
-      const manuId = String(m.manuId).trim();
-      const id = String(m.manuNumber ?? '').trim();
-      const title = m.titleCnDisplay?.trim() || m.titleEnDisplay?.trim() || '';
-      // 决定优先，同稿其他列表可以补齐稿号、标题和原投稿日期。
-      const existing = rows.get(manuId);
-      if (existing) {
-        if (existing.status === '已录用' && status === '需要校样') existing.status = status;
-        existing.submitted ||= m.submissionTime;
-        existing.id ||= id;
-        existing.title ||= title;
+  let warning;
+  for (const folder of decisions) {
+    try {
+      const list = await readFolder(ctx, root, folder, true);
+      if (!list) return { rows: null };
+      for (const row of list) if (!rows.has(row.manuId)) rows.set(row.manuId, row);
+    } catch (e) {
+      if (e.code === 'blocked' || e.name === 'AbortError' || ctx.alive?.() === false) throw e;
+      warning = B('未能读取已录用和退稿', 'Could not read accepted and rejected manuscripts');
+    }
+  }
+  if (warning) rows.clear();
+  for (const folder of folders) {
+    const list = await readFolder(ctx, root, folder, false);
+    if (!list) return { rows: null };
+    for (const row of list) {
+      const existing = rows.get(row.manuId);
+      if (!existing) {
+        rows.set(row.manuId, row);
         continue;
       }
-      rows.set(manuId, {
-        manuId, id, title,
-        status: status || m.phaseName?.trim() || '正处理稿件',
-        submitted: m.submissionTime,
-        url: root + author + 'manuscriptDetailsView?statusflag=blank&returnbackType=blank&entrance=handlingManuList&manuId=' + encodeURIComponent(manuId) + '&handlingManu=true',
-      });
+      // 决定优先，保留待校样动作，同稿其他列表补齐稿号、标题和原投稿日期。
+      if (existing.status === '已录用' && row.status === '需要校样') existing.status = row.status;
+      existing.submitted ||= row.submitted;
+      existing.id ||= row.id;
+      existing.title ||= row.title;
     }
-    return true;
   }
-
-  // 有些部署没有可用的工作桌面。补查不完整时丢弃这部分结果，常规文件夹仍照常读取。
-  let warning;
-  try {
-    const completed = await completedFolders(read);
-    if (!completed) return { rows: null };
-    for (const folder of completed) if (!await readFolder(folder)) return { rows: null };
-  } catch (e) {
-    if (e.code === 'blocked' || e.name === 'AbortError' || ctx.alive?.() === false) throw e;
-    rows.clear();
-    warning = B('未能读取已录用和退稿', 'Could not read accepted and rejected manuscripts');
-  }
-  for (const folder of folders) if (!await readFolder(folder)) return { rows: null };
   return { rows: [...rows.values()], warning };
 }
