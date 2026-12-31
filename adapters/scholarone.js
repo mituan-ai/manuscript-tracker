@@ -426,6 +426,7 @@ export default {
     const fail = (site, e) => {
       if (e.code === 'site-open') {
         for (const scope of retryScopes.get(site) || ['check']) deferred.push({ site, scope });
+        ctx.log(prefixB(site, DEFERRED));
         return;
       }
       if (!e.tabId) warnings.push(prefixB(site, e.message)); // 交接页单独提示验证

@@ -1,10 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { events, send, stored, tabRemoved } from './helpers/background.mjs';
+import { events, send, stored, tabRemoved, mockLoginStorage } from './helpers/background.mjs';
 import { problems } from '../lib/view.js';
 import { setLang } from '../lib/i18n.js';
 import { s1Url, parseS1Site } from '../lib/hosts.js';
 import { migrate } from '../lib/restore.js';
+import { setCredential, credentialSummary } from '../lib/vault.js';
+import { deferredHtml } from '../ui/common.js';
 
 function setup(t, sites) {
   setLang('zh');
@@ -236,6 +238,70 @@ test('ScholarOne 补查后仍按站点提示未打开作者中心的期刊', asy
   tabs.pop();
   assert.deepEqual(await tick(16), [s1Url('a')]);
   assert.match(issues()[0].title, /mc03\/new-j/);
+});
+
+test('ScholarOne 同服三刊切换会话后，一刊成功、两刊延后，关页补查仍报告被拒账号', async t => {
+  mockLoginStorage(t);
+  const { tabs, check, requests, issues, notes } = setup(t, ['empty', 'active', 'denied']);
+  const id = 'scholarone:denied';
+  await setCredential(id, 'example', 'offline');
+  const stamp = id + '@' + (await credentialSummary()).creds[id].savedAt;
+  const s1 = stored['state:scholarone'];
+  s1.rejected = { denied: stamp };
+  delete s1.tokens.denied;
+  tabs.pop();
+  chrome.tabs.sendMessage = async () => true;
+  chrome.runtime.sendMessage = async () => {
+    const active = requests.at(-1) === s1Url('active');
+    if (!active && tabs.length) return { ok: true, data: { kind: 'login' } };
+    const rows = active ? Array.from({ length: 5 }, (_, i) => ({ id: 'EX-' + i, title: 'Example ' + i, status: 'Under Review' })) : [];
+    return { ok: true, data: { kind: 'dashboard', queues: [], rows, roleId: 'r', pairs: [['PAGE_TOKEN', 'example']] } };
+  };
+  const before = await check(false);
+  assert.equal(before.status, 'partial');
+  assert.equal(before.count, 5);
+  assert.match(before.message, /denied/);
+  assert.deepEqual(requests.splice(0), [s1Url('empty'), s1Url('active')]);
+  stored.logs.length = 0;
+  tabs.push({ id: 9, url: s1Url('active'), status: 'complete' });
+  const result = await check(false);
+  assert.deepEqual(requests.splice(0), [s1Url('empty'), s1Url('active')]);
+  t.diagnostic(JSON.stringify({ status: result.status, count: result.count, deferred: result.deferred,
+    logs: stored.logs.map(l => l.msg.split('␞')[0]) }));
+  assert.deepEqual(result.deferred, [{ site: 'empty', scope: 'check' }, { site: 'denied', scope: 'check' }]);
+  assert.equal(result.status, 'partial');
+  assert.equal(result.count, 5);
+  assert.ok(result.retryAt > Date.now());
+  assert.deepEqual(issues(), []);
+  assert.match(deferredHtml(stored), /关闭 mc 上的 ScholarOne 页面后会自动重试/);
+  for (const site of ['empty', 'denied']) assert.ok(stored.logs.some(l => l.msg.includes(site) && l.msg.includes('关闭')));
+  assert.equal(stored['state:scholarone'].rejected.denied, stamp);
+  tabs.pop();
+  await tracker.enqueue('scholarone', { scheduled: true, retryOnly: true });
+  assert.deepEqual(requests, [s1Url('empty')]);
+  assert.deepEqual(stored.platforms.scholarone.deferred, []);
+  assert.equal(stored.platforms.scholarone.status, 'partial');
+  assert.match(stored.platforms.scholarone.message, /denied/);
+  assert.deepEqual(notes, []);
+});
+
+test('ScholarOne 作者查询全部延后不能沿用上轮成功状态，补查成功后清除延后', async t => {
+  const { tabs, check, requests, issues, tick } = schedule(t, ['a', 'mc03/c']);
+  stored.platforms = { scholarone: { status: 'ok', count: 2, lastOkAt: 1 } };
+  tabs.push({ id: 10, url: s1Url('mc03/c') });
+  const blocked = await check(false);
+  assert.equal(blocked.status, 'skipped');
+  assert.equal(blocked.lastOkAt, 1);
+  assert.deepEqual(requests, []);
+  tabs.pop();
+  assert.deepEqual(await tick(16), [s1Url('mc03/c')]);
+  assert.equal(stored.platforms.scholarone.status, 'partial');
+  assert.deepEqual(issues(), []);
+  tabs.pop();
+  assert.deepEqual(await tick(32), [s1Url('a')]);
+  assert.equal(stored.platforms.scholarone.status, 'ok');
+  assert.deepEqual(stored.platforms.scholarone.deferred, []);
+  assert.deepEqual(issues(), []);
 });
 
 test('ScholarOne 短周期仅补被挡的刊，不重查正常服，不推迟原到期时间', async t => {
