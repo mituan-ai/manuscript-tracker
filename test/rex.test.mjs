@@ -118,7 +118,7 @@ test('ReX 有账号时仍自动提交 IEEE 登录表单后查稿件', async (t) 
   assert.deepEqual(events, ['search', 'open', ieee, 'attempt', 'click', rex.openUrl, 'search', 'close']);
 });
 
-async function run(pages, known = [], users = []) {
+async function run(pages, known = [], users = [], { siteName = 'DEMO', siteOf } = {}) {
   const logs = [], requests = [], journals = [];
   let state;
   const result = await rex.run({
@@ -134,12 +134,12 @@ async function run(pages, known = [], users = []) {
         if (!data) throw new Error('unavailable');
       } else {
         journals.push(pathname);
-        data = { siteName: 'DEMO' };
+        data = { siteName };
       }
       return { status: 200, contentType: 'application/json', text: JSON.stringify(data) };
     },
     known: async () => known,
-    getState: async () => ({}),
+    getState: async () => ({ siteOf }),
     setState: async (patch) => { state = patch; },
     log: (msg, level) => logs.push({ msg, level }),
   });
@@ -147,6 +147,22 @@ async function run(pages, known = [], users = []) {
   const visible = resolveItems(Object.fromEntries(snapshot(result.items).items.map((i) => [i.key, i])));
   return { ...result, visible, state, requests, journals, logs, summary: pair(logs.at(-1).msg)[0] };
 }
+
+test('ReX 门户返回中转页时保留稿件，不将 broker 发现为期刊', async () => {
+  const result = await run([{ hits: [card('EX-1', 'Under Review')] }], [], [], { siteName: 'Broker' });
+  assert.equal(result.items.length, 1);
+  assert.equal(result.journals.length, 1);
+  assert.deepEqual(result.state.sites, []);
+  assert.deepEqual(result.state.siteOf, {});
+  assert.deepEqual(result.state.siteNames, {});
+});
+
+test('ReX 读取旧中转映射时重新发现真实期刊', async () => {
+  const siteOf = { j1: { site: 'broker' } };
+  const result = await run([{ hits: [card('EX-1', 'Under Review')] }], [], [], { siteOf });
+  assert.deepEqual(result.state.sites, ['demo']);
+  assert.equal(result.state.siteOf.j1.site, 'demo');
+});
 
 function accountStore(t) {
   const mem = { items: {} };

@@ -11,7 +11,7 @@ import { openWorker, navigateWorker, waitWorker, closeWorker, fetchViaTab, isWor
 import { parseDate, fillDuplicateFields, manualEndOf } from '../lib/normalize.js';
 import { withTimeout } from '../lib/timeout.js';
 import { saveReviews } from '../lib/store.js';
-import { s1ItemKey, s1SiteKey, s1SiteOf, s1Sites, s1Url, s1Pattern, s1Ungranted } from '../lib/hosts.js';
+import { s1ItemKey, s1SiteKey, s1SiteMap, s1SiteOf, s1Sites, s1Url, s1Pattern, s1Ungranted } from '../lib/hosts.js';
 
 const ORIGIN = 'https://mc.manuscriptcentral.com';
 const LOGIN_PAGES = new Set(['LOGIN', 'SAGE_LOGIN']);
@@ -38,12 +38,13 @@ export async function scholaroneSites(ctx) {
 // 仅升级时调用。旧门户保留站点原大小写，同一刊可能有两份会话和两条稿件记录。
 export function migrateS1(items, removedItems, removedAccounts, s1, rex) {
   if (rex.sites) rex.sites = s1Sites(rex.sites);
-  for (const entry of Object.values(rex.siteOf || {})) if (entry?.site) entry.site = s1SiteKey(entry.site);
+  if (rex.siteOf) rex.siteOf = s1SiteMap(rex.siteOf);
   for (const map of [rex.siteNames, s1.names, s1.families, s1.tokens, s1.rejected, s1.rotationRead, s1.rotationRejected]) {
     for (const [key, value] of Object.entries(map || {})) {
       const id = key.toLowerCase();
-      if (id === key) continue;
-      if (s1SiteKey(id.split(':')[0]) && (!Object.hasOwn(map, id) || (map === s1.tokens && value?.at > (map[id]?.at || 0)))) map[id] = value;
+      const site = s1SiteKey(id.split(':')[0]);
+      if (site && id === key) continue;
+      if (site && (!Object.hasOwn(map, id) || (map === s1.tokens && value?.at > (map[id]?.at || 0)))) map[id] = value;
       delete map[key];
     }
   }

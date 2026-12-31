@@ -8,7 +8,7 @@ import { B } from '../lib/i18n.js';
 import { throwIfDown } from '../lib/http.js';
 import { fetchViaTab } from '../lib/worker.js';
 import { parseDate, stageOf, STAGES } from '../lib/normalize.js';
-import { s1SiteKey } from '../lib/hosts.js';
+import { s1SiteKey, s1SiteMap } from '../lib/hosts.js';
 
 const ORIGIN = 'https://ieee.submission.researchexchange.com';
 const USER_URL = `${ORIGIN}/api/rex/v2/user`;
@@ -223,7 +223,7 @@ async function readDashboard(ctx, data) {
 
   // 在审数量覆盖整个作者看板，只有 S1M 稿件用于发现 ScholarOne 站点。
   const st = await ctx.getState();
-  const siteOf = { ...(st.siteOf || {}) };
+  const siteOf = s1SiteMap(st.siteOf);
   const active = items.filter((it) => !STAGES[stageOf(it.status)].final && !/transfer|delete|archiv/i.test(it.status));
   const s1 = active.filter((it) => it.extra.eeoSystem === 'S1M');
   for (const it of s1) {

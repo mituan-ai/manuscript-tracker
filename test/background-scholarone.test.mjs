@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { events, stored, tabRemoved } from './helpers/background.mjs';
+import { events, send, stored, tabRemoved } from './helpers/background.mjs';
 import { problems } from '../lib/view.js';
 import { setLang } from '../lib/i18n.js';
-import { s1Url } from '../lib/hosts.js';
+import { s1Url, parseS1Site } from '../lib/hosts.js';
+import { migrate } from '../lib/restore.js';
 
 function setup(t, sites) {
   setLang('zh');
@@ -26,6 +27,46 @@ function setup(t, sites) {
   };
   return { tabs, removed, requests, notes, issues, check };
 }
+
+test('ScholarOne 登录中转不能添加期刊或保存令牌，保留名称相近的期刊', async () => {
+  const msg = { type: 'tracker:s1tokens', roleId: 'author', pairs: [] };
+  for (const site of ['broker', 'BROKER/login', 'site/broker/auth/login', 'mc03/broker']) {
+    const url = s1Url(site);
+    const reply = await new Promise(resolve => events.message(msg, { tab: { id: 5 }, url }, resolve));
+    assert.equal(reply.ok, false);
+    assert.equal(parseS1Site(url), null);
+  }
+  assert.equal(parseS1Site('broker'), null);
+  assert.equal(parseS1Site('site'), null);
+  assert.equal(parseS1Site(s1Url('site/broker-j/auth/login')), 'broker-j');
+  assert.ok(!stored['state:scholarone']);
+});
+
+test('ScholarOne 读取旧站点时排除中转页，权限、面板和查询只保留期刊', async t => {
+  const { tabs, requests, check } = setup(t, ['broker', 'a']);
+  tabs.length = 0;
+  stored['state:rex'] = { sites: ['BROKER', 'mc03/broker', 'a'] };
+  chrome.permissions.contains = async ({ origins }) => !origins[0]?.includes('mc03.');
+  const state = await send('state');
+  assert.deepEqual(state.discovered.scholaroneSites, ['a']);
+  assert.deepEqual(state.discovered.ieeeSites, ['a']);
+  assert.deepEqual(state.discovered.s1Ungranted, []);
+  assert.deepEqual(state.settings.scholaroneSites, ['a']);
+  assert.equal((await check()).status, 'ok');
+  assert.deepEqual(requests, [s1Url('a')]);
+});
+
+test('ScholarOne 升级清除中转页缓存及门户映射，保留真刊', async () => {
+  stored.settings = { scholaroneSites: ['broker', 'demo'], lang: 'en' };
+  stored['state:rex'] = { sites: ['broker', 'demo'], siteNames: { broker: 'Transit' },
+    siteOf: { x: { site: 'broker' }, y: { site: 'demo' } } };
+  stored['state:scholarone'] = { tokens: { broker: {}, demo: {} }, rejected: { 'mc03/broker': 1 },
+    rotationRead: { 'broker:account': 2 }, names: { BROKER: 'Transit' } };
+  await migrate();
+  assert.deepEqual(stored.settings, { scholaroneSites: ['demo'], lang: 'en' });
+  assert.deepEqual(stored['state:scholarone'], { tokens: { demo: {} }, rejected: {}, rotationRead: {}, names: {} });
+  assert.deepEqual(stored['state:rex'], { sites: ['demo'], siteNames: {}, siteOf: { y: { site: 'demo' } } });
+});
 
 async function pending(t, sites) {
   const f = setup(t, sites);
