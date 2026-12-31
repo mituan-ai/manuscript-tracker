@@ -77,6 +77,32 @@ test('申请支持提交前复核网址，切回登录反馈后不会拦截', as
   assert.equal(sent[0].siteUrl, undefined);
 });
 
+for (const [lang, label, address] of [
+  ['zh', '仍查不到稿件？', 'https://submission.springernature.com/submission-details/private-example'],
+  ['en', 'Still missing a manuscript?', 'https://www.editorialmanager.com/demo/default.aspx?private-example'],
+]) {
+  test(`已支持网站转缺稿反馈保留说明，不附手填网址（${lang}）`, async t => {
+    const { q, sent, submit } = await draft(t, { getAll: async () => ({}) }, 'support', {}, lang);
+    const site = q('[name=siteUrl]');
+    site.value = address;
+    site.oninput();
+    q('[type=checkbox]').checked = lang === 'zh';
+    const missing = q('[role=status] [data-missing]');
+    assert.equal(missing?.textContent, label);
+    missing.click();
+    assert.equal(q('[name=category]').value, 'missing');
+    assert.ok(site.hidden && q('[role=status]').hidden);
+    assert.equal(q('[data-send]').hidden, false);
+    assert.equal(q('textarea').value, '草稿');
+    assert.equal(sent.length, 0);
+    await submit();
+    assert.equal(sent[0].category, 'missing');
+    assert.equal(sent[0].note, '草稿');
+    assert.ok(!('siteUrl' in sent[0]));
+    assert.doesNotMatch(JSON.stringify(sent), /private-example/);
+  });
+}
+
 test('从期刊网站连接的平台显示原有添加方法，不把 ScholarOne 统一指向 IEEE', async t => {
   const { q, sent, submit } = await draft(t, { getAll: async () => ({}) }, 'support');
   const site = q('[name=siteUrl]');

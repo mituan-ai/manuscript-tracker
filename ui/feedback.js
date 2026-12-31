@@ -286,7 +286,8 @@ export async function openReport({ state, pages = [], category = 'auto', platfor
     <div class="row" role="status" hidden>
       <span>${L('这个网站已经支持', 'This site is already supported')}</span>
       <span class="small"></span>
-      <button class="sm primary" type="button"></button>
+      <button class="sm primary" type="button" data-connect></button>
+      <button class="sm ghost" type="button" data-missing>${L('仍查不到稿件？', 'Still missing a manuscript?')}</button>
     </div>
     <textarea autofocus aria-describedby="reportHint" aria-label="${L('问题描述','Description')}" rows="3" maxlength="1000"></textarea>
     <span id="reportHint" class="small">${L('请勿填写密码。', 'Do not enter passwords.')}</span>
@@ -327,7 +328,7 @@ export async function openReport({ state, pages = [], category = 'auto', platfor
   const site = q('[name=siteUrl]');
   const btn = q('[data-send]');
   const supported = q('[role=status]');
-  const connect = supported.querySelector('button');
+  const connect = q('[data-connect]');
   connect.onclick = () => d.close();
   let siteEdited = false;
   const syncSite = () => {
@@ -367,6 +368,11 @@ export async function openReport({ state, pages = [], category = 'auto', platfor
     note.placeholder = kind.value === 'support' ? L('期刊、会议或补充说明','Journal, conference or details') :
       kind.value === 'other' ? L('问题或建议','Issue or suggestion') :
       L('问题描述','Description');
+  };
+  supported.querySelector('[data-missing]').onclick = () => {
+    kind.querySelector('[value=missing]').selected = true;
+    kind.onchange();
+    note.focus();
   };
   kind.onchange();
   const checkbox = q('[type=checkbox]');
