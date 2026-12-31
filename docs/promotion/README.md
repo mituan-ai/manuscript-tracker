@@ -30,10 +30,12 @@
 | SegmentFault 思否 | 专用 Chrome 已登录（用户绑了手机号） | [已提交](https://segmentfault.com/a/1190000048497225) | 人工审核中（4 小时内），见 [思否.md](思否.md) |
 | 少数派 Matrix | 用户本人账号 | 草稿 | 发布要实名认证，见 [少数派.md](少数派.md) |
 | awesome 清单 | mituan-ai | 第一轮 3 PR + 1 issue；第二轮 7 PR + 2 issue + AlternativeTo | 见 [awesome清单.md](awesome清单.md) |
+| HelloGitHub 月刊 | mituan-ai | [已提交 #5623](https://github.com/521xueweihan/HelloGitHub/issues/5623) | 待审核，官网不重复提交 |
+| 开源中国（OSCHINA）软件库 | 用户本人账号 | 按用户决定照常投递 | 如实写明源码公开在 GitHub，采用 PolyForm Strict 许可，个人免费使用，不允许商用和再分发 |
 
 已放弃：[百度经验](百度经验.md)、[V2EX](V2EX.md)、[机构与公众号](机构与公众号.md)（12-31 用户决定全部取消）。
 
-不提交：HelloGitHub、OSCHINA 软件库（两站都只收开源项目，我们是 PolyForm Strict，见 [awesome清单.md](awesome清单.md)）。国内扩展商店调研见 [国内扩展商店.md](国内扩展商店.md)：只有 360 还能交，需要 360 账号。
+国内扩展商店调研见 [国内扩展商店.md](国内扩展商店.md)：只有 360 还能交，需要 360 账号。
 
 对外文案不说“开源”，统一说“免费，源码公开在 GitHub”。
 
