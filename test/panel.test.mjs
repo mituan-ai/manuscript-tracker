@@ -37,6 +37,41 @@ test.beforeEach(async () => {
   await loadState();
 });
 
+test('账号页在点击内申请权限，拒绝或抛错只复查一次必需域', async t => {
+  renderAccounts();
+  const button = $('[data-session-on="mdpi"]');
+  const site = 'https://susy.mdpi.com/*';
+  const all = [site, 'https://auth.mdpi.com/*'];
+  const calls = [];
+  t.after(() => { delete chrome.permissions; });
+  t.mock.method(chrome.runtime, 'sendMessage', async msg => {
+    calls.push(msg.type);
+    return { ok: true, checking: true };
+  });
+  for (const result of [true, false, 'throw', 'reject']) {
+    chrome.permissions = {
+      request({ origins }) {
+        calls.push(['request', ...origins]);
+        if (result === 'throw') throw Error('No gesture');
+        if (result === 'reject') return Promise.reject(Error('Denied'));
+        return Promise.resolve(result);
+      },
+      async contains({ origins }) {
+        calls.push(['contains', ...origins]);
+        return result !== 'reject';
+      },
+    };
+    button.click();
+    const synchronous = [...calls];
+    await new Promise(setImmediate);
+    assert.deepEqual(synchronous[0], ['request', ...all]);
+    const expected = [['request', ...all]];
+    if (result !== true) expected.push(['contains', site]);
+    if (result !== 'reject') expected.push('ui:session');
+    assert.deepEqual(calls.splice(0), expected);
+  }
+});
+
 test('账号页同域 HTTP 站显示协议，HTTPS 仍只显示主机名', () => {
   const host = 'journals.example';
   state.web = ['http:', 'https:'].map(protocol => ({

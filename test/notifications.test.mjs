@@ -80,6 +80,41 @@ test('页面合并稿件后在通知阶段移除站点，沿用原查询的失�
   assert.equal(result.ok, false);
 });
 
+test('仅明确不支持 requireInteraction 时去掉该项重试一次，保留通知编号和正文', async t => {
+  setup(t, { notify: true });
+  const calls = [];
+  const unsupported = ["Unexpected property: 'requireInteraction'", 'requireInteraction is not supported', 'Unsupported option: requireInteraction'];
+  const other = ['Unexpected property: priority', 'requireInteraction: permission denied', 'network error'];
+  for (const error of [...unsupported, ...other]) {
+    chrome.notifications.create = (id, opts) => {
+      calls.push([id, { ...opts }]);
+      if (error.startsWith('Unexpected')) throw Error(error);
+      return Promise.reject(Error(error));
+    };
+    await attention();
+    const [id, { requireInteraction, ...rest }] = calls.shift();
+    assert.equal(requireInteraction, true);
+    assert.deepEqual(calls.splice(0), unsupported.includes(error) ? [[id, rest]] : [], error);
+  }
+  assert.equal(stored.logs.filter(l => l.level === 'error').length, unsupported.length + other.length);
+});
+
+test('登录提醒兼容重试成功只记一次成功，查询作废后不再重试', async t => {
+  setup(t, { notify: true });
+  let calls = 0;
+  chrome.notifications.create = async (id, options) => {
+    calls++;
+    if (calls === 3) invalidate('mdpi');
+    if ('requireInteraction' in options) throw Error('Error processing requireInteraction: Unexpected property');
+  };
+  await attention();
+  assert.equal(calls, 2);
+  await attention();
+  assert.equal(calls, 3);
+  assert.equal(stored.logs.filter(l => l.msg.includes('创建成功')).length, 1);
+  assert.equal(stored.logs.filter(l => l.level === 'error').length, 0);
+});
+
 test('桌面创建失败不误报成功，不影响手机发送，诊断不含失败原文', async t => {
   const sent = setup(t, { notify: true, push });
   chrome.notifications.create = async () => { throw Error('PRIVATE-1 SCTsynthetic'); };

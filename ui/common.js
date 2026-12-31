@@ -11,7 +11,10 @@ export * from '../lib/view.js';
 export const $ = (s, root = document) => root.querySelector(s);
 export const $$ = (s, root = document) => [...root.querySelectorAll(s)];
 
-if (globalThis.document && globalThis.chrome?.runtime?.onMessage) {
+// 后台事件页也有 document，只在本扩展的界面里处理重载和页面异常。
+const uiRoot = globalThis.document && globalThis.chrome?.runtime?.getURL?.('ui/');
+const uiPage = uiRoot && globalThis.location?.href?.startsWith(uiRoot);
+if (uiPage && chrome.runtime.onMessage) {
   chrome.runtime.onMessage.addListener((msg) => {
     if (msg.type === 'data-cleared') location.reload();
   });
@@ -75,7 +78,7 @@ export function problemHtml(p, adapters, target) {
 }
 
 // 弹窗和面板里没被接住的异常交给后台记进日志（各页面直接写日志会互相覆盖）
-if (globalThis.document && globalThis.chrome?.runtime?.sendMessage && globalThis.addEventListener) {
+if (uiPage && chrome.runtime.sendMessage && globalThis.addEventListener) {
   const crash = (e) => send('ui:crash', { where: location.pathname.split('/').pop(), message: e?.message || String(e), stack: e?.stack }).catch(() => {});
   addEventListener('error', (e) => crash(e.error || e.message));
   addEventListener('unhandledrejection', (e) => crash(e.reason));
@@ -281,7 +284,10 @@ export function openPanel(hash = '') {
 
 async function focusOrCreatePanel(hash) {
   const base = chrome.runtime.getURL('ui/options.html');
-  const [ctx] = (await chrome.runtime.getContexts({ contextTypes: ['TAB'] })).filter((c) => c.documentUrl?.startsWith(base));
+  const contexts = chrome.runtime.getContexts
+    ? await chrome.runtime.getContexts({ contextTypes: ['TAB'] })
+    : (await chrome.tabs.query({})).map(tab => ({ tabId: tab.id, windowId: tab.windowId, documentUrl: tab.url }));
+  const ctx = contexts.find(c => c.documentUrl?.startsWith(base));
   if (ctx) {
     if (ctx.documentUrl === base + hash && hash) {
       await chrome.tabs.update(ctx.tabId, { active: true });

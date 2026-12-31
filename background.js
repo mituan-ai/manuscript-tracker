@@ -26,7 +26,7 @@ import { connectSession, changeSession, noticeNatureSpd, onTabUpdated, sessionPa
 import { onContentMessage } from './lib/page-messages.js';
 
 syncLang();
-chrome.storage.local.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' });
+chrome.storage.local.setAccessLevel?.({ accessLevel: 'TRUSTED_CONTEXTS' });
 // 没被接住的程序异常记进日志（带调用栈），诊断报告里能看到
 const logCrash = (where, e) => log(B('程序异常', 'Crash'), `${where}: ${e?.message || e}`, 'error', e?.stack || String(e));
 self.addEventListener('error', (e) => logCrash('background', e.error || e.message));

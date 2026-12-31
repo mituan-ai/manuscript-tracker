@@ -557,8 +557,14 @@ function webHtml(w) {
     ${credFormHtml(id, w.emIdentity ? SESSION_CRED.emsubmit : L('用户名', 'Username'), L('保存', 'Save'))}</div>`;
 }
 
-// 在点击或提交时先查已有权限。仅缺权限时才调用需要用户手势的 request，避免确认删除后重复申请。
-const askAccess = async (origins) => !origins.length || (await chrome.permissions.contains({ origins })) || chrome.permissions.request({ origins }).catch(() => false);
+// 点击或提交时同步发起申请。若被拒或手势已失效，只复查一次操作所需的权限。
+async function askAccess(origins, required = origins) {
+  if (!origins.length) return true;
+  try {
+    if (await chrome.permissions.request({ origins })) return true;
+  } catch { /* 确认删除后可能已失去用户手势 */ }
+  return chrome.permissions.contains({ origins: required }).catch(() => false);
+}
 
 /** 网站、ScholarOne 期刊改出版社：这一行会移到那张卡里。 */
 async function onFamilyChange(e, render) {
@@ -777,7 +783,7 @@ async function onAccountClick(e, render) {
     // 登录页（auth.mdpi.com）不允许也照样连接，只是记不下账号
     const host = t.dataset.site;
     const origins = host ? [pxpPattern(host)] : platformOrigins(id);
-    if (!(await askAccess(origins)) && !(await chrome.permissions.contains({ origins: connectionOrigins(id, host ? origins[0] : undefined) })))
+    if (!(await askAccess(origins, connectionOrigins(id, host ? origins[0] : undefined))))
       return toast(L(`没有允许访问 ${L(...SESSION_SITES[id].site)}，连接不上`, `Access to ${L(...SESSION_SITES[id].site)} was not allowed`));
     const r = await send('ui:session', { id, connect: true, url: host ? ejpHome(host) : undefined });
     if (r?.noJournal) return toast(L(...SESSION_SITES[id].connectHint));
