@@ -121,20 +121,20 @@ export async function readJournalX(ctx, page) {
     const url = root + path;
     const r = await ctx.request(url);
     const target = r.url.split(/[?#]/)[0];
-    if (r.status === 401 || target === root + '/login' || (!html && /text\/html/i.test(r.contentType))) return null;
-    if (!r.ok || target !== url.split('?')[0]) throw invalid();
+    if (r.status === 401 || target === root + '/login') return null;
+    if (!r.ok) throw invalid();
+    if (!html && /text\/html/i.test(r.contentType)) return null;
+    if (target !== url.split('?')[0]) throw invalid();
     if (html) return r.text;
     const data = jsonPage(r, invalid);
     if (!data) throw invalid();
     return data;
   }
 
-  const completed = await completedFolders(get);
-  if (!completed) return { rows: null };
   const rows = new Map();
-  for (const [name, status, sort, count] of [...completed, ...folders]) {
+  async function readFolder([name, status, sort, count]) {
     const list = await readTable(get, author + name, 'manuId', sort);
-    if (!list) return { rows: null };
+    if (!list) return false;
     if (count != null && count !== list.length) throw invalid();
     for (const m of list) {
       const manuId = String(m.manuId).trim();
@@ -156,6 +156,20 @@ export async function readJournalX(ctx, page) {
         url: root + author + 'manuscriptDetailsView?statusflag=blank&returnbackType=blank&entrance=handlingManuList&manuId=' + encodeURIComponent(manuId) + '&handlingManu=true',
       });
     }
+    return true;
   }
-  return { rows: [...rows.values()] };
+
+  // 有些部署没有可用的工作桌面。补查不完整时丢弃这部分结果，常规文件夹仍照常读取。
+  let warning;
+  try {
+    const completed = await completedFolders(get);
+    if (!completed) return { rows: null };
+    for (const folder of completed) if (!await readFolder(folder)) return { rows: null };
+  } catch (e) {
+    if (e.code === 'blocked' || e.name === 'AbortError' || ctx.alive?.() === false) throw e;
+    rows.clear();
+    warning = B('未能读取已录用和退稿', 'Could not read accepted and rejected manuscripts');
+  }
+  for (const folder of folders) if (!await readFolder(folder)) return { rows: null };
+  return { rows: [...rows.values()], warning };
 }

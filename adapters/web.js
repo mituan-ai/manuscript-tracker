@@ -250,7 +250,11 @@ export default {
         const reader = hotcrpPage(page) ? readHotcrp : isJournalX(page.url) ? readJournalX
           : qinyunPage(page.url) ? readQinyun : ojsPage(page) && readOjs;
         if (reader) {
-          const { rows, failedLoginAt } = await reader(ctx, page);
+          const { rows, failedLoginAt, warning } = await reader(ctx, page);
+          if (warning) {
+            if (!rows.length) throw new Error(warning);
+            warnings.push(prefixB(page.journal, warning));
+          }
           status[page.site] = rows ? { status: 'ok', lastOkAt: Date.now(), count: rows.length, failedLoginAt: null }
             : { status: 'expired', failedLoginAt: failedLoginAt ?? page.failedLoginAt };
           if (rows) items.push(...toItems(page, rows));
