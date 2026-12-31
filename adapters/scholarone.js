@@ -11,7 +11,7 @@ import { openWorker, navigateWorker, waitWorker, closeWorker, fetchViaTab, isWor
 import { parseDate, fillDuplicateFields, manualEndOf } from '../lib/normalize.js';
 import { withTimeout } from '../lib/timeout.js';
 import { saveReviews } from '../lib/store.js';
-import { s1ItemKey, s1SiteKey, s1SiteMap, s1Sites, s1Url, s1Pattern, s1Ungranted } from '../lib/hosts.js';
+import { s1ItemKey, s1SiteKey, s1SiteMap, s1SiteOf, s1Server, s1Sites, s1Url, s1Pattern, s1Ungranted } from '../lib/hosts.js';
 
 const ORIGIN = 'https://mc.manuscriptcentral.com';
 const LOGIN_PAGES = new Set(['LOGIN', 'SAGE_LOGIN']);
@@ -109,11 +109,19 @@ async function authorCenter(tab) {
   }
 }
 
-// 每次请求前重查同服所有用户页，不能用发现期刊时的角色代替当前角色。
-export async function assertScholarOneIdle(url, authorRead = false) {
+// 旧刊令牌即使只请求作者看板，也会让同服的新会话失效。每次请求（含翻队列）前重查。
+export async function assertScholarOneIdle(url, authorCtx) {
   const tabs = (await chrome.tabs.query({ url: new URL(url).origin + '/*' })).filter(t => !isWorkerTab(t.id));
   if (!tabs.length) return;
-  if (authorRead && (await Promise.all(tabs.map(authorCenter))).every(Boolean)) return;
+  if (authorCtx) {
+    const site = s1SiteOf(url);
+    const open = new Set(tabs.map(tab => s1SiteOf(tab.url)));
+    if (site && open.has(site) && (await Promise.all(tabs.map(authorCenter))).every(Boolean)) {
+      const latest = (await authorCtx.getState()).lastUserSite?.[s1Server(site)];
+      // 旧版没有记录采集来源，多刊同开时无法确定哪一刊的会话仍有效。
+      if (latest ? latest === site : open.size === 1) return;
+    }
+  }
   throw new TrackerError('site-open', DEFERRED);
 }
 
@@ -125,7 +133,7 @@ class Session {
   }
 
   async page(url, form, authorRead = false) {
-    await assertScholarOneIdle(url, authorRead);
+    await assertScholarOneIdle(url, authorRead && this.ctx);
     if (!this.ctx.alive()) throw new Error('Cancelled');
     if (form) {
       const next = new URLSearchParams(form).get('NEXT_PAGE');

@@ -287,7 +287,7 @@ test('ScholarOne 开着站点或已移除不轮换，复核失败时恢复并停
 test('ScholarOne 作者中心打开时仅查原账号，不轮换或写 Cookie', async t => {
   const { ctx, mem, restored } = fixture(t, 'scholarone:demo');
   enable('scholarone');
-  chrome.tabs.query = async () => [{ id: 7, status: 'complete' }];
+  chrome.tabs.query = async () => [{ id: 7, status: 'complete', url: 'https://mc.manuscriptcentral.com/demo' }];
   chrome.tabs.sendMessage = async () => true;
   const writes = t.mock.method(chrome.cookies, 'set');
   const token = { roleId: 'author', pairs: [['XIK_CUR_USER_ID', 'original']] };

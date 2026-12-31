@@ -141,12 +141,83 @@ test('ScholarOne 令牌失效时旧标签不能回退状态或重复通知', asy
   assert.equal(stored.items['scholarone:ttrb:DEMO-42'].history.length, 1);
 });
 
-const submitTokens = data => new Promise(resolve => events.message({ type: 'tracker:s1tokens', ...data }, { tab: { id: 1 }, url }, resolve));
+const submitTokens = (data, tab = { id: 1, url }) => new Promise(resolve =>
+  events.message({ type: 'tracker:s1tokens', ...data }, { tab: { id: tab.id }, url: tab.url }, resolve));
 const input = (name, value) => `<input name="${name}" value="${value}">`;
 const fields = [['PAGE_TOKEN', 'page'], ['XIK_CUR_USER_ID', 'session'], ['XIK_CNFID', 'journal'],
   ['CURRENT_PAGE', 'AUTHOR_VIEW_MANUSCRIPTS'], ['PAGE_LOADED_FLAG', 'Y'], ['NATURAL_TIMEOUT', '60']];
 const form = pairs => '<form>' + pairs.map(([k, v]) => input(k, v)).join('') + '</form>';
 const privateFields = [['DRAFT_FIELD', 'private'], ['XIK_DOCUMENT_TASK_ID', 'private'], ['XIK_TAGACT', 'private']];
+
+test('ScholarOne 同服旧令牌排在新登录前也不发送，本刊作者中心开着能读全五篇', async t => {
+  const pairs = [...fields, ['XIK_CUR_ROLE_ID', 'role'], ['CURRENT_PAGE', 'AUTHOR_VIEW_MANUSCRIPTS'],
+    ['XIK_CUR_USER_ID', 'session'], ['MS_LIST_TO_DISPLAY', '3']];
+  const dash = ids => '<script>var PAGE_NAME="AUTHOR_VIEW_MANUSCRIPTS";</script>' +
+    form(pairs) + queue + link + reviewLink + '<table id="authorDashboardQueue">' +
+    ids.map(id => `<tr><td data-label="id">EX-${id}</td><td data-label="title">Paper ${id}</td></tr>`).join('') + '</table>';
+  const f = pages(t, dash([1]));
+  stored.settings = { scholaroneSites: ['old', 'ttrb', 'denied'] };
+  stored['state:scholarone'] = { tokens: { old: { pairs: [['PAGE_TOKEN', 'old']], roleId: 'a', at: 1 } } };
+  await new Promise(setImmediate);
+  assert.ok((await submitTokens(f.tabs[0].tokens)).ok);
+  const token = stored['state:scholarone'].tokens.ttrb;
+  assert.equal(token.pairs.filter(([key]) => key === 'CURRENT_PAGE').length, 2);
+  assert.equal(token.pairs.filter(([key]) => key === 'XIK_CUR_USER_ID').length, 2);
+  // 同服旧令牌一旦发出，后面正确的令牌也只能拿到登录前的跳转页。
+  let alive = true;
+  f.respond = body => {
+    if (body.get('PAGE_TOKEN') === 'old') alive = false;
+    if (!alive) return `<form>Minimum requirements</form><script>setNextPage('LOGIN')</script>`;
+    return body.has('MS_LIST_TO_DISPLAY') ? dash([2, 3, 4, 5]) : dash([1]);
+  };
+  await tracker.enqueue('scholarone', { reason: '手动' });
+  const p = stored.platforms.scholarone;
+  t.diagnostic(JSON.stringify({ calls: f.calls, status: p.status, count: p.count, deferred: p.deferred }));
+  assert.deepEqual(f.calls, [[url, 'AUTHOR_VIEW_MANUSCRIPTS', null], [url, 'AUTHOR_VIEW_MANUSCRIPTS', '1']]);
+  assert.equal(alive, true);
+  assert.equal(p.status, 'partial');
+  assert.equal(p.count, 5);
+  assert.deepEqual(Object.keys(stored.items), [1, 2, 3, 4, 5].map(id => 'scholarone:ttrb:EX-' + id));
+  assert.deepEqual(p.deferred, [{ site: 'old', scope: 'check' }, { site: 'denied', scope: 'check' }]);
+  assert.ok(p.retryAt > Date.now());
+});
+
+test('ScholarOne 同服两刊作者页仅查最近采集的刊，关闭新页也不复用旧会话', async t => {
+  const f = pages(t, author, author);
+  const [old, fresh] = f.tabs;
+  fresh.url = s1Url('fresh');
+  await new Promise(setImmediate);
+  assert.ok((await submitTokens(old.tokens, old)).ok);
+  assert.ok((await submitTokens(fresh.tokens, fresh)).ok);
+  // 另一台服务器随后采集了令牌，不影响本服的最近采集记录。
+  const remote = s1Url('mc03/remote');
+  assert.ok((await submitTokens(fresh.tokens, { id: 3, url: remote })).ok);
+  // 后台写入的时间不代表用户最近进入的期刊。
+  stored['state:scholarone'].tokens.ttrb.at = Date.now() + 100;
+  await tracker.runPlatform('scholarone');
+  assert.deepEqual(f.calls.splice(0), [[fresh.url, 'AUTHOR_VIEW_MANUSCRIPTS', null], [remote, 'AUTHOR_VIEW_MANUSCRIPTS', null]]);
+  assert.deepEqual(stored.platforms.scholarone.deferred, [{ site: 'ttrb', scope: 'check' }]);
+  f.tabs.pop();
+  await tracker.runPlatform('scholarone');
+  assert.deepEqual(f.calls.splice(0).map(([target]) => target), [remote]);
+  assert.deepEqual(stored.platforms.scholarone.deferred.map(d => d.site), ['ttrb', 'fresh']);
+  f.tabs.pop();
+  await tracker.runPlatform('scholarone');
+  assert.deepEqual(f.calls.map(([target]) => target), [url, fresh.url, remote]);
+});
+
+test('ScholarOne 查询中用户切到同服另一刊，旧刊不再请求后续队列', async t => {
+  const f = pages(t, author);
+  await new Promise(setImmediate);
+  assert.ok((await submitTokens(f.tabs[0].tokens)).ok);
+  f.respond = () => {
+    f.tabs[0].url = s1Url('other');
+    return author + queue;
+  };
+  await tracker.runPlatform('scholarone');
+  assert.deepEqual(f.calls, [[url, 'AUTHOR_VIEW_MANUSCRIPTS', null]]);
+  assert.deepEqual(stored.platforms.scholarone.deferred, [{ site: 'ttrb', scope: 'check' }]);
+});
 
 for (const [name, marker] of [
   ['投稿', ['CURRENT_PAGE', 'SUBMIT_MANUSCRIPT']], ['修稿', ['PAGE_NAME', 'REVISE_MANUSCRIPT']],

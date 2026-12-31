@@ -265,7 +265,7 @@ test('ScholarOne 同服三刊切换会话后，一刊成功、两刊延后，关
   stored.logs.length = 0;
   tabs.push({ id: 9, url: s1Url('active'), status: 'complete' });
   const result = await check(false);
-  assert.deepEqual(requests.splice(0), [s1Url('empty'), s1Url('active')]);
+  assert.deepEqual(requests.splice(0), [s1Url('active')]);
   t.diagnostic(JSON.stringify({ status: result.status, count: result.count, deferred: result.deferred,
     logs: stored.logs.map(l => l.msg.split('␞')[0]) }));
   assert.deepEqual(result.deferred, [{ site: 'empty', scope: 'check' }, { site: 'denied', scope: 'check' }]);
