@@ -1,6 +1,6 @@
 // 弹窗、追踪面板和后台共用的工具。页面事件只在扩展页面注册。
 import { isPaused } from '../lib/pause.js';
-import { s1Server } from '../lib/hosts.js';
+import { s1Server, s1Url } from '../lib/hosts.js';
 import { withTimeout } from '../lib/timeout.js';
 import { STAGES, stageOf, fmtDate, workId } from '../lib/normalize.js';
 import { prepareItems, isActive, changedAt, PLATFORM_NAME } from '../lib/view.js';
@@ -172,6 +172,19 @@ const untitled = () => L('（无标题）', '(Untitled)');
 const days = (ms) => (ms ? Math.max(0, Math.floor((Date.now() - ms) / 86400000)) : null);
 
 const DAY = 86400000;
+
+export function ieeeHintHtml(hint, popup = false) {
+  if (!hint) return '';
+  const { site, current, submitted } = hint;
+  const detail = L('当前显示 IEEE Author Portal 的状态。若登录后仍找不到这篇，请联系编辑部核对稿件归属。',
+    'Showing the IEEE Author Portal status. If the paper is still missing after sign-in, ask the journal to check which account it belongs to.');
+  return `<aside class="ieee-hint" title="${esc(detail)}">
+    ${L(`ScholarOne 账号 <bdi>${esc(current)}</bdi> 里没查到这篇。用投稿邮箱 <bdi>${esc(submitted)}</bdi> 登录该刊，查看详细状态。`,
+      `This paper is missing from <bdi>${esc(current)}</bdi> on ScholarOne. Sign in to the journal with your submission email <bdi>${esc(submitted)}</bdi> for details.`)}
+    <div><a href="${esc(s1Url(site))}" target="_blank" rel="noopener noreferrer">${L('打开该刊', 'Open journal')}</a>
+    <button type="button" class="link" ${popup ? 'data-panel' : 'data-goto'}="#accounts/ieee/s1/${esc(site)}">${L('添加账号', 'Add account')}</button></div>
+  </aside>`;
+}
 
 /** 平台给的原始状态里常带上决定日期，例如 "Accept (18-Oct-2026)"，界面上单独显示日期，这里去掉。 */
 export const cleanStatus = (s) => String(s || '').replace(/\s*\(\d{1,2}-[A-Za-z]{3}-\d{4}\)/g, '').trim();

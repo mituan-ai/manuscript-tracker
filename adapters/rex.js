@@ -7,7 +7,8 @@ import { needCredential, parseError } from '../lib/errors.js';
 import { B } from '../lib/i18n.js';
 import { throwIfDown } from '../lib/http.js';
 import { fetchViaTab } from '../lib/worker.js';
-import { parseDate, stageOf, STAGES } from '../lib/normalize.js';
+import { journalKey, parseDate, stageOf, STAGES } from '../lib/normalize.js';
+import { mailKey } from '../lib/ieee-hints.js';
 import { s1SiteKey, s1SiteMap } from '../lib/hosts.js';
 
 const ORIGIN = 'https://ieee.submission.researchexchange.com';
@@ -53,12 +54,13 @@ async function readPage(fetcher, page) {
 }
 
 // 看板的 getCurrentUser 用 userId 标识当前参与者。稿件上的 submittedBy 可能是另一位合著者。
-export async function currentOwner(fetcher, login) {
+export async function currentOwner(fetcher, login, identity) {
   try {
     const r = await fetcher(USER_URL, { headers: { Accept: 'application/json' }, redirect: 'manual' });
     if (r.status !== 200 || (r.url && r.url !== USER_URL) || !/json/i.test(r.contentType)) return null;
     const user = JSON.parse(r.text);
     const id = identifier(user?.userId);
+    if (identity && id) Object.assign(identity, { ids: [id, identifier(user.id), identifier(user.externalUserId)].filter(Boolean), email: mailKey(user.email) });
     const name = identifier(user?.username) || identifier(user?.email);
     return rexOwner(id, login || await loginOwner('ieee', name));
   } catch {
@@ -68,12 +70,16 @@ export async function currentOwner(fetcher, login) {
 
 // 在同一个会话里翻完页，前后核对账号，避免翻页时换了登录。经登录标签页代发时，返回后标签页就会关闭。
 async function search(fetcher) {
-  const owner = await currentOwner(fetcher);
+  const identity = {};
+  const owner = await currentOwner(fetcher, undefined, identity);
   const data = await searchPages(fetcher);
   if (data && owner) {
-    const after = await currentOwner(fetcher);
-    if (after?.accountId === owner.accountId) data.owner = owner;
-    else data.changedUser = true;
+    const confirmed = {};
+    const after = await currentOwner(fetcher, undefined, confirmed);
+    if (after?.accountId === owner.accountId) {
+      data.owner = owner;
+      if (identity.email && identity.email === confirmed.email) data.identity = identity;
+    } else data.changedUser = true;
   }
   return data;
 }
@@ -214,6 +220,14 @@ async function readDashboard(ctx, data) {
       extra: { productCode: h.journal?.productCode, eeoSystem: d.eeoSystem, journalId: h.journal?.id },
       url: `${ORIGIN}/submission/dashboard`,
     });
+    // 看板包含合著和代投。只认前后确认的本人、本人提交、唯一投稿联系人以及正式稿号。
+    const me = data.identity;
+    const contact = Array.isArray(d.submissionContact) && d.submissionContact.length === 1 && d.submissionContact[0];
+    if (ctx.contacts && ref && me && d.eeoSystem === 'S1M' && !data.partial && d.submittedBy?.proxy === false &&
+        me.ids.includes(identifier(d.submittedBy.id)) && contact?.role === 'author' &&
+        identifier(contact.id) === identifier(d.submittedBy.id) && mailKey(contact.email) === me.email) {
+      ctx.contacts[items.at(-1).key] = { id: ref, email: me.email };
+    }
   }
 
   if (skipped.length) {
@@ -226,9 +240,16 @@ async function readDashboard(ctx, data) {
   const siteOf = s1SiteMap(st.siteOf);
   const active = items.filter((it) => !STAGES[stageOf(it.status)].final && !/transfer|delete|archiv/i.test(it.status));
   const s1 = active.filter((it) => it.extra.eeoSystem === 'S1M');
+  const names = s1.length ? (await ctx.getState('scholarone'))?.names : null;
   for (const it of s1) {
     const jid = it.extra.journalId;
-    if (!jid || siteOf[jid]) continue;
+    if (!jid) continue;
+    // 门户返回的 siteName 可能只是缩写，产品代码和实际站点页眉须同时吻合才纠正缓存。
+    const code = s1SiteKey(it.extra.productCode);
+    const venue = journalKey(it.venue);
+    if (code && venue && journalKey(names?.[code]) === venue && journalKey(names?.[siteOf[jid]?.site]) !== venue)
+      siteOf[jid] = { site: code, name: it.venue };
+    if (siteOf[jid]) continue;
     const r = await ctx.request(`${ORIGIN}/api/rex/v2/journals/tenant/2/journal/${jid}`, { headers: { Accept: 'application/json' } }).catch(() => null);
     try {
       const j = JSON.parse(r?.text || '');

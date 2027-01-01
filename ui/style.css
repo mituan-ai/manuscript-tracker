@@ -254,6 +254,13 @@ html[data-lang="en"] .journal { --stage-width: 112px; }
 .ms .meta .hot { color: var(--gilt); font-weight: 600; }
 .ms.compact { grid-template-columns: auto minmax(0, 1fr); }
 .ms.compact .meta { grid-column: 2; }
+.ieee-hint { margin: 0 14px 12px; padding: 8px 12px; border-left: 2px solid var(--gilt); border-radius: 0 7px 7px 0;
+  background: rgba(var(--gilt-rgb), .08); color: var(--muted); font-size: 12.5px; line-height: 1.55; overflow-wrap: anywhere; }
+.ieee-hint bdi { color: var(--text); }
+.ieee-hint > div { display: flex; align-items: baseline; gap: 16px; margin-top: 5px; }
+.ieee-hint a, .ieee-hint .link { font: inherit; font-weight: 500; color: var(--accent-text); }
+.ieee-hint .link { padding: 0; border: 0; background: none; box-shadow: none; }
+.ieee-hint .link:hover { text-decoration: underline; }
 .ms.compact .t { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
 .ms.done .t { color: var(--muted); font-weight: 500; }
 .ms.unseen::before { content: ""; position: absolute; left: 0; top: 12px; bottom: 12px; width: 2px; border-radius: 0 2px 2px 0; background: var(--gilt); }

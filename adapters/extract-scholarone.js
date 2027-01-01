@@ -1,5 +1,6 @@
 import { absUrl, clean, formPairs, ownCells, ownRows, text, textWithoutLinks } from './html.js';
 import { parseDate } from '../lib/normalize.js';
+import { mailKey } from '../lib/ieee-hints.js';
 
 // 不是稿件队列：草稿、邮件、邀请，以及侧栏里同样用 MS_LIST_TO_DISPLAY 的「Start New Submission」「Legacy Instructions」
 const S1_SKIP_QUEUE = /draft|unsubmitted|e-?mail|电子邮件|incomplete|invited|invitation|new submission|开始新投稿|instruction/i;
@@ -92,6 +93,24 @@ function s1Queues(doc, pairs) {
   };
 }
 
+// 仅取当前访问者资料，不匹配编辑、合著者或表单内的邮箱。只读脚本文本，不执行。
+function authorEmail(doc, rows) {
+  const nav = doc.getElementById('navigationDIV');
+  if (!nav) return;
+  const expected = text(nav.querySelector('li.active > span'));
+  if (expected && /^\d+$/.test(expected) && Number(expected) !== rows.length) return;
+  for (const a of nav.querySelectorAll('li.nav-submenu:not(.active) > a')) {
+    if (!S1_SKIP_QUEUE.test(text(a)) && !/MS_LIST_TO_DISPLAY'\s*,\s*'?\d+/.test(a.getAttribute('href'))) return;
+  }
+  for (const script of doc.querySelectorAll('script')) {
+    const visitor = /\binitializePendoMetadata\s*\(\s*\{\s*visitor\s*:\s*\{([^{}]{1,2000})\}/.exec(script.textContent)?.[1];
+    if (!visitor) continue;
+    const email = mailKey(/\bemail\s*:\s*["']([^"']+)["']/.exec(visitor)?.[1]);
+    const id = mailKey(/\bid\s*:\s*["']([^"']+)["']/.exec(visitor)?.[1]);
+    if (email && id === email) return email;
+  }
+}
+
 export function s1Page(doc, url) {
   const form = doc.forms?.[0] || doc.querySelector('form');
   const pairs = formPairs(form);
@@ -130,6 +149,7 @@ export function s1Page(doc, url) {
     homePage: /var homePage\s*=\s*'([^']+)'/.exec(html)?.[1] || null,
     loginError,
     rows,
+    ...(kind === 'dashboard' && { authorEmail: authorEmail(doc, rows) }),
     ...s1Queues(doc, pairs),
   };
 }

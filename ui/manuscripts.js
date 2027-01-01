@@ -1,7 +1,7 @@
 // 稿件筛选、问题提示、展开详情与手动结束。
 import { $, $$, L, esc, send, toast, setHtml, watchUnread, deferredHtml, problemHtml, ICON, STAGES, stageOf, fmtDate, workId,
   prepareItems, isActive, groupByJournal, FILTERS, ENDED_FILTERS, problems, msRow, canNotify,
-  journalList, cleanStatus, peopleText, reviewText, reviewChange, elsevierCNHint, onlyElsevierCN, hasConnection } from './common.js';
+  journalList, cleanStatus, peopleText, reviewText, reviewChange, elsevierCNHint, onlyElsevierCN, hasConnection, ieeeHintHtml } from './common.js';
 import { state, itemUnit, pausedText, pauseButton } from './panel.js';
 import { mountAsk } from './rate.js';
 import { dialog, openReport } from './feedback.js';
@@ -291,7 +291,7 @@ export function renderManuscripts() {
   setHtml($('#journals'), journalList(groupByJournal(items, state.journalAbbrs), (it) => {
     const open = expanded.has(it.key);
     const hint = state.settings.pausedChecks.includes(itemUnit(it)) && pausedText();
-    return msRow(it, { interactive: true, expanded: open, hint }) + (open ? detailHtml(it) : '');
+    return msRow(it, { interactive: true, expanded: open, hint }) + (open ? detailHtml(it) : '') + ieeeHintHtml(state.ieeeHints?.[it.key]);
   }));
   observeList(state.items);
 }

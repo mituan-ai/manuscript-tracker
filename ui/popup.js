@@ -4,7 +4,7 @@ import { openReport } from './feedback.js';
 import { mountAsk } from './rate.js';
 import { mountReviews, readReviewList } from './reviews.js';
 // 弹窗：一眼看到各期刊里进行中的稿件和未读结果。账号、全部稿件和设置在追踪面板里。
-import { $, watchUnread, send, showReadError, deferredHtml, problemHtml, esc, ago, prepareItems, isActive, showInPopup, groupByJournal, problems, lastCheckedAt, msRow, journalList, ICON, openPanel, openIssue, BRAND, footerHtml, L, localizeAttrs, setHtml, overlayScrollbar, onlyLogs, onlyElsevierCN, hasConnection, isEditorialManager, familyById, elsevierCNHint, PLATFORM_NAME, ACCOUNT_LABEL } from './common.js';
+import { $, watchUnread, send, showReadError, deferredHtml, problemHtml, esc, ago, prepareItems, isActive, showInPopup, groupByJournal, problems, lastCheckedAt, msRow, ieeeHintHtml, journalList, ICON, openPanel, openIssue, BRAND, footerHtml, L, localizeAttrs, setHtml, overlayScrollbar, onlyLogs, onlyElsevierCN, hasConnection, isEditorialManager, familyById, elsevierCNHint, PLATFORM_NAME, ACCOUNT_LABEL } from './common.js';
 import { editFlowLink, parseAmsEntries } from '../adapters/ams.js';
 import { amsPage, ivyspringPage } from '../lib/extract.js';
 import { trackRef } from '../adapters/elsevier.js';
@@ -92,7 +92,7 @@ async function render() {
   }
   setHtml(
     $('#list'),
-    journalList(groups, (it) => msRow(it, { compact: true })) +
+    journalList(groups, (it) => msRow(it, { compact: true }) + ieeeHintHtml(s.ieeeHints?.[it.key], true)) +
     `<div class="more"><a href="#" data-panel="#all">${L(`查看全部 ${all.length} 篇稿件`, `View all ${all.length} manuscript${all.length === 1 ? '' : 's'}`)}</a></div>`,
   );
   observeList(s.items);

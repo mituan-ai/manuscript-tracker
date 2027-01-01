@@ -8,7 +8,7 @@ import { TrackerError, needCredential, authRejected, needHuman, parseError } fro
 import { B, prefixB } from '../lib/i18n.js';
 import { formWith, assertCredentialOrigin, sleep, throwIfDown } from '../lib/http.js';
 import { openWorker, navigateWorker, waitWorker, closeWorker, fetchViaTab, isWorkerTab } from '../lib/worker.js';
-import { parseDate, fillDuplicateFields, manualEndOf } from '../lib/normalize.js';
+import { journalKey, parseDate, fillDuplicateFields, manualEndOf } from '../lib/normalize.js';
 import { withTimeout } from '../lib/timeout.js';
 import { saveReviews } from '../lib/store.js';
 import { s1Tabs } from '../lib/s1-tabs.js';
@@ -302,6 +302,7 @@ async function collect(ctx, s, site, venue, start, warnings, { temporary, scopes
     return [];
   }
   const rows = dash.rows.map((r) => ({ ...r, queue: null }));
+  let complete = !!dash.authorEmail && !!name && !!session && (!initial || initial === session);
   let last = dash;
   for (const q of dash.queues.filter((x) => !x.skip)) {
     await sleep(600);
@@ -309,6 +310,7 @@ async function collect(ctx, s, site, venue, start, warnings, { temporary, scopes
     const p = await s.page(last.action || url, formWith(sessionPairs(last.pairs), {
       ...DASH, ...(roleId && { XIK_CUR_ROLE_ID: roleId }), MS_LIST_TO_DISPLAY: q.value,
     }), authorRead);
+    if (p.current !== q.value || sessionOf(p) !== session || p.authorEmail !== dash.authorEmail) complete = false;
     if (p.kind !== 'dashboard' || (session && sessionOf(p) && sessionOf(p) !== session)) {
       warnings.push(prefixB(site, B('部分队列未能读取', 'Some queues could not be read')));
       ctx.log(B(`${site}：队列「${q.name}」没有打开（${p.kind}）`, `${site}: could not open ${q.name} (${p.kind})`), 'error');
@@ -322,6 +324,11 @@ async function collect(ctx, s, site, venue, start, warnings, { temporary, scopes
     if (ctx.settings.reviews) await readReviews(s, site, venue, last, last.reviewerRoleId || dash.reviewerRoleId || start.reviewerRoleId);
   }
 
+  if (ctx.profiles && ctx.portalSites.has(site) && (!temporary || ctx.profiles[site])) {
+    const profile = ctx.profiles[site] ||= { venue: journalKey(name), emails: [], at: Date.now() };
+    if (!complete || profile.venue !== journalKey(name)) profile.incomplete = true;
+    else profile.emails.push(dash.authorEmail);
+  }
   const seen = new Set();
   return rows
     .filter((r) => !seen.has(r.id) && seen.add(r.id))
@@ -425,6 +432,7 @@ export default {
     const rex = await ctx.getState('rex');
     const names = rex.siteNames || {};
     const discovered = new Set(s1Sites(rex.sites));
+    ctx.portalSites = discovered;
     const venue = (site) => names[site] || site;
     const s = new Session(ctx);
     const items = [];
@@ -545,8 +553,20 @@ export default {
     if (ROTATION.scholarone && !attention && ctx.alive()) {
       for (const site of done) {
         const scopes = retryScopes.get(site);
-        if (!scopes || scopes.has('check') || scopes.has('rotation')) items.push(...await rotateSite(ctx, site, venue(site), warnings));
+        if (!scopes || scopes.has('check') || scopes.has('rotation')) {
+          const before = warnings.length;
+          items.push(...await rotateSite(ctx, site, venue(site), warnings));
+          if (ctx.profiles?.[site] && warnings.length !== before) ctx.profiles[site].incomplete = true;
+        }
       }
+    }
+    if (ctx.profiles) for (const site of done) {
+      const profile = ctx.profiles[site];
+      if (!profile) continue;
+      if (retryScopes.has(site) && !retryScopes.get(site).has('check')) continue;
+      const credentials = await ctx.getCreds('scholarone:' + site).catch(() => null);
+      if (!credentials || profile.incomplete || profile.emails.length < credentials.length)
+        delete ctx.profiles[site];
     }
     const retry = { deferred, retryLater: deferred.length > 0 };
     // 一本都没查成功才算失败（查成功、但没有稿件的期刊也算成功）

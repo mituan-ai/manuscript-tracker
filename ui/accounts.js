@@ -21,6 +21,8 @@ const idCount = (fam) => (fam === 'elsevier' ? state.creds.elsevierCount : state
 const adapterUrl = (id) => state.adapters.find((a) => a.id === id)?.openUrl || '#';
 
 export function focusAccount(id) {
+  const site = id.startsWith('ieee/s1/') && parseS1Site(id.slice(8));
+  if (site) id = 'ieee';
   if (['conferences', 'more'].includes(id)) {
     // 首次引导的「会议」：会议组第一格；「更多平台」：出版社组里 12 家主要出版社之后的第一格
     const tiles = $$(`#${id === 'more' ? 'publishers' : 'conferences'} .platform-row`);
@@ -43,6 +45,18 @@ export function focusAccount(id) {
   }
   expand(card, true);
   showWays(card);
+  if (site) {
+    const slot = $('[data-cred=scholarone]', card);
+    const form = $('form', slot);
+    if (!editingForm(form)) {
+      openForm(slot, true);
+      form.elements.site.hidden = false;
+      form.elements.site.value = site;
+    }
+    form.scrollIntoView({ block: 'center' });
+    form.elements.username.focus({ preventScroll: true });
+    return;
+  }
   focusPlatform(card);
 }
 
