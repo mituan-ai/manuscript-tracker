@@ -8,7 +8,7 @@ import { runInNewContext } from 'node:vm';
 import science, { parseTasks, scienceSignedIn } from '../adapters/science.js';
 import { connectionOrigins, queryOrigins, platformOrigins, sessionSiteOf } from '../lib/hosts.js';
 import { credentialOriginOk } from '../lib/http.js';
-import { resolveItems } from '../lib/normalize.js';
+import { resolveItems, stageOf } from '../lib/normalize.js';
 import { cleanVault, newItems } from '../lib/backup.js';
 import { failureOutline } from '../lib/report.js';
 import { SIGN_IN_FAILED } from '../lib/worker.js';
@@ -36,6 +36,20 @@ test('Science 只保存正式作者稿，区分空列表、草稿、审稿和其
   assert.deepEqual(parseTasks([]), { items: [] });
   assert.deepEqual(parseTasks([draft, { role: 'reviewer' }]), { items: [] });
   assert.equal(parseTasks([{ ...paper, articleUUID: '../escape' }]).items[0].url, home);
+});
+
+test('Science Advances 的 From Revision 是已交回的当前稿，仍有作者待办时优先提示修改', () => {
+  const row = { ...paper, articleStatus: 'From Revision' };
+  const stage = (fields) => {
+    const [it] = parseTasks([{ ...row, ...fields }]).items;
+    assert.equal(it?.status, row.articleStatus);
+    return resolveItems({ [it.key]: it })[0].stage;
+  };
+  assert.equal(stage({}), 'submitted');
+  assert.equal(stage({ submissionActive: true }), 'submitted');
+  assert.equal(stage({ revisionActive: true }), 'revision');
+  assert.equal(stage({ resubmissionActive: true }), 'revision');
+  assert.equal(stageOf(row.articleStatus, null, 'web'), 'unknown');
 });
 
 test('Science 四种作者待办保留原状态，备份后仍为待办，标志取消后回到通用阶段', () => {

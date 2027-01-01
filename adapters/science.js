@@ -35,7 +35,7 @@ export function parseTasks(data, log = () => {}) {
     const action = ACTIONS.some((k) => row[k] === true);
     // 草稿也有稿号。已进入审稿等阶段或有后续作者任务时，不能仅凭 submissionActive 丢掉。
     if (/^not submitted$/i.test(status) || (status && row.submissionActive === true && !action &&
-        (/^(?:draft|in progress|submission in progress|incomplete|in preparation)$/i.test(status) || stageOf(status) === 'unknown'))) {
+        (/^(?:draft|in progress|submission in progress|incomplete|in preparation)$/i.test(status) || stageOf(status, null, 'science') === 'unknown'))) {
       counts.drafts++;
       continue;
     }
