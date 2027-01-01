@@ -276,6 +276,22 @@ test('JournalX3 子路径不注入脚本，手动登录回到本目录的桌面�
   assert.ok(alarms.has('soon:web'));
 });
 
+test('OJS 3.3 单稿页未授权只登记期刊，重复打开不覆盖上次查询失败', async t => {
+  t.mock.method(console, 'log', () => {});
+  t.mock.method(chrome.permissions, 'contains', async () => false);
+  const site = 'demo.example/';
+  const msg = { url: 'https://demo.example/authorDashboard/submission/41?stageId=3', ojs: site, journal: 'Demo', rows: [] };
+  assert.ok((await popup('webAdd', msg)).first);
+  const page = stored['state:web'].pages[site];
+  assert.equal(page.url, 'https://demo.example/submissions');
+  assert.deepEqual([page.status, page.count, page.lastOkAt], [undefined, undefined, undefined]);
+  assert.notEqual(stored.platforms?.web?.status, 'ok');
+  Object.assign(page, { status: 'error', message: 'failed', count: 3, lastOkAt: 42 });
+  assert.ok((await popup('webAdd', msg)).ok);
+  const saved = stored['state:web'].pages[site];
+  assert.deepEqual([saved.status, saved.message, saved.count, saved.lastOkAt], ['error', 'failed', 3, 42]);
+});
+
 // PKP stable-3_3_0 的后台列表包含本人参与的多个角色，工作流页上的表格并不是稿件列表。
 for (const [site, path] of [
   ['demo.example/', 'submissions'],

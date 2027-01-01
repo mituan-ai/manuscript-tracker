@@ -45,6 +45,12 @@ test('OJS 可以添加未渲染的作者看板和旧看板，但不添加编辑�
   }
 });
 
+test('OJS 3.5 看板未渲染时使用查询入口，不能把空页面当成查到零篇', () => {
+  const scan = extract('webPage', html('pkp_page_dashboard pkp_op_mySubmissions', ''), url);
+  assert.equal(scan.menu, true);
+  assert.deepEqual(scan.rows, []);
+});
+
 test('OJS 3.3 单稿页必须匹配作者路径和角色，根目录普通投稿站不走 OJS', () => {
   const source = html('pkp_page_authorDashboard pkp_op_submission', user);
   const detail = base + '/authorDashboard/submission/17';
@@ -188,6 +194,15 @@ test('OJS 3.3 根目录 index.php 跳转拒绝跨源、跨刊、换接口和后�
     assert.equal(result.checked, false);
     assert.deepEqual(result.items, []);
   }
+});
+
+test('OJS 3.3 根目录没有刊代码时，后页不能改到另一条期刊路径', async t => {
+  const f = fixture(t, rootList, u => {
+    if (u === rootList) return response(u, 200, oldPage);
+    return u.includes('offset=0') ? json(u, [paper(1)], 2) : json(base + endpoint, [paper(2)], 2);
+  });
+  const result = await f.run();
+  assert.deepEqual([result.checked, f.status(), result.items.length], [false, 'error', 0]);
 });
 
 test('OJS 3.3 看板或接口跳到同源 index.php 登录页都按过期处理', async t => {

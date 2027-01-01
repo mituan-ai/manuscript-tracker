@@ -568,10 +568,10 @@ function webHtml(w) {
     : w.status === 'error' ? badText((!journalX3 && loc(w.message)) || L('查询失败', 'Check failed'))
     : w.lastOkAt ? L(`${ago(w.lastOkAt)}更新`, `updated ${ago(w.lastOkAt)}`) : '';
   const n = w.count ?? 0;
-  const stale = authorStale || (journalX3 && w.status === 'error');
+  const stale = authorStale || ((journalX3 || ojs) && w.status === 'error');
   const count = stale && w.lastOkAt && w.count != null
     ? ' · ' + L(`${ago(w.lastOkAt)}查到 ${n} 篇`, `${n} manuscript${n === 1 ? '' : 's'} ${ago(w.lastOkAt)}`)
-    : w.status === 'expired' || (hotcrp && w.status !== 'ok') || ((code || journalX || journalX3 || qinyun) && w.count == null) ? '' : ' · ' + L(`${n} 篇`, `${n} manuscript${n === 1 ? '' : 's'}`);
+    : w.status === 'expired' || (hotcrp && w.status !== 'ok') || ((code || journalX || journalX3 || qinyun || ojs) && w.count == null) ? '' : ' · ' + L(`${n} 篇`, `${n} manuscript${n === 1 ? '' : 's'}`);
   const row = `<div class="web" data-site="${esc(w.site)}" data-pattern="${esc(originPattern(w.url))}">
     <div class="grow"><b>${esc(w.journal)}</b><div class="small muted">${esc(w.url.startsWith('http://') ? 'http://' + w.host : w.host)}${account ? ' · <b>' + esc(account.username) + '</b>' : ''}${count}${when ? ` · ${when}` : ''}</div></div>
     ${w.pageOnly || w.granted ? '' : `<button class="sm" type="button" data-grant>${L('允许后台更新', 'Allow background updates')}</button>`}

@@ -72,6 +72,7 @@ async function list(ctx, page, base) {
     const r = await ctx.request(api.href, { headers: { Accept: 'application/json' } });
     const path = checkedPath(r, base, api.origin + api.pathname, journal);
     if (!path) return null;
+    if (pages.offset && path !== api.pathname) throw invalid();
     // 后页沿用核过的路径，保留本人筛选和本地计算的 offset，不复制跳转参数。
     api.pathname = path;
     let data;

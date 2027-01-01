@@ -416,8 +416,11 @@ async function offerWeb(s, tab, journalName, rows, truncated, folders = [], fram
     if (!saved?.ok) return saveFailed();
     if (pageOnly) return slim(L(`已根据本页更新 ${rows.length} 篇稿件`, `Updated ${rows.length} from this page`), pageOnlyHint());
     grantPatterns = classicCode(tracked.url) ? emOrigins(tracked.emIdentity) : [originPattern(tracked.url)];
-    const grant = tracked.granted ? '' : ` · <a href="#" id="hereGrant">${L('允许后台更新', 'Allow background updates')}</a>`;
-    return slim(L(`正在追踪「${esc(tracked.journal)}」`, `Tracking ${esc(tracked.journal)}`), ((classic || hotcrp || qinyun || ojsMenu) && tracked.granted ? L('已开始查询。', 'Checking now.') : hint || L(`已根据本页更新 ${rows.length} 篇稿件`, `Updated ${rows.length} manuscript${rows.length === 1 ? '' : 's'} from this page`)) + grant + limit);
+    const grant = tracked.granted ? '' : `<a href="#" id="hereGrant">${L('允许后台更新', 'Allow background updates')}</a>`;
+    const checking = (classic || hotcrp || qinyun || ojsMenu) && tracked.granted;
+    const update = checking ? L('已开始查询。', 'Checking now.') : ojsMenu ? ''
+      : hint || L(`已根据本页更新 ${rows.length} 篇稿件`, `Updated ${rows.length} manuscript${rows.length === 1 ? '' : 's'} from this page`);
+    return slim(L(`正在追踪「${esc(tracked.journal)}」`, `Tracking ${esc(tracked.journal)}`), [update, grant].filter(Boolean).join(' · ') + limit);
   }
   // Editorial Manager 上的期刊：选它属于哪家出版社（从页面上指向出版社网站的链接认出来的为默认，认不出就是「其他出版社」）
   const em = isEditorialManager(tab.url);

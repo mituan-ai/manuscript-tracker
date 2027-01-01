@@ -329,6 +329,26 @@ test('JournalX3 补查提示在账号页和稿件横幅各按刊显示一次，�
   }
 });
 
+test('OJS 账号页只在查到空列表后显示零篇，失败时注明旧计数时间', () => {
+  const page = { site: 'demo.example/', host: 'demo.example', journal: 'Demo', granted: true,
+    url: 'https://demo.example/submissions', status: 'error' };
+  state.adapters = [{ id: 'web' }];
+  state.web = [page];
+  const row = () => {
+    renderAccounts();
+    return $('.web[data-site="demo.example/"]').textContent;
+  };
+  for (const lang of ['zh', 'en']) {
+    setLang(lang);
+    Object.assign(page, { status: 'error', count: undefined, lastOkAt: undefined });
+    assert.doesNotMatch(row(), /0 篇|0 manuscripts/);
+    Object.assign(page, { count: 3, lastOkAt: Date.now() - 600000 });
+    assert.match(row(), lang === 'zh' ? /10 分钟前查到 3 篇/ : /3 manuscripts 10 min ago/);
+    Object.assign(page, { status: 'ok', count: 0 });
+    assert.match(row(), lang === 'zh' ? /0 篇/ : /0 manuscripts/);
+  }
+});
+
 test('JournalX3 未查全不显示虚假的零篇，有旧计数时标明上次查询时间', () => {
   const site = 'author.example';
   const page = { site, host: site, url: 'https://' + site + '/userInfo/common/userMain',
