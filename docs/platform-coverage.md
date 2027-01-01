@@ -20,6 +20,7 @@
 | IEEE EDS / IES Conferences Community | EDTM 等。`confcomm.ieee-eds.org`、`confcomm.ieee-ies.org` 各用自己的账号和会话 | 🔶 EDS 实测登录、空列表、过期 403 和续登。IES 只核实未登录 403。两站非空列表、IES 续登仅离线验证（#88） |
 | TCCT 会议系统 | CCDC、CCC | ✅ |
 | EDAS（测试中） | IEEE ISIT 等会议及期刊，[EDAS](https://edas.info/) | 🔶 实测授权后自动连接、空列表、过期和恢复。非空表按表头推断，稿件字段和状态仅离线验证（#242） |
+| INSTICC Primoris（测试中） | [会议作者主页](https://www.insticc.org/Primoris/person/author/AuthorsHome.aspx) | 🔶 已核实网页登录、会话接口和空列表。扩展续登仅离线验证，正式稿按表头推断，行结构待反馈（#293） |
 | HotCRP（测试中） | `hotcrp.com` 及自建会议站 | 🔶 3.5 测试站实测联合登录、草稿、刷新和过期。正式稿状态和日期据 `paperexport.php` 推断，本地账号续登和自建站未实测（#217） |
 | OpenReview | ICLR、NeurIPS、ICML、TMLR | 🔶 实测登录和空列表。字段依据 [API v2 定义](https://api2.openreview.net/docs/api.yml) |
 | Elsevier 新版投稿 | Food Chemistry 等，`submit.editorialmanager.com` | 🔶 实测草稿和列表接口，已有 Elsevier 会话时能续登。保存账号后的密码登录、正式稿字段仅离线验证 |
@@ -89,10 +90,10 @@
 
 ## 三、对外呈现在哪里
 
-- **官网**　`site/index.html` 的 `#support` 有 19 张出版社和平台卡、1 张中文期刊卡，下方有 21 个标识。19 项「测试中」里，电工技术学报、知网采编平台、科学出版社 SciCloud 在中文卡内标注，其余 16 项在 `.tiers`（含 HotCRP 和 EDAS）。
+- **官网**　`site/index.html` 的 `#support` 有 19 张出版社和平台卡、1 张中文期刊卡，下方有 21 个标识。20 项「测试中」里，电工技术学报、知网采编平台、科学出版社 SciCloud 在中文卡内标注，其余 17 项在 `.tiers`（含 HotCRP、EDAS 和 INSTICC Primoris）。
 - **顶部滚动带**　`.logo-set` 使用支持区的 36 个图标，`site/site.js` 复制一组用于滚动。增减卡片或标识时，核对 `site/site.css` 各宽度的网格是否排满，以及 `scripts/e2e/offline.mjs` 的双语名单、数量和排版断言。
 - **首次引导**　`ui/account-forms.js` 的 `#picks` 取 `lib/view.js` 中 `FAMILIES` 的 12 家主要出版社（`main`），包括 IEEE、Elsevier、Springer Nature、Science、Frontiers、Wiley、MDPI、Taylor & Francis、ACS、PNAS、AIP、APS。
-- **账号 → 添加平台**　`lib/view.js` 的 `ADD_GROUPS` 分出版社、会议、中文期刊三组。出版社组以这 12 家开头。`ADD_GUIDES` 的 10 格只显示添加方法。悬停标记由 `ui/account-forms.js` 的 `TESTING` 控制，其中列出 14 个独立入口。SSPH+ 归在 Frontiers 下，电工技术学报归在玛格泰克下，OJS 和 HotCRP 从网站添加。
+- **账号 → 添加平台**　`lib/view.js` 的 `ADD_GROUPS` 分出版社、会议、中文期刊三组。出版社组以这 12 家开头。`ADD_GUIDES` 的 10 格只显示添加方法。悬停标记由 `ui/account-forms.js` 的 `TESTING` 控制，其中列出 15 个独立入口。SSPH+ 归在 Frontiers 下，电工技术学报归在玛格泰克下，OJS 和 HotCRP 从网站添加。
 - **反馈问题**　`ui/feedback.js` 的 `platformOptions` 按接入方式展开主要出版社，另列「会议」「更多平台」，再按可用适配器筛选。反馈分类见 [triage.py](../deploy/triage.py)。
 - **用户说明**　[中文](../README.md#支持范围)和[英文](../README.en.md#supported-platforms)同步更新分组、期刊限制和连接方法。涉及联网、权限或存储时核对 [隐私政策](../site/privacy.html)。[商店介绍](../deploy/README.md#发布扩展新版本)在两个商店后台维护。
 
@@ -130,6 +131,7 @@
 - **ManuscriptManager**　`authordash2.php` 的 `table#submissions-list` 一次返回全部稿件。DataTables 在浏览器里分页、填左栏计数和空表文案。原始空表有完整表头、空表体及空计数节点。渲染后各计数为零，表内显示 No data available in table。按 `data-monitor-category` 排除 drafts，区分 in-review、awaiting-revision 和 decided，用首列 `span.label` 显示状态。首列还藏有撤稿提示，不能据此判撤稿。`data-submission-id` 每次加载都变，按刊用稿号或标题与日期的摘要去重。列表已有状态，无需带 CSRF 和上下文请求详情。
 - **IMR Press（ProPub Submit）**　`manuData/getNum` 的分组计数是字符串。按 Under_Processing、Accepted、Rejected 分别读取 `manuData/selectPage`，合著另读 `coAuthor/selectPage`。从第 1 页开始，逐组核对计数与总数，跳过 Incomplete_Submission 和 UNCOMMITTED 草稿。稿号前缀对应 `journal/getSelect` 的 `value`，状态日期 `statusDate` 按日/月/年读。详情是弹窗，链接用 `/author/submitted-manuscripts?manuNo=<稿号>`。流程枚举来自编辑端，返修后仍可能沿用原稿号。**严禁调用 `POST /api/manuData/submit`，分步保存草稿和正式投稿共用这个写接口。**
 - **EDAS**　默认列表不含已结束的会议。表里的截止日不能当作投稿日期。
+- **INSTICC Primoris**　登录后进入 `PersonalPage.aspx`，`ReturnUrl` 不生效，须另开 `AuthorsHome.aspx`。`GET /primoris/api/login` 未登录返回 401，登录后返回 200，正文需解码两次 JSON。只有作者页明确显示 “You have no Papers submitted!” 且稿件区为空才记 0 篇。新版投稿向导没有保存草稿的步骤，最终提交才创建稿件，扩展不调用向导或创建接口。`papers/find` 未实测，正式稿结构待用户从列表页反馈。
 - **Editorial System**　[账号跨刊通用](https://www.editorialsystem.com/ppen/register/)，看板和稿号按刊独立。目前只识别英文栏目名。空列表可能没有 `(0)`，退修列表只有退修日和截止日。
 - **PeerJ**　与 Taylor & Francis 门户独立。稿件页跳到 `/new/` 表示无稿，跳到 `/login` 表示登录过期。决定用词参考[审稿流程研究第 8 页](https://peerj.com/articles/11999.pdf#page=8)。
 - **Dove Medical Press**　稿号可能只出现在撤稿按钮上，不要跟随操作链接。[完整状态码](https://www.dovepress.com/author-guidelines/submission-status)中 `1e`、`1ec`、`1ee` 含义不同，Rejected 分组内也有 Withdrawn。
