@@ -21,7 +21,7 @@
 | CSDN | 用户本人账号（专用 Chrome 已登录） | 草稿 | 可直接发；GitHub 授权建的号作废 |
 | 科学网博客 | mituan，邮箱已激活 | 草稿 | 博客开通要管理员审核（3 个工作日内） |
 | Reddit | u/mituan-ai | [已发 r/PhD](https://old.reddit.com/r/PhD/comments/1yxfxyn/) | 被 Reddit 站方过滤器隐藏（新号），新号也不能联系版主 |
-| Hacker News | mituan_ai | 未发 | Show HN 暂时限制新号（showlim 页） |
+| Hacker News | mituan_ai | 未发 | Show HN 暂时限制新号（showlim 页）；照常用，说话像真人即可 |
 | Product Hunt | eonmaze（GitHub 登录） | [已排期](https://www.producthunt.com/products/mituan-manuscript-tracker?launch=mituan-manuscript-tracker) | 2027-01-06 北京时间 16:01 上线 |
 | 丁香园 | 用户本人账号（专用 Chrome 已登录，凭据 dxy.default） | 草稿 | 可直接发 |
 | 豆瓣小组 | 用户本人账号（专用 Chrome 已登录） | 草稿 | 可直接发，见 [豆瓣.md](豆瓣.md) |
@@ -32,8 +32,14 @@
 | awesome 清单 | mituan-ai | 第一轮 3 PR + 1 issue；第二轮 7 PR + 2 issue + AlternativeTo | 见 [awesome清单.md](awesome清单.md) |
 | HelloGitHub 月刊 | mituan-ai | [已提交 #5623](https://github.com/521xueweihan/HelloGitHub/issues/5623) | 待审核，官网不重复提交 |
 | 开源中国（OSCHINA）软件库 | 用户本人账号 | 已投递，等编辑审核 | 如实写明源码公开在 GitHub，采用 PolyForm Strict 许可，个人免费使用，不允许商用和再分发 |
+| B站 | 待注册或用用户本人账号 | 未发 | 12-31 用户定新增；专栏文章或视频 |
+| Bluesky | 待注册 | 未发 | 12-31 用户定新增 |
+| Mastodon | 待注册 | 未发 | 12-31 用户定新增；选学术或开源实例 |
+| Academia Stack Exchange | 待注册 | 未发 | 12-31 用户定新增；只答真实问题，相关时提一句 |
+| Dev.to | 待注册（可 GitHub 登录） | 未发 | 12-31 用户定新增 |
+| Indie Hackers | 待注册 | 未发 | 12-31 用户定新增 |
 
-已放弃：[百度经验](百度经验.md)、[V2EX](V2EX.md)、[机构与公众号](机构与公众号.md)（12-31 用户决定全部取消）。
+已放弃：[百度经验](百度经验.md)、[V2EX](V2EX.md)、[机构与公众号](机构与公众号.md)（12-31 用户决定全部取消）；小红书（用户没有账号）；linux.do（没用，官网已删）。
 
 国内扩展商店见 [国内扩展商店.md](国内扩展商店.md)：只有 360 还能交，要个人实名认证，上传材料已备好。
 
