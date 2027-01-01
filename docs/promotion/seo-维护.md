@@ -2,6 +2,11 @@
 
 官网入口是[中文总页](https://tracker.eonmaze.com/zh/status.html)和[英文总页](https://tracker.eonmaze.com/status.html)。沿用现有静态站和发布流程。只处理有新资料或需要纠正的内容，没有变动时不用重发站点地图。
 
+## 本地新增的双语详解（待发布）
+
+- Editorial Manager · [Submitted to Journal](../../site/status-editorial-manager-submitted-to-journal.html) · [Editor Invited](../../site/status-editorial-manager-editor-invited.html)
+- ScholarOne · [Awaiting Reviewer Selection](../../site/status-scholarone-reviewer-selection.html) · [Awaiting Reviewer Scores](../../site/status-scholarone-reviewer-scores.html) · [Awaiting EIC Decision](../../site/status-scholarone-eic-decision.html)
+
 ## 新增或修订
 
 1. 搜索 `site/status*.html`，已有相同问题就原址修订，保留总页旧锚点。先看出版商、投稿系统和期刊自己的说明，确认涉及哪本刊、哪个入口、哪一轮。不要从停留天数推断接收率。具体天数要写清起止、工作日或自然日和适用刊物。没公布统一时限就写建议何时再查。
