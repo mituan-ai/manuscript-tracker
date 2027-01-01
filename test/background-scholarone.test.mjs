@@ -7,7 +7,7 @@ import { s1Url, parseS1Site } from '../lib/hosts.js';
 import { migrate } from '../lib/restore.js';
 import { setCredential, credentialSummary } from '../lib/vault.js';
 import { deferredHtml } from '../ui/common.js';
-import { trackS1Tab } from '../lib/s1-tabs.js';
+import { trackS1Tab } from '../lib/checks.js';
 
 function setup(t, sites) {
   setLang('zh');
@@ -307,21 +307,30 @@ test('ScholarOne 关页发生在查询写回前也会补查，合并同服同时
   assert.equal(stored.platforms.scholarone.checks.length, 2);
 });
 
-test('ScholarOne 标签跳转后按新服务器登记，离站后关闭和平台暂停时不补查', async t => {
+test('ScholarOne 最后一张用户页直接离站也补查，随后关闭不再重复', async t => {
+  const { tabs, close, check, requests } = closeFixture(t, ['a']);
+  await check();
+  tabs[0].url = 'https://example.org/';
+  await trackS1Tab(9, { url: tabs[0].url }, tabs[0]);
+  assert.deepEqual(requests, [s1Url('a')]);
+  await trackS1Tab(9, { status: 'complete' }, tabs[0]);
+  await close(9);
+  assert.deepEqual(requests, [s1Url('a')]);
+});
+
+test('ScholarOne 跨服跳转补查原服务器，按新服务器登记，暂停后关闭不补查', async t => {
   const { tabs, close, check, requests } = closeFixture(t, ['a', 'mc03/c']);
   tabs.push({ id: 10, url: s1Url('mc03/c') });
   await check();
   tabs[0].url = s1Url('mc03/d');
   await trackS1Tab(9, { url: tabs[0].url }, tabs[0]);
+  assert.deepEqual(requests.splice(0), [s1Url('a')]);
   await close(9);
   assert.deepEqual(requests, []);
-  await trackS1Tab(10, { status: 'complete' }, { id: 10, url: 'https://example.org/' });
+  stored.settings.pausedChecks = ['scholarone'];
   await close(10);
   assert.deepEqual(requests, []);
-  stored.settings.pausedChecks = ['scholarone'];
-  await trackS1Tab(12, { status: 'complete' }, { id: 12, url: s1Url('a') });
-  await close(12);
-  assert.deepEqual(requests, []);
+  assert.deepEqual(stored.platforms.scholarone.deferred, [{ site: 'mc03/c', scope: 'check' }]);
 });
 
 test('ScholarOne 轮换只在所有服务器用户页关闭后补查，普通补查仍按服进行', async t => {

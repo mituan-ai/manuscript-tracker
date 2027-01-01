@@ -21,12 +21,11 @@ import { uiState } from './lib/panel-state.js';
 import { injectIntoOpenTabs, injectOnActivation, syncScriptsOnEvent, syncWebScripts, syncLoginScripts, syncCapture } from './lib/content-scripts.js';
 import { migrate, collectBackup, restoreBackup } from './lib/restore.js';
 import { syncLang, linkWeChat, cancelWeChatLink, updateBadge, forgetTabs, focusHandedTab, onNotificationClick } from './lib/notifications.js';
-import { clearing, guard, grantCheckGuard, beginClear, endClear, invalidate, enqueue, busy, queueStatus, updating, reloadAfterChecks, runAll, runDue, tickMinutes, ensureAlarms, onAlarm, retryClosedS1Tab } from './lib/checks.js';
+import { clearing, guard, grantCheckGuard, beginClear, endClear, invalidate, enqueue, busy, queueStatus, updating, reloadAfterChecks, runAll, runDue, tickMinutes, ensureAlarms, onAlarm, trackS1Tab } from './lib/checks.js';
 import { identifyEm, ejpCredOff, clearCaptures, clearPending, retryOrcidUsers } from './lib/login-capture.js';
 import { addWebSite, removeWebSite, setSiteFamily } from './lib/web-sites.js';
 import { connectSession, changeSession, noticeNatureSpd, onTabUpdated, sessionPageOf, sessionPage } from './lib/sessions.js';
 import { onContentMessage } from './lib/page-messages.js';
-import { trackS1Tab } from './lib/s1-tabs.js';
 
 syncLang();
 chrome.storage.local.setAccessLevel?.({ accessLevel: 'TRUSTED_CONTEXTS' });
@@ -81,7 +80,7 @@ chrome.notifications.onClicked.addListener(onNotificationClick);
 // 扩展更新、后台重启后也核对会话内的原标签页，不能用持久化的旧编号操作标签页。
 forgetTabs();
 chrome.tabs.onRemoved.addListener(forgetTabs);
-chrome.tabs.onRemoved.addListener(retryClosedS1Tab);
+chrome.tabs.onRemoved.addListener(trackS1Tab);
 chrome.tabs.onRemoved.addListener((tabId) => chrome.storage.session.remove([`capture:${tabId}`, 's1Login:' + tabId]));
 
 /** 把 ScholarOne 站点加进要查询的列表。 */
