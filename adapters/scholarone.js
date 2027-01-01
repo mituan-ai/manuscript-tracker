@@ -10,6 +10,7 @@ import { formWith, assertCredentialOrigin, sleep, throwIfDown } from '../lib/htt
 import { openWorker, navigateWorker, waitWorker, closeWorker, fetchViaTab, isWorkerTab } from '../lib/worker.js';
 import { journalKey, parseDate, fillDuplicateFields, manualEndOf } from '../lib/normalize.js';
 import { withTimeout } from '../lib/timeout.js';
+import { rememberS1Label } from '../lib/vault.js';
 import { saveReviews } from '../lib/store.js';
 import { authorIdentity, observeAuthor, expireAuthor, identityChanged, s1Session as sessionOf } from '../lib/s1-accounts.js';
 import { s1Tabs } from '../lib/s1-tabs.js';
@@ -356,6 +357,7 @@ async function collect(ctx, s, site, venue, start, warnings, { temporary, scopes
       return observed.state;
     });
     if (!accepted) return [];
+    await rememberS1Label(site, owner, dash.visitor, ctx.alive).catch(() => {});
   }
   if (!temporary) {
     await saveTokens(ctx, site, { ...last, roleId: last.roleId || dash.roleId, login, accountId: owner?.accountId });

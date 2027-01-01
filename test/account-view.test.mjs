@@ -35,3 +35,13 @@ test('同一期刊只建一组，保留每篇稿件的短名和顺序', () => {
   assert.equal(groups.length, 1);
   assert.deepEqual(groups[0].items, rows);
 });
+
+test('同刊第二个账号即使暂时没有稿件也显示标注，别刊和已移除账号不参与', () => {
+  const data = { items: { 'scholarone:x:1': paper('scholarone', a) },
+    'state:scholarone': { authors: { x: { [a.accountId]: {} }, y: { [b.accountId]: {} } } } };
+  assert.equal(accounts.accountView(data).labels.size, 0);
+  data['state:scholarone'].authors.x[b.accountId] = {};
+  assert.equal(accounts.accountView(data).labels.get('scholarone:x:1'), 'alpha');
+  data.removedAccounts = { [b.accountId]: {} };
+  assert.equal(accounts.accountView(data).labels.size, 0);
+});

@@ -125,7 +125,7 @@ export async function scholarDiscovery({ ctx, sw, p, send, idle, waitUntil }) {
   let epoch = 0;
   await author.route('https://mc.manuscriptcentral.com/delta-soc*', route => {
     const html = dashboard(site, '3', { recovered: true }).replace('visitor: {',
-      `visitor: {person_id:427001,userId:"login-${epoch}",`).replace('value="session"', `value="current-${epoch}"`);
+      `visitor: {person_id:427001,userId:"long-author-name@example.org_${epoch}",`).replace('value="session"', `value="current-${epoch}"`);
     return route.fulfill({ contentType: 'text/html', body: html });
   });
   for (const query of ['?URL_MASK=offline', '']) {
@@ -137,13 +137,27 @@ export async function scholarDiscovery({ ctx, sw, p, send, idle, waitUntil }) {
         state['state:scholarone']?.tokens?.['delta-soc']?.pairs.some(([, v]) => v === 'current-' + epoch);
     }, epoch), () => '无密码作者页没有就地收稿');
   }
+  await waitUntil(async () => (await send('state')).s1Sessions?.[site]?.[0]?.username === 'long-author-name@example.org_2',
+    () => '改名后未显示新的 User ID');
   const view = await send('state');
   const item = view.items['scholarone:' + site + ':' + ref(site)];
   assert.equal(item.status, 'Awaiting Admin Processing');
   assert.equal(view.s1Sessions[site].length, 1);
   assert.equal(view.s1Sessions[site][0].accountId, item.owners[0].accountId);
+  assert.equal(view.s1Sessions[site][0].username, 'long-author-name@example.org_2');
+  assert.equal(item.accountLabel, undefined, '单账号稿件不加标注');
   assert.deepEqual(view.creds.creds, {});
   assert.equal(await sw.evaluate(() => s1Test.calls), 0);
+  const viewport = p.viewportSize();
+  const previous = p.url();
+  await p.setViewportSize({ width: 390, height: 700 });
+  await p.goto(previous.split('#')[0] + '#accounts/ieee');
+  const name = p.locator('.author-session .account-name b').first();
+  await name.waitFor();
+  assert.equal(await name.textContent(), 'long-author-name@example.org_2');
+  assert.ok(await name.evaluate(el => el.clientHeight < 80 && document.documentElement.scrollWidth <= innerWidth));
+  if (viewport) await p.setViewportSize(viewport);
+  await p.goto(previous);
   // 结束前暂停本刊，避免关页补查与下一组夹具的初始化交叉。
   await sw.evaluate(() => chrome.storage.local.set({ settings: { pausedChecks: ['scholarone:delta-soc'] } }));
   await author.close();

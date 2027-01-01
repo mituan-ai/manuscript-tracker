@@ -112,9 +112,11 @@ function authorVisitor(doc) {
     if (!visitor) continue;
     const email = mailKey(/\bemail\s*:\s*["']([^"']+)["']/.exec(visitor)?.[1]);
     const id = mailKey(/\bid\s*:\s*["']([^"']+)["']/.exec(visitor)?.[1]);
-    const userId = /\b(?:userId|userID|loginName)\s*:\s*["']([^"']{1,254})["']/.exec(visitor)?.[1]?.trim();
+    const userId = /\b(?:userId|userID|user_id|loginName)\s*:\s*["']([^"']{1,254})["']/.exec(visitor)?.[1]?.trim();
     const person = /\bperson_id\s*:\s*["']?([1-9]\d{0,19})["']?\s*(?:,|$)/.exec(visitor)?.[1];
-    if (person || userId || (email && id === email)) return { person, userId, email: id === email ? email : undefined };
+    // 资料邮箱可用于展示。账号关联和缺稿提示仍只采用与 visitor.id 一致的邮箱。
+    if (person || userId || (email && id === email))
+      return { person, userId, ...(id === email ? { email } : { displayEmail: email }) };
   }
 }
 

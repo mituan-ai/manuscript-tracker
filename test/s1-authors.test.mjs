@@ -215,3 +215,29 @@ test('同一站内编号后续密码登录时复用同一账号，删除后无�
   assert.equal(Object.keys(stored.items).length, 0);
   assert.deepEqual((await send('state')).s1Sessions, {});
 });
+
+test('无密码账号优先显示 User ID，其次资料邮箱，无可用字段才显示序号，明文不进稿件或备份', async t => {
+  setup(t);
+  const { collectBackup } = await import('../lib/restore.js');
+  const { buildReport } = await import('../lib/report.js');
+  const label = 'submission@example.org_new';
+  const one = page({ user: label }).replace('visitor: {', 'visitor: {person_id:123456,');
+  await visit(one);
+  let view = await send('state');
+  assert.equal(view.s1Sessions[site][0].username, label);
+  assert.equal(Object.values(view.items)[0].accountLabel, undefined);
+  // 同一站内编号后续页面只提供邮箱，仍保留已确认的可见登录名。
+  await visit(page().replace('visitor: {', 'visitor: {person_id:123456,'));
+  await visit(page({ session: 'two', recovered: false }).replace('visitor: {', 'visitor: {person_id:234567,'));
+  view = await send('state');
+  assert.deepEqual(view.s1Sessions[site].map(c => c.username), [label, profile]);
+  for (const it of Object.values(view.items))
+    assert.equal(it.accountLabel, it.manuscriptId.startsWith('OLD-') ? profile : label);
+  assert.doesNotMatch(JSON.stringify([stored, await collectBackup(), await buildReport(view)]), /submission@example|research@example/);
+  await visit(page({ session: 'two', recovered: false }).replace(/visitor: \{[^}]+\}/,
+    'visitor: {person_id:234567,id:"opaque",email:"updated@example.org"}'));
+  assert.equal((await send('state')).s1Sessions[site][1].username, 'updated@example.org');
+  await visit(page({ session: 'three' }).replace(/visitor: \{[^}]+\}/, 'visitor: {person_id:345678}'));
+  const last = (await send('state')).s1Sessions[site][2];
+  assert.match(last.username, /^(作者账号|Author account) 3$/);
+});

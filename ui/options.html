@@ -233,6 +233,9 @@
     @media (max-width: 640px) {
       #view-accounts { --inset: 8px; }
       .account-row { --papers: 5em; gap: 6px; }
+      .author-session { grid-template-columns: minmax(0, 1fr) var(--papers) auto; padding-block: 4px; }
+      .author-session .account-name { grid-column: 1 / -1; flex-wrap: wrap; gap: 0 5px; }
+      .author-session a { white-space: normal; }
       #mine .summary { display: grid; grid-template-columns: minmax(0, 1fr) auto 16px; gap: 0 8px; }
       #mine .platform-row { gap: 8px; }
       #mine .platform-name { width: min(132px, 40vw); }

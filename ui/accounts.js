@@ -392,8 +392,8 @@ const badText = (t) => `<span class="bad">${esc(t)}</span>`;
 function authorSessions(site) {
   return (state.s1Sessions?.[site] || []).map(c => {
     const label = c.expired ? L('重新登录', 'Sign in again') : L('打开作者中心', 'Open Author Center');
-    return `<div class="account-row">
-      <span class="account-name"><b>${esc(c.username)}</b> · ${esc(site)}</span>
+    return `<div class="account-row author-session">
+      <span class="account-name"><b>${esc(c.username)}</b><span class="journal-code">· ${esc(site)}</span></span>
       <a href="${esc(s1Url(site))}" target="_blank" rel="noopener noreferrer">${label}</a>
       <span>${L(`${c.count} 篇`, `${c.count} paper${c.count === 1 ? '' : 's'}`)}</span>
       <button class="sm ghost danger" type="button" data-delete="scholarone:${esc(site)}" data-account-id="${esc(c.accountId)}">${L('移除', 'Remove')}</button>
