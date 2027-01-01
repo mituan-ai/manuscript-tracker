@@ -20,7 +20,7 @@
 | IEEE EDS / IES Conferences Community | EDTM 等。`confcomm.ieee-eds.org`、`confcomm.ieee-ies.org` 各用自己的账号和会话 | 🔶 EDS 实测登录、空列表、过期 403 和续登。IES 只核实未登录 403。两站非空列表、IES 续登仅离线验证（#88） |
 | TCCT 会议系统 | CCDC、CCC | ✅ |
 | EDAS（测试中） | IEEE ISIT 等会议及期刊，[EDAS](https://edas.info/) | 🔶 实测授权后自动连接、空列表、过期和恢复。非空表按表头推断，稿件字段和状态仅离线验证（#242） |
-| INSTICC Primoris（测试中） | [会议作者主页](https://www.insticc.org/Primoris/person/author/AuthorsHome.aspx) | 🔶 已核实网页登录、会话接口和空列表。扩展续登仅离线验证，正式稿按表头推断，行结构待反馈（#293） |
+| INSTICC Primoris（测试中） | [会议作者主页](https://www.insticc.org/Primoris/person/author/AuthorsHome.aspx) | 🔶 真机验证续登可恢复会话，已核实连接和空列表。首访跳转后重取列表仅离线验证，正式稿按表头推断，行结构待反馈（#293） |
 | HotCRP（测试中） | `hotcrp.com` 及自建会议站 | 🔶 3.5 测试站实测联合登录、草稿、刷新和过期。正式稿状态和日期据 `paperexport.php` 推断，本地账号续登和自建站未实测（#217） |
 | OpenReview | ICLR、NeurIPS、ICML、TMLR | 🔶 实测登录和空列表。字段依据 [API v2 定义](https://api2.openreview.net/docs/api.yml) |
 | Elsevier 新版投稿 | Food Chemistry 等，`submit.editorialmanager.com` | 🔶 实测草稿和列表接口，已有 Elsevier 会话时能续登。保存账号后的密码登录、正式稿字段仅离线验证 |
@@ -131,7 +131,7 @@
 - **ManuscriptManager**　`authordash2.php` 的 `table#submissions-list` 一次返回全部稿件。DataTables 在浏览器里分页、填左栏计数和空表文案。原始空表有完整表头、空表体及空计数节点。渲染后各计数为零，表内显示 No data available in table。按 `data-monitor-category` 排除 drafts，区分 in-review、awaiting-revision 和 decided，用首列 `span.label` 显示状态。首列还藏有撤稿提示，不能据此判撤稿。`data-submission-id` 每次加载都变，按刊用稿号或标题与日期的摘要去重。列表已有状态，无需带 CSRF 和上下文请求详情。
 - **IMR Press（ProPub Submit）**　`manuData/getNum` 的分组计数是字符串。按 Under_Processing、Accepted、Rejected 分别读取 `manuData/selectPage`，合著另读 `coAuthor/selectPage`。从第 1 页开始，逐组核对计数与总数，跳过 Incomplete_Submission 和 UNCOMMITTED 草稿。稿号前缀对应 `journal/getSelect` 的 `value`，状态日期 `statusDate` 按日/月/年读。详情是弹窗，链接用 `/author/submitted-manuscripts?manuNo=<稿号>`。流程枚举来自编辑端，返修后仍可能沿用原稿号。**严禁调用 `POST /api/manuData/submit`，分步保存草稿和正式投稿共用这个写接口。**
 - **EDAS**　默认列表不含已结束的会议。表里的截止日不能当作投稿日期。
-- **INSTICC Primoris**　登录后进入 `PersonalPage.aspx`，`ReturnUrl` 不生效，须另开 `AuthorsHome.aspx`。`GET /primoris/api/login` 未登录返回 401，登录后返回 200，正文需解码两次 JSON。只有作者页明确显示 “You have no Papers submitted!” 且稿件区为空才记 0 篇。新版投稿向导没有保存草稿的步骤，最终提交才创建稿件，扩展不调用向导或创建接口。`papers/find` 未实测，正式稿结构待用户从列表页反馈。
+- **INSTICC Primoris**　登录后进入 `PersonalPage.aspx`，`ReturnUrl` 不生效，须另开 `AuthorsHome.aspx`。`GET /primoris/api/login` 未登录返回 401，登录后返回 200，正文需解码两次 JSON。续登后首次访问作者页会先跳到 `Default.aspx?c=1`，复核会话仍有效后再读一次作者页。只有作者页明确显示 “You have no Papers submitted!” 且稿件区为空才记 0 篇。新版投稿向导没有保存草稿的步骤，最终提交才创建稿件，扩展不调用向导或创建接口。`papers/find` 未实测，正式稿结构待用户从列表页反馈。
 - **Editorial System**　[账号跨刊通用](https://www.editorialsystem.com/ppen/register/)，看板和稿号按刊独立。目前只识别英文栏目名。空列表可能没有 `(0)`，退修列表只有退修日和截止日。
 - **PeerJ**　与 Taylor & Francis 门户独立。稿件页跳到 `/new/` 表示无稿，跳到 `/login` 表示登录过期。决定用词参考[审稿流程研究第 8 页](https://peerj.com/articles/11999.pdf#page=8)。
 - **Dove Medical Press**　稿号可能只出现在撤稿按钮上，不要跟随操作链接。[完整状态码](https://www.dovepress.com/author-guidelines/submission-status)中 `1e`、`1ec`、`1ee` 含义不同，Rejected 分组内也有 Withdrawn。

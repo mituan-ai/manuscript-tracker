@@ -41,8 +41,9 @@ export default sessionAdapter({
   id: 'insticc', credIds: ['insticc'], openUrl: home,
   async run(ctx) {
     if (!await insticcSignedIn(ctx.request)) await signIn(ctx);
-    const r = await ctx.request(home, { redirect: 'manual' });
-    // 未登录时 302 回登录页，浏览器的手动重定向响应状态为 0。
+    let r = await ctx.request(home, { redirect: 'manual' });
+    // 登录后首访跳到 Default.aspx?c=1 和过期跳转都返回 0。会话仍有效才重取一次作者页。
+    if (r.status === 0 && await insticcSignedIn(ctx.request)) r = await ctx.request(home, { redirect: 'manual' });
     if (r.status === 401 || r.status === 0) throw expired();
     const page = r.status === 200 && await ctx.extract('insticcPage', r.text, home);
     if (page?.login) throw expired();

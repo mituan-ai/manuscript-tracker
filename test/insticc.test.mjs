@@ -93,6 +93,27 @@ test('INSTICC 续登只回发登录表单和图片坐标，核验后单独读作
     [api, 'GET', 'error'], [home, 'GET', 'manual']]);
 });
 
+test('INSTICC 续登后作者页首访 302，复核会话有效才重取一次，401 仍需登录', async () => {
+  for (const valid of [true, false]) {
+    const ctx = context();
+    ctx.getCred = async () => ({ username: user.Email, password: 'fake' });
+    const calls = [];
+    // 登录回发和首访跳到 Default.aspx?c=1 的 302 在浏览器中均为手动重定向，状态为 0。
+    const responses = [
+      { status: 401 }, { status: 200, text: form }, { status: 0 }, { status: 200, text: signed },
+      { status: 0 }, valid ? { status: 200, text: signed } : { status: 401 }, { status: 200, text: empty },
+    ];
+    ctx.request = async (url, opts) => {
+      calls.push(url);
+      if (url === home) assert.deepEqual(opts, { redirect: 'manual' });
+      return responses.shift();
+    };
+    if (valid) assert.deepEqual(await insticc.run(ctx), { items: [] });
+    else await assert.rejects(insticc.run(ctx), { code: 'need-human' });
+    assert.deepEqual(calls, [api, login, login, api, home, api, ...(valid ? [home] : [])]);
+  }
+});
+
 test('INSTICC 登录回发后仍是 401 时只尝试一次，不读作者列表', async () => {
   const ctx = context();
   ctx.getCred = async () => ({ username: 'demo', password: 'fake' });
