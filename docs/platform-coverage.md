@@ -136,7 +136,7 @@
 - **PeerJ**　与 Taylor & Francis 门户独立。稿件页跳到 `/new/` 表示无稿，跳到 `/login` 表示登录过期。决定用词参考[审稿流程研究第 8 页](https://peerj.com/articles/11999.pdf#page=8)。
 - **Dove Medical Press**　稿号可能只出现在撤稿按钮上，不要跟随操作链接。[完整状态码](https://www.dovepress.com/author-guidelines/submission-status)中 `1e`、`1ec`、`1ee` 含义不同，Rejected 分组内也有 Withdrawn。
 - **Ivyspring**　#160 截图中 `valid` 伴随 `Received on`，只能确认已投稿。未见状态码表，阶段依据 [IJMS 投稿说明](https://medsci.org/ms/submit?submissiontype=new)、[出版伦理](https://medsci.org/ms/ethics)和 [Journal of Cancer 题录](https://jcancer.org/v09p2571.htm)。
-- **玛格泰克**　JournalX3 云版拒绝扩展对工作桌面计数接口的 POST。直接用 GET 查询八个常规列表及已录用（`acceptedgManuList`）、退稿（`rejectionManuList`）。同一文件夹翻页时遇到重复页或总数变化，报读取失败。经典版多个文件夹共用「需要修改稿件」或「看校样稿件」标题。
+- **玛格泰克**　JournalX3 云版拒绝扩展对工作桌面计数接口的 POST。直接用 GET 查询八个常规列表及已录用（`acceptedgManuList`）、退稿（`rejectionManuList`）。同一文件夹翻页时遇到重复页或总数变化，报读取失败。经典版多个文件夹共用「需要修改稿件」或「看校样稿件」标题。《生态科学》的读取失败原因待核实，经典版反馈报告已区分跳转路径不符、解析失败和作者桌面未识别（#294）。
 - **中华系列杂志**　空账号的作者中心只显示五栏。请求隐藏的「我参与的」栏会返回 HTTP 200 和业务码 `-1`。同一栏翻页时遇到重复页或总数变化，报读取失败。
 - **勤云**　同一主机按 `jid` 分刊。空账号的列表返回 `records=0`，会话过期可能返回 HTTP 200 空正文。「待修改稿件」要求作者交回修改稿，「拟录用」还没有最终决定。同一栏翻页时遇到重复页或总数变化，报读取失败。
 - **OJS**　2.x 列表日期可能只有月日，AME 的稿号能补年份。PKP 2.4 用 `submissionsPage` 翻页。首次连接和后台查询都逐页核对在投和归档列表，行数与页脚总数不符时报读取失败。3.3 和 3.4 的队列混有其他角色，按本人编号查询后逐篇核对作者身份。3.5 对没有作者身份的已登录读者也返回 401（`user.authorization.roleBasedAccessDenied`）。3.x 的日期不带时区。3.x 翻页时遇到重复页或总数变化，报读取失败。

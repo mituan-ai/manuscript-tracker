@@ -9,6 +9,7 @@ import { isJournalX, siteOf } from '../lib/scan.js';
 import { parseDate, resolveItems } from '../lib/normalize.js';
 import { CRED_ID } from '../lib/vault.js';
 import { newItems } from '../lib/backup.js';
+import { buildReport } from '../lib/report.js';
 import web from '../adapters/web.js';
 
 const site = 'journals.example/Journalx_Ab';
@@ -30,9 +31,10 @@ const extract = (name, html, url) => EXTRACTORS[name](doc(html), url);
 
 async function run(reply, credential, page = { site, url: home }) {
   let state = { pages: { [page.site]: { ...page, journal: '示例刊' } } };
-  const calls = [], logins = [], ids = [];
+  const calls = [], logins = [], ids = [], logs = [];
   const result = await web.run({
-    extract, log() {}, getState: async () => state, updateState: async (fn) => { state = fn(state); },
+    extract, log: (msg, level) => logs.push({ msg, level, source: 'web' }),
+    getState: async () => state, updateState: async (fn) => { state = fn(state); },
     request: async (url) => {
       calls.push(url);
       const body = reply(url, logins.length);
@@ -41,7 +43,7 @@ async function run(reply, credential, page = { site, url: home }) {
     getCred: async (id) => { ids.push(id); return credential; },
     signIn: async (opts) => { logins.push(opts); return opts.check(); },
   });
-  return { ...result, page: state.pages[page.site], calls, logins, ids };
+  return { ...result, page: state.pages[page.site], calls, logins, ids, logs };
 }
 
 test('经典版凭作者桌面的三栏连接，HTTPS 保留原键，同一域名按刊区分账号', () => {
@@ -223,6 +225,55 @@ test('经典版三栏全空、仅草稿、列表明确 0 篇才返回空结果',
     assert.equal(page.status, 'error');
     assert.equal(checked, false);
   }
+});
+
+for (const [reason, folderName, finalName] of [
+  ['path-mismatch', 'accepted', 'manuDetail'],
+  ['parse-failed', 'disposing', 'disposing'],
+  ['desktop-unrecognized', null, null],
+]) {
+  test('经典版 HTTP 失败日志和分刊反馈区分 ' + reason + '，不带参数或页面内容', async (t) => {
+    const requestPath = new URL(folderName ? httpFolder(folderName) : httpPage.url).pathname;
+    const finalPath = new URL(finalName ? httpFolder(finalName) : httpPage.url).pathname;
+    const { page, checked, logs } = await run(url => {
+      if (folderName && url === httpPage.url) return lowerInstall(menu(folderName));
+      const path = finalPath + (reason === 'path-mismatch' ? ';jsessionid=hidden' : '');
+      return { url: 'http://journals.example' + path + '?manuscriptId=private#secret', text: '未公开标题' };
+    }, undefined, httpPage);
+    assert.equal(page.status, 'error');
+    assert.equal(page.count, undefined);
+    assert.equal(checked, false);
+    assert.match(page.message, /^未能读取作者稿件列表␞/);
+    const expected = { reason, requestPath, finalPath, desktopRecognized: !!folderName, folder: folderName };
+    assert.deepEqual(page.journalXFailure, expected);
+    assert.ok(logs.some(l => l.msg.includes(reason) && l.msg.includes(requestPath) && l.msg.includes(finalPath)));
+    chrome.runtime = { getManifest: () => ({ version: '1' }) };
+    chrome.storage = { local: { get: async () => ({ logs: [] }) } };
+    t.after(() => { delete chrome.runtime; delete chrome.storage; });
+    const state = { settings: {}, items: {}, platforms: {}, adapters: [], web: [page] };
+    const report = await buildReport(state);
+    assert.deepEqual(report.connections.web[0].journalXFailure, expected);
+    assert.doesNotMatch(JSON.stringify([logs, report]), /jsessionid|hidden|manuscriptId|private|secret|未公开标题/);
+    assert.equal((await buildReport(state, [], { include: false })).connections, undefined);
+    const retry = await run(() => lowerInstall(menu()), undefined, page);
+    assert.equal(retry.page.status, 'ok');
+    assert.ok(!retry.page.journalXFailure);
+  });
+}
+
+test('经典版桌面跳转不误报文件夹失败，隐藏目标路径中的编号，保留上次篇数', async () => {
+  const redirect = { url: base + '/detail/XY-77/author%40example.org?key=secret', text: '' };
+  const { page, logs } = await run(() => redirect, undefined, { site, url: home, count: 2 });
+  assert.equal(page.status, 'error');
+  assert.equal(page.count, 2);
+  assert.deepEqual(page.journalXFailure, {
+    reason: 'path-mismatch', requestPath: '/Journalx_Ab/author/Author.action', finalPath: '/Journalx_Ab/detail/…/…',
+    desktopRecognized: false, folder: null,
+  });
+  assert.doesNotMatch(JSON.stringify(logs), /XY-77|example.org|secret/);
+  const expired = await run(() => ({ status: 401 }), undefined, page);
+  assert.equal(expired.page.status, 'expired');
+  assert.ok(!expired.page.journalXFailure);
 });
 
 test('经典版文件夹中途过期丢弃半批，按刊开窗一次，从首页重查', async () => {

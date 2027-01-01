@@ -1,6 +1,6 @@
 // JournalX3 的修改和校样各有待办与历史两个列表。同稿先取明确的决定和待办，
 // 其次取当前处理阶段，已完成的修改记录不能盖掉新一轮外审。
-import { classicJournalX, journalX3Page, journalXLogin } from '../lib/journalx.js';
+import { classicJournalX, journalX3Page, journalXDiagnosticPath, journalXLogin } from '../lib/journalx.js';
 import { needHuman } from '../lib/errors.js';
 import { B } from '../lib/i18n.js';
 import { pagination, jsonPage } from './pages.js';
@@ -20,20 +20,42 @@ const folders = [
 
 const invalid = () => new Error(B('未能读取作者稿件列表', 'Could not read the author manuscript list'));
 
+function saveClassicFailure(ctx, site, journalXFailure) {
+  return ctx.updateState(st => {
+    const page = st.pages?.[site];
+    if (!page) return st;
+    return { ...st, pages: { ...st.pages, [site]: { ...page, journalXFailure } } };
+  });
+}
+
 // 文件夹和桌面都有可能跳回登录页。整轮作废，续登后从桌面重读一次。
 async function classicRows(ctx, page) {
   async function read(url, name) {
     const r = await ctx.request(url);
-    if (r.status === 401 || /\/(?:Login|authorLogOn)\.action(?:;|$)/.test(new URL(r.url).pathname) ||
+    if (r.status === 401) return null;
+    const final = new URL(r.url);
+    if (/\/(?:Login|authorLogOn)\.action(?:;|$)/.test(final.pathname) ||
         /<form\b[^>]*\bid=["']login_form["']/i.test(r.text)) return null;
-    if (!r.ok || r.url.split('?')[0] !== url) throw invalid();
+    async function fail(reason) {
+      const requestPath = journalXDiagnosticPath(new URL(url).pathname);
+      const finalPath = journalXDiagnosticPath(final.pathname);
+      // 只有识别出桌面，才会继续请求文件夹。文件夹名只取请求中的已知操作名。
+      const desktopRecognized = name === 'journalXList';
+      const folder = /Author!(\w+)\.action$/.exec(requestPath)?.[1] || null;
+      const failure = { reason, requestPath, finalPath, desktopRecognized, folder };
+      ctx.log('JournalX ' + JSON.stringify(failure), 'warn');
+      await saveClassicFailure(ctx, page.site, failure);
+      throw invalid();
+    }
+    if (!r.ok) throw invalid();
+    if (r.url.split('?')[0] !== url) return fail('path-mismatch');
     const result = await ctx.extract(name, r.text, url);
-    if (!result) throw invalid();
+    if (!result) return fail('parse-failed');
+    if (name === 'webPage' && !result.login && !result.journalX) return fail('desktop-unrecognized');
     return result;
   }
   const menu = await read(page.url, 'webPage');
   if (!menu || menu.login) return null;
-  if (!menu.journalX) throw invalid();
   const rows = new Map();
   for (const url of menu.folders) {
     const list = await read(url, 'journalXList');
@@ -44,6 +66,7 @@ async function classicRows(ctx, page) {
 }
 
 async function readClassic(ctx, page) {
+  if (page.journalXFailure) await saveClassicFailure(ctx, page.site, null);
   const rows = await classicRows(ctx, page);
   if (rows) return { rows };
   const credId = 'journalx:' + page.site;
