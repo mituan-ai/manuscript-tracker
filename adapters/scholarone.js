@@ -11,6 +11,7 @@ import { openWorker, navigateWorker, waitWorker, closeWorker, fetchViaTab, isWor
 import { journalKey, parseDate, fillDuplicateFields, manualEndOf } from '../lib/normalize.js';
 import { withTimeout } from '../lib/timeout.js';
 import { saveReviews } from '../lib/store.js';
+import { authorIdentity, observeAuthor, expireAuthor, identityChanged, s1Session as sessionOf } from '../lib/s1-accounts.js';
 import { s1Tabs } from '../lib/s1-tabs.js';
 import { s1ItemKey, s1SiteKey, s1SiteMap, s1SiteOf, s1Server, s1Sites, s1Url, s1Pattern, s1Ungranted } from '../lib/hosts.js';
 
@@ -164,7 +165,9 @@ export function scholaroneReadStatus(st, sites, cred) {
 
 async function credFor(ctx, site, discovered = false) {
   const st = await ctx.getState();
-  const cred = await renewalCredential(ctx, 'scholarone:' + site, st.tokens?.[site]?.login, rejectedAt(st, site));
+  const token = st.tokens?.[site];
+  const bound = st.authors?.[site]?.[token?.accountId]?.loginId;
+  const cred = await renewalCredential(ctx, 'scholarone:' + site, token?.login || (bound && { accountId: bound }), rejectedAt(st, site));
   if (!cred && (!discovered || st.tokens?.[site])) throw needCredential(B('请打开一次该期刊的作者中心', "Open the journal's Author Center once"));
   return cred;
 }
@@ -222,24 +225,40 @@ async function loginTab(ctx, s, site, cred, temporary = false) {
 async function saveTokens(ctx, site, page) {
   const pairs = authorTokenPairs(page);
   if (!pairs?.length) return;
-  await ctx.updateState((st) => ({ ...confirmedLogin(st, page.login?.accountId),
-    tokens: { ...st.tokens, [site]: { pairs, roleId: page.roleId, login: page.login, at: Date.now() } } }));
+  await ctx.updateState(st => {
+    const old = st.tokens?.[site];
+    if (old?.observedAt > ctx.s1Started) return st;
+    const accountId = page.accountId || (sessionOf(old) === sessionOf(page) && old?.accountId);
+    // 同服批量续登可能已换到该刊另一个账号，不能让旧会话继续显示有效。
+    if (old?.accountId && accountId !== old.accountId) st = expireAuthor(st, site, old);
+    const token = { pairs, roleId: page.roleId, login: page.login, at: Date.now(), ...(accountId && { accountId }) };
+    return { ...confirmedLogin(st, page.login?.accountId), tokens: { ...st.tokens, [site]: token } };
+  });
 }
 
 /** 用保存的令牌打开作者看板；会话已失效时返回 null。 */
-async function tryTokens(ctx, s, site, authorRead = false) {
-  const tok = (await ctx.getState()).tokens?.[site];
+async function tryTokens(ctx, s, site, authorRead = false, verify = false) {
+  const state = await ctx.getState();
+  const tok = state.tokens?.[site];
   const pairs = tok && authorTokenPairs(tok);
   if (!pairs) return null;
   const dash = await s.page(s1Url(site), formWith(pairs, { ...DASH, XIK_CUR_ROLE_ID: tok.roleId }), authorRead);
-  if (dash.kind !== 'dashboard') return null;
+  const expected = state.authors?.[site]?.[tok.accountId];
+  if (dash.kind !== 'dashboard' || (expected?.person && !dash.visitor?.person)) {
+    if (expected) await ctx.updateState(st => expireAuthor(st, site, tok));
+    return null;
+  }
+  if (expected && (sessionOf(tok) !== sessionOf(dash) || identityChanged(expected, await authorIdentity(site, dash)))) {
+    // 首屏可能已切到另一个已认证账号。重新识别，不能继承旧凭据，也不能通过轮换复核。
+    await ctx.updateState(st => expireAuthor(st, site, tok));
+    return !verify && dash.visitor ? dash : null;
+  }
   dash.login = sameSessionLogin(tok, dash);
+  if (expected) dash.accountId = tok.accountId;
   return dash;
 }
 
 // 同一账号重新登录后 XIK_CUR_USER_ID 也会变，只用来核对本刊的两页是否属于同一会话。
-const sessionOf = (page) => page.pairs?.find(([name]) => name === 'XIK_CUR_USER_ID')?.[1]?.trim();
-
 export function sameSessionLogin(previous, page) {
   const session = sessionOf(page);
   return session && previous?.login && sessionOf(previous) === session ? previous.login : undefined;
@@ -292,16 +311,17 @@ async function collect(ctx, s, site, venue, start, warnings, { temporary, scopes
   if (name) await ctx.updateState((st) => (st.names?.[site] === name ? st : { ...st, names: { ...st.names, [site]: name } }));
   const initial = sessionOf(start);
   const session = sessionOf(dash) || initial;
-  const owner = initial && initial !== session ? undefined : start.login;
-  if (temporary && !owner) throw new Error('Unconfirmed sign-in');
+  const login = initial && initial !== session ? undefined : start.login;
+  if (temporary && !login) throw new Error('Unconfirmed sign-in');
   // 仅补审稿或轮换时，仍从原账号的作者入口确认会话，不重读作者队列。
   if (scopes && !scopes.has('check')) {
-    await saveTokens(ctx, site, { ...dash, login: owner });
+    await saveTokens(ctx, site, { ...dash, login });
     if (scopes.has('reviews') && ctx.settings.reviews)
       await readReviews(s, site, venue, dash, dash.reviewerRoleId || start.reviewerRoleId);
     return [];
   }
-  const rows = dash.rows.map((r) => ({ ...r, queue: null }));
+  const identity = ctx.settings.captureLogins && await authorIdentity(site, dash);
+  const rows = dash.skippedQueue ? [] : dash.rows.map((r) => ({ ...r, queue: null }));
   let complete = !!dash.authorEmail && !!name && !!session && (!initial || initial === session);
   let last = dash;
   for (const q of dash.queues.filter((x) => !x.skip)) {
@@ -311,23 +331,47 @@ async function collect(ctx, s, site, venue, start, warnings, { temporary, scopes
       ...DASH, ...(roleId && { XIK_CUR_ROLE_ID: roleId }), MS_LIST_TO_DISPLAY: q.value,
     }), authorRead);
     if (p.current !== q.value || sessionOf(p) !== session || p.authorEmail !== dash.authorEmail) complete = false;
-    if (p.kind !== 'dashboard' || (session && sessionOf(p) && sessionOf(p) !== session)) {
+    const drift = identity && (identityChanged(identity, await authorIdentity(site, p)) ||
+      (identity.person && !p.visitor?.person) || sessionOf(p) !== session);
+    if (drift || p.skippedQueue || p.kind !== 'dashboard' || (session && sessionOf(p) && sessionOf(p) !== session)) {
+      complete = false;
       warnings.push(prefixB(site, B('部分队列未能读取', 'Some queues could not be read')));
       ctx.log(B(`${site}：队列「${q.name}」没有打开（${p.kind}）`, `${site}: could not open ${q.name} (${p.kind})`), 'error');
+      if (drift) break;
       continue;
     }
     rows.push(...p.rows.map((r) => ({ ...r, queue: q.name })));
     last = p;
   }
+  let owner = login;
+  if (identity) {
+    const { removedAccounts = {} } = await chrome.storage.local.get('removedAccounts');
+    let accepted = false;
+    await ctx.updateState(st => {
+      if (st.tokens?.[site]?.observedAt > ctx.s1Started) return st;
+      const observed = observeAuthor(st, site, identity, login, { temporary, complete });
+      owner = observed.owner;
+      if (removedAccounts[owner.accountId] || removedAccounts[observed.loginId]) return st;
+      accepted = true;
+      return observed.state;
+    });
+    if (!accepted) return [];
+  }
   if (!temporary) {
-    await saveTokens(ctx, site, { ...last, roleId: last.roleId || dash.roleId, login: owner });
+    await saveTokens(ctx, site, { ...last, roleId: last.roleId || dash.roleId, login, accountId: owner?.accountId });
     if (ctx.settings.reviews) await readReviews(s, site, venue, last, last.reviewerRoleId || dash.reviewerRoleId || start.reviewerRoleId);
   }
 
   if (ctx.profiles && ctx.portalSites.has(site) && (!temporary || ctx.profiles[site])) {
     const profile = ctx.profiles[site] ||= { venue: journalKey(name), emails: [], at: Date.now() };
     if (!complete || profile.venue !== journalKey(name)) profile.incomplete = true;
-    else profile.emails.push(dash.authorEmail);
+    else {
+      profile.at = Date.now();
+      profile.emails.push(dash.authorEmail);
+      if (owner) (profile.accounts ||= []).push(owner.accountId);
+      const loginId = login?.accountId || owner?.loginId;
+      if (loginId) (profile.logins ||= []).push(loginId);
+    }
   }
   return authorItems(site, venue, rows, owner);
 }
@@ -363,7 +407,8 @@ async function rotateSite(ctx, site, venue, warnings) {
   if (!session) return [];
   const groups = await rotate(ctx, {
     hosts: [new URL(s1Url(site)).hostname], site, id: 'scholarone:' + site,
-    owner: token.login, rejected: rejectedAt(state, site), warnings,
+    owner: token.login || (token.accountId && { accountId: token.accountId,
+      loginId: state.authors?.[site]?.[token.accountId]?.loginId }), rejected: rejectedAt(state, site), warnings,
     read: async (cred, login) => {
       const s = new Session(ctx);
       const key = site + ':' + login.accountId;
@@ -389,7 +434,7 @@ async function rotateSite(ctx, site, venue, warnings) {
       }
     },
     verify: async () => {
-      const dash = await tryTokens(ctx, new Session(ctx), site);
+      const dash = await tryTokens(ctx, new Session(ctx), site, false, true);
       if (!dash || sessionOf(dash) !== session) return false;
       await saveTokens(ctx, site, dash);
       return true;
@@ -410,6 +455,7 @@ export default {
   },
 
   async run(ctx) {
+    ctx.s1Started = Date.now();
     const deferred = ctx.deferred = [];
     const retryScopes = new Map();
     for (const { site, scope } of ctx.retryDeferred || []) {
@@ -440,6 +486,10 @@ export default {
     const discovered = new Set(s1Sites(rex.sites));
     ctx.portalSites = discovered;
     const venue = (site) => names[site] || site;
+    // 先读用户刚打开过的会话。打开同服旧站点可能让这个无密码会话失效。
+    const current = await ctx.getState();
+    const priority = site => current.lastUserSite?.[s1Server(site)] === site && current.tokens?.[site]?.accountId ? 1 : 0;
+    sites.sort((a, b) => priority(b) - priority(a));
     const s = new Session(ctx);
     const items = [];
     const done = new Set();
@@ -462,6 +512,16 @@ export default {
       done.add(site);
       ctx.log(B(`${site}：${rows.length} 篇`, `${site}: ${rows.length} manuscripts`));
     };
+    const rotated = new Set();
+    const rotateOnce = async site => {
+      const scopes = retryScopes.get(site);
+      if (!ROTATION.scholarone || rotated.has(site) || !ctx.alive() ||
+          (scopes && !scopes.has('check') && !scopes.has('rotation'))) return;
+      rotated.add(site);
+      const before = warnings.length;
+      items.push(...await rotateSite(ctx, site, venue(site), warnings));
+      if (ctx.profiles?.[site] && warnings.length !== before) ctx.profiles[site].incomplete = true;
+    };
     const markRejected = async (site, cred) => {
       const owner = await loginOwner(cred.id, cred.username);
       await ctx.updateState((st) => ({ ...st, rejected: { ...st.rejected, [site]: credStamp(cred) },
@@ -482,8 +542,11 @@ export default {
           // 仅补审稿或轮换时，页面未关就无需先请求作者入口。
           const authorRead = !scopes || scopes.has('check');
           const dash = await tryTokens(ctx, s, site, authorRead);
-          if (dash) await record(site, dash, authorRead);
-          else needLogin.push(site);
+          if (dash) {
+            await record(site, dash, authorRead);
+            // 无密码会话一旦被同服续登替换，就无法再复核它。先读该刊其他已存账号。
+            if (dash.accountId && !dash.login) await rotateOnce(site);
+          } else needLogin.push(site);
         } catch (e) {
           if (e.code === 'blocked') needLogin.push(site);
           else fail(site, e);
@@ -506,7 +569,7 @@ export default {
         ctx.log(B(`会话已失效，自动登录：${batch.map((b) => b.site).join('、')}`, `Signing in again: ${batch.map((b) => b.site).join(', ')}`));
         const servers = new Set(batch.map(b => s1Pattern(b.site)));
         for (const site of done) {
-          if (!servers.has(s1Pattern(site))) continue;
+          if (!servers.has(s1Pattern(site)) || rotated.has(site)) continue;
           const cred = await credFor(ctx, site).catch(() => null);
           if (cred) batch.push({ site, cred });
         }
@@ -556,22 +619,14 @@ export default {
     } finally {
       await s.close();
     }
-    if (ROTATION.scholarone && !attention && ctx.alive()) {
-      for (const site of done) {
-        const scopes = retryScopes.get(site);
-        if (!scopes || scopes.has('check') || scopes.has('rotation')) {
-          const before = warnings.length;
-          items.push(...await rotateSite(ctx, site, venue(site), warnings));
-          if (ctx.profiles?.[site] && warnings.length !== before) ctx.profiles[site].incomplete = true;
-        }
-      }
-    }
+    if (!attention) for (const site of done) await rotateOnce(site);
     if (ctx.profiles) for (const site of done) {
       const profile = ctx.profiles[site];
       if (!profile) continue;
       if (retryScopes.has(site) && !retryScopes.get(site).has('check')) continue;
       const credentials = await ctx.getCreds('scholarone:' + site).catch(() => null);
-      if (!credentials || profile.incomplete || profile.emails.length < credentials.length)
+      const logins = credentials && await Promise.all(credentials.map(c => loginOwner(c.id, c.username)));
+      if (!logins || profile.incomplete || logins.some(o => !profile.logins?.includes(o?.accountId)))
         delete ctx.profiles[site];
     }
     const retry = { deferred, retryLater: deferred.length > 0 };

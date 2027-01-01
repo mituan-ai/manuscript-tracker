@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { contact, dashboard, journals, pages, portal, profile, ref } from '../../../test/helpers/ieee-pages.mjs';
+import { contact, dashboard, journals, pages, portal, ref } from '../../../test/helpers/ieee-pages.mjs';
 
 export async function rex({ sw, base, p, open, send, waitUntil, idle, password }) {
   await open('settings');
@@ -96,9 +96,10 @@ export async function rex({ sw, base, p, open, send, waitUntil, idle, password }
   await p.goto(base + 'popup.html');
   await p.waitForSelector('.ieee-hint');
   const alert = p.locator(`[data-key="rex:${ref('bravo')}"] + .ieee-hint`);
-  assert.deepEqual(await alert.locator('bdi').allTextContents(), [profile, contact]);
+  assert.deepEqual(await alert.locator('bdi').allTextContents(), [contact]);
   assert.equal(await alert.locator('a').getAttribute('href'), 'https://mc.manuscriptcentral.com/bravo');
-  assert.equal(await alert.locator('button').getAttribute('data-panel'), '#accounts/ieee/s1/bravo');
+  assert.equal(await alert.locator('button').count(), 0);
+  assert.match(await alert.innerText(), /作者中心.*自动跟踪/);
   assert.equal(await p.locator('.ieee-hint').count(), 2);
   assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await p.evaluate(() => document.fonts.ready);
@@ -107,10 +108,8 @@ export async function rex({ sw, base, p, open, send, waitUntil, idle, password }
   await p.evaluate(old => old ? localStorage.setItem('mt-lang', old) : localStorage.removeItem('mt-lang'), lang);
   if (viewport) await p.setViewportSize(viewport);
   await open('all');
-  await p.locator('[data-goto="#accounts/ieee/s1/bravo"]').click();
-  const form = p.locator('form[data-id=scholarone]');
-  await form.waitFor();
-  assert.equal(await form.locator('[name=site]').inputValue(), 'bravo');
+  await p.waitForSelector('.ieee-hint');
+  assert.equal(await p.locator('.ieee-hint button').count(), 0);
   await sw.evaluate(() => { rexTest.found = true; });
   await send('refresh', { id: 'scholarone' });
   await idle(15000);
@@ -118,5 +117,5 @@ export async function rex({ sw, base, p, open, send, waitUntil, idle, password }
   await p.goto(base + 'popup.html');
   await p.waitForSelector('a.ms');
   assert.equal(await p.locator('.ieee-hint, a.ms[data-key^="rex:"]').count(), 0);
-  console.log('✓ IEEE 七份作者响应仅两篇提示邮箱不一致，添加账号定位到该刊，补齐后提示消失');
+  console.log('✓ IEEE 七份作者响应仅两篇提示邮箱不一致，引导打开作者中心自动跟踪，补齐后提示消失');
 }

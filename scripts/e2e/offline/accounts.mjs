@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { dashboard, ref } from '../../../test/helpers/ieee-pages.mjs';
 
 export async function scholarDiscovery({ ctx, sw, p, send, idle, waitUntil }) {
   const url = 'https://mc.manuscriptcentral.com/ttrb';
@@ -114,6 +115,40 @@ export async function scholarDiscovery({ ctx, sw, p, send, idle, waitUntil }) {
     assert.deepEqual(ids, [['scholarone:' + site], 'scholarone:' + site, true]);
   }
   console.log('✓ ScholarOne 大小写不同的旧凭据和设置只登录一次，保留原账号归属');
+  // 通过重置链接进入作者中心，从未填写密码。换了 User ID 和会话后仍是同一个人。
+  await sw.evaluate(async () => {
+    await chrome.storage.local.clear();
+    s1Test.calls = 0;
+    globalThis.fetch = async () => { s1Test.calls++; throw Error('Forbidden network'); };
+  });
+  const site = 'delta-soc', author = await ctx.newPage();
+  let epoch = 0;
+  await author.route('https://mc.manuscriptcentral.com/delta-soc*', route => {
+    const html = dashboard(site, '3', { recovered: true }).replace('visitor: {',
+      `visitor: {person_id:427001,userId:"login-${epoch}",`).replace('value="session"', `value="current-${epoch}"`);
+    return route.fulfill({ contentType: 'text/html', body: html });
+  });
+  for (const query of ['?URL_MASK=offline', '']) {
+    epoch++;
+    await author.goto('https://mc.manuscriptcentral.com/delta-soc' + query);
+    await waitUntil(() => sw.evaluate(async epoch => {
+      const state = await chrome.storage.local.get(['state:scholarone', 'items']);
+      return !!Object.keys(state.items || {}).length &&
+        state['state:scholarone']?.tokens?.['delta-soc']?.pairs.some(([, v]) => v === 'current-' + epoch);
+    }, epoch), () => '无密码作者页没有就地收稿');
+  }
+  const view = await send('state');
+  const item = view.items['scholarone:' + site + ':' + ref(site)];
+  assert.equal(item.status, 'Awaiting Admin Processing');
+  assert.equal(view.s1Sessions[site].length, 1);
+  assert.equal(view.s1Sessions[site][0].accountId, item.owners[0].accountId);
+  assert.deepEqual(view.creds.creds, {});
+  assert.equal(await sw.evaluate(() => s1Test.calls), 0);
+  // 结束前暂停本刊，避免关页补查与下一组夹具的初始化交叉。
+  await sw.evaluate(() => chrome.storage.local.set({ settings: { pausedChecks: ['scholarone:delta-soc'] } }));
+  await author.close();
+  await idle();
+  console.log('✓ ScholarOne 重置链接进入作者中心后改名，未填密码即跟踪同一账号和稿件，未发网络请求');
   await sw.evaluate(async (old) => {
     globalThis.fetch = s1Test.fetch;
     chrome.permissions.contains = s1Test.contains;

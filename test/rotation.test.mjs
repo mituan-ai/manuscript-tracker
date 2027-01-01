@@ -497,3 +497,31 @@ test('ScholarOne 轮换的网络和解析失败逐刊记日志，相同警告只
     ['demo-a：network：offline', 'demo-b：parse-error：offline', 'demo-c：network：offline']);
   assert.deepEqual(warnings, [rotationWarning]);
 });
+
+test('作者会话没有密码时，仍轮换唯一已保存的不同账号，复核时不顶替原身份', async t => {
+  const f = fixture(t, 'scholarone:demo');
+  const { ctx, mem, current, login, restored } = f;
+  enable('scholarone');
+  ctx.settings.captureLogins = true;
+  ctx.getCreds = async () => [{ ...b, id: 'scholarone:demo' }];
+  mem.tokens = { demo: { pairs: [['XIK_CUR_USER_ID', 'one']], roleId: 'author' } };
+  const seen = [];
+  ctx.request = async (url, { form }) => {
+    if (!form) return { url, text: '<form><input name="USERID"><input type="password"><script>var loginAction = \'submit\';</script></form>' };
+    if (form.has('USERID')) login(form.get('USERID'));
+    const second = current() === b.username;
+    seen.push(current());
+    return { url, text: authorForm(second ? 'two' : 'one', 'author') +
+      `<script>initializePendoMetadata({visitor:{person_id:${second ? 202 : 101}}})</script>
+      <table id="authorDashboardQueue"><tr><td data-label="id">${second ? 'PAST' : 'NEW'}</td></tr></table>` };
+  };
+  ctx.extract = (_, html, url) => s1Page(parseHTML('<html><body>' + html + '</body></html>').document, url);
+  const result = await scholarone.run(ctx);
+  assert.deepEqual(seen, [a.username, b.username, a.username]);
+  assert.deepEqual(result.items.map(r => r.manuscriptId), ['NEW', 'PAST']);
+  assert.equal(Object.keys(mem.authors.demo).length, 2);
+  assert.equal(mem.tokens.demo.accountId, result.items[0].owner.accountId);
+  assert.equal(mem.tokens.demo.login, undefined);
+  assert.equal(result.items[1].owner.loginId, (await loginOwner('scholarone:demo', b.username)).accountId);
+  restored();
+});

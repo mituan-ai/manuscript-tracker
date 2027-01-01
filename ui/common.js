@@ -173,16 +173,15 @@ const days = (ms) => (ms ? Math.max(0, Math.floor((Date.now() - ms) / 86400000))
 
 const DAY = 86400000;
 
-export function ieeeHintHtml(hint, popup = false) {
+export function ieeeHintHtml(hint) {
   if (!hint) return '';
-  const { site, current, submitted } = hint;
-  const detail = L('当前显示 IEEE Author Portal 的状态。若登录后仍找不到这篇，请联系编辑部核对稿件归属。',
-    'Showing the IEEE Author Portal status. If the paper is still missing after sign-in, ask the journal to check which account it belongs to.');
+  const { site, submitted } = hint;
+  const detail = L('当前显示 IEEE Author Portal 的状态。投稿邮箱可能与 ScholarOne 登录名不同。',
+    'Showing IEEE Author Portal status. Your ScholarOne user ID may differ from the submission email.');
   return `<aside class="ieee-hint" title="${esc(detail)}">
-    ${L(`ScholarOne 账号 <bdi>${esc(current)}</bdi> 里没查到这篇。用投稿邮箱 <bdi>${esc(submitted)}</bdi> 登录该刊，查看详细状态。`,
-      `This paper is missing from <bdi>${esc(current)}</bdi> on ScholarOne. Sign in to the journal with your submission email <bdi>${esc(submitted)}</bdi> for details.`)}
-    <div><a href="${esc(s1Url(site))}" target="_blank" rel="noopener noreferrer">${L('打开该刊', 'Open journal')}</a>
-    <button type="button" class="link" ${popup ? 'data-panel' : 'data-goto'}="#accounts/ieee/s1/${esc(site)}">${L('添加账号', 'Add account')}</button></div>
+    ${L(`投稿邮箱是 <bdi>${esc(submitted)}</bdi>。在 ScholarOne 里打开这个账号的作者中心，就能自动跟踪。`,
+      `Submission email: <bdi>${esc(submitted)}</bdi>. Open this account’s ScholarOne Author Center to track the paper automatically.`)}
+    <div><a href="${esc(s1Url(site))}" target="_blank" rel="noopener noreferrer">${L('打开该刊', 'Open journal')}</a></div>
   </aside>`;
 }
 

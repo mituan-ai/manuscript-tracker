@@ -92,7 +92,7 @@ async function render() {
   }
   setHtml(
     $('#list'),
-    journalList(groups, (it) => msRow(it, { compact: true }) + ieeeHintHtml(s.ieeeHints?.[it.key], true)) +
+    journalList(groups, (it) => msRow(it, { compact: true }) + ieeeHintHtml(s.ieeeHints?.[it.key])) +
     `<div class="more"><a href="#" data-panel="#all">${L(`查看全部 ${all.length} 篇稿件`, `View all ${all.length} manuscript${all.length === 1 ? '' : 's'}`)}</a></div>`,
   );
   observeList(s.items);

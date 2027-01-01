@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseHTML } from 'linkedom';
 import { mockLoginStorage, send, stored } from './helpers/background.mjs';
-import { contact, dashboard, journals, pages, portal, profile, ref } from './helpers/ieee-pages.mjs';
+import { contact, dashboard, journals, pages, portal, ref } from './helpers/ieee-pages.mjs';
 import { s1Page } from '../adapters/extract-scholarone.js';
 import { s1Url } from '../lib/hosts.js';
 import { resolveItems } from '../lib/normalize.js';
@@ -32,6 +32,8 @@ function fixture(t) {
     let html = fail ? '<form><input name="USERID"><input type="password"></form>' :
       dashboard(site, queue, { recovered: f.mode === 'found' && ['bravo', 'delta-soc'].includes(site),
         email: f.mode === 'same' ? contact : undefined });
+    // 同一个作者改邮箱，站内编号保持不变。
+    html = html.replace('visitor: {', 'visitor: {person_id:17352,');
     if (f.mode === 'incomplete') html = html.replace('</ul>', '<li><a href="javascript:go(\'MS_LIST_TO_DISPLAY\',7,\'AUTHOR_VIEW_MANUSCRIPTS\')">Submitted Manuscripts</a></li></ul>');
     if (f.mode === 'short') html = html.replace('<span>3</span>', '<span>5</span>');
     if (f.mode === 'unknown') html = html.replace('initializePendoMetadata', 'other');
@@ -52,7 +54,7 @@ test('七份作者中心响应按刊核对投稿联系人，只有缺稿且邮�
   assert.deepEqual(f.calls, pages.map(([s, q], i) => [s, pages[i - 1]?.[0] === s ? q : null]));
   assert.deepEqual(Object.keys(hints).sort(), ['bravo', 'delta-soc'].map(s => 'rex:' + ref(s)));
   const hint = hints['rex:' + ref('bravo')];
-  assert.deepEqual(hint, { site: 'bravo', current: profile, submitted: contact });
+  assert.deepEqual(hint, { site: 'bravo', submitted: contact });
   assert.ok(ieeeHintHtml(hint, true).includes(s1Url('bravo')));
   assert.doesNotMatch(JSON.stringify(stored), /author@example|research@example/);
   const report = await buildReport(await send('state'));
@@ -105,4 +107,20 @@ test('门户合著、代投、联系人不明、系统不同以及暂停的站�
     await tracker.enqueue('rex');
     assert.deepEqual((await send('state')).ieeeHints, {});
   }
+});
+
+test('同刊有过期、部分读取或本轮未查的账号时撤回邮箱提示', async t => {
+  const f = fixture(t);
+  await tracker.enqueue('rex');
+  assert.equal(Object.keys(await f.check()).length, 2);
+  const authors = stored['state:scholarone'].authors.bravo;
+  const [id] = Object.keys(authors);
+  for (const row of [{ expired: true }, { complete: false }]) {
+    const saved = { ...authors[id] };
+    Object.assign(authors[id], row);
+    assert.deepEqual(Object.keys((await send('state')).ieeeHints), ['rex:' + ref('delta-soc')]);
+    authors[id] = saved;
+  }
+  authors.unread = { complete: true };
+  assert.deepEqual(Object.keys((await send('state')).ieeeHints), ['rex:' + ref('delta-soc')]);
 });
