@@ -48,9 +48,30 @@ export async function scholarDiscovery({ ctx, sw, p, send, idle, waitUntil }) {
     chrome.permissions.contains = (p) => p.origins?.includes('https://mc.manuscriptcentral.com/*') ? Promise.resolve(false) : s1Test.contains(p);
   });
   assert.deepEqual((await send('state')).discovered.s1Ungranted, ['ttrb']);
-  await tab.close();
-  await sw.evaluate(({ url, dash }) => {
+  // 同服另一刊有令牌，作者中心开着时不发送。关页后无需等定时闹钟，也不重查已读刊。
+  await sw.evaluate(async dash => {
     chrome.permissions.contains = s1Test.contains;
+    const key = 'state:scholarone';
+    const st = (await chrome.storage.local.get(key))[key];
+    st.tokens.other = { roleId: 'role', pairs: [['PAGE_TOKEN', 'other']] };
+    await chrome.storage.local.set({ [key]: st });
+    s1Test.reads = [];
+    globalThis.fetch = async target => {
+      s1Test.reads.push(target);
+      return Object.defineProperty(new Response(dash.replace('NEW-1', 'NEW-2')), 'url', { value: target });
+    };
+  }, dash);
+  await send('refresh', { id: 'scholarone' });
+  await idle();
+  assert.deepEqual(await sw.evaluate(() => s1Test.reads), [url]);
+  assert.deepEqual((await send('state')).platforms.scholarone.deferred, [{ site: 'other', scope: 'check' }]);
+  await tab.close();
+  await waitUntil(async () => (await send('state')).items['scholarone:other:NEW-2'], () => '关页后未补查同服另一刊');
+  await idle();
+  assert.deepEqual(await sw.evaluate(() => s1Test.reads), [url, 'https://mc.manuscriptcentral.com/other']);
+  assert.deepEqual((await send('state')).platforms.scholarone.deferred, []);
+  console.log('✓ ScholarOne 最后一张用户页关闭后只补查同服延后期刊');
+  await sw.evaluate(({ url, dash }) => {
     globalThis.fetch = async (target, opts) => {
       if (target.toLowerCase() !== url) throw new Error('unexpected request');
       s1Test.calls++;

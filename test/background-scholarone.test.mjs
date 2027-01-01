@@ -1,12 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { events, send, stored, tabRemoved, mockLoginStorage } from './helpers/background.mjs';
-import { problems } from '../lib/view.js';
+import { prepareItems, problems } from '../lib/view.js';
 import { setLang } from '../lib/i18n.js';
 import { s1Url, parseS1Site } from '../lib/hosts.js';
 import { migrate } from '../lib/restore.js';
 import { setCredential, credentialSummary } from '../lib/vault.js';
 import { deferredHtml } from '../ui/common.js';
+import { trackS1Tab } from '../lib/s1-tabs.js';
 
 function setup(t, sites) {
   setLang('zh');
@@ -238,6 +239,102 @@ test('ScholarOne 补查后仍按站点提示未打开作者中心的期刊', asy
   tabs.pop();
   assert.deepEqual(await tick(16), [s1Url('a')]);
   assert.match(issues()[0].title, /mc03\/new-j/);
+});
+
+function closeFixture(t, sites) {
+  const f = setup(t, sites);
+  const session = {};
+  chrome.storage.session = {
+    get: async () => structuredClone(session),
+    set: async patch => Object.assign(session, patch),
+    remove: async keys => { for (const key of [keys].flat()) delete session[key]; },
+  };
+  chrome.tabs.query = async ({ url }) => f.tabs.filter(tab => url.includes('*.') || tab.url.startsWith(url.slice(0, -1)));
+  const close = async id => {
+    const i = f.tabs.findIndex(tab => tab.id === id);
+    if (i >= 0) f.tabs.splice(i, 1);
+    await Promise.all(tabRemoved.map(fn => fn(id, { isWindowClosing: false })));
+  };
+  return { ...f, session, close };
+}
+
+test('ScholarOne 只在最后一张同服用户页关闭时补查，保留其他服和原周期，同稿旧系统状态优先', async t => {
+  const { tabs, close, check, requests, notes, session } = closeFixture(t, ['a', 'b', 'mc03/c', 'mc04/d']);
+  tabs.push({ id: 10, url: s1Url('b') + '?private' }, { id: 11, url: s1Url('mc03/c') });
+  const same = { manuscriptId: 'EX-27-1', venue: 'IEEE Transactions on Examples' };
+  stored.items = {
+    'rex:EX-27-1': { ...same, platform: 'rex', status: 'Under Review', lastSeenAt: Date.now() },
+    'scholarone:a:EX-27-1': { ...same, platform: 'scholarone', site: 'a', status: 'Awaiting Admin Processing', lastSeenAt: 1 },
+  };
+  const { regularAt, retryAt } = await check();
+  assert.deepEqual(requests.splice(0), [s1Url('mc04/d')]);
+  assert.deepEqual(prepareItems(stored.items).map(i => [i.platform, i.status]), [['scholarone', 'Awaiting Admin Processing']]);
+  assert.doesNotMatch(JSON.stringify(session), /private/);
+  await close(99);
+  await close(9);
+  assert.deepEqual(requests, []);
+  await close(10);
+  assert.deepEqual(requests.splice(0), [s1Url('a'), s1Url('b')]);
+  const p = stored.platforms.scholarone;
+  assert.equal(p.regularAt, regularAt);
+  assert.equal(p.retryAt, retryAt);
+  assert.equal(p.status, 'partial');
+  assert.deepEqual(p.deferred, [{ site: 'mc03/c', scope: 'check' }]);
+  await close(11);
+  assert.deepEqual(requests, [s1Url('mc03/c')]);
+  assert.deepEqual(stored.platforms.scholarone.deferred, []);
+  assert.equal(stored.platforms.scholarone.status, 'ok');
+  assert.equal(stored.platforms.scholarone.regularAt, regularAt);
+  assert.deepEqual(notes, []);
+});
+
+test('ScholarOne 关页发生在查询写回前也会补查，合并同服同时关闭，跳过暂停站点', async t => {
+  const { tabs, close, requests } = closeFixture(t, ['a', 'b', 'mc03/c']);
+  tabs.push({ id: 10, url: s1Url('b') });
+  let closing;
+  t.mock.method(globalThis, 'fetch', async url => {
+    requests.push(url);
+    if (url === s1Url('mc03/c')) {
+      stored.settings.pausedChecks = ['scholarone:b'];
+      closing = Promise.all([close(9), close(10)]);
+      await new Promise(setImmediate);
+    }
+    return new Response('ok');
+  });
+  await tracker.enqueue('scholarone');
+  await closing;
+  assert.deepEqual(requests, [s1Url('mc03/c'), s1Url('a')]);
+  assert.equal(stored.platforms.scholarone.checks.length, 2);
+});
+
+test('ScholarOne 标签跳转后按新服务器登记，离站后关闭和平台暂停时不补查', async t => {
+  const { tabs, close, check, requests } = closeFixture(t, ['a', 'mc03/c']);
+  tabs.push({ id: 10, url: s1Url('mc03/c') });
+  await check();
+  tabs[0].url = s1Url('mc03/d');
+  await trackS1Tab(9, { url: tabs[0].url }, tabs[0]);
+  await close(9);
+  assert.deepEqual(requests, []);
+  await trackS1Tab(10, { status: 'complete' }, { id: 10, url: 'https://example.org/' });
+  await close(10);
+  assert.deepEqual(requests, []);
+  stored.settings.pausedChecks = ['scholarone'];
+  await trackS1Tab(12, { status: 'complete' }, { id: 12, url: s1Url('a') });
+  await close(12);
+  assert.deepEqual(requests, []);
+});
+
+test('ScholarOne 轮换只在所有服务器用户页关闭后补查，普通补查仍按服进行', async t => {
+  const { tabs, close, check, requests } = closeFixture(t, ['a', 'mc03/c']);
+  tabs.push({ id: 10, url: s1Url('mc03/c') });
+  await check();
+  stored.platforms.scholarone.deferred = [{ site: 'a', scope: 'rotation' }, { site: 'mc03/c', scope: 'check' }];
+  await close(9);
+  assert.deepEqual(requests, []);
+  assert.equal(stored.platforms.scholarone.deferred.length, 2);
+  await close(10);
+  assert.deepEqual(requests, [s1Url('a'), s1Url('mc03/c')]);
+  assert.deepEqual(stored.platforms.scholarone.deferred, []);
 });
 
 test('ScholarOne 同服三刊切换会话后，一刊成功、两刊延后，关页补查仍报告被拒账号', async t => {

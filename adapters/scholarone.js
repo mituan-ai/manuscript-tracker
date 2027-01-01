@@ -11,6 +11,7 @@ import { openWorker, navigateWorker, waitWorker, closeWorker, fetchViaTab, isWor
 import { parseDate, fillDuplicateFields, manualEndOf } from '../lib/normalize.js';
 import { withTimeout } from '../lib/timeout.js';
 import { saveReviews } from '../lib/store.js';
+import { s1Tabs } from '../lib/s1-tabs.js';
 import { s1ItemKey, s1SiteKey, s1SiteMap, s1SiteOf, s1Server, s1Sites, s1Url, s1Pattern, s1Ungranted } from '../lib/hosts.js';
 
 const ORIGIN = 'https://mc.manuscriptcentral.com';
@@ -111,7 +112,7 @@ async function authorCenter(tab) {
 
 // 旧刊令牌即使只请求作者看板，也会让同服的新会话失效。每次请求（含翻队列）前重查。
 export async function assertScholarOneIdle(url, authorCtx) {
-  const tabs = (await chrome.tabs.query({ url: new URL(url).origin + '/*' })).filter(t => !isWorkerTab(t.id));
+  const tabs = (await s1Tabs(new URL(url).origin + '/*')).filter(t => !isWorkerTab(t.id));
   if (!tabs.length) return;
   if (authorCtx) {
     const site = s1SiteOf(url);
