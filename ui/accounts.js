@@ -15,7 +15,7 @@ import { originPattern } from '../lib/scan.js';
 import { classicJournalX, journalX3Desktop, journalXAccount, journalXRoot } from '../lib/journalx.js';
 import { qinyunHint, qinyunPage } from '../lib/qinyun.js';
 import { ojsPage } from '../lib/ojs.js';
-import { pageOnlyHint, ELSEVIER_CN_QUERY, parseS1Site, s1Pattern, SESSION_SITES, LOGIN_PERMISSION, platformOrigins, connectionOrigins, pxpNeedsGrant, pxpPattern, ORCID_PERMISSION, ivyspringJournal, ivyspringHint } from '../lib/hosts.js';
+import { pageOnlyHint, ELSEVIER_CN_QUERY, parseS1Site, s1Url, s1Pattern, SESSION_SITES, LOGIN_PERMISSION, platformOrigins, connectionOrigins, pxpNeedsGrant, pxpPattern, ORCID_PERMISSION, ivyspringJournal, ivyspringHint } from '../lib/hosts.js';
 
 const idCount = (fam) => (fam === 'elsevier' ? state.creds.elsevierCount : state.creds.trackCounts?.[fam]) || 0;
 const adapterUrl = (id) => state.adapters.find((a) => a.id === id)?.openUrl || '#';
@@ -389,6 +389,18 @@ function accountText(c, rejected) {
 
 const badText = (t) => `<span class="bad">${esc(t)}</span>`;
 
+function authorSessions(site) {
+  return (state.s1Sessions?.[site] || []).map(c => {
+    const label = c.expired ? L('重新登录', 'Sign in again') : L('打开作者中心', 'Open Author Center');
+    return `<div class="account-row">
+      <span class="account-name"><b>${esc(c.username)}</b> · ${esc(site)}</span>
+      <a href="${esc(s1Url(site))}" target="_blank" rel="noopener noreferrer">${label}</a>
+      <span>${L(`${c.count} 篇`, `${c.count} paper${c.count === 1 ? '' : 's'}`)}</span>
+      <button class="sm ghost danger" type="button" data-delete="scholarone:${esc(site)}" data-account-id="${esc(c.accountId)}">${L('移除', 'Remove')}</button>
+    </div>`;
+  }).join('');
+}
+
 function accountList(ids) {
   return ids.map((id) => {
     const entry = state.creds.creds[id];
@@ -487,11 +499,12 @@ function renderCredSlots(card, fam) {
       : p.status === 'auth-rejected');
     // 已保存的单刊凭据仍使用原键，不再放进「高级」。
     const journals = s.cred === 'scholarone' ? s1SitesOf(fam).flatMap((x) => s1CredentialIds(creds, x)) : [];
-    const multiple = !!c?.others || journals.length > 0;
+    const sessions = s.cred === 'scholarone' ? s1SitesOf(fam).map(authorSessions).join('') : '';
+    const multiple = !!c?.others || journals.length > 0 || !!sessions;
     const add = $('[data-add-account]', slot);
     if (add) add.hidden = !c && !multiple;
     slot.dataset.saved = c || multiple ? '1' : '';
-    setHtml($('[data-who]', slot), multiple ? accountList([s.cred, ...journals]) : c
+    setHtml($('[data-who]', slot), multiple ? accountList([s.cred, ...journals]) + sessions : c
       ? accountText(c, rejected)
       : '');
     const pause = c || (['rex', 'tcct'].includes(s.adapter) && p.status === 'ok') ? pauseButton(checkUnit(s.adapter)) : '';
@@ -535,8 +548,9 @@ function s1Html(site) {
     ${pauseButton(checkUnit('scholarone', site))}
     ${familySelect('s1', site, familyOfS1(site, clues))}
   </div>`;
-  return !ids.length ? row : `<div class="slot">${row}
-    <div class="who">${accountList(ids)}</div>${addAccount()}
+  const sessions = authorSessions(site);
+  return !ids.length && !sessions ? row : `<div class="slot">${row}
+    <div class="who">${accountList(ids)}${sessions}</div>${addAccount()}
     ${credFormHtml('scholarone:' + site, SLOT.scholarone.user)}</div>`;
 }
 
@@ -804,7 +818,8 @@ async function onAccountClick(e, render) {
   else if (t.matches('[data-delete]')) {
     const id = t.dataset.delete;
     const entry = state.creds.creds[id];
-    const cred = t.dataset.accountId ? [entry, ...(entry?.others || [])].find((x) => x?.accountId === t.dataset.accountId) : entry;
+    const sessions = id.startsWith('scholarone:') && state.s1Sessions?.[id.slice(11)];
+    const cred = t.dataset.accountId ? [entry, ...(entry?.others || []), ...(sessions || [])].find((x) => x?.accountId === t.dataset.accountId) : entry;
     if (!cred) return;
     if (cred.exclusive != null) confirmRemoval(id, cred, render);
     else if (confirm(L('删除此账号并停止用它查询？', 'Delete this account and stop using it for checks?'))) await send('ui:deleteCred', { id });

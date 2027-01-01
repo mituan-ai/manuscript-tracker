@@ -329,6 +329,12 @@ async function collect(ctx, s, site, venue, start, warnings, { temporary, scopes
     if (!complete || profile.venue !== journalKey(name)) profile.incomplete = true;
     else profile.emails.push(dash.authorEmail);
   }
+  return authorItems(site, venue, rows, owner);
+}
+
+// 用户页只读当前可见队列，后台可合并多个队列。两条路径用同一个稿件键和状态解析。
+export function authorItems(site, venue, rows, owner) {
+  const url = s1Url(site);
   const seen = new Set();
   return rows
     .filter((r) => !seen.has(r.id) && seen.add(r.id))

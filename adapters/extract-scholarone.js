@@ -141,6 +141,8 @@ export function s1Page(doc, url) {
   else if (rows) kind = 'dashboard';
   else if (roleId) kind = 'menu';
   else if (form) kind = 'boot';
+  const active = doc.querySelector('#navigationDIV li.active');
+  const skippedQueue = !!active && S1_SKIP_QUEUE.test(text(active));
   const visitor = kind === 'dashboard' && authorVisitor(doc);
   return {
     kind,
@@ -157,7 +159,7 @@ export function s1Page(doc, url) {
     homePage: /var homePage\s*=\s*'([^']+)'/.exec(html)?.[1] || null,
     loginError,
     rows,
-    ...(kind === 'dashboard' && { visitor, authorEmail: queueComplete(doc, rows) ? visitor?.email : undefined }),
+    ...(kind === 'dashboard' && { visitor, skippedQueue, authorEmail: queueComplete(doc, rows) ? visitor?.email : undefined }),
     ...s1Queues(doc, pairs),
   };
 }

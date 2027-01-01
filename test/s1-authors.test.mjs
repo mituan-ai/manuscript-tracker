@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { parseHTML } from 'linkedom';
-import { events, mockLoginStorage, stored } from './helpers/background.mjs';
+import { events, mockLoginStorage, send, stored } from './helpers/background.mjs';
 import { dashboard, profile } from './helpers/ieee-pages.mjs';
 import { s1Page } from '../adapters/extract-scholarone.js';
 import { s1Url } from '../lib/hosts.js';
@@ -100,4 +100,42 @@ test('同刊 person_id 在改名、换邮箱、换会话后沿用，另一个同
   assert.equal(Object.keys(accounts()).length, 2);
   assert.equal(state().tokens[site].accountId, first);
   assert.doesNotMatch(JSON.stringify(stored), /321456789|987654321|renewed@example|original|renamed/);
+});
+
+test('作者页直接接收当前队列，不等待后台、不把缺少的队列判空，移除后页面不能写回', async t => {
+  setup(t);
+  const html = page().replace('visitor: {', 'visitor: {person_id:123456,');
+  await visit(html);
+  const id = state().tokens[site].accountId;
+  const item = Object.values(stored.items)[0];
+  assert.equal(item.platform, 'scholarone');
+  assert.equal(item.status, 'Awaiting Admin Processing');
+  assert.equal(item.owners[0].accountId, id);
+  assert.equal(accounts()[id].complete, false);
+  assert.equal(stored.platforms?.scholarone?.lastOkAt, undefined);
+  await visit(html);
+  assert.equal(stored.items[item.key].history.length, 1);
+  const account = (await send('state')).s1Sessions[site][0];
+  assert.equal(account.count, 1);
+  assert.equal(account.exclusive, 1);
+  assert.ok((await send('deleteCred', { id: 'scholarone:' + site, accountId: id, savedAt: account.savedAt })).ok);
+  await tracker.enqueue('web');
+  await visit(html.replace('initial', 'returning'));
+  assert.ok(!stored.items[item.key]);
+  assert.deepEqual(accounts(), {});
+});
+
+test('两个作者中心的稿件各有归属，空状态和草稿不覆盖已读队列', async t => {
+  setup(t);
+  await visit(page({ user: 'one' }));
+  const key = Object.keys(stored.items)[0];
+  const first = state().tokens[site].accountId;
+  await visit(page({ user: 'two', session: 'other', recovered: false }));
+  assert.equal(Object.keys(stored.items).length, 4);
+  assert.equal(accounts()[first].expired, true);
+  assert.equal(accounts()[state().tokens[site].accountId].complete, true);
+  await visit(page({ user: 'one' }).replace('Awaiting Admin Processing', ''));
+  await visit(page({ user: 'one' }).replace('Submitted Manuscripts', 'Drafts').replace('Awaiting Admin Processing', 'Draft'));
+  assert.equal(stored.items[key].status, 'Awaiting Admin Processing');
+  assert.equal(stored.items[key].owners.length, 1);
 });
