@@ -467,6 +467,31 @@ test('EDAS 按站授权，登录后自动连接即查，过期手动登录后重
   assert.doesNotMatch(JSON.stringify(stored.logs), /73821|demo@example/);
 });
 
+test('INSTICC 个人页须核验会话后才连接、保存账号并查询作者页', async t => {
+  const base = 'https://www.insticc.org';
+  const url = base + '/Primoris/person/PersonalPage.aspx';
+  const load = () => events.updated(7, { status: 'complete' }, { id: 7, url });
+  const { capture, username } = await manualLogin(t, 'insticc', base + '/Primoris/Default.aspx?ReturnUrl=x');
+  assert.ok(capture.pending);
+  const fetch = t.mock.method(globalThis, 'fetch', async target => {
+    if (target === base + '/primoris/api/login') return Response.json(JSON.stringify({ Email: username, Roles: ['person'] }));
+    assert.equal(target, base + '/Primoris/person/author/AuthorsHome.aspx');
+    return new Response('<span id="ctl00_Main_HomeAuthor_Label1">You have no Papers submitted!</span><div id="ctl00_Main_HomeAuthor_PanelPapers"></div>');
+  });
+  t.mock.method(chrome.runtime, 'sendMessage', async m => m.target === 'offscreen' &&
+    { ok: true, data: EXTRACTORS[m.name](parseHTML(m.html).document, m.url) });
+  fetch.mock.mockImplementationOnce(async () => new Response(null, { status: 401 }));
+  await load();
+  assert.ok(!stored['state:insticc']?.connected);
+  assert.equal(await getCredential('insticc'), null);
+  await load();
+  await tracker.enqueue('web');
+  assert.equal(stored['state:insticc'].connected, true);
+  assert.equal((await getCredential('insticc')).username, username);
+  assert.equal(stored.platforms.insticc.status, 'ok');
+  assert.equal(stored.platforms.insticc.count, 0);
+});
+
 test('IJS 授权后打开 Submitted，只有接口确认会话才自动连接、保存账号并查询', async (t) => {
   const app = 'https://ijs.tspsubmission.com/page/index.html#';
   const load = (route) => events.updated(7, { url: app + route }, { id: 7, url: app + route, status: 'complete' });

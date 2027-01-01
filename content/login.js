@@ -66,6 +66,7 @@
     : pageUrl.origin === 'https://ijs.tspsubmission.com' && pageUrl.pathname === '/page/index.html' && window === window.top ? 'ijs'
     : /^https:\/\/[a-z0-9-]+\.manuscriptmanager\.net\/sLib\/v\d+\/login\.php(?:[?#]|$)/.test(pageUrl.href) ? 'manuscriptmanager'
     : /^https:\/\/app\.scholasticahq\.com\/login\/?(?:[?#]|$)/.test(pageUrl.href) ? 'scholastica'
+    : /^https:\/\/www\.insticc\.org\/Primoris\/Default\.aspx\/?(?:[?#]|$)/i.test(pageUrl.href) && window === window.top ? 'insticc'
     : pageUrl.origin === 'https://submit.imrpress.com' ? 'imrpress'
     : pageUrl.origin === 'https://prism.optica.org' ? 'optica'
     : pageUrl.origin === 'https://nestor.aanda.org' ? 'nestor'
@@ -286,6 +287,10 @@
     manuscriptmanager: {
       user: '#sign-in-form #account-email[name=email]', pass: '#sign-in-form #password[name=password][type=password]',
       submit: '#sign-in-form #sign-in-submit-button', formSelector: 'form#sign-in-form[data-route="/login/auth"]', spa: true,
+    },
+    insticc: {
+      user: '#aspnetForm #ctl00_LoginArea_Login1_UserName', pass: '#aspnetForm #ctl00_LoginArea_Login1_Password[type=password]',
+      submit: '#aspnetForm #ctl00_LoginArea_Login1_ImageButton1[type=image]', formSelector: 'form#aspnetForm',
     },
     imrpress: {
       user: 'form.el-form input[placeholder=Email]', pass: 'form.el-form input[placeholder=Password]',
@@ -919,7 +924,7 @@
     ...(platform === 'em' && { challenge, foldedLogin, emIdentity: emMode(), reviewerPage: menu === 'reviewer' }) }).then((info) => {
     if (!info) {
       // 断开后在当前页重新连接时允许补注入。
-      if (classicLogin || needsLoginForm || ['nestor', 'easychair', 'science', 'ijs', 'manuscriptmanager', 'scholastica', 'imrpress'].includes(platform)) delete window.__submissionTracker;
+      if (classicLogin || needsLoginForm || ['nestor', 'easychair', 'science', 'ijs', 'manuscriptmanager', 'scholastica', 'imrpress', 'insticc'].includes(platform)) delete window.__submissionTracker;
       return;
     }
     role = info.role;

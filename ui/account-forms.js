@@ -130,6 +130,7 @@ export const SESSION_CRED = {
   dove: L('用户名或邮箱', 'Username or email'),
   optica: L('邮箱', 'Email'),
   jci: L('用户名', 'Username'),
+  insticc: L('用户名', 'Username'),
   ijs: L('邮箱', 'Email'),
   manuscriptmanager: L('邮箱', 'Email'),
   scholastica: L('邮箱', 'Email'),
@@ -250,7 +251,7 @@ export const accountRows = [...FAMILIES, orcid];
 const chevron = '<svg class="chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 5.75 8 10.25 12.5 5.75"/></svg>';
 /** 格子上写会议名时，悬停显示投稿系统名；OpenReview 悬停列出常见会议。 */
 /** 对外「测试中」的平台：格子上不加字，悬停写全称和「测试中」。 */
-const TESTING = new Set(['scicloud', 'yiigle', 'ieice', 'spie', 'oae', 'ijs', 'ame', 'cnki', 'cmsworkshops', 'qinyun', 'manuscriptmanager', 'scholastica', 'imrpress', 'edas']);
+const TESTING = new Set(['scicloud', 'yiigle', 'ieice', 'spie', 'oae', 'ijs', 'ame', 'cnki', 'cmsworkshops', 'qinyun', 'manuscriptmanager', 'scholastica', 'imrpress', 'edas', 'insticc']);
 export const tileTitle = (id, name) => id === 'openreview' ? 'ICLR · NeurIPS · ICML · TMLR' : TESTING.has(id) ? `${name} · ${L('测试中', 'in testing')}` : name;
 
 /** 只说怎么添加的格子（ADD_GUIDES）：点开是一句添加方法。 */

@@ -66,10 +66,12 @@ export async function welcome({ sw, p, open, send, root, extension, projectLink,
     'sage', 'oxford', 'cambridge', 'plos', 'cell-press', 'iop', 'optica', 'spie', 'oae', 'wolters-kluwer', 'the-bmj', 'siam', 'agu', 'ams', 'asm',
     'gsa', 'nestor', 'peerj', 'jci', 'ijs', 'ame', 'dove', 'inderscience', 'ieice', 'editorialsystem', 'scholastica', 'manuscriptmanager', 'imrpress']);
   assert.deepEqual(await p.locator('#conferences .platform-row:visible').allInnerTexts(),
-    ['OpenReview', 'ICRA · IROS · CDC · ACC', 'IEEE EDS · IEEE IES', 'EasyChair', 'IFAC PaperPlaza', 'CCC · CCDC', 'cmsworkshops', 'EDAS']);
+    ['OpenReview', 'ICRA · IROS · CDC · ACC', 'IEEE EDS · IEEE IES', 'EasyChair', 'IFAC PaperPlaza', 'CCC · CCDC', 'cmsworkshops', 'EDAS', 'INSTICC Primoris']);
   assert.equal(await toggle('cmsworkshops').getAttribute('title'), conferenceLabel === '会议' ? 'cmsworkshops · 测试中' : 'cmsworkshops · in testing');
   assert.equal(await toggle('edas').getAttribute('title'), conferenceLabel === '会议' ? 'EDAS · 测试中' : 'EDAS · in testing');
   assert.equal(await p.locator('#details-edas input[type=password]').count(), 0);
+  assert.equal(await toggle('insticc').getAttribute('title'), conferenceLabel === '会议' ? 'INSTICC Primoris · 测试中' : 'INSTICC Primoris · in testing');
+  assert.equal(await p.locator('#details-insticc input[type=password]').count(), 1);
   assert.equal(await toggle('scholastica').getAttribute('title'), conferenceLabel === '会议' ? 'Scholastica · 测试中' : 'Scholastica · in testing');
   assert.equal(await toggle('imrpress').getAttribute('title'), conferenceLabel === '会议' ? 'IMR Press · 测试中' : 'IMR Press · in testing');
   assert.equal(await p.locator('#details-imrpress input[type=password]').count(), 1);

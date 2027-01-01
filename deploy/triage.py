@@ -24,7 +24,7 @@ NAMES = {'ams': 'AMS 美国数学会', 'aip': 'eJournalPress（AIP、SIAM、AGU 
          'mdpi': 'MDPI', 'paperplaza': 'IFAC PaperPlaza', 'css': 'IEEE CSS PaperPlaza', 'ras': 'IEEE RAS PaperCept',
          'rex': 'IEEE Author Portal', 'scholarone': 'ScholarOne', 'snapp': 'Springer Nature Snapp',
          'tcct': 'TCCT CMS', 'web': '其他投稿网站', 'wiley': 'Wiley', 'acs': 'ACS', 'nestor': 'A&A NESTOR',
-         'science': 'Science', 'imrpress': 'IMR Press',
+         'science': 'Science', 'imrpress': 'IMR Press', 'insticc': 'INSTICC Primoris',
          'frontiers': 'Frontiers', 'inderscience': 'Inderscience', 'editorialsystem': 'Editorial System', 'dove': 'Dove Medical Press', 'tandf': 'Taylor & Francis', 'openreview': 'OpenReview', 'easychair': 'EasyChair',
          'ame': 'AME', 'cmsworkshops': 'cmsworkshops', 'edas': 'EDAS', 'eds': 'IEEE EDS', 'ieice': 'IEICE',
          'ies': 'IEEE IES', 'ijs': 'Tech Science Press IJS', 'jci': 'JCI / JCI Insight', 'oae': 'OAE Publishing',
@@ -34,7 +34,7 @@ SHORT = dict(vault='账号库', empty='空列表', missing='缺稿', stale='状�
              notify='通知', support='申请支持', failure='查询异常', other='建议或其他')
 HOSTS = {
     'ams.msp.org': 'ams', 'www.ams.org': 'ams',
-    'easychair.org': 'easychair', 'submit.imrpress.com': 'imrpress',
+    'easychair.org': 'easychair', 'submit.imrpress.com': 'imrpress', 'www.insticc.org': 'insticc',
     'www.indersciencesubmissions.com': 'inderscience',
     'www.editorialsystem.com': 'editorialsystem',
     'www.dovepress.com': 'dove',

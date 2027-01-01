@@ -130,6 +130,7 @@ export const PLATFORM_LABEL = {
   ssph: 'SSPH+',
   easychair: 'EasyChair',
   edas: 'EDAS',
+  insticc: 'INSTICC Primoris',
   eds: 'IEEE EDS',
   ies: 'IEEE IES',
   inderscience: 'Inderscience',
