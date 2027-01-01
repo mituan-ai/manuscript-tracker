@@ -74,6 +74,7 @@
 | 中华系列杂志 | 登录作者中心，打开「我的稿件」后点图标 |
 | 勤云（中国软科学）、玛格泰克 JournalX3（电工技术学报） | 勤云在作者中心或稿件列表点图标，电工技术学报在工作桌面或作者文件夹点图标。允许后台更新 |
 | SPIE AuthorHub、SSPH+、AME、OJS 2.x（Journal of Environmental Informatics 等） | 在作者看板或稿件列表页点图标。SSPH+ 账号在「Frontiers」下管理 |
+| OJS 3.3 | 在作者稿件列表或单篇稿件页点图标，允许后台更新 |
 | Tech Science Press IJS（CMC 等） | 打开 Submitted 列表，点图标 |
 | OAE Publishing、EDAS（IEEE ISIT 等） | 分别在 `www.oaecenter.com`、`edas.info` 登录并完成验证，再点图标。过期后需重新登录 |
 | ManuscriptManager | 在[Annals, Academy of Medicine, Singapore](https://aams.manuscriptmanager.net/aams)等期刊登录，选 Author，在作者主页点图标。各刊分别连接、保存账号 |

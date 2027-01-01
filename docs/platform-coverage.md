@@ -89,10 +89,10 @@
 
 ## 三、对外呈现在哪里
 
-- **官网**　`site/index.html` 的 `#support` 有 19 张出版社和平台卡、1 张中文期刊卡，下方有 21 个标识。18 项「测试中」里，电工技术学报、知网采编平台、科学出版社 SciCloud 在中文卡内标注，其余 15 项在 `.tiers`（含 HotCRP 和 EDAS）。
+- **官网**　`site/index.html` 的 `#support` 有 19 张出版社和平台卡、1 张中文期刊卡，下方有 21 个标识。19 项「测试中」里，电工技术学报、知网采编平台、科学出版社 SciCloud 在中文卡内标注，其余 16 项在 `.tiers`（含 HotCRP 和 EDAS）。
 - **顶部滚动带**　`.logo-set` 使用支持区的 36 个图标，`site/site.js` 复制一组用于滚动。增减卡片或标识时，核对 `site/site.css` 各宽度的网格是否排满，以及 `scripts/e2e/offline.mjs` 的双语名单、数量和排版断言。
 - **首次引导**　`ui/account-forms.js` 的 `#picks` 取 `lib/view.js` 中 `FAMILIES` 的 12 家主要出版社（`main`），包括 IEEE、Elsevier、Springer Nature、Science、Frontiers、Wiley、MDPI、Taylor & Francis、ACS、PNAS、AIP、APS。
-- **账号 → 添加平台**　`lib/view.js` 的 `ADD_GROUPS` 分出版社、会议、中文期刊三组。出版社组以这 12 家开头。`ADD_GUIDES` 的 10 格只显示添加方法。悬停标记由 `ui/account-forms.js` 的 `TESTING` 控制，其中列出 14 个独立入口。SSPH+ 归在 Frontiers 下，电工技术学报归在玛格泰克下，OJS 2.x 和 HotCRP 从网站添加。
+- **账号 → 添加平台**　`lib/view.js` 的 `ADD_GROUPS` 分出版社、会议、中文期刊三组。出版社组以这 12 家开头。`ADD_GUIDES` 的 10 格只显示添加方法。悬停标记由 `ui/account-forms.js` 的 `TESTING` 控制，其中列出 14 个独立入口。SSPH+ 归在 Frontiers 下，电工技术学报归在玛格泰克下，OJS 和 HotCRP 从网站添加。
 - **反馈问题**　`ui/feedback.js` 的 `platformOptions` 按接入方式展开主要出版社，另列「会议」「更多平台」，再按可用适配器筛选。反馈分类见 [triage.py](../deploy/triage.py)。
 - **用户说明**　[中文](../README.md#支持范围)和[英文](../README.en.md#supported-platforms)同步更新分组、期刊限制和连接方法。涉及联网、权限或存储时核对 [隐私政策](../site/privacy.html)。[商店介绍](../deploy/README.md#发布扩展新版本)在两个商店后台维护。
 

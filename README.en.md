@@ -74,6 +74,7 @@ For other sites, try clicking the icon on the manuscript list. If the page lists
 | Chinese Medical Association journals | Sign in to the author center, open My Manuscripts and click the icon. |
 | Qinyun (China Soft Science), Magtech JournalX3 (Transactions of China Electrotechnical Society) | For Qinyun, click the icon in the author center or on the manuscript list. For JournalX3, click the icon on the dashboard or in an author folder. Allow background updates. |
 | SPIE AuthorHub, SSPH+, AME, OJS 2.x (including Journal of Environmental Informatics) | Click the icon on the author dashboard or manuscript list. Manage your SSPH+ account under **Frontiers**. |
+| OJS 3.3 | Click the icon on your submissions list or an individual submission and allow background updates. |
 | Tech Science Press IJS (including CMC) | Open the Submitted list and click the icon. |
 | OAE Publishing, EDAS (including IEEE ISIT) | Sign in and complete verification at `www.oaecenter.com` or `edas.info`, then click the icon. Sign in again when the session expires. |
 | ManuscriptManager | Sign in at the journal site, such as [Annals, Academy of Medicine, Singapore](https://aams.manuscriptmanager.net/aams), choose Author and click the icon on the dashboard. Connect and save accounts separately for each journal. |

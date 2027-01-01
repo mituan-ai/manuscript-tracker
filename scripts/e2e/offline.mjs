@@ -1614,8 +1614,8 @@ try {
     assert.equal(await zh.locator('dd').count(), 3);
     const note = await home.locator('.support-note').innerText();
     assert.match(note, lang === 'zh'
-      ? /测试中：中华系列杂志、勤云（中国软科学）、IEICE、SPIE、OAE Publishing、SSPH\+、AME、Scholastica、ManuscriptManager、IMR Press、OJS 2\.x（Journal of Environmental Informatics 等）、Tech Science Press IJS（CMC 等）、cmsworkshops（ICASSP 等）、HotCRP、EDAS（IEEE ISIT 等）/
-      : /In testing: Chinese Medical Association journals, Qinyun \(China Soft Science\), IEICE, SPIE, OAE Publishing, SSPH\+, AME, Scholastica, ManuscriptManager, IMR Press, OJS 2\.x \(including Journal of Environmental Informatics\), Tech Science Press IJS \(including CMC\), cmsworkshops \(including ICASSP\), HotCRP and EDAS \(including IEEE ISIT\)/);
+      ? /测试中：中华系列杂志、勤云（中国软科学）、IEICE、SPIE、OAE Publishing、SSPH\+、AME、Scholastica、ManuscriptManager、IMR Press、OJS 2\.x（Journal of Environmental Informatics 等）、OJS 3\.3、Tech Science Press IJS（CMC 等）、cmsworkshops（ICASSP 等）、HotCRP、EDAS（IEEE ISIT 等）/
+      : /In testing: Chinese Medical Association journals, Qinyun \(China Soft Science\), IEICE, SPIE, OAE Publishing, SSPH\+, AME, Scholastica, ManuscriptManager, IMR Press, OJS 2\.x \(including Journal of Environmental Informatics\), OJS 3\.3, Tech Science Press IJS \(including CMC\), cmsworkshops \(including ICASSP\), HotCRP and EDAS \(including IEEE ISIT\)/);
     assert.doesNotMatch(note, /适配中|In progress/);
     assert.match(note, /mituan@eonmaze\.com/);
     assert.doesNotMatch(note, /知网|CNKI|玛格泰克|Magtech/);
