@@ -395,9 +395,11 @@ async function rotateSite(ctx, site, venue, warnings) {
       }
     },
     verify: async rotation => {
-      const dash = await tryTokens(ctx, new Session(ctx, rotation), site);
+      const dash = await tryTokens(ctx, new Session(ctx, rotation), site, true);
       if (!dash || sessionOf(dash) !== session) return false;
-      return !!await commitAuthor(ctx, dash.proof, { pairs: authorTokenPairs(dash), roleId: dash.roleId });
+      // 原会话已由 tryTokens 核验。跳过过时的写入不能触发第二次 Cookie 恢复。
+      await commitAuthor(ctx, dash.proof, { pairs: authorTokenPairs(dash), roleId: dash.roleId });
+      return true;
     },
   });
   return groups.flat();

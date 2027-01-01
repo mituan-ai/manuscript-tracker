@@ -62,7 +62,14 @@ export function deferredHtml(state, sites) {
       ? L(`关闭 ${server} 上的 ScholarOne 页面后会自动重查审稿任务`, `Close the ScholarOne tabs on ${server} to resume review checks.`)
       : L(`关闭 ${server} 上的 ScholarOne 页面后会自动重试`, `Close the ScholarOne tabs on ${server} to resume checks.`));
   }
-  if (rotation && !verifying) lines.push(L('关闭所有 ScholarOne 页面后会自动轮换账号', 'Close all ScholarOne tabs to resume account rotation.'));
+  const stop = state.s1RotationStop;
+  if (stop && (!sites || !stop.site || sites.includes(stop.site))) {
+    const name = stop.site || 'ScholarOne';
+    lines.push(stop.interrupted
+      ? L(`${name} 账号轮换已暂停。打开该刊作者中心，确认当前账号后自动恢复。`, `${name} account rotation paused. Open the journal’s Author Center to confirm your account and resume.`)
+      : L(`${name} 账号轮换已暂停。未能恢复原登录，请重新登录或保存账号。`, `${name} account rotation paused. Could not restore your sign-in. Sign in again or save the account.`));
+  }
+  if (!stop && rotation && !verifying) lines.push(L('关闭所有 ScholarOne 页面后会自动轮换账号', 'Close all ScholarOne tabs to resume account rotation.'));
   return lines.map(line => `<div class="small muted">${esc(line)}</div>`).join('');
 }
 

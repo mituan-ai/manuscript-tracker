@@ -734,3 +734,48 @@ test('首屏只有资料邮箱且已切换，独立识别新作者，不承接�
   assert.ok(Object.values(stored.items).filter(it => it.manuscriptId.startsWith('OLD-')).every(it =>
     it.owners.length === 1 && it.owners[0].accountId === old));
 });
+
+for (const interrupted of [true, false]) test('三审 P3-2 账号页持续提示，仅本刊已核验的用户页解除中断 ' + interrupted, async t => {
+  setup(t);
+  const { deferredHtml } = await import('../ui/common.js');
+  const { setLang } = await import('../lib/i18n.js');
+  await visit(actor(101, 'alpha'));
+  Object.assign(state(), { rotationStopped: true, rotationStop: { site, interrupted } });
+  stored.platforms = { scholarone: { status: 'ok', deferred: [{ site, scope: 'rotation' }] } };
+  const render = async sites => deferredHtml(await send('state'), sites);
+  setLang('zh');
+  assert.match(await render([site]), /账号轮换已暂停/);
+  assert.doesNotMatch(await render([site]), /关闭所有/);
+  assert.equal(await render(['alpha']), '');
+  setLang('en');
+  assert.match(await render(), /Account rotation paused/i);
+  await visit(dashboard('alpha', '3'), s1Url('alpha'));
+  assert.ok(state().rotationStopped);
+  await message({ type: 'tracker:s1tokens', roleId: 'role', pairs: [['XIK_CUR_USER_ID', 'A']] });
+  assert.ok(state().rotationStopped);
+  await visit(actor(222, 'second', 'B'), url + '?code=offline');
+  assert.equal(!!state().rotationStopped, !interrupted);
+  if (interrupted) {
+    assert.ok(!state().rotationStop);
+    assert.doesNotMatch(await render([site]), /Account rotation paused/i);
+  }
+});
+
+test('三审 P3-3 已暂存的登录在作者页到达之前被移除，没有 User ID 也不能重新绑定', async t => {
+  setup(t);
+  const { setCredential } = await import('../lib/vault.js');
+  const id = 'scholarone:' + site;
+  await setCredential(id, 'alpha', 'offline');
+  const { accountId } = (await credentialSummary()).creds[id];
+  await capture('alpha');
+  assert.ok((await chrome.storage.session.get('capture:7'))['capture:7']?.password);
+  await removeFirst();
+  await visit(actor(101, undefined));
+  assert.equal((await chrome.storage.session.get('capture:7'))['capture:7'], undefined);
+  assert.ok(stored.removedAccounts[accountId]);
+  assert.deepEqual((await credentialSummary()).creds, {});
+  assert.ok(!state().confirmedLogins?.[accountId]);
+  assert.ok(!state().tokens?.[site]);
+  assert.deepEqual(accounts(), {});
+  assert.ok(!paper());
+});

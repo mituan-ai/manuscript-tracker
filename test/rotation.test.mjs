@@ -673,3 +673,75 @@ test('复审 P1-2 仅补轮换时原令牌失效，续登前仍需全服空闲',
   assert.deepEqual(result.deferred, ctx.retryDeferred);
   assert.equal(writes.mock.callCount(), 0);
 });
+
+for (const late of [false, true]) test('三审 P2-1 新用户页迟到不误停轮换，复核时上报 ' + late, async t => {
+  const { ctx, mem, login, restored } = fixture(t, 'scholarone:demo');
+  enable('scholarone');
+  const writes = t.mock.method(chrome.cookies, 'set'), calls = [];
+  mem.tokens = { demo: { ...panel('A', a), login: await loginOwner('scholarone:demo', a.username) } };
+  const report = () => { mem.tokens.demo = { ...mem.tokens.demo, at: 345, observedAt: ctx.s1Started + 10 }; };
+  ctx.extract = async (_, page) => page;
+  ctx.request = async (url, { form }) => {
+    calls.push(fields(url, form));
+    if (!form) return { text: loginPage(url) };
+    if (form.has('USERID')) {
+      login(b.username);
+      return { text: panel('B', b) };
+    }
+    if (late && calls.length === 4) report();
+    return { text: panel('A', a) };
+  };
+  // 首屏已入库，同刊手动上报已完成，查询标签时用户页已关闭。
+  ctx.log = () => { if (!late && calls.length === 1) report(); };
+  const result = await scholarone.run(ctx);
+  assert.deepEqual(calls, late ? [firstRead, getPage(demo), [demo, 'HOME', null, b.username], firstRead] : [firstRead]);
+  assert.deepEqual(writes.mock.calls.map(c => [c.arguments[0].value, c.arguments[0].expirationDate]),
+    late ? [[a.username, 1], [b.username, 1], [a.username, undefined]] : []);
+  restored();
+  assert.ok(!mem.rotationStopped);
+  assert.equal(mem.tokens.demo.at, 345);
+  assert.deepEqual(result.deferred, [{ site: 'demo', scope: 'rotation' }]);
+  assert.deepEqual(result.warnings, []);
+});
+
+test('三审 P3-2 中断保留受影响期刊，区别于 Cookie 恢复失败', async t => {
+  const { ctx, mem, run } = await rotationFixture(t);
+  let interrupted = false;
+  chrome.tabs.query = async () => interrupted ? [{ id: 9, url: demo }] : [];
+  const owner = await loginOwner('scholarone:demo', a.username);
+  await rotate(ctx, { site: 'demo', hosts: ['mc.manuscriptcentral.com'], id: 'scholarone:demo', owner, warnings: [],
+    read: async () => { interrupted = true; return []; }, verify: async () => true });
+  assert.equal(mem.rotationStopped, true);
+  assert.deepEqual(mem.rotationStop, { site: 'demo', interrupted: true });
+  interrupted = false;
+  await run();
+  assert.ok(mem.rotationStopped);
+});
+
+test('三审 P2-1 写回后收到另一会话的迟到上报，不拿它复核原账号', async t => {
+  const { ctx, mem, login, restored } = fixture(t, 'scholarone:demo');
+  enable('scholarone');
+  const calls = [];
+  mem.tokens = { demo: { ...panel('A', a), login: await loginOwner('scholarone:demo', a.username) } };
+  const set = chrome.cookies.set;
+  const writes = t.mock.method(chrome.cookies, 'set', async c => {
+    const result = await set(c);
+    if (!c.expirationDate) mem.tokens.demo = { ...panel('C', a), observedAt: ctx.s1Started + 1 };
+    return result;
+  });
+  ctx.extract = async (_, page) => page;
+  ctx.request = async (url, { form }) => {
+    calls.push(fields(url, form));
+    if (!form) return { text: loginPage(url) };
+    if (form.has('USERID')) { login(b.username); return { text: panel('B', b) }; }
+    return { text: panel(form.get('XIK_CUR_USER_ID'), a) };
+  };
+  const result = await scholarone.run(ctx);
+  assert.deepEqual(calls, [firstRead, getPage(demo), [demo, 'HOME', null, b.username]]);
+  assert.deepEqual(writes.mock.calls.map(c => [c.arguments[0].value, c.arguments[0].expirationDate]),
+    [[a.username, 1], [b.username, 1], [a.username, undefined]]);
+  restored();
+  assert.ok(!mem.rotationStopped);
+  assert.deepEqual(mem.tokens.demo.pairs, panel('C', a).pairs);
+  assert.deepEqual(result.deferred, [{ site: 'demo', scope: 'rotation' }]);
+});
