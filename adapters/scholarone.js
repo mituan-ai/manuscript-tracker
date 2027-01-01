@@ -3,17 +3,16 @@
 // 同服用户页全是作者中心时只允许用原令牌读作者看板和队列，不能切角色或续登。
 
 import { loginOwner, mergeOwners, ownersOf } from '../lib/accounts.js';
-import { rotate, rotationBlocked, ROTATION, renewalCredential, confirmedLogin } from '../lib/rotation.js';
-import { TrackerError, needCredential, authRejected, needHuman, parseError } from '../lib/errors.js';
+import { rotate, ROTATION, renewalCredential } from '../lib/rotation.js';
+import { needCredential, authRejected, needHuman, parseError } from '../lib/errors.js';
 import { B, prefixB } from '../lib/i18n.js';
 import { formWith, assertCredentialOrigin, sleep, throwIfDown } from '../lib/http.js';
 import { openWorker, navigateWorker, waitWorker, closeWorker, fetchViaTab, isWorkerTab } from '../lib/worker.js';
 import { journalKey, parseDate, fillDuplicateFields, manualEndOf } from '../lib/normalize.js';
-import { withTimeout } from '../lib/timeout.js';
 import { rememberS1Label } from '../lib/vault.js';
 import { saveReviews } from '../lib/store.js';
-import { authorIdentity, observeAuthor, expireAuthor, identityChanged, removedAuthor, matchesAuthorLogin, s1Session as sessionOf } from '../lib/s1-accounts.js';
-import { s1Tabs } from '../lib/s1-tabs.js';
+import { verifyAuthor, commitAuthor, expireAuthor, s1Session as sessionOf } from '../lib/s1-accounts.js';
+import { s1Gate, DEFERRED } from '../lib/s1-tabs.js';
 import { s1ItemKey, s1SiteKey, s1SiteMap, s1SiteOf, s1Server, s1Sites, s1Url, s1Pattern, s1Ungranted } from '../lib/hosts.js';
 
 const ORIGIN = 'https://mc.manuscriptcentral.com';
@@ -100,76 +99,43 @@ export function migrateS1(items, removedItems, removedAccounts, s1, rex) {
   for (const entry of Object.values(removedAccounts)) if (entry.keys) entry.keys = entry.keys.map(s1ItemKey);
 }
 
-const DEFERRED = B('等你关闭这台服务器上的 ScholarOne 页面后再查', 'Will retry after you close the ScholarOne tabs on this server');
-
-async function authorCenter(tab, site, session) {
-  if (tab.pendingUrl || tab.status === 'loading' || tab.discarded || tab.frozen) return false;
-  try {
-    const matchSession = site === s1SiteOf(tab.url);
-    if (matchSession && !session) return false;
-    const reply = await withTimeout(chrome.tabs.sendMessage(tab.id, { type: 'tracker:s1Author', matchSession }, { frameId: 0 }), 2000);
-    return matchSession ? reply?.session === session : reply === true;
-  } catch {
-    return false; // 未注入、休眠或正在跳转，无法确定角色。
-  }
-}
-
-// 旧刊令牌即使只请求作者看板，也会让同服的新会话失效。每次请求（含翻队列）前重查。
-export async function assertScholarOneIdle(url, authorCtx, session) {
-  const tabs = (await s1Tabs(new URL(url).origin + '/*')).filter(t => !isWorkerTab(t.id));
-  if (!tabs.length) return;
-  if (authorCtx) {
-    const site = s1SiteOf(url);
-    const open = new Set(tabs.map(tab => s1SiteOf(tab.url)));
-    if (site && open.has(site) && (await Promise.all(tabs.map(tab => authorCenter(tab, site, session)))).every(Boolean)) {
-      const st = await authorCtx.getState();
-      if (sessionOf(st.tokens?.[site]) !== session) throw new TrackerError('site-open', DEFERRED);
-      const latest = st.lastUserSite?.[s1Server(site)];
-      // 旧版没有记录采集来源，多刊同开时无法确定哪一刊的会话仍有效。
-      if (latest ? latest === site : open.size === 1) return;
-    }
-  }
-  throw new TrackerError('site-open', DEFERRED);
-}
-
 function assertSite(site, url) {
   if (s1SiteOf(url) !== site || new URL(url).origin !== new URL(s1Url(site)).origin)
     throw parseError(B('返回页面与目标期刊不一致', 'The response belongs to a different journal'));
 }
 
 class Session {
-  constructor(ctx) {
+  constructor(ctx, rotation) {
+    this.rotation = rotation;
     this.ctx = ctx;
     this.worker = null; // 第 2 层的后台标签页
     this.tabMode = false;
   }
 
+  gate(site, options) {
+    return s1Gate(site, { rotation: this.rotation, scopes: this.ctx.retryScopes.get(site), ...options });
+  }
+
   async page(site, url, form, authorRead = false) {
     assertSite(site, url);
-    const session = form?.get('XIK_CUR_USER_ID');
-    const check = async (before) => {
-      if (this.checkpoint && await rotationBlocked()) throw new TrackerError('site-open', DEFERRED);
-      if (before) await assertScholarOneIdle(url, authorRead && this.ctx, session);
-      if (authorRead) {
-        const token = (await this.ctx.getState()).tokens?.[site];
-        if (token?.observedAt > this.ctx.s1Started || (session && sessionOf(token) && sessionOf(token) !== session))
-          throw new TrackerError('site-open', DEFERRED);
-      }
-    };
-    await check(true);
+    const check = after => this.gate(site, { after, author: authorRead && this.ctx, session: form?.get('XIK_CUR_USER_ID') });
+    await check();
     if (!this.ctx.alive()) throw new Error('Cancelled');
     if (form) {
       const next = new URLSearchParams(form).get('NEXT_PAGE');
       if (next && !ALLOWED_NEXT.has(next)) throw new Error(`拒绝访问非查看类页面 ${next}`);
     }
+    let page;
     // 标签页里代发的请求不经过 request()：服务器出错要自己判断
-    const r = this.tabMode ? throwIfDown(await fetchViaTab(this.worker.tabId, url, { form })) : await this.ctx.request(url, { form });
-    assertSite(site, r.url || url);
-    if (this.checkpoint) await this.checkpoint();
-    const page = await this.ctx.extract('s1Page', r.text, r.url || url);
-    if (page.url) assertSite(site, page.url);
-    if (authorRead) await check();
-    return page;
+    try {
+      const r = this.tabMode ? throwIfDown(await fetchViaTab(this.worker.tabId, url, { form })) : await this.ctx.request(url, { form });
+      assertSite(site, r.url || url);
+      page = await this.ctx.extract('s1Page', r.text, r.url || url);
+      if (page.url) assertSite(site, page.url);
+      return page;
+    } finally {
+      if (await check(!!page) === false) page.readOnly = true;
+    }
   }
 
   async close() {
@@ -233,20 +199,26 @@ async function loginTab(ctx, s, site, cred, temporary = false) {
   const url = s1Url(site);
   if (!ctx.alive()) throw new Error('Cancelled');
   const label = `ScholarOne ${site}`;
-  if (s.worker && isWorkerTab(s.worker.tabId)) {
-    await assertScholarOneIdle(url);
-    await navigateWorker(s.worker, url, { site, credId: cred.id, credential: cred, label });
-  } else {
-    s.worker = await openWorker({ platform: 'scholarone', credId: cred.id, site, url, label, beforeOpen: assertScholarOneIdle });
-    s.worker.credential = cred;
-    s.worker.alive = ctx.alive; // 断开平台、删除账号、全部清除后不再等
+  const gate = () => s.gate(site);
+  const reuse = s.worker && isWorkerTab(s.worker.tabId);
+  if (!reuse) {
+    // 轮换先登记空白页，再导航，避免监听器将工作页当成用户页。
+    s.worker = await openWorker({ platform: 'scholarone', credId: cred.id, site, url: temporary ? 'about:blank' : url, label, beforeOpen: gate });
+    Object.assign(s.worker, { credential: cred, alive: ctx.alive, gate });
+  }
+  if (reuse || temporary) {
+    await gate();
+    await navigateWorker(s.worker, url, { site, credId: cred.id, credential: cred, label, gate });
   }
   s.tabMode = true;
-  const page = await waitWorker(s.worker, async (w) => (w.page && /^(menu|dashboard)$/.test(w.page.kind) ? w.page : null),
-    120000, temporary ? () => needHuman(label) : undefined);
+  await gate();
+  const page = await waitWorker(s.worker, async w => {
+    await gate();
+    return /^(menu|dashboard)$/.test(w.page?.kind) ? w.page : null;
+  }, 120000, temporary ? () => needHuman(label) : undefined);
   assertSite(site, page.url);
-  if (s.checkpoint) await s.checkpoint();
   const home = await ctx.extract('s1Page', page.html, page.url);
+  await gate();
   if (s.worker.attempts) {
     home.login = await loginOwner(cred.id, cred.username);
     home.submittedLogin = cred.username;
@@ -254,50 +226,18 @@ async function loginTab(ctx, s, site, cred, temporary = false) {
   return home;
 }
 
-async function saveTokens(ctx, site, page) {
-  const pairs = authorTokenPairs(page);
-  if (!pairs?.length) return;
-  await ctx.updateState(st => {
-    const old = st.tokens?.[site];
-    if (old?.observedAt > ctx.s1Started) return st;
-    const accountId = page.accountId || (sessionOf(old) === sessionOf(page) && old?.accountId);
-    // 同服批量续登可能已换到该刊另一个账号，不能让旧会话继续显示有效。
-    if (old?.accountId && accountId !== old.accountId) st = expireAuthor(st, site, old);
-    const pending = accountId && !st.authors?.[site]?.[accountId]?.complete && old?.observedAt;
-    const token = { pairs, roleId: page.roleId, login: page.login, at: Date.now(), ...(accountId && { accountId }),
-      ...(pending && { observedAt: pending }) };
-    return { ...confirmedLogin(st, page.login?.accountId), tokens: { ...st.tokens, [site]: token } };
-  });
-}
-
 /** 用保存的令牌打开作者看板；会话已失效时返回 null。 */
-async function tryTokens(ctx, s, site, authorRead = false, verify = false) {
+async function tryTokens(ctx, s, site, authorRead = false) {
   const state = await ctx.getState();
   const tok = state.tokens?.[site];
   const pairs = tok && authorTokenPairs(tok);
   if (!pairs) return null;
   const dash = await s.page(site, s1Url(site), formWith(pairs, { ...DASH, XIK_CUR_ROLE_ID: tok.roleId }), authorRead);
-  const expected = state.authors?.[site]?.[tok.accountId];
-  if (dash.kind !== 'dashboard' || (expected?.person && !dash.visitor?.person)) {
-    if (expected) await ctx.updateState(st => expireAuthor(st, site, tok));
-    return null;
-  }
-  if (expected && (sessionOf(tok) !== sessionOf(dash) || identityChanged(expected, await authorIdentity(site, dash)))) {
-    // 首屏可能已切到另一个已认证账号。重新识别，不能继承旧凭据，也不能通过轮换复核。
-    await ctx.updateState(st => expireAuthor(st, site, tok));
-    return !verify && dash.visitor ? dash : null;
-  }
-  const renamed = expected?.user && dash.visitor?.userId &&
-    (await authorIdentity(site, dash))?.user !== expected.user;
-  dash.login = renamed ? undefined : sameSessionLogin(tok, dash);
-  if (expected) dash.accountId = tok.accountId;
-  return dash;
-}
-
-// 同一账号重新登录后 XIK_CUR_USER_ID 也会变，只用来核对本刊的两页是否属于同一会话。
-export function sameSessionLogin(previous, page) {
-  const session = sessionOf(page);
-  return session && previous?.login && sessionOf(previous) === session ? previous.login : undefined;
+  const proof = await verifyAuthor(state, site, dash, { token: tok });
+  const valid = dash.kind === 'dashboard' && !proof.invalid && !proof.blocked;
+  if (!valid || proof.drift) await ctx.updateState(st => expireAuthor(st, site, tok));
+  if (!valid || proof.drift && (s.rotation || !proof.rediscovered)) return null;
+  return { ...dash, proof };
 }
 
 // 用本站原会话读两个列表。只提交导航和会话字段，不回传页面上的文档、邀请响应或操作字段。
@@ -340,9 +280,8 @@ async function collect(ctx, s, site, venue, start, warnings, { temporary, scopes
   let dash = start;
   if (dash.kind !== 'dashboard') dash = await s.page(site, start.action || url, formWith(sessionPairs(start.pairs), { ...DASH, XIK_CUR_ROLE_ID: start.roleId }));
   if (dash.kind !== 'dashboard') throw parseError(B(`没有打开作者看板（${dash.kind}）`, `The author dashboard did not open (${dash.kind})`));
-  // 校验不随“记住登录”开关关闭。缺少资料时只允许继承已确认的同一会话。
-  const identity = await authorIdentity(site, dash, !!dash.accountId);
-  if (start.submittedLogin && !await matchesAuthorLogin(await ctx.getState(), site, identity, start.submittedLogin, dash.visitor?.userId))
+  let proof = start.proof || await verifyAuthor(await ctx.getState(), site, dash, { start });
+  if (proof.invalid || proof.blocked || temporary && !proof.login)
     throw parseError(B('作者身份与登录账号不一致', 'The author identity does not match the sign-in'));
   // 期刊名：优先用 IEEE Author Portal 给的，没有时用页面顶部的
   if (venue === site) venue = dash.journal || start.journal || site;
@@ -351,28 +290,20 @@ async function collect(ctx, s, site, venue, start, warnings, { temporary, scopes
   if (name) await ctx.updateState((st) => (st.names?.[site] === name ? st : { ...st, names: { ...st.names, [site]: name } }));
   const initial = sessionOf(start);
   const session = sessionOf(dash) || initial;
-  const login = initial && initial !== session ? undefined : start.login;
-  if (temporary && !login) throw new Error('Unconfirmed sign-in');
-  // 仅补审稿或轮换时，仍从原账号的作者入口确认会话，不重读作者队列。
-  if (scopes && !scopes.has('check')) {
-    await saveTokens(ctx, site, { ...dash, login });
-    if (scopes.has('reviews') && ctx.settings.reviews)
-      await readReviews(s, site, venue, dash, dash.reviewerRoleId || start.reviewerRoleId);
-    return [];
-  }
-  const rows = dash.skippedQueue ? [] : dash.rows.map((r) => ({ ...r, queue: null }));
+  const refresh = scopes && !scopes.has('check');
+  const rows = refresh || dash.skippedQueue ? [] : dash.rows.map(r => ({ ...r, queue: null }));
   let complete = !!dash.authorEmail && !!name && !!session && (!initial || initial === session);
   let last = dash, expired = false;
-  for (const q of dash.queues.filter((x) => !x.skip)) {
+  for (const q of refresh ? [] : dash.queues.filter(x => !x.skip)) {
     await sleep(600);
     const roleId = last.roleId || dash.roleId || start.roleId;
     const p = await s.page(site, last.action || url, formWith(sessionPairs(last.pairs), {
       ...DASH, ...(roleId && { XIK_CUR_ROLE_ID: roleId }), MS_LIST_TO_DISPLAY: q.value,
     }), authorRead);
     if (p.current !== q.value || sessionOf(p) !== session || p.authorEmail !== dash.authorEmail) complete = false;
-    const drift = identity && (identityChanged(identity, await authorIdentity(site, p)) ||
-      (identity.person && !p.visitor?.person) || sessionOf(p) !== session);
-    if (drift || p.skippedQueue || p.kind !== 'dashboard' || (session && sessionOf(p) && sessionOf(p) !== session)) {
+    const next = await verifyAuthor(await ctx.getState(), site, p, { previous: proof, allowSession: !!proof.identity });
+    const drift = next.invalid || next.blocked;
+    if (drift || p.skippedQueue || p.kind !== 'dashboard') {
       complete = false;
       warnings.push(prefixB(site, B('部分队列未能读取', 'Some queues could not be read')));
       ctx.log(B(`${site}：队列 ${q.value} 没有打开（${p.kind}）`, `${site}: could not open queue ${q.value} (${p.kind})`), 'error');
@@ -381,31 +312,18 @@ async function collect(ctx, s, site, venue, start, warnings, { temporary, scopes
       continue;
     }
     rows.push(...p.rows.map((r) => ({ ...r, queue: q.name })));
+    if (next.identity && (!proof.identity || next.identity.person && !proof.identity.person)) proof = next;
     last = p;
   }
-  let owner = dash.accountId ? { accountId: dash.accountId } : login;
-  if (identity) {
-    const { removedAccounts = {} } = await chrome.storage.local.get('removedAccounts');
-    if (await removedAuthor(await ctx.getState(), site, identity, dash.visitor?.userId, login, removedAccounts)) return [];
-    if (ctx.settings.captureLogins) {
-      let accepted = false;
-      await ctx.updateState(st => {
-        if (st.tokens?.[site]?.observedAt > ctx.s1Started) return st;
-        const observed = observeAuthor(st, site, identity, login, { temporary, complete, expired });
-        owner = observed.owner;
-        if (removedAccounts[owner.accountId] || removedAccounts[observed.loginId]) return st;
-        accepted = true;
-        return observed.state;
-      });
-      if (!accepted) return [];
-      await rememberS1Label(site, owner, dash.visitor, ctx.alive).catch(() => {});
-    }
-  }
-  if (!temporary && !expired) {
-    await saveTokens(ctx, site, { ...last, roleId: last.roleId || dash.roleId, login, accountId: owner?.accountId });
-    if (ctx.settings.reviews) await readReviews(s, site, venue, last, last.reviewerRoleId || dash.reviewerRoleId || start.reviewerRoleId);
-  }
-
+  const roleId = last.roleId || dash.roleId;
+  const saved = await commitAuthor(ctx, proof, { pairs: !last.readOnly && authorTokenPairs({ ...last, roleId }), roleId,
+    temporary, complete: refresh ? undefined : complete, expired });
+  if (!saved) return [];
+  const { owner, loginId } = saved;
+  if (ctx.settings.captureLogins && proof.identity) await rememberS1Label(site, owner, proof.visitor, ctx.alive).catch(() => {});
+  if (!temporary && !expired && ctx.settings.reviews && (!refresh || scopes.has('reviews')))
+    await readReviews(s, site, venue, last, last.reviewerRoleId || dash.reviewerRoleId || start.reviewerRoleId);
+  if (refresh) return [];
   if (ctx.profiles && ctx.portalSites.has(site) && (!temporary || ctx.profiles[site])) {
     const profile = ctx.profiles[site] ||= { venue: journalKey(name), emails: [], at: Date.now() };
     if (!complete || profile.venue !== journalKey(name)) profile.incomplete = true;
@@ -413,7 +331,6 @@ async function collect(ctx, s, site, venue, start, warnings, { temporary, scopes
       profile.at = Date.now();
       profile.emails.push(dash.authorEmail);
       if (owner) (profile.accounts ||= []).push(owner.accountId);
-      const loginId = login?.accountId || owner?.loginId;
       if (loginId) (profile.logins ||= []).push(loginId);
     }
   }
@@ -453,9 +370,8 @@ async function rotateSite(ctx, site, venue, warnings) {
     hosts: [new URL(s1Url(site)).hostname], site, id: 'scholarone:' + site,
     owner: token.login || (token.accountId && { accountId: token.accountId,
       loginId: state.authors?.[site]?.[token.accountId]?.loginId }), rejected: rejectedAt(state, site), warnings,
-    read: async (cred, login, checkpoint) => {
-      const s = new Session(ctx);
-      s.checkpoint = checkpoint;
+    read: async (cred, login, rotation) => {
+      const s = new Session(ctx, rotation);
       const key = site + ':' + login.accountId;
       try {
         let page;
@@ -478,11 +394,10 @@ async function rotateSite(ctx, site, venue, warnings) {
         await s.close();
       }
     },
-    verify: async () => {
-      const dash = await tryTokens(ctx, new Session(ctx), site, false, true);
+    verify: async rotation => {
+      const dash = await tryTokens(ctx, new Session(ctx, rotation), site);
       if (!dash || sessionOf(dash) !== session) return false;
-      await saveTokens(ctx, site, dash);
-      return true;
+      return !!await commitAuthor(ctx, dash.proof, { pairs: authorTokenPairs(dash), roleId: dash.roleId });
     },
   });
   return groups.flat();
@@ -502,7 +417,7 @@ export default {
   async run(ctx) {
     ctx.s1Started = Date.now();
     const deferred = ctx.deferred = [];
-    const retryScopes = new Map();
+    const retryScopes = ctx.retryScopes = new Map();
     for (const { site, scope } of ctx.retryDeferred || []) {
       if (scope === 'reviews' && !ctx.settings.reviews) continue;
       if (!retryScopes.has(site)) retryScopes.set(site, new Set());
@@ -580,17 +495,13 @@ export default {
         if (!ctx.alive()) return { items: [] };
         try {
           const scopes = retryScopes.get(site);
-          if (scopes?.size === 1 && scopes.has('rotation') && await rotationBlocked()) {
-            deferred.push({ site, scope: 'rotation' });
-            continue;
-          }
           // 仅补审稿或轮换时，页面未关就无需先请求作者入口。
           const authorRead = !scopes || scopes.has('check');
           const dash = await tryTokens(ctx, s, site, authorRead);
           if (dash) {
             await record(site, dash, authorRead);
             // 无密码会话一旦被同服续登替换，就无法再复核它。先读该刊其他已存账号。
-            if (dash.accountId && !dash.login) await rotateOnce(site);
+            if (dash.proof.current && !dash.proof.login) await rotateOnce(site);
           } else needLogin.push(site);
         } catch (e) {
           if (e.code === 'blocked') needLogin.push(site);
@@ -601,7 +512,7 @@ export default {
       const batch = [];
       for (const site of needLogin) {
         try {
-          await assertScholarOneIdle(s1Url(site));
+          await s.gate(site);
           const cred = await credFor(ctx, site, discovered.has(site));
           if (cred) batch.push({ site, cred });
           else unopened.push(site);
@@ -634,7 +545,7 @@ export default {
           try {
             const home = await submitLogin(s, b.site, b.login, b.cred);
             ctx.log(B(`${b.site}：登录成功`, `${b.site}: signed in`));
-            if (done.has(b.site)) await saveTokens(ctx, b.site, home);
+            if (done.has(b.site)) await collect(ctx, s, b.site, venue(b.site), home, warnings, { scopes: new Set() });
             else await record(b.site, home);
           } catch (e) {
             if (e.code === 'auth-rejected') await markRejected(b.site, b.cred);

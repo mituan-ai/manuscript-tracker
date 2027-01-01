@@ -539,19 +539,137 @@ test('P1-2 临时读取期间其他服务器打开并写新 Cookie，恢复过�
   assert.equal(current(), 'new-user');
 });
 
-test('P1-2 仅清理确认过的临时值，不覆盖后来打开页面写入的父域 Cookie', async t => {
+test('P1-2 出现用户页面后不再清理临时登录或写回原值，保留父域 Cookie', async t => {
   const { current, login } = fixture(t, 'scholarone:demo');
   const writes = t.mock.method(chrome.cookies, 'set');
   let opened = false;
   chrome.tabs.query = async () => opened ? [{ id: 9, url: 'https://mc03.manuscriptcentral.com/other' }] : [];
-  await withCookies(['mc.manuscriptcentral.com'], async checkpoint => {
+  await withCookies(['mc.manuscriptcentral.com'], async () => {
     login('temporary');
-    await checkpoint?.();
     opened = true;
     await chrome.cookies.set({ url: 'https://mc.manuscriptcentral.com/', domain: '.manuscriptcentral.com',
       path: '/', name: 'route', value: 'user-route', secure: true, storeId: '0' });
   }, async () => true).catch(() => {});
   assert.deepEqual(writes.mock.calls.map(c => [c.arguments[0].value, c.arguments[0].expirationDate]),
-    [[a.username, 1], ['user-route', undefined], ['temporary', 1], [a.username, undefined]]);
-  assert.equal(current(), a.username);
+    [[a.username, 1], ['user-route', undefined]]);
+  assert.equal(current(), 'temporary');
+});
+
+const mc = 'https://mc.manuscriptcentral.com/';
+const demo = mc + 'demo';
+const fields = (url, form) => [url, ...['NEXT_PAGE', 'XIK_CUR_USER_ID', 'USERID'].map(k => form?.get(k))];
+const loginPage = url => ({ kind: 'login', action: url, loginAction: 'submit', pairs: [] });
+const panel = (session, cred) => ({ kind: 'dashboard', roleId: 'role', pairs: [['XIK_CUR_USER_ID', session]],
+  visitor: { person: cred === a ? '111' : '222', userId: cred.username }, queues: [], rows: [{ id: session + '-PAPER' }] });
+const firstRead = [demo, 'AUTHOR_VIEW_MANUSCRIPTS', 'A', null];
+const getPage = url => [url, undefined, undefined, undefined];
+
+for (const timing of ['same', 'other', 'created-closed', 'updated-closed', 'signout', 'blocked', 'worker'])
+test('复审 ' + (['blocked', 'worker'].includes(timing) ? 'P1-2' : 'P1-1') + ' 轮换期间用户开页 ' + timing, async t => {
+  const { ctx, mem, login, current } = fixture(t, 'scholarone:demo');
+  enable('scholarone');
+  const writes = t.mock.method(chrome.cookies, 'set');
+  chrome.runtime = { getManifest: () => ({ content_scripts: [] }) };
+  t.after(() => { delete chrome.runtime; });
+  const { onContentMessage } = await import('../lib/page-messages.js');
+  const { getWorker } = await import('../lib/worker.js');
+  const calls = [], created = [], sent = [], tabs = [], user = { id: 7, url: timing === 'same' ? mc + 'other' : 'https://mc03.manuscriptcentral.com/other' };
+  const listeners = new Set();
+  const event = () => ({ addListener: f => listeners.add(f), removeListener: f => listeners.delete(f) });
+  chrome.tabs.onCreated = event();
+  chrome.tabs.onUpdated = event();
+  chrome.tabs.query = async ({ url }) => tabs.filter(tab => url.includes('*.') || tab.url.startsWith(url.slice(0, -1)));
+  chrome.windows = { getLastFocused: async () => ({ id: 1, type: 'normal' }) };
+  t.after(() => { delete chrome.windows; });
+  chrome.tabs.create = async ({ url }) => { created.push(url); return { id: 12 }; };
+  chrome.tabs.update = async () => {};
+  chrome.tabs.remove = async () => {};
+  chrome.tabs.get = async id => {
+    if (timing === 'worker') tabs.push(user);
+    const sender = { tab: { id }, url: demo, frameId: 0 };
+    const hello = await onContentMessage({ type: 'tracker:hello', platform: 'scholarone', loginForm: true }, sender);
+    const attempt = await onContentMessage({ type: 'tracker:attempt' }, sender);
+    sent.push([!!hello.username, attempt.ok]);
+    getWorker(id).error ||= Object.assign(Error('stop'), { code: 'site-open' });
+    return sender.tab;
+  };
+  mem.tokens = { demo: { ...panel('A', a), login: await loginOwner('scholarone:demo', a.username) } };
+  ctx.extract = async (_, page) => page;
+  ctx.request = async (url, { form }) => {
+    calls.push(fields(url, form));
+    if (!form) {
+      if (timing === 'blocked') tabs.push(user);
+      if (['blocked', 'worker'].includes(timing)) throw Object.assign(Error('blocked'), { code: 'blocked' });
+      return { text: loginPage(url) };
+    }
+    if (!form.has('USERID')) return { text: panel('A', a) };
+    if (timing.endsWith('closed')) {
+      for (const f of listeners) timing.startsWith('created') ? f(user) : f(user.id, { url: user.url }, user);
+      login('new-user');
+    } else {
+      tabs.push(user);
+      if (timing !== 'signout') login(b.username);
+    }
+    return { text: panel('B', b) };
+  };
+  const result = await scholarone.run(ctx);
+  const fallback = ['blocked', 'worker'].includes(timing);
+  assert.deepEqual(calls, [firstRead, getPage(demo), ...(fallback ? [] : [[demo, 'HOME', null, b.username]])]);
+  assert.equal(created.length, timing === 'worker' ? 1 : 0);
+  assert.deepEqual(sent, timing === 'worker' ? [[false, false]] : []);
+  assert.deepEqual(writes.mock.calls.map(c => [c.arguments[0].value, c.arguments[0].expirationDate]), [[a.username, 1]]);
+  assert.equal(current(), timing.endsWith('closed') ? 'new-user' : fallback || timing === 'signout' ? undefined : b.username);
+  assert.equal(mem.rotationStopped, true);
+  assert.match(JSON.stringify(result.warnings), /mc\.manuscriptcentral\.com.*确认/);
+  assert.equal(listeners.size, 0);
+});
+
+for (const home of [false, true]) test('复审 P1-4 批量续登已查完的期刊也必须校验返回身份，经过 HOME ' + home, async t => {
+  const { ctx, mem } = fixture(t, 'scholarone:demo');
+  const writes = t.mock.method(chrome.cookies, 'set');
+  const calls = [], next = mc + 'next';
+  ctx.settings.captureLogins = true;
+  ctx.s1Sites = ['demo', 'next'];
+  ctx.getCreds = async id => [{ ...a, id }];
+  mem.tokens = { demo: { ...panel('A', a), login: await loginOwner('scholarone:demo', a.username) } };
+  ctx.extract = async (_, page) => page;
+  ctx.request = async (url, { form }) => {
+    calls.push(fields(url, form));
+    if (!form) return { text: loginPage(url) };
+    if (url === next) return { text: panel('N', a) };
+    const wrong = panel('B', b);
+    if (home && form.has('USERID')) return { text: { ...wrong, kind: 'menu', visitor: undefined } };
+    return { text: form.get('XIK_CUR_USER_ID') === 'A' ? panel('A', a) : wrong };
+  };
+  await scholarone.run(ctx);
+  const after = mem.tokens.demo.pairs;
+  ctx.s1Sites = ['demo'];
+  const result = await scholarone.run(ctx);
+  assert.deepEqual(calls, [firstRead, getPage(next), getPage(demo), [next, 'HOME', null, a.username], [demo, 'HOME', null, a.username],
+    ...(home ? [[demo, 'AUTHOR_VIEW_MANUSCRIPTS', 'B', null]] : []), firstRead]);
+  assert.deepEqual(after, panel('A', a).pairs);
+  assert.deepEqual(result.items.map(it => it.manuscriptId), ['A-PAPER']);
+  assert.equal(Object.keys(mem.authors.demo).length, 1);
+  assert.equal(writes.mock.callCount(), 0);
+});
+
+test('复审 P1-2 仅补轮换时原令牌失效，续登前仍需全服空闲', async t => {
+  const { ctx, mem } = fixture(t, 'scholarone:demo');
+  const writes = t.mock.method(chrome.cookies, 'set');
+  const calls = [];
+  ctx.retryDeferred = [{ site: 'demo', scope: 'rotation' }];
+  ctx.s1Sites = ['demo'];
+  mem.tokens = { demo: { ...panel('A', a), login: await loginOwner('scholarone:demo', a.username) } };
+  ctx.extract = async (_, page) => page;
+  ctx.request = async (url, { form }) => {
+    calls.push(fields(url, form));
+    return { text: loginPage(url) };
+  };
+  let after = 0;
+  chrome.tabs.query = async ({ url }) => calls.length && ++after > 1 && url.includes('*.')
+    ? [{ id: 7, url: 'https://mc03.manuscriptcentral.com/other' }] : [];
+  const result = await scholarone.run(ctx).catch(e => e);
+  assert.deepEqual(calls, [firstRead]);
+  assert.deepEqual(result.deferred, ctx.retryDeferred);
+  assert.equal(writes.mock.callCount(), 0);
 });
