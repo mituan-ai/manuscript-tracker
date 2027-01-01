@@ -351,3 +351,24 @@ test('ScholarOne 站点名：有长度上限，不接受对象的保留名', () 
   assert.equal(parseS1Site(`mc${'1'.repeat(5)}/x`), null);
   assert.equal(parseS1Site('mc04/abc'), 'mc04/abc');
 });
+
+test('P1-6 工作标签页最终跳至异刊作者中心时拒收，关闭工作标签', async t => {
+  const ctx = siteContext({ account: true });
+  const seen = [];
+  ctx.request = async (url, { form }) => {
+    seen.push([url, form?.get('NEXT_PAGE')]);
+    throw Object.assign(new Error('blocked'), { code: 'blocked' });
+  };
+  t.mock.method(globalThis, 'setTimeout', fn => setImmediate(fn));
+  mockWorkerTab(t, 34, {
+    query: async () => [], onCreate: () => seen.push('open'),
+    get: async id => {
+      onWorkerPage(id, { kind: 'dashboard', html: dashboard, url: s1Url('other') });
+      return { url: s1Url('other') };
+    },
+    remove: async () => seen.push('close'),
+  });
+  await assert.rejects(scholarone.run(ctx), { code: 'parse-error' });
+  assert.deepEqual(seen, [[s1Url('demo'), undefined], 'open', 'close']);
+  assert.deepEqual(ctx.state.tokens, {});
+});

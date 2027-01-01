@@ -356,12 +356,12 @@ test('ScholarOne 同服三刊切换会话后，一刊成功、两刊延后，关
   s1.rejected = { denied: stamp };
   delete s1.tokens.denied;
   tabs.pop();
-  chrome.tabs.sendMessage = async () => true;
+  chrome.tabs.sendMessage = async () => ({ session: 'active-user' });
   chrome.runtime.sendMessage = async () => {
     const active = requests.at(-1) === s1Url('active');
     if (!active && tabs.length) return { ok: true, data: { kind: 'login' } };
     const rows = active ? Array.from({ length: 5 }, (_, i) => ({ id: 'EX-' + i, title: 'Example ' + i, status: 'Under Review' })) : [];
-    return { ok: true, data: { kind: 'dashboard', queues: [], rows, roleId: 'r', pairs: [['PAGE_TOKEN', 'example']] } };
+    return { ok: true, data: { kind: 'dashboard', queues: [], rows, roleId: 'r', pairs: [['PAGE_TOKEN', 'example'], ['XIK_CUR_USER_ID', 'active-user']] } };
   };
   const before = await check(false);
   assert.equal(before.status, 'partial');

@@ -49,7 +49,7 @@ function pages(t, ...html) {
     return reply;
   };
   chrome.runtime.sendMessage = async m => m.name === 's1Page' && { ok: true, data: s1Page(parseHTML(m.html).document, url) };
-  stored['state:scholarone'] = { tokens: { ttrb: { pairs: [], roleId: 'role' } } };
+  stored['state:scholarone'] = { tokens: { ttrb: { pairs: [['XIK_CUR_USER_ID', 'demo']], roleId: 'role' } } };
   const calls = [];
   const f = { tabs, calls, respond: () => author };
   t.mock.method(globalThis, 'fetch', async (target, { body }) => {
@@ -368,7 +368,7 @@ test('ScholarOne 同一页从作者切到审稿后不再读下一队列', async 
 });
 
 test('ScholarOne 空作者中心有明确的作者角色标记时照常读取', async t => {
-  const { calls } = pages(t, link + '<input name="CURRENT_PAGE" value="AUTHOR_VIEW_MANUSCRIPTS">');
+  const { calls } = pages(t, link + form([['XIK_CUR_USER_ID', 'demo'], ['CURRENT_PAGE', 'AUTHOR_VIEW_MANUSCRIPTS']]));
   await tracker.runPlatform('scholarone');
   assert.deepEqual(calls, [[url, 'AUTHOR_VIEW_MANUSCRIPTS', null]]);
 });

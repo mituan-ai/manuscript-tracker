@@ -241,3 +241,286 @@ test('无密码账号优先显示 User ID，其次资料邮箱，无可用字段
   const last = (await send('state')).s1Sessions[site][2];
   assert.match(last.username, /^(作者账号|Author account) 3$/);
 });
+
+const actor = (n, user, session = 'A', queue = '3') =>
+  dashboard(site, queue, { recovered: true, email: profile }).replace('value="session"', 'value="' + session + '"')
+    .replace('visitor: {', 'visitor: {person_id:' + n + ',' + (user ? 'userId:"' + user + '",' : ''));
+const capture = username => message({ type: 'tracker:capture', platform: 'scholarone', username, password: 'offline' });
+const loginForm = `<form action="${url}"><input name="USERID"><input name="PASSWORD" type="password"><script>var loginAction='LOGIN';</script></form>`;
+const paper = () => Object.values(stored.items || {})[0];
+function requests(reply) {
+  const calls = [];
+  globalThis.fetch.mock.mockImplementation(async (target, { body }) => {
+    calls.push([target, body?.get('XIK_CUR_USER_ID'), body?.get('MS_LIST_TO_DISPLAY'), body?.get('USERID')]);
+    const html = await reply(body, calls.length);
+    return html instanceof Response ? html : Object.defineProperty(new Response(html), 'url', { value: target });
+  });
+  return calls;
+}
+
+test('P1-1 首屏返回前同刊切换到 B，不能继续用 A 翻页或改写 B', async t => {
+  setup(t);
+  await visit(actor(101, 'alpha'));
+  chrome.tabs.query = async () => [{ id: 7, url, status: 'complete' }];
+  let current = 'A';
+  chrome.tabs.sendMessage = async (_, m) => m.matchSession ? { session: current } : true;
+  const calls = requests(async (_, i) => {
+    if (i === 1) {
+      current = 'B';
+      await visit(actor(102, 'beta', current));
+    }
+    return actor(101, 'alpha', 'A', i === 1 ? '3' : '4');
+  });
+  await tracker.runPlatform('scholarone');
+  assert.deepEqual(calls, [[url, 'A', null, null]]);
+  assert.equal(state().tokens[site].pairs.find(([k]) => k === 'XIK_CUR_USER_ID')[1], 'B');
+  assert.equal(Object.keys(stored.items).length, 1);
+});
+
+test('P1-1 被移除的 B 打开同刊，不能继续发 A 的请求', async t => {
+  setup(t);
+  await visit(actor(102, 'beta', 'B'));
+  const id = state().tokens[site].accountId;
+  stored.removedAccounts = { [id]: { id: 'scholarone:' + site, keys: [] } };
+  await visit(actor(101, 'alpha'));
+  await visit(actor(102, 'beta', 'B'));
+  chrome.tabs.query = async () => [{ id: 7, url, status: 'complete' }];
+  chrome.tabs.sendMessage = async (_, m) => m.matchSession ? { session: 'B' } : true;
+  const calls = requests(() => loginForm);
+  await tracker.runPlatform('scholarone');
+  assert.deepEqual(calls, []);
+});
+
+for (const failed of [true, false]) test('P1-3 失败或改走其他登录流程不能将 A 的密码绑给 B ' + failed, async t => {
+  setup(t);
+  await capture('alpha');
+  if (failed) await message({ type: 'tracker:hello', platform: 'scholarone', loginForm: true });
+  await visit(actor(102, 'beta', 'B'), url + (failed ? '?code=offline' : ''));
+  assert.deepEqual((await credentialSummary()).creds, {});
+  assert.ok(!state().tokens[site].login);
+  assert.ok(!accounts()[paper().owners[0].accountId].loginId);
+});
+
+for (const backend of [false, true]) test('P1-4 同一 person 改名后旧凭据不能再控制稿件 ' + backend, async t => {
+  setup(t);
+  await capture('alpha');
+  await visit(actor(101, 'alpha'));
+  const id = state().tokens[site].accountId;
+  if (backend) {
+    const calls = requests(body => actor(101, 'renamed', 'A', body.get('MS_LIST_TO_DISPLAY') || '3'));
+    await tracker.runPlatform('scholarone');
+    assert.deepEqual(calls.slice(0, 2), [[url, 'A', null, null], [url, 'A', '4', null]]);
+  } else await visit(actor(101, 'renamed'));
+  const view = await send('state');
+  const [key, cred] = Object.entries(view.creds.creds)[0];
+  assert.equal(cred.count, 0);
+  assert.equal(view.s1Sessions[site][0].count, backend ? 4 : 1);
+  assert.equal(view.s1Sessions[site][0].accountId, id);
+  assert.ok(!stored.accountLinks?.[id] && !paper().owners[0].loginId && !state().tokens[site].login);
+  await send('deleteCred', { id: key, accountId: cred.accountId, savedAt: cred.savedAt });
+  await tracker.enqueue('web');
+  assert.deepEqual(paper().owners, [{ accountId: id }]);
+});
+
+test('P1-5 升级后旧登录摘要拦住同一作者的无密码回跳，允许其他已证实的合著者', async t => {
+  setup(t);
+  const { migrate } = await import('../lib/restore.js');
+  const { loginOwner } = await import('../lib/accounts.js');
+  const { accountId } = await loginOwner('scholarone:' + site, 'alpha');
+  stored.removedAccounts = { [accountId]: { id: 'scholarone:' + site, keys: ['scholarone:delta-soc:DELTA-SOC-99-001'] } };
+  await migrate();
+  await visit(actor(101, 'alpha'));
+  assert.ok(!paper());
+  await visit(actor(102, 'beta', 'B'));
+  assert.equal(paper().owners.length, 1);
+  assert.equal(paper().owners[0].accountId, state().tokens[site].accountId);
+});
+
+test('P1-5 删除无密码 person 后密码登录也不能悄悄保存凭据', async t => {
+  setup(t);
+  const html = actor(101, 'alpha');
+  await visit(html);
+  const id = state().tokens[site].accountId;
+  await send('deleteCred', { id: 'scholarone:' + site, accountId: id, savedAt: accounts()[id].at });
+  await tracker.enqueue('web');
+  await capture('alpha');
+  await visit(actor(101, 'alpha', 'B'));
+  assert.deepEqual((await credentialSummary()).creds, {});
+  assert.ok(!paper());
+});
+
+test('P1-5 没有 visitor 时移除账号后不能为同一会话生成新归属', async t => {
+  setup(t);
+  const html = page().replace('initializePendoMetadata', 'disabled');
+  await visit(html);
+  const id = state().tokens[site].accountId;
+  await send('deleteCred', { id: 'scholarone:' + site, accountId: id, savedAt: accounts()[id].at });
+  await tracker.enqueue('web');
+  await visit(html);
+  assert.deepEqual(accounts(), {});
+  assert.ok(!paper());
+});
+
+test('P1-6 请求本刊却返回异刊看板，不写入异刊记录、作者或刊名', async t => {
+  setup(t);
+  await visit(actor(101, 'alpha'));
+  const original = structuredClone(state());
+  const other = dashboard('alpha', '3').replace('visitor: {', 'visitor: {person_id:102,');
+  const calls = requests(() => Object.defineProperty(new Response(other), 'url', { value: s1Url('alpha') }));
+  await tracker.runPlatform('scholarone');
+  assert.deepEqual(calls, [[url, 'A', null, null]]);
+  assert.deepEqual(state().names, original.names);
+  assert.deepEqual(structuredClone(state().tokens), original.tokens);
+  assert.deepEqual(accounts(), original.authors[site]);
+  assert.equal(Object.keys(stored.items).length, 1);
+});
+
+test('P1-7 关闭记住登录仍要核验每页的 person_id', async t => {
+  setup(t);
+  await capture('alpha');
+  await visit(actor(101, 'alpha'));
+  stored.settings = { captureLogins: false };
+  const calls = requests((_, i) => i === 1 ? actor(101, 'alpha') : actor(102, 'beta', 'A', '4'));
+  await tracker.runPlatform('scholarone');
+  assert.deepEqual(calls, [[url, 'A', null, null], [url, 'A', '4', null]]);
+  assert.equal(Object.keys(stored.items).length, 1);
+  assert.equal(paper().owners.length, 1);
+});
+
+test('P1-8 普通续登拒绝的回显不进入日志、通知、推送和诊断', async t => {
+  setup(t);
+  const { setCredential } = await import('../lib/vault.js');
+  const { buildReport } = await import('../lib/report.js');
+  await setCredential('scholarone:' + site, 'PrivateLogin', 'offline');
+  stored.settings = { push: { on: true, key: 'SCTtest' } };
+  const notes = [], pushes = [], calls = [];
+  chrome.notifications.create = async (_, n) => notes.push(n);
+  globalThis.fetch.mock.mockImplementation(async (target, { body }) => {
+    if (target !== url) { pushes.push(body.toString()); return Response.json({ code: 0 }); }
+    calls.push(body?.get('USERID'));
+    const html = loginForm + (body ? '<div class="alert-error">PrivateLogin secret@example.net</div>' : '');
+    return Object.defineProperty(new Response(html), 'url', { value: url });
+  });
+  await tracker.runPlatform('scholarone');
+  assert.deepEqual(calls, [undefined, 'PrivateLogin']);
+  assert.ok(notes.length && pushes.length);
+  const report = await buildReport(await send('state'));
+  for (const value of [stored.logs, stored.platforms, notes, pushes, report])
+    assert.doesNotMatch(JSON.stringify(value), /PrivateLogin|secret(?:@|%40)example/i);
+});
+
+test('P2-9 临时归属升级为 person 后只有一位所有者，删除能移除全部独有稿件', async t => {
+  setup(t);
+  await visit(page({ session: 'A', recovered: false }));
+  await visit(actor(101, 'alpha', 'A', '4'));
+  const id = state().tokens[site].accountId;
+  for (const it of Object.values(stored.items)) assert.deepEqual(it.owners, [{ accountId: id }]);
+  assert.equal((await send('state')).s1Sessions[site][0].exclusive, 3);
+  await send('deleteCred', { id: 'scholarone:' + site, accountId: id, savedAt: accounts()[id].at });
+  await tracker.enqueue('web');
+  assert.equal(Object.keys(stored.items).length, 0);
+});
+
+test('P2-9 无 visitor 补查剩余队列沿用当前已识别的会话归属', async t => {
+  setup(t);
+  const html = q => actor(101, 'alpha', 'A', q).replace('initializePendoMetadata', 'disabled');
+  await visit(html('3'));
+  const id = state().tokens[site].accountId;
+  const calls = requests(body => html(body.get('MS_LIST_TO_DISPLAY') || '3'));
+  await tracker.runPlatform('scholarone');
+  assert.deepEqual(calls, [[url, 'A', null, null], [url, 'A', '4', null]]);
+  assert.equal(Object.keys(stored.items).length, 4);
+  for (const it of Object.values(stored.items)) assert.deepEqual(it.owners, [{ accountId: id }]);
+});
+
+test('P2-10 翻页过期保留未读完的队列并在关页后补查一次', async t => {
+  setup(t);
+  await trackS1Tab(7, { url }, { id: 7, url });
+  await visit(actor(101, 'alpha'));
+  const id = state().tokens[site].accountId;
+  const calls = requests((body, i) => i === 2 ? loginForm : actor(101, 'alpha', 'A', body.get('MS_LIST_TO_DISPLAY') || '3'));
+  await tracker.runPlatform('scholarone');
+  const expired = accounts()[id].expired;
+  await trackS1Tab(7, {});
+  assert.equal(expired, true);
+  assert.deepEqual(calls, Array(2).fill([[url, 'A', null, null], [url, 'A', '4', null]]).flat());
+  assert.equal(accounts()[id].complete, true);
+  assert.equal(Object.keys(stored.items).length, 4);
+});
+
+test('P2-11 较晚送到的旧作者页不能改写当前状态、历史或通知', async t => {
+  setup(t);
+  const notes = [];
+  chrome.notifications.create = async (_, n) => notes.push(n);
+  await visit(actor(101, 'alpha').replace('Awaiting Admin Processing', 'Awaiting Decision'));
+  await visit(actor(101, 'alpha'));
+  assert.deepEqual([paper().status, paper().history.length, notes.length], ['Awaiting Decision', 1, 0]);
+});
+
+test('P2-12 只有脚本给出 AKA_PAGE_NAME 的空作者中心也能直接登记', async t => {
+  setup(t);
+  const html = dashboard('bravo', '16').replace('visitor: {', 'visitor: {person_id:101,')
+    .replace('<input name="PAGE_NAME" value="AUTHOR_VIEW_MANUSCRIPTS">', "<script>var AKA_PAGE_NAME = 'AUTHOR_VIEW_MANUSCRIPTS';</script>");
+  assert.equal(s1Page(parseHTML(html).document, url).kind, 'dashboard');
+  await visit(html);
+  assert.ok(accounts()[state().tokens[site].accountId]);
+  assert.deepEqual(Object.values(stored.items || {}), []);
+});
+
+test('P1-8 多账号状态通知标题不能披露 ScholarOne 登录名', async t => {
+  setup(t);
+  const { notifyChanges } = await import('../lib/notifications.js');
+  const notes = [];
+  chrome.notifications.create = async (_, n) => notes.push(n);
+  await capture('PrivateLogin');
+  await visit(actor(101, 'PrivateLogin'));
+  const first = paper();
+  await capture('PrivateTwo');
+  await visit(actor(102, 'PrivateTwo', 'B', '4'));
+  await notifyChanges([{ type: 'status', item: first, from: 'Submitted' }], () => true);
+  assert.equal(notes.length, 1);
+  assert.doesNotMatch(JSON.stringify(notes), /PrivateLogin|PrivateTwo/);
+});
+
+test('P1-5 旧移除记录只有登录名摘要时，身份不明的新会话不能写回同稿', async t => {
+  setup(t);
+  const { loginOwner } = await import('../lib/accounts.js');
+  const { accountId } = await loginOwner('scholarone:' + site, 'legacy');
+  stored.removedAccounts = { [accountId]: { id: 'scholarone:' + site, keys: ['scholarone:delta-soc:DELTA-SOC-99-001'] } };
+  await visit(page().replace('initializePendoMetadata', 'disabled'));
+  assert.ok(!paper());
+});
+
+test('P1-1 同刊标签不能证明自己属于当前会话时不发请求', async t => {
+  setup(t);
+  await visit(actor(101, 'alpha'));
+  chrome.tabs.query = async () => [{ id: 7, url, status: 'complete' }];
+  chrome.tabs.sendMessage = async () => true; // 旧版内容脚本只能确认角色。
+  const calls = requests(() => loginForm);
+  await tracker.runPlatform('scholarone');
+  assert.deepEqual(calls, []);
+});
+
+test('P1-3 已绑定的登录不能被缺少 User ID 的另一 person 继承', async t => {
+  setup(t);
+  await capture('alpha');
+  await visit(actor(101, 'alpha'));
+  const first = state().tokens[site].accountId;
+  await capture('alpha');
+  await visit(actor(102, undefined, 'B', '4'));
+  const second = state().tokens[site].accountId;
+  assert.notEqual(first, second);
+  assert.ok(!accounts()[second].loginId);
+  const view = await send('state');
+  assert.equal(Object.values(view.creds.creds)[0].count, 1);
+  assert.equal(view.s1Sessions[site][0].count, 3);
+});
+
+test('P1-4 已绑定密码的稿件只持有稳定编号，登录归属只查账号对应表', async t => {
+  setup(t);
+  await capture('alpha');
+  await visit(actor(101, 'alpha'));
+  const token = state().tokens[site];
+  assert.deepEqual(paper().owners, [{ accountId: token.accountId }]);
+  assert.equal(stored.accountLinks[token.accountId].loginId, token.login.accountId);
+});

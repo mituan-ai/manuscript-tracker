@@ -288,7 +288,7 @@ test('ScholarOne 作者中心打开时仅查原账号，不轮换或写 Cookie',
   const { ctx, mem, restored } = fixture(t, 'scholarone:demo');
   enable('scholarone');
   chrome.tabs.query = async () => [{ id: 7, status: 'complete', url: 'https://mc.manuscriptcentral.com/demo' }];
-  chrome.tabs.sendMessage = async () => true;
+  chrome.tabs.sendMessage = async () => ({ session: 'original' });
   const writes = t.mock.method(chrome.cookies, 'set');
   const token = { roleId: 'author', pairs: [['XIK_CUR_USER_ID', 'original']] };
   mem.tokens = { demo: token };
@@ -524,4 +524,34 @@ test('作者会话没有密码时，仍轮换唯一已保存的不同账号，�
   assert.equal(mem.tokens.demo.login, undefined);
   assert.equal(result.items[1].owner.loginId, (await loginOwner('scholarone:demo', b.username)).accountId);
   restored();
+});
+
+test('P1-2 临时读取期间其他服务器打开并写新 Cookie，恢复过程不能改写它', async t => {
+  const { current, login } = fixture(t, 'scholarone:demo');
+  const writes = t.mock.method(chrome.cookies, 'set');
+  let opened = false;
+  chrome.tabs.query = async () => opened ? [{ id: 7, url: 'https://mc03.manuscriptcentral.com/other' }] : [];
+  await withCookies(['mc.manuscriptcentral.com'], async () => {
+    opened = true;
+    login('new-user');
+  }, async () => false).catch(() => {});
+  assert.deepEqual(writes.mock.calls.map(c => [c.arguments[0].value, c.arguments[0].expirationDate]), [[a.username, 1]]);
+  assert.equal(current(), 'new-user');
+});
+
+test('P1-2 仅清理确认过的临时值，不覆盖后来打开页面写入的父域 Cookie', async t => {
+  const { current, login } = fixture(t, 'scholarone:demo');
+  const writes = t.mock.method(chrome.cookies, 'set');
+  let opened = false;
+  chrome.tabs.query = async () => opened ? [{ id: 9, url: 'https://mc03.manuscriptcentral.com/other' }] : [];
+  await withCookies(['mc.manuscriptcentral.com'], async checkpoint => {
+    login('temporary');
+    await checkpoint?.();
+    opened = true;
+    await chrome.cookies.set({ url: 'https://mc.manuscriptcentral.com/', domain: '.manuscriptcentral.com',
+      path: '/', name: 'route', value: 'user-route', secure: true, storeId: '0' });
+  }, async () => true).catch(() => {});
+  assert.deepEqual(writes.mock.calls.map(c => [c.arguments[0].value, c.arguments[0].expirationDate]),
+    [[a.username, 1], ['user-route', undefined], ['temporary', 1], [a.username, undefined]]);
+  assert.equal(current(), a.username);
 });

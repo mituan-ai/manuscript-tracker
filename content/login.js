@@ -87,8 +87,10 @@
   chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     if (msg?.type === 'tracker:captureSetting') capture = msg.enabled;
     if (msg?.type === 'tracker:s1Author' && sender.id === chrome.runtime.id && platform === 'scholarone') {
-      // 只回答当前页面是否为作者中心。同一标签页可能已经切换角色。
-      sendResponse(role === 'normal' && s1Info().authorCenter === true);
+      // 同刊必须能证明当前作者会话。旧版只回答角色，不能用它确认账号。
+      const author = role === 'normal' && s1Info().authorCenter === true;
+      const sessions = new Set(s1Pairs().filter(([name]) => name === 'XIK_CUR_USER_ID').map(([, v]) => v.trim()));
+      sendResponse(author && msg.matchSession ? { session: sessions.size === 1 ? [...sessions][0] : null } : author);
       return false;
     }
     // 工作标签页：交回当前页面（SIAM 读稿件时，标签页逐页打开，见 lib/worker.js 的 readViaTab）
@@ -163,7 +165,9 @@
     const meta = [...document.querySelectorAll('script')].map(el =>
       /\binitializePendoMetadata\s*\(\s*\{\s*visitor\s*:\s*\{[^{}]{1,2000}\}/.exec(el.textContent)?.[0]).find(Boolean);
     const html = elements => elements.filter(Boolean).map(el => el.outerHTML).join('');
-    return '<html><body><form>' + html(fields) + '</form>' + html([...role, $('a.brand'), nav, table]) +
+    const declared = s1Info().pageName === 'AUTHOR_VIEW_MANUSCRIPTS'
+      ? '<input name="PAGE_NAME" value="AUTHOR_VIEW_MANUSCRIPTS">' : '';
+    return '<html><body><form>' + declared + html(fields) + '</form>' + html([...role, $('a.brand'), nav, table]) +
       (meta && !meta.includes('<') ? '<script>' + meta + '</script>' : '') + '</body></html>';
   }
 
