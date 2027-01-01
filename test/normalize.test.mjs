@@ -5,6 +5,12 @@ import { stageOf, parseDate, fmtDate, baseManuscriptId, titleMatch, workId, dupl
 import { prepareItems, isActive, toMarkdown } from '../ui/common.js';
 import { setLang } from '../lib/i18n.js';
 
+test('作者修回和 With EIC 继续追踪', () => {
+  const stages = ['作者修回', 'With EIC'].map(status => stageOf(status));
+  assert.deepEqual(stages, ['submitted', 'editor']);
+  for (const stage of stages) assert.ok(isActive({ stage }));
+});
+
 test('状态归类：各平台真实出现过的状态', () => {
   const cases = {
     // ScholarOne
