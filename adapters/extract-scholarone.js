@@ -94,7 +94,7 @@ function s1Queues(doc, pairs) {
 }
 
 // 仅取当前访问者资料，不匹配编辑、合著者或表单内的邮箱。只读脚本文本，不执行。
-function authorEmail(doc, rows) {
+function queueComplete(doc, rows) {
   const nav = doc.getElementById('navigationDIV');
   if (!nav) return;
   const expected = text(nav.querySelector('li.active > span'));
@@ -102,12 +102,19 @@ function authorEmail(doc, rows) {
   for (const a of nav.querySelectorAll('li.nav-submenu:not(.active) > a')) {
     if (!S1_SKIP_QUEUE.test(text(a)) && !/MS_LIST_TO_DISPLAY'\s*,\s*'?\d+/.test(a.getAttribute('href'))) return;
   }
+  return true;
+}
+
+// 资料邮箱可以和登录名不同。只认访问者自己的字段，不读稿件中的联系人。
+function authorVisitor(doc) {
   for (const script of doc.querySelectorAll('script')) {
     const visitor = /\binitializePendoMetadata\s*\(\s*\{\s*visitor\s*:\s*\{([^{}]{1,2000})\}/.exec(script.textContent)?.[1];
     if (!visitor) continue;
     const email = mailKey(/\bemail\s*:\s*["']([^"']+)["']/.exec(visitor)?.[1]);
     const id = mailKey(/\bid\s*:\s*["']([^"']+)["']/.exec(visitor)?.[1]);
-    if (email && id === email) return email;
+    const userId = /\b(?:userId|userID|loginName)\s*:\s*["']([^"']{1,254})["']/.exec(visitor)?.[1]?.trim();
+    const person = /\bperson_id\s*:\s*["']?([1-9]\d{0,19})["']?\s*(?:,|$)/.exec(visitor)?.[1];
+    if (person || userId || (email && id === email)) return { person, userId, email: id === email ? email : undefined };
   }
 }
 
@@ -134,6 +141,7 @@ export function s1Page(doc, url) {
   else if (rows) kind = 'dashboard';
   else if (roleId) kind = 'menu';
   else if (form) kind = 'boot';
+  const visitor = kind === 'dashboard' && authorVisitor(doc);
   return {
     kind,
     url,
@@ -149,7 +157,7 @@ export function s1Page(doc, url) {
     homePage: /var homePage\s*=\s*'([^']+)'/.exec(html)?.[1] || null,
     loginError,
     rows,
-    ...(kind === 'dashboard' && { authorEmail: authorEmail(doc, rows) }),
+    ...(kind === 'dashboard' && { visitor, authorEmail: queueComplete(doc, rows) ? visitor?.email : undefined }),
     ...s1Queues(doc, pairs),
   };
 }

@@ -152,6 +152,21 @@
       el.tagName === 'INPUT' && el.type !== 'password' && names.includes(el.name)).map(el => [el.name, el.value]);
   }
 
+  // 仅传当前作者队列和访问者元数据给本地解析器。排除编辑表单、密码和其他脚本。
+  function authorSnapshot() {
+    const table = $('#authorDashboardQueue');
+    const nav = $('#navigationDIV');
+    if ((!table && !nav) || $('input[type=password], #reviewerDashboardQueue')) return;
+    const fields = [...document.querySelectorAll('input')].filter(el =>
+      ['XIK_CUR_USER_ID', 'XIK_CUR_ROLE_ID', 'PAGE_NAME', 'CURRENT_PAGE', 'MS_LIST_TO_DISPLAY'].includes(el.name));
+    const role = [...document.querySelectorAll('a[href*="XIK_CUR_ROLE_ID"]')].filter(el => /AUTHOR_VIEW_MANUSCRIPTS/.test(el.getAttribute('href')));
+    const meta = [...document.querySelectorAll('script')].map(el =>
+      /\binitializePendoMetadata\s*\(\s*\{\s*visitor\s*:\s*\{[^{}]{1,2000}\}/.exec(el.textContent)?.[0]).find(Boolean);
+    const html = elements => elements.filter(Boolean).map(el => el.outerHTML).join('');
+    return '<html><body><form>' + html(fields) + '</form>' + html([...role, $('a.brand'), nav, table]) +
+      (meta && !meta.includes('<') ? '<script>' + meta + '</script>' : '') + '</body></html>';
+  }
+
   // ───────── 工作标签页：自动登录 ─────────
   async function workerScholarOne(info) {
     const s1 = s1Info();
@@ -955,7 +970,8 @@
       }, true);
     if (platform === 'scholarone') {
       const { kind, roleId, reviewerRoleId, pageName } = s1Info();
-      if (roleId) send({ type: 'tracker:s1tokens', kind, roleId, reviewerRoleId, pageName, journal: textOf($('a.brand')), pairs: s1Pairs() });
+      if (roleId) send({ type: 'tracker:s1tokens', kind, roleId, reviewerRoleId, pageName, journal: textOf($('a.brand')), pairs: s1Pairs(),
+        snapshot: info.capture && s1Info().authorCenter ? authorSnapshot() : undefined });
     }
   });
 })();
