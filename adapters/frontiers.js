@@ -23,6 +23,7 @@ function actionUrl(url, id) {
 export function parseProjects(data, log = () => {}, platform = 'frontiers') {
   const { name } = SESSION_SITES[platform];
   if (!Array.isArray(data?.items)) throw invalid(name);
+  const incomplete = data.total !== undefined && data.total !== data.items.length;
   const items = [];
   const counts = { total: Number.isSafeInteger(data.total) ? data.total : data.items.length, authoring: 0, drafts: 0, reviewing: 0, editing: 0, hosting: 0, contributing: 0, other: 0 };
   for (const row of data.items) {
@@ -48,10 +49,13 @@ export function parseProjects(data, log = () => {}, platform = 'frontiers') {
   }
   counts.skipped = data.items.length - items.length;
   const missing = counts.authoring - items.length;
-  log(name + ' ' + Object.entries(counts).map(([k, v]) => k + '=' + v).join(' '), missing ? 'warn' : 'info');
-  if (!missing) return { items };
-  if (!items.length) throw invalid(name);
-  return { items, warnings: [B(`有 ${missing} 篇缺少稿号或状态`, `Missing submission ID or status for ${missing} manuscripts`)] };
+  log(name + ' ' + Object.entries(counts).map(([k, v]) => k + '=' + v).join(' '), missing || incomplete ? 'warn' : 'info');
+  if (!missing && !incomplete) return { items };
+  if (!items.length && !incomplete) throw invalid(name);
+  const warnings = [];
+  if (incomplete) warnings.push(B(`${name} 项目列表不完整`, `Incomplete ${name} project list`));
+  if (missing) warnings.push(B(`有 ${missing} 篇缺少稿号或状态`, `Missing submission ID or status for ${missing} manuscripts`));
+  return { items, warnings, incomplete, checked: items.length > 0 };
 }
 
 // 登录页可能沿用原网址。手动登录后也用项目接口确认会话。
@@ -71,8 +75,7 @@ export async function frontiersProjects(request, id = 'frontiers') {
 }
 
 // 项目列表也包含已结束的审稿。只保留稿号，链接回看板，避免带入邀请操作和个人标识。
-function reviewTasks({ items, total }, url) {
-  if (total !== undefined && total !== items.length) return null;
+function reviewTasks({ items }, url) {
   const tasks = [];
   for (const row of items) {
     if (row?.filterLabel === 'completed') continue;
@@ -108,7 +111,7 @@ function frontiers(id) {
       });
       if (!data) throw needHuman(B(`请登录一次 ${label}`, `Sign in to ${label} once`));
       const result = parseProjects(data, ctx.log, id);
-      if (id === 'frontiers' && ctx.settings?.reviews) {
+      if (id === 'frontiers' && ctx.settings?.reviews && !result.incomplete) {
         try {
           const tasks = reviewTasks(data, openUrl);
           if (!tasks) throw invalid(label);

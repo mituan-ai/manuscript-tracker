@@ -147,14 +147,25 @@ test('审稿结果按来源单独记录，Frontiers 主查询失败不能沿用�
   t.mock.method(console, 'log', () => {});
   stored.settings = { reviews: true };
   stored['state:frontiers'] = { connected: true };
-  const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json({ total: 0, items: [] }));
+  const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json({ total: 2, items: [author, review] }));
   await runPlatform('frontiers');
   assert.equal(stored.platforms.frontiers.reviewChecks[front], true);
-  const at = stored.reviews[front].at;
+  const cached = stored.reviews[front];
   fetch.mock.mockImplementation(async () => new Response('bad', { status: 200 }));
   await runPlatform('frontiers');
   assert.equal(stored.platforms.frontiers.reviewChecks[front], false);
-  assert.equal(stored.reviews[front].at, at);
+  assert.deepEqual(stored.reviews[front], cached);
+  fetch.mock.mockImplementation(async () => Response.json({ total: 1, items: [] }));
+  for (const reviews of [false, true]) {
+    stored.settings.reviews = reviews;
+    stored.platforms.frontiers.lastOkAt = 123;
+    await runPlatform('frontiers');
+    const p = stored.platforms.frontiers;
+    assert.deepEqual([p.status, p.count, p.lastOkAt], ['error', 1, 123]);
+    assert.match(p.message, /项目列表不完整/);
+    if (reviews) assert.equal(p.reviewChecks[front], false);
+    assert.deepEqual(stored.reviews[front], cached);
+  }
 });
 
 test('Frontiers 同一次列表查询分开投稿和审稿，排除已结束、编辑和草稿，区分邀请和再审', async t => {
@@ -178,11 +189,16 @@ test('Frontiers 登录过期、结构异常和列表不全时保留旧任务，�
   await assert.rejects(frontiers.run(ctx), { code: 'need-human' });
   assert.deepEqual(stored.reviews[front], previous);
   for (const response of [data({ ...review, dueDate: 'unknown' }), data({ ...review, manuscriptId: null }),
-    data({ ...review, filterLabel: 'other' }), data({}), data(review, review), { text: '{"total":1,"items":[]}' }]) {
+    data({ ...review, filterLabel: 'other' }), data({}), data(review, review)]) {
     replies.set(projects, response);
     assert.match((await frontiers.run(ctx)).supplementalWarnings.join(''), /审稿/);
     assert.deepEqual(stored.reviews[front], previous);
   }
+  replies.set(projects, { text: JSON.stringify({ total: 2, items: [author] }) });
+  const partial = await frontiers.run(ctx);
+  assert.deepEqual(partial.items.map(it => it.manuscriptId), ['2']);
+  assert.match(partial.warnings.join(''), /项目列表不完整/);
+  assert.deepEqual(stored.reviews[front], previous);
   replies.set(projects, data(author, { ...review, filterLabel: 'completed' }));
   await frontiers.run(ctx);
   assert.deepEqual(stored.reviews[front].tasks, []);
