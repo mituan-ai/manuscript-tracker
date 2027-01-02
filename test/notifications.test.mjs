@@ -5,7 +5,9 @@ import { stored, send, events } from './helpers/background.mjs';
 import { guard, invalidate } from '../lib/checks.js';
 import { notifyChanges, notifyAttention, linkWeChat, cancelWeChatLink } from '../lib/notifications.js';
 import { onWebPage } from '../lib/web-sites.js';
-import { applyResults } from '../lib/store.js';
+import { applyResults, setManualEnd, snapshot } from '../lib/store.js';
+import { newItems } from '../lib/backup.js';
+import { resolveItems } from '../lib/normalize.js';
 import { pair } from '../lib/i18n.js';
 
 const item = { key: 'mdpi:1', platform: 'mdpi', manuscriptId: 'PRIVATE-1', venue: 'Private journal', status: 'Accepted' };
@@ -51,6 +53,41 @@ for (const [lang, platform, expected] of [
     assert.equal(desktop, lang === 'zh' ? '期刊 M-1：Under Review → Accepted' : '期刊 M-1: Under Review → Accepted');
   });
 }
+
+test('同文字的分栏变化只在阶段变化时提醒，恢复备份后保留历史', async t => {
+  setup(t, { notify: true, lang: 'zh' });
+  let message;
+  chrome.notifications.create = async (_, opts) => { message = opts.message; };
+  for (const [platform, status, before, after, expected] of [
+    ['spie', 'In review', '100000000', '100000009', '编辑处理 → 审稿中'],
+    ['science', 'Under Review', null, 'To-do list', '审稿中 → 需修改'],
+  ]) {
+    const key = platform + ':1';
+    const row = section => ({ key, platform, status, section });
+    await applyResults([row(before)], { firstRun: true });
+    const expectedStage = resolveItems(stored.items).find(it => it.key === key).stage;
+    assert.ok(await setManualEnd({ key, status, stage: 'expired' }));
+    const changes = await applyResults([row(after)], { firstRun: false });
+    assert.deepEqual(changes.map(c => c.type), ['status'], platform);
+    const saved = stored.items[key];
+    assert.ok(saved.unseen && saved.manualEnd.invalidated);
+    assert.equal(await setManualEnd({ key, status, expectedStage, stage: 'expired' }), false);
+    await notifyChanges(changes, guard(platform));
+    assert.equal(message, platform + '：' + expected);
+    assert.equal(snapshot([row(before), row(after)]).conflicts, 1);
+    assert.equal(saved.history.length, 2);
+    assert.equal(saved.history[0].section, before ?? undefined);
+    assert.equal(saved.history[1].section, after);
+    assert.equal(saved.history[1].fromSection, before ?? undefined);
+    stored.items = newItems({}, stored.items, new Set([platform]));
+    const same = platform === 'spie' ? '100000010' : after;
+    assert.deepEqual(await applyResults([row(same)], { firstRun: false }), []);
+    assert.deepEqual(stored.items[key].history, saved.history);
+    assert.equal(snapshot([row(after), row(same)]).conflicts, 0);
+    assert.equal((await applyResults([row(before)], { firstRun: false })).length, 1);
+    assert.equal(resolveItems(stored.items)[0].manualEnd, undefined);
+  }
+});
 
 test('审稿人数缺失时只报可比较的变化，无从比较时保留原提示', async t => {
   setup(t, { notify: true, lang: 'zh' });

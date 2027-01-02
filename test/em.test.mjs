@@ -137,7 +137,7 @@ for (const offset of [-1, 0, 1]) {
   });
 }
 
-test('经典 EM 状态日期更晚时只更新同稿的新版展示副本', () => {
+test('经典 EM 状态日期更晚时只更新同稿的新版展示副本，手动结束跟随经典状态', async () => {
   const [submitted] = parseSubmissions([{ id: '00000000-0000-4000-8000-000000000001', journal: 'DEMO', journalTitle: 'Demo Journal',
     status: 'SUBMITTED', emStatus: 'Submitted to Journal', metadata: { title: 'Example paper on demo signals' },
     submittedTime: '2026-04-02T01:27:16Z', emUpdatedTime: '2026-04-02T01:34:09Z' }], assert.fail);
@@ -160,6 +160,22 @@ test('经典 EM 状态日期更晚时只更新同稿的新版展示副本', () =
   unchanged({ ...submitted, updatedAt: null }, editor);
   unchanged(submitted, { ...track, title: submitted.title, submittedAt: submitted.submittedAt, updatedAt: editor.updatedAt });
   unchanged({ ...submitted, manualEnd: { status: submitted.status, stage: 'expired' } }, editor, 'expired');
+
+  const mem = { items: records({ ...submitted, unseen: true }, editor, other) };
+  globalThis.chrome = { storage: { local: { get: async () => structuredClone(mem), set: async v => Object.assign(mem, v) } } };
+  const end = { key: submitted.key, status: shown[0].status, stage: 'expired' };
+  const read = () => resolveItems(mem.items)[0];
+  assert.ok(await setManualEnd(end));
+  assert.equal(read().stage, 'expired');
+  assert.ok(!read().unseen && !mem.items[submitted.key].manualEnd && !mem.items[other.key].manualEnd);
+  assert.ok(await setManualEnd({ ...end, at: read().manualEnd.at, stage: null }));
+  assert.equal(read().stage, 'editor');
+  assert.ok(await setManualEnd(end));
+  await applyResults([{ ...editor, status: 'Under Review' }], { firstRun: false });
+  assert.equal(read().stage, 'reviewing');
+  assert.equal(await setManualEnd(end), false);
+  await applyResults([editor], { firstRun: false });
+  assert.equal(read().stage, 'editor');
 });
 
 test('Track 隐藏后仍能在合并稿件时间线看见站点更新，不改新版 EM 的存储记录', () => {

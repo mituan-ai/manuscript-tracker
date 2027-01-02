@@ -191,7 +191,8 @@ for (const choice of ['accepted', 'undo']) test('手动结束 ' + choice + ' 失
   assert.equal($('#toast')?.textContent, undo ? 'Couldn’t update. Check the latest status.' : '未能更新，请核对最新状态');
   assert.equal(refreshes, before + 1);
   assert.equal(button.disabled, false);
-  assert.deepEqual(messages, [{ type: 'ui:manualEnd', key: choice, status: 'Under Review', stage: undo ? null : choice, at: undo ? 123 : undefined }]);
+  assert.deepEqual(messages, [{ type: 'ui:manualEnd', key: choice, status: 'Under Review', expectedStage: undo ? 'accepted' : 'reviewing',
+    stage: undo ? null : choice, at: undo ? 123 : undefined }]);
 });
 
 const first = new Date(2026, 0, 1).getTime();
@@ -218,6 +219,10 @@ test('时间线已有当日修改决定时不重复，审稿进度不能代替�
   expand('progress-date', { decidedAt: first, status: 'Reject',
     history: [{ status: 'Under Review', from: 'Under Review', review: '2/1/0', at: first }] });
   assert.match($('.timeline').textContent, /作出决定：Reject/);
+  delete state.items['progress-date'];
+  expand('science-date', { platform: 'science', decidedAt: first, section: 'To-do list',
+    history: [{ status: 'Under Review', from: 'Under Review', section: 'To-do list', at: first }] });
+  assert.equal($('.timeline').textContent, '01-Jan-2026审稿中 → 需修改');
 });
 
 for (const [id, site, lang] of [['manuscriptmanager', 'demo', 'zh'], ['aip', 'apl.peerx-press.org', 'en']]) {

@@ -786,6 +786,12 @@ test('会诊反例：决定前投的、已知投稿日期早于决定的，不�
   assert.equal(byId({ a: { ...A, submittedAt: null }, b: B }).a.stage, 'resubmitted');
   // 同一天作出决定、当天重投
   assert.equal(byId({ a: A, b: { ...B, submittedAt: A.decidedAt } }).a.stage, 'resubmitted');
+
+  const a = { ...A, platform: 'frontiers', status: 'inInteractiveReview', decidedAt: null,
+    history: [{ at: A.decidedAt, from: 'inIndependentReview', status: 'inInteractiveReview' }] };
+  const b = { ...B, platform: 'frontiers', status: 'submitted' };
+  assert.equal(byId({ a, b: { ...b, submittedAt: ago(16) } }).a.stage, 'revision');
+  assert.equal(byId({ a, b }).a.supersededBy, 'b');
 });
 
 test('会诊反例：多轮修改按最近一轮算，刚收到第二轮意见的仍是进行中', () => {

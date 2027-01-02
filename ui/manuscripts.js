@@ -6,7 +6,7 @@ import { state, itemUnit, pausedText, pauseButton } from './panel.js';
 import { mountAsk } from './rate.js';
 import { dialog, openReport } from './feedback.js';
 import { sendReport } from '../lib/report.js';
-import { END_CHOICES, stageSource, journalKey, resolveItems } from '../lib/normalize.js';
+import { END_CHOICES, stageSource, stageChange, journalKey, resolveItems } from '../lib/normalize.js';
 
 let filter = 'active';
 let endedFilter = 'all';
@@ -65,22 +65,22 @@ const isDecision = stage => ['accepted', 'rejected', 'revision'].includes(stage)
 
 function timelineHtml(it) {
   const ev = [];
+  const source = stageSource(it);
   if (it.submittedAt) ev.push({ at: it.submittedAt, text: esc(L('投稿', 'Submitted')), stage: 'submitted' });
   for (const h of it.history || []) {
     // 第一次看到时还是「已投稿」：和上面的「投稿」是一回事，不重复；第一次看到时已经在审稿等阶段，标明从这里开始记录
-    const stage = stageOf(h.status, undefined, stageSource(it));
+    const stage = stageOf(h.status, h.section, source);
     if (h.initial && it.submittedAt && stage === 'submitted') continue;
-    // 状态没变的记录是审稿进度变了（Elsevier）
     const reviewOnly = !h.initial && h.from === h.status && !!h.review;
     const text = h.initial
       ? `${esc(cleanStatus(h.status))}<span class="from">${L('（开始追踪）', ' (tracking started)')}</span>`
       : reviewOnly ? esc(reviewChange(h.reviewFrom, h.review))
-      : h.from ? `${esc(cleanStatus(h.from))} → ${esc(cleanStatus(h.status))}` : esc(cleanStatus(h.status));
+      : stageChange(h, source) || (h.from ? `${esc(cleanStatus(h.from))} → ${esc(cleanStatus(h.status))}` : esc(cleanStatus(h.status)));
     ev.push({ at: h.siteAt ?? h.at, text, stage, decision: !reviewOnly && isDecision(stage) });
   }
   if (it.decidedAt && !ev.some(e => e.decision && fmtDate(e.at) === fmtDate(it.decidedAt))) {
     // 手动结束、重投等展示阶段不能替代网站给出的决定。
-    const stage = stageOf(it.status, undefined, stageSource(it));
+    const stage = stageOf(it.status, it.section, source);
     const text = isDecision(stage)
       ? L(`作出决定：${cleanStatus(it.status)}`, `Decision: ${cleanStatus(it.status)}`)
       : L('决定日期', 'Decision date');
@@ -197,7 +197,7 @@ function editItem(key, render) {
 
 /** 只有手动结束的稿件可以撤销。 */
 function endActions(it) {
-  const attrs = `data-end-key="${esc(it.key)}" data-status="${esc(it.status)}"`;
+  const attrs = `data-end-key="${esc(it.key)}" data-status="${esc(it.status)}" data-expected-stage="${it.stage}"`;
   if (it.manualEnd) return `<span ${attrs} data-at="${esc(it.manualEnd.at)}"><button class="sm ghost" data-end="undo">${L('撤销', 'Undo')}</button></span>`;
   if (!isActive(it)) return '';
   return `<span class="row" ${attrs}>
@@ -223,11 +223,11 @@ function bindEndActions(root, render) {
       return;
     }
     const group = button.closest('[data-end-key]');
-    const { endKey: key, status, at } = group.dataset;
+    const { endKey: key, status, expectedStage, at } = group.dataset;
     const controls = group.querySelectorAll('button');
     for (const b of controls) b.disabled = true;
     try {
-      const result = await send('ui:manualEnd', { key, status, stage: choice === 'undo' ? null : choice, at: at && Number(at) }).catch(() => null);
+      const result = await send('ui:manualEnd', { key, status, expectedStage, stage: choice === 'undo' ? null : choice, at: at && Number(at) }).catch(() => null);
       if (!result?.ok) toast(L('未能更新，请核对最新状态', 'Couldn’t update. Check the latest status.'));
       await render();
     } finally {
