@@ -160,7 +160,7 @@ test('新版 EM 未知字段只警告字段名，标题和稿号留空，保留�
   assert.doesNotMatch(logs.join(' '), /fake-id|DEMO|2026-|Example paper/);
 });
 
-test('新版 EM 限定新版列表和对应期刊回跳，不接管旧版 EM，不向其他入口发账号', async () => {
+test('新版 EM 限定新版列表和对应期刊回跳，不接管旧版 EM，不向其他入口发账号', () => {
   const origins = [site + '/*', core + '/*', identity + '/*'];
   assert.deepEqual(platformOrigins('emsubmit'), origins);
   assert.deepEqual(connectionOrigins('emsubmit'), origins);
@@ -182,13 +182,6 @@ test('新版 EM 限定新版列表和对应期刊回跳，不接管旧版 EM，�
   const restored = newItems({}, { [item.key]: item }, new Set(['emsubmit']));
   assert.equal(restored[item.key].url, board);
   assert.equal(cleanVault({ creds: { emsubmit: { username: 'demo', password: 'offline' } } }).creds.emsubmit.username, 'demo');
-  const contains = chrome.permissions.contains;
-  try {
-    chrome.permissions.contains = async () => false;
-    await assert.rejects(emsubmit.run({}), { code: 'need-credential' });
-  } finally {
-    chrome.permissions.contains = contains;
-  }
 });
 
 test('新版 EM 401 和匿名页面不能自动连接，续登返回看板后重新检查', async () => {

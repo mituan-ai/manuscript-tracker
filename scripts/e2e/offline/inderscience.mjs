@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 
 // Inderscience 的后台请求始终没有会话。标签页走原生表单和同源请求，登录后仍有隐藏表单。
-export async function inderscience({ ctx, sw, base, p, open, send, waitUntil, idle, inderscienceOrigins }) {
+export async function inderscience({ ctx, sw, connectPopup, p, open, send, waitUntil, idle, inderscienceOrigins }) {
   const home = 'https://www.indersciencesubmissions.com/index.php';
   const bare = 'https://indersciencesubmissions.com/';
   const board = bare + 'track/index.php';
@@ -17,9 +17,9 @@ export async function inderscience({ ctx, sw, base, p, open, send, waitUntil, id
   await sw.evaluate(({ home, list, form }) => {
     const fetch = globalThis.fetch;
     const create = chrome.tabs.create.bind(chrome.tabs);
-    globalThis.indTabs = [];
+    globalThis.ind = { fetch, create: chrome.tabs.create, tabs: [] };
     chrome.tabs.create = (opts) => {
-      if (opts.url === home) indTabs.push(opts.active);
+      if (opts.url === home) ind.tabs.push(opts.active);
       return create(opts);
     };
     globalThis.fetch = async (url, opts) => url === list
@@ -44,18 +44,7 @@ export async function inderscience({ ctx, sw, base, p, open, send, waitUntil, id
   });
   await ctx.route(board, (route) => html(route, confirmed ? signed : '<p>Loading</p>'));
   await ctx.route(board + '?mode=c', (route) => html(route, submissions));
-  await p.goto(base + 'popup.html');
-  await p.evaluate(async (url) => {
-    chrome.tabs.query = async () => [{ id: 1, url }];
-    chrome.permissions.contains = async () => false;
-    globalThis.requests = [];
-    chrome.permissions.request = async ({ origins }) => { requests.push(origins); return true; };
-    await import('./popup.js?mock-inderscience');
-  }, bare);
-  await p.click('#hereSession');
-  await p.waitForSelector('#here .slim');
-  await idle(12000);
-  assert.deepEqual(await p.evaluate(() => globalThis.requests), [inderscienceOrigins]);
+  await connectPopup(bare, inderscienceOrigins, 12000);
   const expired = (await send('state')).platforms.inderscience;
   assert.equal(expired.status, 'need-human', expired.message);
   assert.match(expired.message, /请登录一次 Inderscience/);
@@ -95,9 +84,11 @@ export async function inderscience({ ctx, sw, base, p, open, send, waitUntil, id
   assert.equal(result.items['inderscience:TEST-71'].url, list);
   assert.ok(!result.items['inderscience:TEST-72']);
   assert.deepEqual(attempts, [['Log in', false], ['Log in', true], ['Log in', true]]);
-  assert.deepEqual(await sw.evaluate(() => indTabs), Array(3).fill(false));
+  assert.deepEqual(await sw.evaluate(() => ind.tabs), Array(3).fill(false));
   assert.ok(!ctx.pages().some((t) => t.url() === home || t.url().startsWith(bare)));
   assert.ok((await send('session', { id: 'inderscience', connect: false })).ok);
+  await sw.evaluate(() => { globalThis.fetch = ind.fetch; chrome.tabs.create = ind.create; delete globalThis.ind; });
+  for (const url of [home, bare + 'index.php', bare + 'index.php?action=login', board, board + '?mode=c']) await ctx.unroute(url);
   await open('settings');
   console.log('✓ Inderscience 仅授权本站、无账号时关闭标签页、错密停试、手动登录确认身份、后台标签页续登、2 行只存 1 篇作者稿');
 }

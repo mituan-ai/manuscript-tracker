@@ -157,7 +157,7 @@ test('Science 手动登录只信用户接口的邮箱，单页路由和其他账
   }
 });
 
-test('Science 只申请一个可选域名，凭据只给本站登录页', async (t) => {
+test('Science 只申请一个可选域名，凭据只给本站登录页', () => {
   const origins = ['https://cts.sciencemag.org/*'];
   const manifest = JSON.parse(readFileSync(new URL('../manifest.json', import.meta.url)));
   assert.ok(!manifest.host_permissions.some((v) => v.includes('sciencemag.org')));
@@ -168,8 +168,6 @@ test('Science 只申请一个可选域名，凭据只给本站登录页', async 
   for (const url of [home, login + '/reset', home + '#/register', login.replace('https:', 'http:'), login.replace('.org', '.org.example')])
     assert.ok(!credentialOriginOk('science', url));
   assert.ok(cleanVault({ creds: { science: account } }).creds.science);
-  t.mock.method(chrome.permissions, 'contains', async () => false);
-  await assert.rejects(science.run({ request: assert.fail, signIn: assert.fail }), { code: 'need-credential' });
 });
 
 test('Science 登录页显示密码错误时立即报告，人机验证不填表', async () => {

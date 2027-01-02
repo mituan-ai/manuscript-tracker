@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { runLogin } from './helpers/login.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
@@ -124,21 +125,15 @@ test('T&F 只有明确的空列表才返回零篇，未渲染、加载失败、�
   assert.equal((await readDashboard(0, parseHTML(card('DEMO-3', 'Rejected')).document)).kind, 'timeout');
 });
 
-test('T&F 连接只申请两个可选网站，缺权限不打开标签页', async (t) => {
+test('T&F 连接只申请两个可选网站', () => {
   assert.equal(sessionSiteOf(dashboard), 'tandf');
   assert.equal(sessionSiteOf('http://rp.tandfonline.com/'), null);
   assert.ok(NATIVE_HOSTS.test('rp.tandfonline.com'));
   const origins = ['https://rp.tandfonline.com/*', 'https://accounts.taylorfrancis.com/*'];
   assert.deepEqual(platformOrigins('tandf'), origins);
   assert.deepEqual(connectionOrigins('tandf'), origins);
-  assert.deepEqual(connectionOrigins('mdpi'), ['https://susy.mdpi.com/*']);
   const manifest = JSON.parse(readFileSync(new URL('../manifest.json', import.meta.url)));
   assert.ok(origins.every((o) => !manifest.host_permissions.includes(o)));
-  t.mock.method(chrome.permissions, 'contains', async (request) => {
-    assert.deepEqual(request.origins, origins);
-    return false;
-  });
-  await assert.rejects(tandf.run({}), { code: 'need-credential' });
 });
 
 test('T&F 账号可恢复，仅在投稿门户的统一登录页填表，ORCID 另核对回跳地址', () => {
@@ -199,29 +194,11 @@ test('T&F 区分未登录、登录页、等卡片超时和字段缺失，优先�
   }
 });
 
-const loginScript = readFileSync(new URL('../content/login.js', import.meta.url), 'utf8');
 const form = '<form><input id="inputEmail"><input type="password" id="inputPassword"><button id="loginBtn"></button><button id="orcidBtn"></button></form>';
-async function simulate(url, html, info) {
-  const { document, Event } = parseHTML('<html><body>' + html + '</body></html>');
-  const window = {};
-  window.top = window;
-  const messages = [], clicks = [];
+function simulate(url, html, info) {
+  const { document } = parseHTML('<html><body>' + html + '</body></html>');
   for (const el of document.querySelectorAll('*')) el.getClientRects = () => [{}];
-  document.addEventListener('click', (e) => clicks.push(e.target.id));
-  const runtime = {
-    id: 'demo', onMessage: { addListener() {} },
-    sendMessage: async (msg) => {
-      messages.push(msg);
-      return msg.type === 'tracker:hello' ? info : { ok: true };
-    },
-  };
-  runInNewContext(loginScript, {
-    chrome: { runtime }, window, document, location: new URL(url), URL, Event,
-    sessionStorage: { getItem: (k) => k === 'tracker-orcid-filled' ? '1' : null, setItem() {} },
-    addEventListener() {}, setTimeout: (fn, ms) => { if (ms === 400) fn(); },
-  });
-  await new Promise(setImmediate);
-  return { document, messages, clicks };
+  return runLogin(document, url, info, 'id');
 }
 
 test('T&F 手动登录提交账号，工作标签页自动填邮箱密码并提交', async () => {

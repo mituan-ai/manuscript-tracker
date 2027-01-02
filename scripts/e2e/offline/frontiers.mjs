@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 
 // Frontiers 的密码错误只出现在登录接口响应。临时浏览器实际注入两种脚本，站点和接口均离线。
-export async function frontiers({ ctx, sw, base, p, open, send, waitUntil, idle, frontiersOrigins }) {
+export async function frontiers({ ctx, sw, connectPopup, p, open, send, waitUntil, idle, frontiersOrigins }) {
   const board = 'https://myfrontiers.frontiersin.org/overview';
   const login = 'https://www.frontiersin.org/people/login?returnUrl=demo';
   const home = 'https://www.frontiersin.org/';
@@ -11,9 +11,10 @@ export async function frontiers({ ctx, sw, base, p, open, send, waitUntil, idle,
   await sw.evaluate((board) => {
     const fetch = globalThis.fetch;
     const create = chrome.tabs.create.bind(chrome.tabs);
-    globalThis.fr = { signedIn: false, tabs: [], calls: [] };
+    globalThis.fr = { fetch, create: chrome.tabs.create, signedIn: false, tabs: [], calls: [] };
     // 只缩短 Frontiers 重查的等待时间，保留浏览器闹钟和后台调度。
-    const schedule = fr.schedule = chrome.alarms.create.bind(chrome.alarms);
+    fr.schedule = chrome.alarms.create;
+    const schedule = fr.schedule.bind(chrome.alarms);
     chrome.alarms.create = (name, opts) => {
       if (name !== 'soon:frontiers') return schedule(name, opts);
       fr.retryMinutes = opts.delayInMinutes;
@@ -57,18 +58,7 @@ export async function frontiers({ ctx, sw, base, p, open, send, waitUntil, idle,
     await sw.evaluate(() => { fr.signedIn = true; });
     return route.fulfill({ json: {} });
   });
-  await p.goto(base + 'popup.html');
-  await p.evaluate(async () => {
-    chrome.tabs.query = async () => [{ id: 1, url: 'https://review.frontiersin.org/review/demo' }];
-    chrome.permissions.contains = async () => false;
-    globalThis.requests = [];
-    chrome.permissions.request = async ({ origins }) => { globalThis.requests.push(origins); return true; };
-    await import('./popup.js?mock-frontiers');
-  });
-  await p.click('#hereSession');
-  await p.waitForSelector('#here .slim');
-  await idle(12000);
-  assert.deepEqual(await p.evaluate(() => globalThis.requests), [frontiersOrigins]);
+  await connectPopup('https://review.frontiersin.org/review/demo', frontiersOrigins, 12000);
   const expired = (await send('state')).platforms.frontiers;
   assert.equal(expired.status, 'need-human', expired.message);
   assert.match(expired.message, /请登录一次 Frontiers/);
@@ -141,6 +131,8 @@ export async function frontiers({ ctx, sw, base, p, open, send, waitUntil, idle,
   await send('deleteCred', { id: 'orcid' });
   console.log('✓ Frontiers ORCID 回到首页但接口返回 401 时不保存，转到期刊页且接口成功后保存');
   assert.ok((await send('session', { id: 'frontiers', connect: false })).ok);
+  await sw.evaluate(() => { globalThis.fetch = fr.fetch; chrome.tabs.create = fr.create; delete globalThis.fr; });
+  for (const url of [board, login, home, journal, 'https://www.frontiersin.org' + endpoint, orcid]) await ctx.unroute(url);
   await open('settings');
   console.log('✓ Frontiers 一次授权三站、无账号时关闭标签页、412 Code 6 停试、手动记账号、401 后台标签页续登、3 条只保存 1 篇作者稿件');
 }

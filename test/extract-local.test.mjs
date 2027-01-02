@@ -1,4 +1,4 @@
-// 用本机抓取的真实页面样本（test/fixtures.local，不入库）测试解析器。没有样本时跳过。
+// 本机样本只放 test/fixtures.local。PaperPlaza 和 TCCT 总是先跑合成页面，有样本再额外核对。
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -49,25 +49,50 @@ test('ScholarOne 登录页保留表单字段和本刊提交地址', samples('sch
   assert.equal(p.action, 'https://mc.manuscriptcentral.com/t-ase');
 });
 
-test('PaperPlaza 工作区读出稿号、状态、收稿日期和标题', samples('paperplaza-workspace-http.html', 'expect.json'), () => {
-  const p = ppPage(load('paperplaza-workspace-http.html'), 'https://ifac-sms.org/journals/automatica/scripts/login.pl');
+const synthetic = body => parseHTML('<html><body>' + body + '</body></html>').document;
+const withLocal = (doc, file) => has(file) ? [doc, load(file)] : [doc];
+const journal = 'https://ifac-sms.org/journals/automatica/scripts/login.pl';
+const conference = 'https://ifac-sms.org/conferences/scripts/start.pl';
+
+test('PaperPlaza 工作区读出稿号、状态、收稿日期和标题', () => {
+  const doc = synthetic(`<table><tr><th>Submission number</th><th>Status</th><th>Title</th><th>First received</th></tr>
+    <tr><td>DEMO-7</td><td>Under Review</td><td>Demo paper</td><td value="2026-01-02">Jan 2</td></tr></table>`);
+  const { rows } = ppPage(doc, journal);
+  assert.deepEqual(rows.map(r => [r.id, r.status, r.received, r.title]), [['DEMO-7', 'Under Review', '2026-01-02', 'Demo paper']]);
+  if (!has('paperplaza-workspace-http.html') || !has('expect.json')) return;
+  const p = ppPage(load('paperplaza-workspace-http.html'), journal);
   assert.deepEqual(p.rows.map((r) => [r.id, r.status, r.received]), [E.pp_row]);
   assert.match(p.rows[0].title, new RegExp(`^${esc(E.pp_title_start)}`));
 });
 
-test('PaperPlaza 期刊首页与会议登录页的命令格式不同', samples('paperplaza-automatica-home.html', 'paperplaza-login.html'), () => {
-  const home = ppPage(load('paperplaza-automatica-home.html'), 'https://ifac-sms.org/journals/automatica/scripts/login.pl');
-  assert.equal(home.commandSuffix, '');
-  assert.ok(home.commands.includes('AccessAuthorspace'));
-  const login = ppPage(load('paperplaza-login.html'), 'https://ifac-sms.org/conferences/scripts/start.pl');
-  assert.equal(login.commandSuffix, '.x');
-  assert.ok(login.hasPassword);
-  assert.equal(login.action, 'https://ifac-sms.org/conferences/scripts/login.pl');
-  assert.ok(login.pairs.some(([k]) => k === 'LoginId'));
+test('PaperPlaza 期刊首页与会议登录页的命令格式不同', () => {
+  const home = synthetic(`<button onclick="command('AccessAuthorspace')">Author</button>`);
+  const login = synthetic(`<form action="login.pl"><input name="LoginId"><input type="password"></form>
+    <script>Command.value = commandValue + '.x'</script>`);
+  for (const doc of withLocal(home, 'paperplaza-automatica-home.html')) {
+    const p = ppPage(doc, journal);
+    assert.equal(p.commandSuffix, '');
+    assert.ok(p.commands.includes('AccessAuthorspace'));
+  }
+  for (const doc of withLocal(login, 'paperplaza-login.html')) {
+    const p = ppPage(doc, conference);
+    assert.equal(p.commandSuffix, '.x');
+    assert.ok(p.hasPassword);
+    assert.equal(p.action, 'https://ifac-sms.org/conferences/scripts/login.pl');
+    assert.ok(p.pairs.some(([k]) => k === 'LoginId'));
+  }
 });
 
-test('TCCT 作者工作区识别会议并读出稿号、状态和标题', samples('tcct-author.raw', 'expect.json'), () => {
-  const p = tcctAuthor(load('tcct-author.raw'), 'https://cms.amss.ac.cn/author.php?confid=171');
+test('TCCT 作者工作区识别会议并读出稿号、状态和标题', () => {
+  const url = 'https://cms.amss.ac.cn/author.php?confid=171';
+  const doc = synthetic(`<div class="bkHeader"><b>DEMO 2027</b></div><h3>示例会议</h3>
+    <table><tr><th>投稿编号</th><th>基本信息</th><th>当前状态</th></tr>
+    <tr><td>12</td><td>题目：示例论文 作者：甲</td><td>审稿中</td></tr></table>`);
+  const demo = tcctAuthor(doc, url);
+  assert.deepEqual([demo.loggedIn, demo.confShort, demo.confName], [true, 'DEMO 2027', '示例会议']);
+  assert.deepEqual(demo.rows.map(r => [r.id, r.status, r.title]), [['12', '审稿中', '示例论文']]);
+  if (!has('tcct-author.raw') || !has('expect.json')) return;
+  const p = tcctAuthor(load('tcct-author.raw'), url);
   assert.equal(p.loggedIn, true);
   assert.equal(p.confShort, 'CCDC 2027');
   assert.match(p.confName, /中国控制与决策会议/);
@@ -75,7 +100,10 @@ test('TCCT 作者工作区识别会议并读出稿号、状态和标题', sample
   assert.match(p.rows.find((r) => r.id === E.tcct_title_id).title, new RegExp(`^${esc(E.tcct_title_start)}`));
 });
 
-test('TCCT 从会议列表提取多个会议编号并包含目标会议', samples('tcct-default.html'), () => {
+test('TCCT 从会议列表提取多个会议编号并包含目标会议', () => {
+  const doc = synthetic([3, 171, 3, 'bad'].map(id => `<a href="author.php?confid=${id}">会议</a>`).join(''));
+  assert.deepEqual(tcctConfids(doc), [171, 3]);
+  if (!has('tcct-default.html')) return;
   const ids = tcctConfids(load('tcct-default.html'));
   assert.ok(ids.includes(171) && ids.length > 5);
 });

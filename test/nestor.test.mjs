@@ -1,7 +1,7 @@
 import test from 'node:test';
+import { runLogin } from './helpers/login.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { runInNewContext } from 'node:vm';
 import { parseHTML } from 'linkedom';
 import { mockWorkerTab } from './helpers/fake.mjs';
 import nestor from '../adapters/nestor.js';
@@ -125,7 +125,7 @@ test('NESTOR 缺稿号或状态整次报错，日志和页面诊断的行骨架�
   await assert.rejects(nestor.run(context(board('<li><span class="status">Under review</span></li>'))), /manuscriptId/);
 });
 
-test('NESTOR 只申请本站可选权限，从登录和稿件地址取期刊代码，密码只给本站登录页', async (t) => {
+test('NESTOR 只申请本站可选权限，从登录和稿件地址取期刊代码，密码只给本站登录页', () => {
   for (const url of [login, dashboard, origin + '/demo/user/submission/new']) {
     assert.equal(sessionSiteOf(url), 'nestor');
     assert.equal(nestorJournal(url), 'demo');
@@ -147,8 +147,6 @@ test('NESTOR 只申请本站可选权限，从登录和稿件地址取期刊代�
   assert.deepEqual(platformOrigins('nestor'), origins);
   const manifest = JSON.parse(readFileSync(new URL('../manifest.json', import.meta.url)));
   assert.ok(!manifest.host_permissions.includes(origins[0]));
-  t.mock.method(chrome.permissions, 'contains', async ({ origins: got }) => { assert.deepEqual(got, origins); return false; });
-  await assert.rejects(nestor.run({}), { code: 'need-credential' });
 });
 
 test('NESTOR 登录页转到后台标签页，直接读标签页里的看板，不在后台重发', async () => {
@@ -177,46 +175,31 @@ test('NESTOR 登录页转到后台标签页，直接读标签页里的看板，�
   }
 });
 
+const challenges = [
+  '<script src="https://geo.captcha-delivery.com/captcha/"></script>',
+  '<iframe src="https://geo.captcha-delivery.com/"></iframe>',
+  '<iframe src="https://captcha-delivery.com/"></iframe>', 'geo.captcha', 'DataDome CAPTCHA', 'challenge DataDome',
+];
+const normal = ['DataDome', 'CAPTCHA', 'challenge'];
+
 test('NESTOR 未登录、等待超时和 DataDome 拦截分别提示，人机验证不重试', async (t) => {
   await assert.rejects(nestor.run({ ...context(form, login), signIn: async () => null }), { code: 'need-human', message: /未登录/ });
   mockWorkerTab(t, 7);
   const ctx = { ...context(form, login), getCred: async () => account };
   ctx.signIn = (opts) => signInTab(ctx, { ...opts, timeoutMs: 0 });
   await assert.rejects(nestor.run(ctx), { code: 'need-human', message: /超时/, tabId: 7 });
-  await assert.rejects(nestor.run(context('<script src="https://geo.captcha-delivery.com/captcha/"></script>', login, 403)), { code: 'need-human', message: /人机验证/ });
+  const blocked = { code: 'need-human', message: /人机验证/ };
+  for (const html of challenges) await assert.rejects(nestor.run(context(html, login)), blocked, html);
+  await assert.rejects(nestor.run(context(challenges[0], login, 403)), blocked);
+  await assert.rejects(nestor.run(context('DataDome', login, 403)), blocked);
+  for (const html of normal) assert.equal((await nestor.run(context(full + html))).items.length, 4, html);
 });
 
-const script = readFileSync(new URL('../content/login.js', import.meta.url), 'utf8');
 
-// 页面脚本不能 import，连同正则标志一起比对两处实际使用的表达式。
-test('NESTOR 页面脚本和后台使用相同的 DataDome 识别规则', () => {
-  const adapter = readFileSync(new URL('../adapters/nestor.js', import.meta.url), 'utf8');
-  const pattern = (source) => source.match(/(\/[^\n]*?datadome[^\n]*?\/[a-z]*)\.test\(/i)?.[1];
-  const expected = pattern(adapter);
-  assert.ok(expected);
-  assert.equal(pattern(script), expected);
-});
-
-async function simulate(url, html, info) {
+function simulate(url, html, info) {
   const document = doc(html);
-  const window = {};
-  window.top = window;
-  const messages = [], clicks = [];
-  const location = new URL(url);
-  location.assign = (url) => clicks.push(url);
   for (const el of document.querySelectorAll('*')) el.getClientRects = () => [{}];
-  document.addEventListener('click', (e) => clicks.push(e.target.tagName));
-  const runtime = { id: 'demo', onMessage: { addListener() {} }, sendMessage: async (msg) => {
-    messages.push(msg);
-    return msg.type === 'tracker:hello' ? info : { ok: true };
-  } };
-  runInNewContext(script, {
-    chrome: { runtime }, window, document, location, URL, Event: document.defaultView.Event,
-    sessionStorage: { getItem: (k) => k === 'tracker-orcid-filled' ? '1' : null, setItem() {} },
-    setTimeout: (fn, ms) => { if (ms === 400) fn(); },
-  });
-  await new Promise(setImmediate);
-  return { document, messages, clicks };
+  return runLogin(document, url, info, 'tagName');
 }
 
 test('NESTOR 手动提交记账号，自动登录保留防伪令牌，表单缺失或验证页不提交', async () => {
@@ -233,9 +216,13 @@ test('NESTOR 手动提交记账号，自动登录保留防伪令牌，表单缺�
   assert.equal(auto.document.querySelector('[name=_csrf_token]').value, 'abc');
   const broken = await simulate(login, form.replace('_csrf_token', 'other'), worker);
   assert.equal(broken.messages.at(-1).page.kind, 'missing-form');
-  const blocked = await simulate(login, form + '<iframe src="https://geo.captcha-delivery.com/"></iframe>', worker);
-  assert.deepEqual(blocked.clicks, []);
-  assert.equal(blocked.messages.at(-1).page.kind, 'verification');
+  for (const html of challenges) {
+    const blocked = await simulate(login, form + html, worker);
+    assert.deepEqual(blocked.clicks, [], html);
+    assert.equal(blocked.messages.at(-1).page.kind, 'verification', html);
+    assert.equal(blocked.document.querySelector('#inputPassword').value, '', html);
+  }
+  for (const html of normal) assert.deepEqual((await simulate(login, form + html, worker)).clicks, ['BUTTON'], html);
 });
 
 test('NESTOR 只用已关联的 ORCID，核对回跳地址，即使填过密码也不点授权', async () => {

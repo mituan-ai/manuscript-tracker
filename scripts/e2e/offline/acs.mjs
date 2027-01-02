@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 // 用浏览器实际布局区分隐藏的风险检测和提交后才显示的验证框。只模拟后台消息。
-export async function acs({ ctx, sw, base, p, send, waitUntil, idle, root }) {
+export async function acs({ ctx, sw, connectPopup, send, waitUntil, idle, root }) {
   const acsLogin = 'https://login.acs.org/u/login?state=offline';
   await ctx.route(acsLogin, (route) => route.fulfill({ contentType: 'text/html', body: `<form>
     <input id="username"><input type="password" id="password">
@@ -68,27 +68,17 @@ export async function acs({ ctx, sw, base, p, send, waitUntil, idle, root }) {
     const card = { manuscriptId: 'ACS-27', title: 'Example paper', journalName: 'Demo Journal', status: 'Under Review' };
     return route.fulfill({ headers, json: { cardCount: 1, swimlanes: [{ key: 'inProcess', count: 1, cards: [card] }] } });
   });
-  await p.goto(base + 'popup.html');
   await sw.evaluate((url) => {
-    const create = chrome.tabs.create;
+    const create = globalThis.acsCreate = chrome.tabs.create;
     chrome.tabs.create = async (opts) => {
       const tab = await create(opts);
       if (opts.url === url) globalThis.acsActive = opts.active;
       return tab;
     };
   }, acsDashboard);
-  await p.evaluate(async (url) => {
-    chrome.tabs.query = async () => [{ id: 1, url }];
-    chrome.permissions.contains = async () => false;
-    globalThis.requests = [];
-    chrome.permissions.request = async ({ origins }) => { globalThis.requests.push(origins); return true; };
-    await import('./popup.js?mock-acs');
-  }, acsDashboard);
-  await p.click('#hereSession');
-  await p.waitForSelector('#here .slim');
-  await idle();
-  assert.deepEqual(await p.evaluate(() => globalThis.requests), [['https://publish.acs.org/*', 'https://login.acs.org/*']]);
+  await connectPopup(acsDashboard, ['https://publish.acs.org/*', 'https://login.acs.org/*']);
   assert.equal(await sw.evaluate(() => globalThis.acsActive), false);
+  await sw.evaluate(() => { chrome.tabs.create = acsCreate; delete globalThis.acsCreate; delete globalThis.acsActive; });
   const acsScripts = await sw.evaluate(() => chrome.scripting.getRegisteredContentScripts());
   assert.ok(acsScripts.some((s) => s.js.includes('content/login.js') && s.matches.includes('https://login.acs.org/*')));
   const acs = await send('state');

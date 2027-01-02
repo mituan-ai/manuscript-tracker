@@ -159,9 +159,11 @@ test('ManuscriptManager 各刊按自身版本查询，一刊过期不借另一�
 });
 
 const local = new URL('./fixtures.local/manuscriptmanager/', import.meta.url);
-test('ManuscriptManager 本地作者页原始响应和渲染结果均能读出刊名和零篇正式稿', { skip: !existsSync(local) }, async () => {
-  for (const name of ['empty', 'empty.dom', 'draft', 'draft.dom', 'draft-untitled']) {
-    const html = readFileSync(new URL('authordash2-' + name + '.html', local), 'utf8');
+const files = ['empty', 'empty.dom', 'draft', 'draft.dom', 'draft-untitled'].map(name => 'authordash2-' + name + '.html');
+const missing = files.filter(name => !existsSync(new URL(name, local)));
+test('ManuscriptManager 本地作者页原始响应和渲染结果均能读出刊名和零篇正式稿', { skip: missing.length ? '缺少本机样本：' + missing.join('、') : false }, async () => {
+  for (const name of files) {
+    const html = readFileSync(new URL(name, local), 'utf8');
     const ctx = context(async () => ({ status: 200, text: html }));
     assert.deepEqual((await mm.run(ctx)).items, []);
     assert.equal(ctx.getState().sites.aams.journal, 'Annals, Academy of Medicine, Singapore');

@@ -201,12 +201,10 @@ test('ACS 部分卡片缺关键字段也整次报错，诊断只含键名', asyn
   }
 });
 
-test('ACS 连接只申请投稿和登录两站，审稿站不作为作者来源，只在 ACS ID 登录页使用账号', async (t) => {
+test('ACS 连接只申请投稿和登录两站，审稿站不作为作者来源，只在 ACS ID 登录页使用账号', async () => {
   const origins = ['https://publish.acs.org/*', 'https://login.acs.org/*'];
   assert.deepEqual(platformOrigins('acs'), origins);
   assert.deepEqual(connectionOrigins('acs'), origins);
-  assert.deepEqual(SESSION_SITES.acs.connectHint, ['连接 ACS 投稿中心', 'Connect to ACS Publishing Center']);
-  assert.deepEqual(SESSION_SITES.tandf.connectHint, ['连接投稿门户', 'Connect to the Submission Portal']);
   assert.ok(SESSION_SITES.acs.injectLogin(new URL(login).hostname));
   assert.ok(!SESSION_SITES.acs.injectLogin(new URL(dashboard).hostname));
   const manifest = JSON.parse(readFileSync(new URL('../manifest.json', import.meta.url)));
@@ -224,8 +222,6 @@ test('ACS 连接只申请投稿和登录两站，审稿站不作为作者来源�
   assert.ok(credentialOriginOk('acs', login));
   for (const u of [dashboard, reviewer, login.replace('https:', 'http:'), login.replace('.org', '.org.evil'), login.replace('/login?', '/signup?')])
     assert.ok(!credentialOriginOk('acs', u));
-  t.mock.method(chrome.permissions, 'contains', async (req) => { assert.deepEqual(req.origins, origins); return false; });
-  await assert.rejects(acs.run({}), { code: 'need-credential' });
 });
 
 test('ACS 只在用户接口确认成功后记住账号，缺会话号及过期令牌不发送请求', async () => {

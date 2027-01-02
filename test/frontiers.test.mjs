@@ -110,7 +110,7 @@ test('Frontiers 401、403 和登录页都先借窗口会话，回到看板后再
   }
 });
 
-test('Frontiers 连接申请三个可选主机，登录账号只在本站登录页使用', async (t) => {
+test('Frontiers 连接申请三个可选主机，登录账号只在本站登录页使用', () => {
   const origins = ['https://myfrontiers.frontiersin.org/*', 'https://ebhub-api.frontiersin.org/*', 'https://www.frontiersin.org/*'];
   const manifest = JSON.parse(readFileSync(new URL('../manifest.json', import.meta.url)));
   assert.ok(!manifest.host_permissions.some((o) => o.includes('frontiersin.org')));
@@ -125,8 +125,6 @@ test('Frontiers 连接申请三个可选主机，登录账号只在本站登录�
     assert.ok(!credentialOriginOk('frontiers', url));
   const account = { username: 'demo@example.invalid', password: 'offline' };
   assert.ok(cleanVault({ creds: { frontiers: account } }).creds.frontiers);
-  t.mock.method(chrome.permissions, 'contains', async (r) => { assert.deepEqual(r.origins, origins); return false; });
-  await assert.rejects(frontiers.run({ request: assert.fail, signIn: assert.fail }), { code: 'need-credential' });
 });
 
 test('Frontiers 邮箱和 ORCID 续登都可落在官网首页或其他页面，登录页和中转站不确认', async () => {

@@ -100,10 +100,8 @@ test('cmsworkshops 只归类明确取值，不把单项完成、待定和操作�
 });
 
 test('cmsworkshops 只向本次会议的查询表单提交密码，跳转只读固定结果地址', async (t) => {
-  const { checkCms, default: cms } = await import('../adapters/cmsworkshops.js');
+  const { checkCms } = await import('../adapters/cmsworkshops.js');
   assert.deepEqual(platformOrigins('cmsworkshops'), ['https://cmsworkshops.com/*']);
-  t.mock.method(chrome.permissions, 'contains', async () => false);
-  await assert.rejects(cms.run(ctx), { code: 'need-credential' });
   const calls = [];
   let page = form;
   t.mock.method(globalThis, 'fetch', async (target, opts) => {

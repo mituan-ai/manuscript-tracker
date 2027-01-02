@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 
-export async function easyChair({ ctx, sw, base, p, open, send, waitUntil, idle }) {
+export async function easyChair({ ctx, sw, connectPopup, p, open, send, waitUntil, idle }) {
   const origin = 'https://easychair.org';
   const login = origin + '/account/signin';
   const home = origin + '/my/conferences';
@@ -11,9 +11,9 @@ export async function easyChair({ ctx, sw, base, p, open, send, waitUntil, idle 
   await sw.evaluate(({ home, login, form }) => {
     const fetch = globalThis.fetch;
     const create = chrome.tabs.create.bind(chrome.tabs);
-    globalThis.ecTabs = [];
+    globalThis.ec = { fetch, create: chrome.tabs.create, tabs: [] };
     chrome.tabs.create = (opts) => {
-      if (opts.url === login) ecTabs.push(opts.active);
+      if (opts.url === login) ec.tabs.push(opts.active);
       return create(opts);
     };
     globalThis.fetch = async (url, opts) => url === home
@@ -38,18 +38,7 @@ export async function easyChair({ ctx, sw, base, p, open, send, waitUntil, idle 
       '<tbody><tr><td>7</td><td>Demo</td><td>Example</td><td><a href="/conferences/submission?a=1&amp;submission=88">View</a></td><td></td></tr>' +
       '<tr><td>8</td><td>Demo</td><td>Example draft</td><td></td><td>Draft</td></tr></tbody></table>');
   });
-  await p.goto(base + 'popup.html');
-  await p.evaluate(async (url) => {
-    chrome.tabs.query = async () => [{ id: 1, url }];
-    chrome.permissions.contains = async () => false;
-    globalThis.requests = [];
-    chrome.permissions.request = async ({ origins }) => { globalThis.requests.push(origins); return true; };
-    await import('./popup.js?mock-easychair');
-  }, home);
-  await p.click('#hereSession');
-  await p.waitForSelector('#here .slim');
-  await idle(12000);
-  assert.deepEqual(await p.evaluate(() => globalThis.requests), [[origin + '/*']]);
+  await connectPopup(home, [origin + '/*'], 12000);
   const expired = (await send('state')).platforms.easychair;
   assert.equal(expired.status, 'need-human', expired.message);
   assert.match(expired.message, /请登录一次 EasyChair/);
@@ -82,9 +71,11 @@ export async function easyChair({ ctx, sw, base, p, open, send, waitUntil, idle 
   assert.equal(result.items['easychair:Demo#7'].status, 'Accept');
   assert.deepEqual(requests, ['/conferences/overview?a=1', '/conferences/submission?a=1&submission=88']);
   assert.deepEqual(attempts, [false, true, true]);
-  assert.deepEqual(await sw.evaluate(() => ecTabs), Array(3).fill(false));
+  assert.deepEqual(await sw.evaluate(() => ec.tabs), Array(3).fill(false));
   assert.ok(!ctx.pages().some((tab) => tab.url().startsWith(origin)));
   assert.ok((await send('session', { id: 'easychair', connect: false })).ok);
+  await sw.evaluate(() => { globalThis.fetch = ec.fetch; chrome.tabs.create = ec.create; delete globalThis.ec; });
+  for (const url of [login, home, origin + '/conferences/**']) await ctx.unroute(url);
   await open('settings');
   console.log('✓ EasyChair 一次授权、无账号时关闭标签页、错密停试、确认手动登录、后台标签页续登、跳过审稿和草稿、读到 1 篇录用');
 }

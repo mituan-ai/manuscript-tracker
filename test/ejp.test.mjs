@@ -5,6 +5,7 @@ import { runInNewContext } from 'node:vm';
 import { parseHTML } from 'linkedom';
 import './helpers/fake.mjs';
 import { pxpSite, sessionSiteOf, orcidKeyOf, pxpPattern, SESSION_SITES, ejpConnectHost, ejpConnectPermission } from '../lib/hosts.js';
+import { NATIVE_HOSTS } from '../lib/scan.js';
 import { credentialOriginOk } from '../lib/http.js';
 import { cleanVault } from '../lib/backup.js';
 import { pxpPage } from '../lib/extract.js';
@@ -23,9 +24,11 @@ function loginPlatform(url) {
 }
 
 test('eJournalPress：登录脚本和网站识别对同一组网址判断一致，非投稿页不注入登录逻辑', () => {
-  const good = [pxpHome(ag), pxpHome(ms), pxpHome('other.siam.org'), pxpHome('demo.journal.example'), 'https://demo.peerx-press.org/',
+  const good = ['https://JAP.peerx-press.org/cgi-bin/main.plex', 'https://jap.peerx-press.org/', 'https://apl.peerx-press.org/',
+    pxpHome('simax.siam.org'), 'https://simax.siam.org/cgi-bin/main.plex', pxpHome(ag), pxpHome(ms), pxpHome('other.siam.org'), pxpHome('demo.journal.example'), 'https://demo.peerx-press.org/',
     pxpHome(pnas), 'https://www.pnascentral.org/cgi-bin/main.plex'];
-  const bad = [pxpHome('www.siam.org'), 'https://www.siam.org/', 'https://other.siam.org/news',
+  const bad = ['http://jap.peerx-press.org/', 'https://peerx-press.org.evil.com/', 'https://epubs.siam.org/journal/simax',
+    'http://simax.siam.org/cgi-bin/main.plex', pxpHome('www.siam.org'), 'https://www.siam.org/', 'https://other.siam.org/news',
     'https://www.pnascentral.org/', 'https://www.pnascentral.org/cgi-bin/main.plex.old', pxpHome('www.pnascentral.org.example'),
     pxpHome('www.example.org'), pxpHome('pnascentral.org'), pxpHome(pnas).replace('https:', 'http:'),
     'https://demo-submit.agu.org/', 'https://journal.msubmit.net/cgi-bin/other.plex',
@@ -34,9 +37,13 @@ test('eJournalPress：登录脚本和网站识别对同一组网址判断一致�
   for (const url of [...good, ...bad]) {
     const expected = good.includes(url);
     assert.equal(pxpSite(url), expected ? new URL(url).hostname : null, url);
-    assert.equal(sessionSiteOf(url) === 'aip', expected, url);
+    assert.equal(sessionSiteOf(url), expected ? 'aip' : null, url);
     assert.equal(loginPlatform(url) === 'aip', expected, url);
   }
+  assert.equal(pxpSite('not a url'), null);
+  assert.ok(NATIVE_HOSTS.test('jap.peerx-press.org'));
+  assert.ok(SESSION_SITES.aip.pages.test(pxpHome('apl.peerx-press.org')));
+  assert.ok(!SESSION_SITES.aip.pages.test('https://apl.peerx-press.org/cgi-bin/main.plex?form_type=logout&ms_id_key=x'));
   assert.ok(SESSION_SITES.aip.pages.test(pxpHome(ms)));
   assert.ok(!SESSION_SITES.aip.pages.test(pxpHome(ag).replace('home', 'logout')));
 });

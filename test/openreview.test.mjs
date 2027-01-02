@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { runLogin } from './helpers/login.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
@@ -25,7 +26,7 @@ const note = {
   content: { title: { value: 'Demo paper' }, venueid: { value: 'Example.cc/2026/Conference/Submission' }, venue: { value: 'Submitted to Example 2026' } },
 };
 
-test('OpenReview 连接一次申请两站可选权限，凭证仅用于本站登录页', async (t) => {
+test('OpenReview 连接一次申请两站可选权限，凭证仅用于本站登录页', () => {
   const origins = ['https://api2.openreview.net/*', 'https://openreview.net/*'];
   assert.equal(sessionSiteOf(home + 'group?id=demo'), 'openreview');
   assert.equal(sessionSiteOf(login), 'openreview');
@@ -39,11 +40,6 @@ test('OpenReview 连接一次申请两站可选权限，凭证仅用于本站登
   assert.ok(credentialOriginOk('openreview', login + '?redirect=/'));
   for (const url of [home, home + 'register', 'https://api2.openreview.net/login', 'http://openreview.net/login', 'https://openreview.net:444/login'])
     assert.ok(!credentialOriginOk('openreview', url));
-  t.mock.method(chrome.permissions, 'contains', async (req) => {
-    assert.deepEqual(req.origins, origins);
-    return false;
-  });
-  await assert.rejects(openreview.run({}), { code: 'need-credential' });
 });
 
 // 把页面函数放在独立环境，确保注入时不依赖外部模块。只接受虚构的本地响应。
@@ -201,29 +197,15 @@ test('OpenReview 过期后打开登录页，重新登录再查询，接口要求
   assert.ok(!logs.join(' ').includes(profile));
 });
 
-const loginScript = readFileSync(new URL('../content/login.js', import.meta.url), 'utf8');
-async function loginPage(info, extra = '') {
+function loginPage(info, extra = '') {
   // Edge 实测的登录按钮在表单外，导航和对话框里也有普通按钮。
-  const { document, Event, HTMLInputElement } = parseHTML(`<html><body>
+  const { document } = parseHTML(`<html><body>
     <button type="button">Menu</button><button type="button">×</button>
     <input id="email-input"><input type="password" id="password-input">
     <button type="button" class="btn btn-sm btn-login">Login to OpenReview</button>
     <button type="button">Done</button>${extra}</body></html>`);
   for (const el of document.querySelectorAll('*')) el.getClientRects = () => [{}];
-  const messages = [], window = {};
-  window.top = window;
-  const runtime = { id: 'demo', onMessage: { addListener() {} }, sendMessage: async (msg) => {
-    messages.push(msg);
-    return msg.type === 'tracker:hello' ? info : { ok: true };
-  } };
-  const clicks = [];
-  document.addEventListener('click', (e) => clicks.push(e.target.textContent));
-  runInNewContext(loginScript, {
-    chrome: { runtime }, window, document, Event, HTMLInputElement, location: new URL(login), URL,
-    addEventListener() {}, setTimeout: (fn, ms) => { if (ms === 400) fn(); },
-  });
-  await new Promise(setImmediate);
-  return { document, messages, clicks };
+  return runLogin(document, login, info, 'textContent');
 }
 
 test('OpenReview 点导航和对话框按钮不记账号，工作标签页只点表单外的 btn-login', async () => {

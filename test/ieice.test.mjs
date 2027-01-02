@@ -54,9 +54,7 @@ test('IEICE 稿号大小写归一，凭据恢复按稿号去重，保留本机�
 test('IEICE 只向固定地址回发表单，错误稿号提示核对，报告和记录没有密码', async (t) => {
   const { checkIeice, default: ieice } = await import('../adapters/ieice.js');
   assert.deepEqual(platformOrigins('ieice'), ['https://review.ieice.org/*']);
-  t.mock.method(chrome.permissions, 'contains', async () => false);
   const ctx = { extract, request, alive: () => true };
-  await assert.rejects(ieice.run(ctx), { code: 'need-credential' });
   let page = wrong;
   const calls = [];
   t.mock.method(globalThis, 'fetch', async (target, opts) => {

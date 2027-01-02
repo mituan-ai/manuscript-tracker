@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict';
 
 // Science 单页路由不刷新文档。登录表单用 XMLHttpRequest，浏览器实际写入 /scc Cookie。
-export async function science({ ctx, sw, base, p, open, send, waitUntil, idle }) {
+export async function science({ ctx, sw, connectPopup, p, open, send, waitUntil, idle }) {
   const home = 'https://cts.sciencemag.org/scc/';
   const login = home + '#/login';
   const attempts = [];
   await sw.evaluate((home) => {
     const fetch = globalThis.fetch;
     const create = chrome.tabs.create.bind(chrome.tabs);
-    globalThis.sci = { tabs: [], profiles: 0, tasks: [], valid: false };
+    globalThis.sci = { fetch, create: chrome.tabs.create, tabs: [], profiles: 0, tasks: [], valid: false };
     chrome.tabs.create = (opts) => {
       if (opts.url?.startsWith(home)) sci.tabs.push(opts.active);
       return create(opts);
@@ -54,18 +54,7 @@ export async function science({ ctx, sw, base, p, open, send, waitUntil, idle })
     if (req.postData() !== 'ok') return route.fulfill({ status: 401, json: { errorCode: 0 } });
     return route.fulfill({ body: attempts.length === 2 ? 'manual' : 'renewed' });
   });
-  await p.goto(base + 'popup.html');
-  await p.evaluate(async (url) => {
-    chrome.tabs.query = async () => [{ id: 1, url }];
-    chrome.permissions.contains = async () => false;
-    globalThis.requests = [];
-    chrome.permissions.request = async ({ origins }) => { globalThis.requests.push(origins); return true; };
-    await import('./popup.js?mock-science');
-  }, login);
-  await p.click('#hereSession');
-  await p.waitForSelector('#here .slim');
-  await idle(12000);
-  assert.deepEqual(await p.evaluate(() => globalThis.requests), [['https://cts.sciencemag.org/*']]);
+  await connectPopup(login, ['https://cts.sciencemag.org/*'], 12000);
   const expired = (await send('state')).platforms.science;
   assert.equal(expired.status, 'need-human', expired.message);
   assert.match(expired.message, /请登录一次 Science/);
@@ -115,6 +104,8 @@ export async function science({ ctx, sw, base, p, open, send, waitUntil, idle })
   assert.equal(await sw.evaluate(() => sci.tabs.length), 3);
   console.log('✓ Science 未保存账号、令牌有效，直接读取 1 篇，新增标签页 0 个');
   assert.ok((await send('session', { id: 'science', connect: false })).ok);
+  await sw.evaluate(() => { globalThis.fetch = sci.fetch; chrome.tabs.create = sci.create; delete globalThis.sci; });
+  for (const url of [home + '**', home + 'api/security/login']) await ctx.unroute(url);
   await open('settings');
   console.log('✓ Science 一次授权、无账号时关闭标签页、登录 401 停试、用户接口确认后记账号、列表 401 后台标签页续登，3 条只收 1 篇作者稿');
 }

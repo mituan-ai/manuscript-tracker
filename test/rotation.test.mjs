@@ -35,9 +35,9 @@ test('旧库与多账号备份按登录名合并，单独拦截移除的账号�
 
 function fixture(t, id = 'ieee') {
   // 只在 ScholarOne 轮换用例开启。
-  const previous = { ...ROTATION };
+  assert.equal(ROTATION.scholarone, true);
   ROTATION.scholarone = false;
-  t.after(() => Object.assign(ROTATION, previous));
+  t.after(() => { ROTATION.scholarone = true; });
   const mem = {}, logs = [], reads = [];
   let jar = [];
   const local = {
@@ -96,11 +96,6 @@ function fixture(t, id = 'ieee') {
   };
   t.mock.method(globalThis, 'setTimeout', (fn) => setImmediate(fn));
   return { ctx, mem, reads, logs, login, current, restored: () => assert.deepEqual(jar, original) };
-}
-
-function enable(platform) {
-  assert.equal(ROTATION[platform], false);
-  ROTATION[platform] = true;
 }
 
 test('多个手填账号都没有成功登录记录时不擅自选择一个登录', async (t) => {
@@ -255,7 +250,7 @@ const rotationInfo = (logs) => logs.filter(([, level]) => level === 'info').map(
 async function rotationFixture(t) {
   const id = 'scholarone:demo';
   const f = fixture(t, id);
-  enable('scholarone');
+  ROTATION.scholarone = true;
   const owner = await loginOwner(id, a.username);
   const run = (verify = true) => rotate(f.ctx, {
     id, site: 'demo', owner, hosts: ['mc.manuscriptcentral.com'], warnings: [],
@@ -286,7 +281,7 @@ test('ScholarOne 开着站点或已移除不轮换，复核失败时恢复并停
 
 test('ScholarOne 作者中心打开时仅查原账号，不轮换或写 Cookie', async t => {
   const { ctx, mem, restored } = fixture(t, 'scholarone:demo');
-  enable('scholarone');
+  ROTATION.scholarone = true;
   chrome.tabs.query = async () => [{ id: 7, status: 'complete', url: 'https://mc.manuscriptcentral.com/demo' }];
   chrome.tabs.sendMessage = async () => ({ session: 'original' });
   const writes = t.mock.method(chrome.cookies, 'set');
@@ -336,7 +331,7 @@ for (const interrupted of [false, true]) test(interrupted ? 'ScholarOne 还原�
   'ScholarOne 先用原令牌，切换到单刊账号，恢复后仍使用原会话与原登录名', async (t) => {
   const id = 'scholarone:demo';
   const { ctx, mem, login, current, restored } = fixture(t, id);
-  enable('scholarone');
+  ROTATION.scholarone = true;
   const owner = await loginOwner('scholarone', a.username);
   const writes = t.mock.method(chrome.cookies, 'set');
   chrome.tabs.query = async () => interrupted && writes.mock.callCount() >= 3 ? [{ id: 8 }] : [];
@@ -407,7 +402,7 @@ const emptyDashboard = `<script>var AKA_PAGE_NAME='AUTHOR_VIEW_MANUSCRIPTS';</sc
 async function alternateScholar(t, page, rejected = false) {
   const f = fixture(t, 'scholarone:demo');
   const { ctx, mem, login, current } = f;
-  enable('scholarone');
+  ROTATION.scholarone = true;
   const owner = await loginOwner('scholarone:demo', a.username);
   mem.tokens = { demo: { login: owner, pairs: [['XIK_CUR_USER_ID', 'first']], roleId: 'author' } };
   const loginForm = `<form><input name="USERID"><input type="password"><script>var loginAction = 'submit';</script></form>`;
@@ -482,7 +477,7 @@ test('ScholarOne 拒绝临时登录只记日志并跳过，不显示警告或回
 
 test('ScholarOne 轮换的网络和解析失败逐刊记日志，相同警告只显示一次', async (t) => {
   const { ctx, logs, restored } = fixture(t, 'scholarone');
-  enable('scholarone');
+  ROTATION.scholarone = true;
   const owner = await loginOwner('scholarone', a.username);
   const warnings = [];
   for (const [site, code] of [['demo-a', 'network'], ['demo-b', 'parse-error'], ['demo-c', 'network']]) {
@@ -501,7 +496,7 @@ test('ScholarOne 轮换的网络和解析失败逐刊记日志，相同警告只
 test('作者会话没有密码时，仍轮换唯一已保存的不同账号，复核时不顶替原身份', async t => {
   const f = fixture(t, 'scholarone:demo');
   const { ctx, mem, current, login, restored } = f;
-  enable('scholarone');
+  ROTATION.scholarone = true;
   ctx.settings.captureLogins = true;
   ctx.getCreds = async () => [{ ...b, id: 'scholarone:demo' }];
   mem.tokens = { demo: { pairs: [['XIK_CUR_USER_ID', 'one']], roleId: 'author' } };
@@ -567,7 +562,7 @@ const getPage = url => [url, undefined, undefined, undefined];
 for (const timing of ['same', 'other', 'created-closed', 'updated-closed', 'signout', 'blocked', 'worker'])
 test('复审 ' + (['blocked', 'worker'].includes(timing) ? 'P1-2' : 'P1-1') + ' 轮换期间用户开页 ' + timing, async t => {
   const { ctx, mem, login, current } = fixture(t, 'scholarone:demo');
-  enable('scholarone');
+  ROTATION.scholarone = true;
   const writes = t.mock.method(chrome.cookies, 'set');
   chrome.runtime = { getManifest: () => ({ content_scripts: [] }) };
   t.after(() => { delete chrome.runtime; });
@@ -676,7 +671,7 @@ test('复审 P1-2 仅补轮换时原令牌失效，续登前仍需全服空闲',
 
 for (const late of [false, true]) test('三审 P2-1 新用户页迟到不误停轮换，复核时上报 ' + late, async t => {
   const { ctx, mem, login, restored } = fixture(t, 'scholarone:demo');
-  enable('scholarone');
+  ROTATION.scholarone = true;
   const writes = t.mock.method(chrome.cookies, 'set'), calls = [];
   mem.tokens = { demo: { ...panel('A', a), login: await loginOwner('scholarone:demo', a.username) } };
   const report = () => { mem.tokens.demo = { ...mem.tokens.demo, at: 345, observedAt: ctx.s1Started + 10 }; };
@@ -720,7 +715,7 @@ test('三审 P3-2 中断保留受影响期刊，区别于 Cookie 恢复失败', 
 
 test('三审 P2-1 写回后收到另一会话的迟到上报，不拿它复核原账号', async t => {
   const { ctx, mem, login, restored } = fixture(t, 'scholarone:demo');
-  enable('scholarone');
+  ROTATION.scholarone = true;
   const calls = [];
   mem.tokens = { demo: { ...panel('A', a), login: await loginOwner('scholarone:demo', a.username) } };
   const set = chrome.cookies.set;

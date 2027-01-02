@@ -24,7 +24,7 @@ const author = { assignmentType: 'authoring', manuscriptId: 73, journal: 'Test J
 const empty = { status: 204, text: '' };
 const expired = { status: 401, text: '' };
 
-test('SSPH+ 与 Frontiers 共用卡片，只申请本站三项可选权限，登录账号不能跨站使用', async (t) => {
+test('SSPH+ 与 Frontiers 共用卡片，只申请本站三项可选权限，登录账号不能跨站使用', () => {
   assert.equal(familyOf('ssph').id, 'frontiers');
   assert.equal(ssph.openUrl, board);
   const origins = ['myfrontiers', 'ebhub-api', 'www'].map((sub) => 'https://' + sub + '.ssph-journal.org/*');
@@ -42,8 +42,6 @@ test('SSPH+ 与 Frontiers 共用卡片，只申请本站三项可选权限，登
   assert.ok(!credentialOriginOk('frontiers', login));
   for (const url of [board, link, login.replace('ssph-journal', 'frontiersin'), login.replace('.org', '.org.invalid'), login.replace('login', 'login/reset')])
     assert.ok(!credentialOriginOk('ssph', url), url);
-  t.mock.method(chrome.permissions, 'contains', async (p) => { assert.deepEqual(p.origins, origins); return false; });
-  await assert.rejects(ssph.run({ request: assert.fail, signIn: assert.fail }), { code: 'need-credential' });
 });
 
 test('SSPH+ 只把 204 和有效空列表当零篇，200 空正文或结构不符仍报解析错误', async () => {

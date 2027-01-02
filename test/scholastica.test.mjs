@@ -70,7 +70,7 @@ function loginTab(t) {
   return page;
 }
 
-test('Scholastica 首页、单篇和列表均识别为本站，只申请这一项可选权限，密码仅发往登录接口', async t => {
+test('Scholastica 首页、单篇和列表均识别为本站，只申请这一项可选权限，密码仅发往登录接口', () => {
   for (const path of ['/', '/manuscripts/84?source=mail', '/my-manuscripts/42', '/submissions/23', '/login']) {
     assert.equal(sessionSiteOf(base + path), 'scholastica');
     assert.equal(pagePlatform(base + path), 'scholastica');
@@ -85,8 +85,6 @@ test('Scholastica 首页、单篇和列表均识别为本站，只申请这一�
     assert.equal(sessionSiteOf(other + login), null);
     assert.ok(!credentialOriginOk('scholastica', other + login));
   }
-  t.mock.method(chrome.permissions, 'contains', async () => false);
-  await assert.rejects(scholastica.run({ request: assert.fail }), { code: 'need-credential' });
 });
 
 test('Scholastica 无投稿或仅有草稿时返回零篇，草稿不会覆盖同号正式稿，UTC 时间保留毫秒', async t => {

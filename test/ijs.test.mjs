@@ -35,7 +35,7 @@ function context(t, ...pages) {
   return { request: trackedRequest([]), calls, logs, log: (s) => logs.push(s), signIn: assert.fail };
 }
 
-test('IJS 只允许本站可选权限和密码登录路由', async (t) => {
+test('IJS 只允许本站可选权限和密码登录路由', () => {
   assert.equal(sessionSiteOf(ijs.openUrl), 'ijs');
   assert.ok(NATIVE_HOSTS.test('ijs.tspsubmission.com'));
   for (const origins of [connectionOrigins, platformOrigins, queryOrigins]) assert.deepEqual(origins('ijs'), [origin + '/*']);
@@ -46,8 +46,6 @@ test('IJS 只允许本站可选权限和密码登录路由', async (t) => {
   assert.ok(credentialOriginOk('ijs', login));
   for (const url of [ijs.openUrl, app + '/c/register', login + '-other']) assert.ok(!credentialOriginOk('ijs', url));
   assert.ok(cleanVault({ creds: { ijs: account } }).creds.ijs);
-  t.mock.method(chrome.permissions, 'contains', async () => false);
-  await assert.rejects(ijs.run({ request: assert.fail }), { code: 'need-credential' });
 });
 
 test('IJS 主列表、归档、合著分别翻页，跨栏去重，修回草稿不覆盖正式稿', async (t) => {

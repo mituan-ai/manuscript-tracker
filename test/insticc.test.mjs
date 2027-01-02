@@ -168,7 +168,8 @@ test('INSTICC 按推断表头读取，混入未知行时整页失败，反馈只
 
 const samples = new URL('./fixtures.local/insticc/', import.meta.url);
 const files = ['login-default.html', 'authors-home-empty.html'].map(file => new URL(file, samples));
-test('INSTICC 本机脱敏样本识别登录表单和空列表', { skip: !files.every(file => existsSync(file)) }, async () => {
+const missing = files.filter(file => !existsSync(file)).map(file => file.pathname.split('/').pop());
+test('INSTICC 本机脱敏样本识别登录表单和空列表', { skip: missing.length ? '缺少本机样本：' + missing.join('、') : false }, async () => {
   assert.ok(extract('insticcForm', readFileSync(files[0], 'utf8'), login));
   assert.deepEqual(await insticc.run(context(readFileSync(files[1], 'utf8'))), { items: [] });
 });

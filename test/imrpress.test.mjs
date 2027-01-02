@@ -217,8 +217,9 @@ test('IMR Press 明确密码错误才停用账号，登录签名错误或缺令�
 const local = new URL('./fixtures.local/adapt-imrpress/', import.meta.url);
 const files = ['empty-getNum', 'draft-getNum', 'empty-selectPage-processing', 'draft-selectPage-processing',
   'empty-selectPage-accepted', 'empty-selectPage-rejected', 'empty-coAuthor-selectPage', 'draft-coAuthor-selectPage', 'draft-selectPage-incomplete'];
+const missing = files.filter(f => !existsSync(new URL(f + '.json', local)));
 test('IMR Press 本地空账号及只有草稿的分组和合著响应均为零篇正式稿', {
-  skip: !files.every(f => existsSync(new URL(f + '.json', local))),
+  skip: missing.length ? '缺少本机样本：' + missing.map(f => f + '.json').join('、') : false,
 }, async t => {
   const read = name => JSON.parse(readFileSync(new URL(name + '.json', local))).data;
   const { data, run } = mock(t);

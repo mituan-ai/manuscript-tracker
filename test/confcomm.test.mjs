@@ -38,14 +38,6 @@ const stages = {
   final_submitted: 'submitted', validating: 'deciding', final_approved: 'accepted', final_rejected: 'rejected', withdrawn: 'withdrawn',
 };
 
-test('初审通过还需交终稿，终稿通过才结束', () => {
-  for (const id of ['eds', 'ies']) {
-    assert.equal(stageOf('Initial approved', null, id), 'revision');
-    assert.equal(stageOf('Final approved', null, id), 'accepted');
-    assert.equal(stageOf('Initial pending', null, id), 'unknown');
-  }
-});
-
 async function run(t, id, cred, ...steps) {
   t.mock.method(globalThis, 'fetch', async (url, init) => {
     const [path, status, body] = steps.shift();
@@ -67,6 +59,9 @@ test('非空列表读取会议代码、稿号、详情、日期和各阶段，�
   const rows = Object.keys(stages).map((state, i) => ({ ...paper, id: 42 + i, transaction: 'TEST-' + (7 + i), state }));
   const { items } = await run(t, 'eds', null, ['/papers', 200, [{ state: 'draft' }, ...rows]]);
   assert.deepEqual(items.map((it) => stageOf(it.status, it.section, it.platform)), Object.values(stages));
+  assert.equal(stageOf('Initial approved', null, 'ies'), 'revision');
+  assert.equal(stageOf('Final approved', null, 'ies'), 'accepted');
+  for (const id of ['eds', 'ies']) assert.equal(stageOf('Initial pending', null, id), 'unknown');
   assert.deepEqual(items[0], {
     platform: 'eds', key: 'eds:42', manuscriptId: 'TEST-7', venue: 'DEMO27', title: 'Example',
     url: origin('eds') + '/app/submissions/detail/42', status: 'Initial submitted', submittedAt: Date.parse(paper.submissionDate),

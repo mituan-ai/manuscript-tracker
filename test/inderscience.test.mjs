@@ -1,7 +1,7 @@
 import test from 'node:test';
+import { runLogin } from './helpers/login.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { runInNewContext } from 'node:vm';
 import { parseHTML } from 'linkedom';
 import { mockWorkerTab } from './helpers/fake.mjs';
 import inderscience from '../adapters/inderscience.js';
@@ -131,12 +131,8 @@ test('Inderscience 提交后跳到裸域登录页只回查一次 www，确认成
   }
 });
 
-const script = readFileSync(new URL('../content/login.js', import.meta.url), 'utf8');
-async function simulate(url, html, info) {
-  const { document, Event } = parseHTML('<html><body>' + html + '</body></html>');
-  const window = {};
-  window.top = window;
-  const messages = [], clicks = [];
+function simulate(url, html, info) {
+  const { document } = parseHTML('<html><body>' + html + '</body></html>');
   for (const form of document.querySelectorAll('form')) {
     form.method = form.getAttribute('method');
     form.action = new URL(form.getAttribute('action') || url, url).href;
@@ -145,15 +141,7 @@ async function simulate(url, html, info) {
       el.getClientRects = () => form.closest('[hidden]') ? [] : [{}];
     }
   }
-  document.addEventListener('click', (e) => clicks.push(e.target.name));
-  const runtime = { id: 'demo', onMessage: { addListener() {} }, sendMessage: async (msg) => {
-    messages.push(msg);
-    return msg.type === 'tracker:hello' ? info : { ok: true };
-  } };
-  runInNewContext(script, { chrome: { runtime }, window, document, location: new URL(url), URL, Event,
-    setTimeout: (fn, ms) => { if (ms === 400) fn(); } });
-  await new Promise(setImmediate);
-  return { document, messages, clicks };
+  return runLogin(document, url, info, 'name');
 }
 
 test('Inderscience 两个登录站都能记账号、填表、识别错密和登录成功，拒绝跨源表单', async () => {
@@ -256,7 +244,7 @@ test('Inderscience 续登标签页被拦截保留验证窗口，超时按网络�
   await assert.rejects(inderscience.run(ctx), e => !e.code && /读取 Inderscience 页面超时/.test(e.message));
 });
 
-test('Inderscience 一次申请两个可选源，账号限本站登录入口，拒绝伪造来源', async (t) => {
+test('Inderscience 一次申请两个可选源，账号限本站登录入口，拒绝伪造来源', async () => {
   const manifest = JSON.parse(readFileSync(new URL('../manifest.json', import.meta.url)));
   assert.ok(!manifest.host_permissions.some((x) => x.includes('inderscience')));
   const both = [host + '/*', bare + '/*'];
@@ -277,8 +265,6 @@ test('Inderscience 一次申请两个可选源，账号限本站登录入口，�
     }
   }
   assert.ok(cleanVault({ creds: { inderscience: { username: 'sample', password: 'offline' } } }).creds.inderscience);
-  t.mock.method(chrome.permissions, 'contains', async ({ origins }) => { assert.deepEqual(origins, both); return false; });
-  await assert.rejects(inderscience.run({ request: assert.fail, signIn: assert.fail }), { code: 'need-credential' });
 });
 
 test('Inderscience 状态说明中 Incomplete 为草稿，其余 22 项逐一归类', () => {

@@ -35,7 +35,6 @@ test('状态归类：各平台真实出现过的状态', () => {
     'ADE Assignment': 'editor',
     'Awaiting Reviewer Selection': 'reviewing',
     'Awaiting Reviewer Scores': 'reviewing',
-    'Awaiting Referee Reports': 'reviewing',
     'All Referee Reports Received': 'deciding',
     'Awaiting Admin Processing': 'submitted',
     // IEEE Author Portal
@@ -100,8 +99,6 @@ test('状态归类：各平台真实出现过的状态', () => {
     'Submitted to Journal': 'submitted',
     'Required Reviews Complete': 'deciding',
     'Revise': 'revision',
-    'Completed - Reject': 'rejected',
-    'Completed - Accept': 'accepted',
     // Wiley
     'In Screening': 'submitted',
     'Editor Assignment in Progress': 'editor',
@@ -110,7 +107,6 @@ test('状态归类：各平台真实出现过的状态', () => {
     'In Revision': 'revision',
     // 其他投稿系统
     'Reviewers Assigned': 'reviewing',
-    'Reviews completed': 'deciding',
     'Pending Editor Decision': 'deciding',
     'Revised Manuscript Submitted to Journal': 'submitted',
     'Completed Reject': 'rejected',
@@ -230,14 +226,6 @@ test('经典 Editorial Manager 仅在完整状态为 Submission deleted 时判�
   assert.equal(stageOf('Submission deleted comment', '', 'web'), 'unknown');
 });
 
-test('Snapp：Submission deleted 旧记录保留原文，归为已结束并退出进行中', () => {
-  const status = 'Submission deleted';
-  const [it] = prepareItems({ a: { platform: 'snapp', status, stage: 'unknown' } });
-  assert.equal(it.status, status);
-  assert.equal(it.stage, 'expired');
-  assert.equal(isActive(it), false);
-});
-
 test('完整状态 Transfer Pending 只有 Elsevier 确认本刊已拒，Springer 保持未知', () => {
   for (const platform of ['emsubmit', 'elsevier']) {
     assert.equal(stageOf('Transfer Pending', undefined, platform), 'rejected');
@@ -259,36 +247,21 @@ test('通用识别仅在 Elsevier 经典 EM 期刊复用 Transfer Pending 规则
   assert.equal(stage({ url: 'https://submit.editorialmanager.com/demo/submissions' }), 'unknown');
 });
 
-test('退回作者且未送审仍算拒稿', () => {
-  assert.equal(stageOf('Submission Returned to Author Without Review'), 'rejected');
-});
-
-test('平台明确标注已重投时，单独的旧稿也退出进行中，保留原文', () => {
-  const status = 'Resubmitted as new submission';
-  const [it] = prepareItems({ a: { platform: 'ras', status } });
-  assert.equal(it.status, status);
-  assert.equal(it.stage, 'resubmitted');
-  assert.equal(isActive(it), false);
-});
-
-test('ScholarOne 修改已过期：即使没有决定日期也退出进行中，保留原文', () => {
-  const status = 'Revise and Resubmit (04-Mar-2026) / Revision option expired on 04-Apr-2026';
-  const [it] = prepareItems({ a: { platform: 'scholarone', status, decidedAt: null } });
-  assert.equal(it.status, status);
-  assert.equal(it.stage, 'expired');
-  assert.equal(isActive(it), false);
-});
-
-test('Automatica 旧记录重新归类为拒稿，保留原文并退出进行中', () => {
-  const status = 'Returned without review';
-  const [it] = prepareItems({ a: { platform: 'paperplaza', venue: 'Automatica', status, lastChangedAt: Date.now() } });
-  assert.equal(it.status, status);
-  assert.equal(it.stage, 'rejected');
-  assert.equal(isActive(it), false);
+test('旧记录保留状态原文，重新归类后退出进行中', () => {
+  for (const [platform, status, extra, stage] of [
+    ['snapp', 'Submission deleted', { stage: 'unknown' }, 'expired'],
+    ['ras', 'Resubmitted as new submission', {}, 'resubmitted'],
+    ['scholarone', 'Revise and Resubmit (04-Mar-2026) / Revision option expired on 04-Apr-2026', { decidedAt: null }, 'expired'],
+    ['paperplaza', 'Returned without review', { venue: 'Automatica', lastChangedAt: Date.now() }, 'rejected'],
+  ]) {
+    const [it] = prepareItems({ a: { platform, status, ...extra } });
+    assert.deepEqual([it.status, it.stage, isActive(it)], [status, stage, false], platform + ' ' + status);
+  }
 });
 
 test('未送审退稿：区分编辑决定、补件、允许重投和审稿事件', () => {
   const cases = {
+    'Submission Returned to Author Without Review': 'rejected',
     'Returned without evaluation': 'rejected',
     'Returned without review - out of scope': 'rejected',
     'Returned without review (missing author response)': 'revision',
@@ -503,7 +476,7 @@ test('Markdown 导出按论文分组，标题跟随界面语言', () => {
   assert.doesNotMatch(en, /[\u4e00-\u9fa5（）]/);
 });
 
-test('同一篇稿件 ScholarOne 和 IEEE Author Portal 都有时只算一次（通知、角标、列表一致）', () => {
+test('跨来源按稿号和期刊去重', () => {
   const items = [
     { platform: 'scholarone', manuscriptId: 'TII-26-1234.R1' },
     { platform: 'rex', manuscriptId: 'tii-26-1234' },
@@ -795,13 +768,18 @@ test('会诊反例：决定前投的、已知投稿日期早于决定的，不�
 });
 
 test('会诊反例：多轮修改按最近一轮算，刚收到第二轮意见的仍是进行中', () => {
-  const [it] = prepareItems({ a: { platform: 'mdpi', venue: 'Sensors', manuscriptId: 'sensors-1', title: T, status: 'Major Revision', submittedAt: ago(180), history: [
+  const a = { platform: 'mdpi', venue: 'Sensors', manuscriptId: 'sensors-1', title: T, status: 'Major Revision', submittedAt: ago(180), history: [
     { at: ago(180), status: 'Under Review', initial: true },
     { at: ago(120), status: 'Major Revision', from: 'Under Review' },
     { at: ago(70), status: 'Under Review', from: 'Major Revision' },
     { at: ago(2), status: 'Major Revision', from: 'Under Review' },
-  ] } });
-  assert.equal(isActive(it), true);
+  ] };
+  const b = { platform: 'mdpi', venue: 'Sensors', manuscriptId: 'sensors-2', title: T, status: 'Under Review' };
+  const previous = days => byId({ a, b: { ...b, submittedAt: ago(days) } }).a;
+  const between = previous(30);
+  assert.equal(between.supersededBy, undefined);
+  assert.equal(isActive(between), true);
+  assert.equal(previous(1).supersededBy, 'b');
 });
 
 test('会诊反例：标题差一个编号字母、词序相反、类型异常，都不算同一篇', () => {

@@ -36,7 +36,7 @@ function setup(pages) {
     request: async (url) => {
       calls.push(url);
       const text = pages[new URL(url).searchParams.get('form_type')];
-      assert.ok(text, url);
+      assert.ok(text || (text === '' && url.includes('form_type=dt_folder')), url);
       return { url, text, ok: true, status: 200 };
     },
     extract: async (name, html, url) => EXTRACTORS[name](parseHTML(html).document, url),
@@ -78,11 +78,16 @@ test('GEMS 详情登录过期不覆盖已有计数和成功时间', async () => 
   assert.equal(state().count, 3);
 });
 
-test('GEMS 编辑工作台、结构不明、空文件夹都不能当成成功查询', async () => {
+test('GEMS 排除编辑页和未知结构，空文件夹不能掩盖已有稿件', async () => {
   for (const home of [page('<h1>Editor Tasks</h1>' + view), page(view), author(folder)]) {
     const { ctx } = setup({ home, dt_folder: page('maintenance') });
     await assert.rejects(readSite(ctx, site), unrecognised);
   }
+  const { ctx, calls } = setup({ home: author(folder + grid('A-1')), dt_folder: '' });
+  const r = await readSite(ctx, site);
+  assert.deepEqual(r.items.map((x) => x.manuscriptId), ['A-1']);
+  assert.equal(r.capped.length, 1);
+  assert.equal(calls.length, 2);
 });
 
 test('GEMS 过滤未投出的草稿，保留作者区横向表格里的正式稿', async () => {
@@ -119,15 +124,20 @@ test('GEMS 文件夹跳到 h4 标题的审稿页不导入', () => {
   assert.deepEqual(p.rows, []);
 });
 
-test('GEMS 请求被同站跳到别的页面时不当作原页面', async () => {
-  const { ctx, state } = setup({ home: author(view), view_ms: detail('Under Review') });
-  const request = ctx.request;
-  ctx.request = async (url) => ({ ...(await request(url)), url: url.includes('view_ms') ? AGU_HOME.replace('home', 'editor_home') : url });
-  await assert.rejects(readSite(ctx, site), unrecognised);
-  const { form, actual, reason, outline } = state().failure;
-  assert.deepEqual([form, actual, reason], ['view_ms', 'editor_home', 'detail-form-changed']);
-  assert.match(outline, /table/);
-  assert.doesNotMatch(outline, /2026AV|Synthetic|Review|Stage/);
+test('GEMS 详情跳到别的表单或稿件时拒绝导入，诊断不含稿件内容', async () => {
+  for (const [target, actual, reason] of [
+    ['editor_home', 'editor_home', 'detail-form-changed'],
+    ['view_ms&ms_id=222', 'view_ms', 'detail-id-changed'],
+  ]) {
+    const { ctx, state } = setup({ home: author(view), view_ms: detail('Under Review') });
+    const request = ctx.request;
+    ctx.request = async url => ({ ...await request(url), url: url.replace('view_ms&ms_id=123', target) });
+    await assert.rejects(readSite(ctx, site), unrecognised);
+    const failure = state().failure;
+    assert.deepEqual([failure.form, failure.actual, failure.reason], ['view_ms', actual, reason]);
+    assert.match(failure.outline, /table/);
+    assert.doesNotMatch(failure.outline, /2026AV|Synthetic|Review|Stage/);
+  }
 });
 
 test('GEMS 旧版作者分区本身就是稿件表格时照常读出', () => {
@@ -155,19 +165,6 @@ test('GEMS 403 页面带登录框按登录过期处理', async () => {
 test('GEMS 详情页是 Reviewer Dashboard 时不导入，即使有作者导航', () => {
   const p = parse(page(`<div id="author-contents">nav</div><h1>Reviewer Dashboard</h1><table><tr><th>Manuscript #</th><td>R-1</td></tr><tr><th>Current Stage</th><td>Accepted</td></tr></table>`), AGU_HOME.replace('home', 'view_ms&ms_id=1'));
   assert.equal(p.detail, null);
-});
-
-test('GEMS 详情跳到另一篇稿件、空正文的文件夹都不出错导入', async () => {
-  const { ctx } = setup({ home: author(view), view_ms: detail('Under Review') });
-  const request = ctx.request;
-  ctx.request = async (url) => ({ ...(await request(url)), url: url.replace('ms_id=123', 'ms_id=222') });
-  await assert.rejects(readSite(ctx, site), unrecognised);
-  const empty = setup({ home: author(folder + grid('A-1')), dt_folder: ' ' });
-  const request2 = empty.ctx.request;
-  empty.ctx.request = async (url) => ({ ...(await request2(url)), text: url.includes('dt_folder') ? '' : (await request2(url)).text });
-  const r = await readSite(empty.ctx, site);
-  assert.deepEqual(r.items.map((x) => x.manuscriptId), ['A-1']);
-  assert.equal(r.capped.length, 1);
 });
 
 test('GEMS 详情确认是草稿时去掉表格里的同一篇，别篇的继续投稿链接不算', async () => {

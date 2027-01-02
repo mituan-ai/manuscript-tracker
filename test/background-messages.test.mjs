@@ -4,7 +4,9 @@ import assert from 'node:assert/strict';
 import { parseHTML } from 'linkedom';
 import { buildReport, pageSummary } from '../lib/report.js';
 import ame from '../adapters/ame.js';
-import { setCredential } from '../lib/vault.js';
+import { byId } from '../lib/platforms.js';
+import { connectionOrigins } from '../lib/hosts.js';
+import { setCredential, updateVault } from '../lib/vault.js';
 import { openBackup } from '../lib/backup.js';
 import { groupByJournal, prepareItems } from '../lib/view.js';
 import { events, alarms, stored, send, popup, mockLoginStorage } from './helpers/background.mjs';
@@ -164,4 +166,37 @@ test('弹窗和页面识别更新同一网站，保留同源文件夹，移除�
   assert.ok((await send('webRemove', { site })).ok);
   assert.equal(stored.items['web:' + site + ':EX-7'], undefined);
   assert.deepEqual(removed, [{ origins: ['https://' + site + '/*'] }]);
+});
+
+test('按稿号查询先检查权限，空库不启用，部分请求失败时保留其他稿，拦截时立即停下', async t => {
+  mockLoginStorage(t);
+  const request = t.mock.fn(assert.fail);
+  let granted = false, id;
+  chrome.permissions.contains = async ({ origins }) => {
+    assert.deepEqual(origins, connectionOrigins(id));
+    return granted;
+  };
+  const track = { aps: ['LX12345|Demo', 'LX12346|Example'], iop: ['JPCM-123456', 'JPCM-123457'] };
+  for (id of ['ieice', 'cmsworkshops', 'ams', 'aps', 'iop']) {
+    const adapter = byId[id];
+    assert.equal(await adapter.enabled(), false, id);
+    assert.deepEqual(adapter.credIds, []);
+    await assert.rejects(adapter.run({ request }), { code: 'need-credential' });
+    assert.equal(request.mock.callCount(), 0, id);
+  }
+  granted = true;
+  await updateVault(() => ({ track, elsevier: ['first', 'second'] }));
+  for (id of ['aps', 'iop', 'elsevier']) {
+    const adapter = byId[id];
+    assert.equal(await adapter.enabled(), true, id);
+    let calls = 0;
+    const ctx = { alive: () => true, log: () => {}, request: async () => {
+      if (++calls === 1) throw new Error('offline');
+      return { ok: true, status: 200, text: JSON.stringify({ stage: 2, sub_stage: 2, PubdNumber: 'MS-2', Status: 3 }) };
+    }, extract: () => ({ found: true, events: [], status: 'Submitted' }) };
+    const { items, warnings } = await adapter.run(ctx);
+    assert.deepEqual(warnings, ['offline']);
+    assert.deepEqual(items.map(it => it.key), [{ aps: 'aps:LX12346', iop: 'iop:JPCM-123457', elsevier: 'elsevier:MS-2' }[id]]);
+    await assert.rejects(adapter.run({ ...ctx, request: async () => { throw Object.assign(new Error(), { code: 'blocked' }); } }), { code: 'blocked' });
+  }
 });

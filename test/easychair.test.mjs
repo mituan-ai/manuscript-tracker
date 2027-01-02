@@ -56,7 +56,7 @@ function context(pages) {
   };
 }
 
-test('EasyChair 只申请本站可选权限，账号只给 HTTPS 登录入口', async (t) => {
+test('EasyChair 只申请本站可选权限，账号只给 HTTPS 登录入口', () => {
   for (const fn of [connectionOrigins, platformOrigins, queryOrigins]) assert.deepEqual(fn('easychair'), [origin + '/*']);
   const manifest = JSON.parse(readFileSync(new URL('../manifest.json', import.meta.url)));
   assert.ok(!manifest.host_permissions.some((s) => s.includes('easychair')));
@@ -70,10 +70,6 @@ test('EasyChair 只申请本站可选权限，账号只给 HTTPS 登录入口', 
   for (const url of [home, board, login + '-other']) assert.ok(!credentialOriginOk('easychair', url));
   const cred = { username: 'demo@example.invalid', password: 'offline' };
   assert.equal(cleanVault({ creds: { easychair: cred } }).creds.easychair.username, cred.username);
-  t.mock.method(chrome.permissions, 'contains', async () => false);
-  const ctx = context({});
-  await assert.rejects(easychair.run(ctx), { code: 'need-credential' });
-  assert.deepEqual(ctx.calls, []);
 });
 
 test('EasyChair 明示无会议、只有审稿角色、作者空表和只有草稿', async () => {

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { ADD_GROUPS, FAMILIES } from '../../../lib/view.js';
 
 export async function welcome({ sw, p, open, send, root, extension, projectLink, checkEdges, platform }) {
   await open('settings');
@@ -15,8 +16,7 @@ export async function welcome({ sw, p, open, send, root, extension, projectLink,
   const logos = await p.locator('#picks button').evaluateAll((els) => els.map((el) => ({
     name: el.querySelector('use').getAttribute('href'), height: el.offsetHeight,
   })));
-  const publishers = ['ieee', 'elsevier', 'springer-nature', 'science', 'frontiers', 'wiley', 'mdpi',
-    'tandf', 'acs', 'pnas', 'aip', 'aps'];
+  const publishers = FAMILIES.filter(f => f.main).map(f => f.id);
   assert.deepEqual(logos.map((l) => l.name), publishers.map((id) =>
     'publishers/' + (id === 'tandf' ? 'taylor-francis' : id) + '.svg#logo'));
   assert.equal(new Set(logos.map((l) => l.height)).size, 1);
@@ -67,21 +67,18 @@ export async function welcome({ sw, p, open, send, root, extension, projectLink,
     'gsa', 'nestor', 'peerj', 'jci', 'ijs', 'ame', 'dove', 'inderscience', 'ieice', 'editorialsystem', 'scholastica', 'manuscriptmanager', 'imrpress', 'researchsquare']);
   assert.deepEqual(await p.locator('#conferences .platform-row:visible').allInnerTexts(),
     ['OpenReview', 'ICRA · IROS · CDC · ACC', 'IEEE EDS · IEEE IES', 'EasyChair', 'IFAC PaperPlaza', 'CCC · CCDC', 'cmsworkshops', 'EDAS', 'INSTICC Primoris']);
-  assert.equal(await toggle('cmsworkshops').getAttribute('title'), conferenceLabel === '会议' ? 'cmsworkshops · 测试中' : 'cmsworkshops · in testing');
-  assert.equal(await toggle('edas').getAttribute('title'), conferenceLabel === '会议' ? 'EDAS · 测试中' : 'EDAS · in testing');
+  const zh = conferenceLabel === '会议';
+  for (const [id, name] of Object.entries({
+    cmsworkshops: 'cmsworkshops', edas: 'EDAS', insticc: 'INSTICC Primoris', scholastica: 'Scholastica',
+    researchsquare: 'Research Square', imrpress: 'IMR Press', manuscriptmanager: 'ManuscriptManager', qinyun: zh ? '勤云' : 'Qinyun',
+  })) assert.equal(await toggle(id).getAttribute('title'), name + (zh ? ' · 测试中' : ' · in testing'));
   assert.equal(await p.locator('#details-edas input[type=password]').count(), 0);
-  assert.equal(await toggle('insticc').getAttribute('title'), conferenceLabel === '会议' ? 'INSTICC Primoris · 测试中' : 'INSTICC Primoris · in testing');
   assert.equal(await p.locator('#details-insticc input[type=password]').count(), 1);
-  assert.equal(await toggle('scholastica').getAttribute('title'), conferenceLabel === '会议' ? 'Scholastica · 测试中' : 'Scholastica · in testing');
-  assert.equal(await toggle('researchsquare').getAttribute('title'), conferenceLabel === '会议' ? 'Research Square · 测试中' : 'Research Square · in testing');
   assert.equal(await p.locator('#details-researchsquare input[type=password]').count(), 1);
-  assert.equal(await toggle('imrpress').getAttribute('title'), conferenceLabel === '会议' ? 'IMR Press · 测试中' : 'IMR Press · in testing');
   assert.equal(await p.locator('#details-imrpress input[type=password]').count(), 1);
   assert.equal(await p.locator('#details-imrpress select[name=site]').count(), 0);
-  assert.equal(await toggle('manuscriptmanager').getAttribute('title'), conferenceLabel === '会议' ? 'ManuscriptManager · 测试中' : 'ManuscriptManager · in testing');
   assert.equal(await p.locator('#details-manuscriptmanager select[name=site]').count(), 1);
-  assert.deepEqual(await p.locator('#chinese .fam').evaluateAll((rows) => rows.map((r) => r.dataset.family)), ['scicloud', 'cnki', 'journalx', 'yiigle', 'qinyun']);
-  assert.equal(await toggle('qinyun').getAttribute('title'), conferenceLabel === '会议' ? '勤云 · 测试中' : 'Qinyun · in testing');
+  assert.deepEqual(await p.locator('#chinese .fam').evaluateAll((rows) => rows.map((r) => r.dataset.family)), ADD_GROUPS.chinese);
   assert.equal(await toggle('qinyun').innerText(), conferenceLabel === '会议' ? '勤云' : 'Qinyun');
   assert.equal(await p.locator('#moreBox [data-family^="other-"]').count(), 0);
   assert.equal(await p.locator('#moreBox h3.sub:visible').count(), 3);

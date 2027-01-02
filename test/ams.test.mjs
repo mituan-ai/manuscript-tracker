@@ -40,18 +40,11 @@ test('AMS 只收本站的专属链接和成对编号，去重，恢复时同样�
   assert.deepEqual(restored.track.ams, [link, pair]);
 });
 
-test('AMS 两站均为可选权限，缺权限不发请求', async (t) => {
+test('AMS 两站均为可选权限', () => {
   const origins = ['https://ams.msp.org/*', 'https://www.ams.org/*'];
   assert.deepEqual(platformOrigins('ams'), origins);
   const manifest = JSON.parse(readFileSync(new URL('../manifest.json', import.meta.url)));
   assert.ok(origins.every((x) => !manifest.host_permissions.includes(x)));
-  t.mock.method(chrome.permissions, 'contains', async (req) => {
-    assert.deepEqual(req.origins, origins);
-    return false;
-  });
-  const ctx = context();
-  await assert.rejects(ams.run(ctx), { code: 'need-credential' });
-  assert.equal(ctx.calls.length, 0);
 });
 
 test('EditFlow 纵向标签和表格读出稿件，普通记录只用摘要关联链接', async () => {

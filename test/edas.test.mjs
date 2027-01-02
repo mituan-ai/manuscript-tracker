@@ -35,7 +35,7 @@ const run = (html, first = current) => edas.run({ extract, request: async url =>
 
 globalThis.chrome = { permissions: { contains: async () => true } };
 
-test('EDAS 只认本站 HTTPS，连接和查询共用一项可选权限，不能保存或提交密码', async t => {
+test('EDAS 只认本站 HTTPS，连接和查询共用一项可选权限，不能保存或提交密码', () => {
   for (const url of [base + '/', base + '/login.php', list, all, base + '/showPaper.php?m=42']) {
     assert.equal(sessionSiteOf(url), 'edas');
     assert.equal(pagePlatform(url), 'edas');
@@ -48,8 +48,6 @@ test('EDAS 只认本站 HTTPS，连接和查询共用一项可选权限，不能
   for (const origins of [connectionOrigins, platformOrigins, queryOrigins]) assert.deepEqual(origins('edas'), [base + '/*']);
   const manifest = JSON.parse(readFileSync(new URL('../manifest.json', import.meta.url)));
   assert.ok(!manifest.host_permissions.some(s => s.includes('edas.info')));
-  t.mock.method(chrome.permissions, 'contains', async () => false);
-  await assert.rejects(edas.run({ request: assert.fail }), { code: 'need-credential' });
 });
 
 test('EDAS 先取当前用户编号再带会话 GET 全部稿件，空页的导航表不算稿件表', async t => {

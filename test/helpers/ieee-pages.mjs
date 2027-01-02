@@ -20,7 +20,7 @@ export function portal([site, name, title]) {
   } } };
 }
 
-export function dashboard(site, queue, { email, recovered = false } = {}) {
+export function dashboard(site, queue, { email, recovered = false, personId, user, session = 'session' } = {}) {
   const group = pages.filter(p => p[0] === site);
   if (recovered) {
     if (group[0][1] === '16') group.shift();
@@ -40,10 +40,12 @@ export function dashboard(site, queue, { email, recovered = false } = {}) {
     <td data-label="ID">${!i && status ? ref(site) : 'OLD-' + current + '-' + i}</td>
     <td data-label="title">${!i && status ? title : 'Forecasting Demand with Seasonal Models'}</td>
     <td data-label="submitted">01-Jan-2025</td></tr>`).join('');
-  return `<html><body><script>initializePendoMetadata({visitor: {id:"${address}",country:"",email:"${address}"}})</script>
+  const person = personId == null ? '' : 'person_id:' + personId + ',';
+  const login = user ? 'userId:"' + user + '"' : 'country:""';
+  return `<html><body><script>initializePendoMetadata({visitor: {${person}id:"${address}",${login},email:"${address}"}})</script>
     <a class="brand">${name}</a><a href="javascript:go('XIK_CUR_ROLE_ID','role','AUTHOR_VIEW_MANUSCRIPTS')">Author</a>
     <form><input name="PAGE_NAME" value="AUTHOR_VIEW_MANUSCRIPTS"><input name="XIK_CUR_ROLE_ID" value="role">
-    <input name="XIK_CUR_USER_ID" value="session"><input name="MS_LIST_TO_DISPLAY" value="${current}"></form>
+    <input name="XIK_CUR_USER_ID" value="${session}"><input name="MS_LIST_TO_DISPLAY" value="${current}"></form>
     <div id="navigationDIV"><ul><li>${site === 'delta-soc' ? 'Corresponding Author' : 'Author'} Dashboard</li>
     ${links}<li class="nav-submenu"><a href="#">Legacy Instructions</a></li></ul></div>
     ${count ? '<table id="authorDashboardQueue">' + rows + '</table>' : ''}</body></html>`;

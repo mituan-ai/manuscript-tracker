@@ -148,13 +148,11 @@ test('没有稿件号的中文标题：键各不相同；旧版本的键（中�
   assert.equal(Object.keys(all).length, 3);
 });
 
-test('审稿人、编辑的工作台不算作者页（自动识别不收别人的稿件）', () => {
-  const doc = (title, h1) => parseHTML(`<html><head><title>${title}</title></head><body><h1>${h1}</h1></body></html>`).document;
-  assert.equal(scanPage(doc('Editorial Manager', 'Reviewer Main Menu'), 'https://www.editorialmanager.com/demo/default.aspx').notAuthor, true);
-  assert.equal(scanPage(doc('Editorial Manager', 'Author Main Menu'), 'https://www.editorialmanager.com/demo/default.aspx').notAuthor, false);
-});
-
 test('明确的非作者工作台不返回行、文件夹或嵌套框架，With Editor 不误判', () => {
+  const menu = role => scanPage(doc('<h1>' + role + ' Main Menu</h1>', '<title>Editorial Manager</title>'),
+    'https://www.editorialmanager.com/demo/default.aspx');
+  assert.equal(menu('Author').notAuthor, false);
+  assert.equal(menu('Reviewer').notAuthor, true);
   const html = '<table><tr><th>ID</th><th>Status</th></tr><tr><td>EX-123</td><td>With Editor</td></tr></table>';
   for (const name of ['Editor Dashboard', 'Reviewer Main Menu', '审稿人中心']) {
     for (const body of [html, '<iframe src="/home"></iframe><a href="list">Submissions (2)</a>']) {

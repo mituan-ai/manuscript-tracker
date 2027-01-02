@@ -119,6 +119,20 @@ try {
       return !running.length;
     }, () => `查询未结束：${running.join(', ')}`, timeout);
   };
+  const connectPopup = async (url, expected, timeout) => {
+    await p.goto(base + 'popup.html');
+    await p.evaluate(async (url) => {
+      chrome.tabs.query = async () => [{ id: 1, url }];
+      chrome.permissions.contains = async () => false;
+      globalThis.requests = [];
+      chrome.permissions.request = async ({ origins }) => { globalThis.requests.push(origins); return true; };
+      await import('./popup.js?mock-session');
+    }, url);
+    await p.click('#hereSession');
+    await p.waitForSelector('#here .slim');
+    await idle(timeout);
+    assert.deepEqual(await p.evaluate(() => globalThis.requests), [expected]);
+  };
   const open = async (hash) => {
     await p.goto(base + 'options.html#' + hash);
     // 只改 hash 时页面不重载，等 hashchange 里的 route() 切好页签再往下断言
@@ -501,18 +515,7 @@ try {
   await emTab.close();
   assert.equal((await send('state')).sessions.emsubmit, null);
   await sw.evaluate((paper) => em.rows.push(paper), emPaper);
-  await p.goto(base + 'popup.html');
-  await p.evaluate(async (url) => {
-    chrome.tabs.query = async () => [{ id: 1, url }];
-    chrome.permissions.contains = async () => false;
-    globalThis.requests = [];
-    chrome.permissions.request = async ({ origins }) => { globalThis.requests.push(origins); return true; };
-    await import('./popup.js?mock-emsubmit');
-  }, emBoard);
-  await p.click('#hereSession');
-  await p.waitForSelector('#here .slim');
-  await idle();
-  assert.deepEqual(await p.evaluate(() => globalThis.requests), [[emSite + '/*', 'https://core.submit.editorialmanager.com/*', emId + '/*']]);
+  await connectPopup(emBoard, [emSite + '/*', 'https://core.submit.editorialmanager.com/*', emId + '/*']);
   const emState = await send('state');
   assert.equal(emState.platforms.emsubmit.count, 1);
   assert.equal(emState.items['emsubmit:paper'].url, emSite + '/OTHER/submissions');
@@ -600,11 +603,11 @@ try {
   await open('settings');
   console.log('✓ Elsevier 新版投稿会话确认、自动连接、三站授权、跨刊读取、7→1→7 部分读取与恢复、排除草稿、401 回本刊首页后借会话和两步登录');
 
-  await frontiers({ ctx, sw, base, p, open, send, waitUntil, idle, frontiersOrigins });
+  await frontiers({ ctx, sw, connectPopup, p, open, send, waitUntil, idle, frontiersOrigins });
   await ieice({ sw, p, open, send, waitUntil, idle, manifest });
   await ams({ sw, base, p, open, send, waitUntil, idle });
-  await easyChair({ ctx, sw, base, p, open, send, waitUntil, idle });
-  await inderscience({ ctx, sw, base, p, open, send, waitUntil, idle, inderscienceOrigins });
+  await easyChair({ ctx, sw, connectPopup, p, open, send, waitUntil, idle });
+  await inderscience({ ctx, sw, connectPopup, p, open, send, waitUntil, idle, inderscienceOrigins });
   await editorialSystem({ ctx, sw, base, p, open, send, waitUntil, idle });
   await sciCloud({ sw, base, p, open, send, waitUntil, idle });
   await peerj({ ctx, sw, open, send, waitUntil, idle });
@@ -613,7 +616,7 @@ try {
   await spie({ ctx, sw, p, open, send, idle });
   await confcomm({ sw, base, p, open, send, idle });
   await jci({ sw, p, open, send, waitUntil, idle });
-  await science({ ctx, sw, base, p, open, send, waitUntil, idle });
+  await science({ ctx, sw, connectPopup, p, open, send, waitUntil, idle });
 
   {
     const portalPopup = async () => {
@@ -1578,7 +1581,7 @@ try {
     console.log('✓ ASM 通过 CONNECT 续登、无账号提示过期、按域授权、用本刊账号两步登录、授权页交给本人');
   }
   await tandf({ ctx, sw, base, p, send, idle });
-  await acs({ ctx, sw, base, p, send, waitUntil, idle, root });
+  await acs({ ctx, sw, connectPopup, send, waitUntil, idle, root });
   await openReview({ ctx, sw, base, p, send, idle });
   await optica({ sw, send, idle });
   await nestor({ ctx, sw, base, p, send, idle });
@@ -1602,9 +1605,11 @@ try {
   assert.equal(await star.innerText(), 'Star');
   assert.equal(await star.locator('svg[aria-hidden=true]').count(), 1);
   // 19 张平台卡加 1 张中文期刊卡。知网和 SciCloud 整个平台标测试中，玛格泰克只标电工技术学报。
-  assert.equal(await home.locator('.pubs .pub:not(.pub--zh)').count(), 19);
+  const cardCount = await home.locator('.pubs .pub:not(.pub--zh)').count();
+  assert.equal(cardCount, 19);
   const zh = home.locator('.pubs .pub--zh');
   assert.equal(await zh.count(), 1);
+  const testing = ['IEICE', 'SPIE', 'OAE Publishing', 'SSPH+', 'AME', 'Scholastica', 'ManuscriptManager', 'IMR Press', 'Research Square'];
   for (const [lang, label] of [['zh', '测试中'], ['en', 'In testing']]) {
     await home.evaluate((lang) => { document.documentElement.dataset.lang = lang; }, lang);
     assert.equal(await home.locator('footer ' + projectLink).innerText(), lang === 'zh' ? '在 GitHub 点 Star' : 'Star on GitHub');
@@ -1613,9 +1618,14 @@ try {
     assert.deepEqual(platforms.map((t) => t.includes(label)), [false, true, true]);
     assert.equal(await zh.locator('dd').count(), 3);
     const note = await home.locator('.support-note').innerText();
-    assert.match(note, lang === 'zh'
-      ? /测试中：Elsevier 中国稿件查询（需手动查询）、中华系列杂志、勤云（中国软科学）、IEICE、SPIE、OAE Publishing、SSPH\+、AME、Scholastica、ManuscriptManager、IMR Press、Research Square、OJS 2\.x（Journal of Environmental Informatics 等）、OJS 3\.3、Tech Science Press IJS（CMC 等）、cmsworkshops（ICASSP 等）、HotCRP、EDAS（IEEE ISIT 等）、INSTICC Primoris/
-      : /In testing: Elsevier China manuscript lookup \(manual updates only\), Chinese Medical Association journals, Qinyun \(China Soft Science\), IEICE, SPIE, OAE Publishing, SSPH\+, AME, Scholastica, ManuscriptManager, IMR Press, Research Square, OJS 2\.x \(including Journal of Environmental Informatics\), OJS 3\.3, Tech Science Press IJS \(including CMC\), cmsworkshops \(including ICASSP\), HotCRP, EDAS \(including IEEE ISIT\) and INSTICC Primoris/);
+    const tier = await home.locator('.support-note .tiers').innerText();
+    const expected = lang === 'zh'
+      ? ['Elsevier 中国稿件查询（需手动查询）', '中华系列杂志', '勤云（中国软科学）', ...testing, 'OJS 2.x（Journal of Environmental Informatics 等）',
+        'OJS 3.3', 'Tech Science Press IJS（CMC 等）', 'cmsworkshops（ICASSP 等）', 'HotCRP', 'EDAS（IEEE ISIT 等）', 'INSTICC Primoris']
+      : ['Elsevier China manuscript lookup (manual updates only)', 'Chinese Medical Association journals', 'Qinyun (China Soft Science)',
+        ...testing, 'OJS 2.x (including Journal of Environmental Informatics)', 'OJS 3.3', 'Tech Science Press IJS (including CMC)',
+        'cmsworkshops (including ICASSP)', 'HotCRP', 'EDAS (including IEEE ISIT)', 'INSTICC Primoris'];
+    assert.equal(tier, lang === 'zh' ? label + '：' + expected.join('、') : label + ': ' + expected.slice(0, -1).join(', ') + ' and ' + expected.at(-1));
     assert.doesNotMatch(note, /适配中|In progress/);
     assert.match(note, /mituan@eonmaze\.com/);
     assert.doesNotMatch(note, /知网|CNKI|玛格泰克|Magtech/);
@@ -1648,7 +1658,7 @@ try {
       return { cls: g.className, n: g.children.length, perRow };
     }));
     for (const { cls, n, perRow } of grid) assert.equal(n % perRow, 0, `${width}px 下 ${cls} 每行 ${perRow} 个，共 ${n} 个`);
-    assert.equal(lists.length, 19);
+    assert.equal(lists.length, cardCount);
     for (const { lines, max, titles } of lists) assert.ok(lines > 0 && lines <= max, `${width}px 下共 ${lines} 行：\n${titles}`);
     assert.ok(await home.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth));
     assert.ok(await home.evaluate(() =>

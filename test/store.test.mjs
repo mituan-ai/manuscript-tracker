@@ -6,7 +6,8 @@ import { newItems, restoreItems } from '../lib/backup.js';
 import { fmtDate, toMarkdown } from '../ui/common.js';
 import { getLang, setLang } from '../lib/i18n.js';
 
-const mem = {};
+let mem;
+test.beforeEach(() => { mem = {}; });
 globalThis.chrome = {
   storage: {
     local: {
@@ -46,7 +47,6 @@ test('稿件编辑只改显示，刷新保留本地值，清空恢复最新自�
   assert.equal(shown().title, 'Updated');
   assert.equal(shown().venue, 'Updated Journal');
   assert.ok(!mem.items[key].edits);
-  delete mem.items[key];
 });
 
 test('稿件编辑跟随同版去重来源，换键且无法确认同篇时不迁移', async () => {
@@ -65,7 +65,6 @@ test('稿件编辑跟随同版去重来源，换键且无法确认同篇时不�
   assert.equal(mem.items[rex.key].edits.title, 'Again');
   await setItemEdits({ key: paper.key, title: '', venue: '' });
   assert.ok(!mem.items[rex.key].edits);
-  for (const i of [paper, rex, other]) delete mem.items[i.key];
 });
 
 test('稿件编辑的简称按新刊名共用，优先于内置简称，清空后再填不重复问', async () => {
@@ -91,7 +90,6 @@ test('稿件编辑的简称按新刊名共用，优先于内置简称，清空�
     assert.ok(result.ok && !result.suggestion);
     assert.equal(group(row).abbr, 'Local');
   }
-  for (const i of [row, peer]) delete mem.items[i.key];
 });
 
 test('站点大小写不同的旧稿只显示一条，升级保留已读、手动结束和归属，不重报新稿', async () => {
@@ -128,14 +126,22 @@ test('站点大小写不同的旧稿只显示一条，升级保留已读、手�
   assert.deepEqual(await applyResults([a], { firstRun: false }), []);
   assert.deepEqual(Object.keys(mem.items), [a.key]);
   assert.equal(prepareItems({ [a.key]: a, other: row('different'), server: { ...row('mc03/sample-j'), venue: 'Other Journal' } }).length, 3);
-  mem.items = {};
 });
 
-test('首次查询只入库，不提醒', async () => {
-  const ch = await applyResults([item('A', 'Under Review'), item('B', 'Reject', { decidedAt: Date.now() - 100 * DAY })], { firstRun: true });
-  assert.equal(ch.length, 0);
+test('首次查询只入库，第二次仅状态变化的稿件提醒并记入历史', async () => {
+  const b = item('B', 'Reject', { decidedAt: Date.now() - 100 * DAY });
+  assert.deepEqual(await applyResults([item('A', 'Under Review'), b], { firstRun: true }), []);
   assert.equal(mem.items['scholarone:tii:A'].unseen, undefined);
   assert.ok(mem.items['scholarone:tii:B'].lastChangedAt < Date.now() - 99 * DAY, '首次记录用平台给的日期');
+
+  const ch = await applyResults([item('A', 'Awaiting AE Recommendation'), b], { firstRun: false });
+  assert.equal(ch.length, 1);
+  assert.equal(ch[0].type, 'status');
+  assert.equal(ch[0].from, 'Under Review');
+  assert.equal(ch[0].item.key, 'scholarone:tii:A');
+  const a = mem.items['scholarone:tii:A'];
+  assert.equal(a.unseen, true);
+  assert.deepEqual(a.history.map((h) => h.status), ['Under Review', 'Awaiting AE Recommendation']);
 });
 
 test('新连接的 PNAS 只补录，已连接的 AIP 在同批次仍通知新稿', async () => {
@@ -253,16 +259,6 @@ test('手动结束后同版同状态切换期刊站可撤销，不影响另一�
   assert.ok(!mem.items[broker.key].manualEnd && !mem.items[journal.key].manualEnd);
 });
 
-test('状态变化会提醒并记入历史', async () => {
-  const ch = await applyResults([item('A', 'Awaiting AE Recommendation'), item('B', 'Reject', { decidedAt: Date.now() - 100 * DAY })], { firstRun: false });
-  assert.equal(ch.length, 1);
-  assert.equal(ch[0].type, 'status');
-  assert.equal(ch[0].from, 'Under Review');
-  const a = mem.items['scholarone:tii:A'];
-  assert.equal(a.unseen, true);
-  assert.deepEqual(a.history.map((h) => h.status), ['Under Review', 'Awaiting AE Recommendation']);
-});
-
 test('新版 EM 和 Track 状态变化显示网站日期，通知和未读仍按查询时间记录', async (t) => {
   const seen = new Date(2026, 11, 21, 12).getTime();
   const siteAt = new Date(2026, 11, 23, 19, 25).getTime();
@@ -291,7 +287,7 @@ test('新版 EM 和 Track 状态变化显示网站日期，通知和未读仍按
 
 test('网站日期须在两次查询之间且比旧日期新，仅用于新版 EM 和 Track 的状态变化', async (t) => {
   const now = 500, lastSeenAt = 200;
-  mem.items ??= {};
+  mem.items = {};
   t.mock.method(Date, 'now', () => now);
   for (const [platform, previous, updatedAt, expected] of [
     ['emsubmit', 100, 150, false], ['emsubmit', 100, lastSeenAt, false],
@@ -416,20 +412,19 @@ test('Elsevier 只有字段顺序或其他字段变了：不算变化', async ()
 });
 
 test('Elsevier 一边没有审稿进度（从备份恢复）：不算变化；旧版本记下的「A → A」合并时清掉', async () => {
-  const day = 86400000;
+  mem.items = {};
   mem.items['elsevier:3'] = {
-    key: 'elsevier:3', platform: 'elsevier', status: 'Under Review', firstSeenAt: 1000, lastChangedAt: 9 * day,
-    history: [{ at: 1000, status: 'Under Review', initial: true }, { at: 8 * day, status: 'Under Review', from: 'Under Review' }, { at: 9 * day, status: 'Under Review', from: 'Under Review' }],
+    key: 'elsevier:3', platform: 'elsevier', status: 'Under Review', firstSeenAt: 1000, lastChangedAt: 9 * DAY,
+    history: [{ at: 1000, status: 'Under Review', initial: true }, { at: 8 * DAY, status: 'Under Review', from: 'Under Review' }, { at: 9 * DAY, status: 'Under Review', from: 'Under Review' }],
   };
-  const ch = await applyResults([{ key: 'elsevier:3', platform: 'elsevier', status: 'Under Review', updatedAt: 5 * day, extra: { reviewSummary: { ReviewsCompleted: 0 } } }], { firstRun: false });
+  const ch = await applyResults([{ key: 'elsevier:3', platform: 'elsevier', status: 'Under Review', updatedAt: 5 * DAY, extra: { reviewSummary: { ReviewsCompleted: 0 } } }], { firstRun: false });
   assert.equal(ch.length, 0);
   assert.deepEqual(mem.items['elsevier:3'].history.map((h) => !!h.initial), [true]);
-  assert.equal(mem.items['elsevier:3'].lastChangedAt, 5 * day);
+  assert.equal(mem.items['elsevier:3'].lastChangedAt, 5 * DAY);
 });
 
-test('查询频率：五档统一间隔都能保存，默认每 4 小时', async (t) => {
+test('查询频率：五档统一间隔都能保存，默认每 4 小时', async () => {
   const { getSettings, saveSettings } = await import('../lib/store.js');
-  t.after(() => { delete mem.settings; });
   assert.deepEqual(INTERVALS, [10, 30, 60, 240, 720]);
   assert.equal((await getSettings()).interval, 240);
   for (const interval of INTERVALS) {
@@ -559,8 +554,7 @@ test('不再追踪按键阻断再读及通知，恢复保留历史并重新接�
   assert.equal((await applyResults([{ ...row, status: 'Accepted' }], { firstRun: false })).length, 1);
 });
 
-test('移除账号后阻断独有稿和共享稿更新，其他账号照常更新', async (t) => {
-  t.after(() => { delete mem.removedAccounts; delete mem.accountLinks; });
+test('移除账号后阻断独有稿和共享稿更新，其他账号照常更新', async () => {
   const a = { accountId: 'a'.repeat(64), loginId: 'c'.repeat(64), shortName: 'one' };
   const b = { accountId: 'b'.repeat(64), shortName: 'two' };
   const shared = item('SHARED', 'Submitted'), only = item('ONLY', 'Submitted');
@@ -593,13 +587,11 @@ test('不再追踪同时移走已折叠的同版来源，逐篇恢复且不动�
 });
 
 for (const [id, platform, site] of [['emsubmit', 'web', 'editorialmanager.com/demo'], ['scholarone:demo', 'scholarone', 'demo']]) {
-  test(id + ' 借会话只跳过已删除键，已识别的其他账号仍可读同键', async (t) => {
-    t.after(() => { delete mem.removedAccounts; });
+  test(id + ' 借会话只跳过已删除键，已识别的其他账号仍可读同键', async () => {
     const row = (manuscriptId) => ({ platform, site, manuscriptId, key: [platform, site, manuscriptId].join(':'),
       submittedAt: Date.now(), status: 'Submitted' });
     const old = row('OLD-7'), fresh = row('NEW-8');
     const a = { accountId: 'a'.repeat(64) }, b = { accountId: 'b'.repeat(64) };
-    mem.items = {};
     mem.removedAccounts = { [a.accountId]: { id, keys: [old.key] } };
     const read = (rows) => applyResults(rows, { firstRun: false });
     assert.deepEqual(await read([{ ...fresh, owner: a }]), []);
@@ -612,9 +604,8 @@ for (const [id, platform, site] of [['emsubmit', 'web', 'editorialmanager.com/de
   });
 }
 
-test('不再追踪同时移走 Springer Nature 统一后台与唯一对应的原站记录，同题多篇不联动', async t => {
+test('不再追踪同时移走 Springer Nature 统一后台与唯一对应的原站记录，同题多篇不联动', async () => {
   const { trackItem } = await import('../lib/store.js');
-  t.after(() => { delete mem.items; delete mem.removedItems; });
   const paper = { key: 'aip:mts-demo.nature.com:1', platform: 'aip', site: 'mts-demo.nature.com',
     venue: 'Demo Journal', title: 'A shared title', status: 'Submitted', manuscriptId: 'DEMO-1' };
   const card = { ...paper, key: 'snapp:link:1', platform: 'snapp', manuscriptId: '' };
@@ -636,13 +627,9 @@ test('不再追踪同时移走 Springer Nature 统一后台与唯一对应的原
 test('保存设置时丢弃旧的 ScholarOne 暂停分钟数，保留现有设置', async () => {
   const { getSettings, saveSettings } = await import('../lib/store.js');
   mem.settings = { pauseWhenActiveMinutes: 0, interval: 720, scholaroneSites: ['demo'] };
-  try {
-    assert.ok(!('pauseWhenActiveMinutes' in await getSettings()));
-    await saveSettings({ notify: false });
-    assert.ok(!('pauseWhenActiveMinutes' in mem.settings));
-    assert.equal(mem.settings.interval, 720);
-    assert.deepEqual(mem.settings.scholaroneSites, ['demo']);
-  } finally {
-    delete mem.settings;
-  }
+  assert.ok(!('pauseWhenActiveMinutes' in await getSettings()));
+  await saveSettings({ notify: false });
+  assert.ok(!('pauseWhenActiveMinutes' in mem.settings));
+  assert.equal(mem.settings.interval, 720);
+  assert.deepEqual(mem.settings.scholaroneSites, ['demo']);
 });

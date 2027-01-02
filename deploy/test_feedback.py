@@ -20,12 +20,14 @@ class Feedback(unittest.TestCase):
         env = patch.multiple(report, GITHUB_TOKEN='', NOTIFY_URL='', wake=threading.Event())
         env.start()
         self.addCleanup(env.stop)
-        self.server = report.ThreadingHTTPServer(('127.0.0.1', 0), report.Handler)
-        threading.Thread(target=self.server.serve_forever, daemon=True).start()
-        self.addCleanup(self.server.server_close)
-        self.addCleanup(self.server.shutdown)
+        self.server = None
 
     def call(self, path, obj=None, headers=None):
+        if self.server is None:
+            self.server = report.ThreadingHTTPServer(('127.0.0.1', 0), report.Handler)
+            threading.Thread(target=self.server.serve_forever, daemon=True).start()
+            self.addCleanup(self.server.server_close)
+            self.addCleanup(self.server.shutdown)
         url = 'http://127.0.0.1:%d/' % self.server.server_port + path
         request = urllib.request.Request(url, None if obj is None else json.dumps(obj).encode(), headers or {})
         with urllib.request.urlopen(request, timeout=8) as res:
@@ -292,7 +294,7 @@ class Feedback(unittest.TestCase):
                 r = dict(platforms={}, category='missing', **source)
                 self.assertEqual(public(r)['title'], name + '：查不到稿件')
 
-    def test_elsevier_cn_and_manuscript_manager(self):
+    def test_platform_sources_and_lookalike_hosts(self):
         for site, host, name, source in [
                 ('researchsquare', 'www.researchsquare.com', 'Research Square', 'adapters/researchsquare.js'),
                 ('imrpress', 'submit.imrpress.com', 'IMR Press', 'adapters/imrpress.js'),

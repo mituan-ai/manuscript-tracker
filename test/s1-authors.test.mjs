@@ -29,9 +29,8 @@ function setup(t) {
     assert.equal(writes.mock.callCount(), 0);
   });
 }
-function page({ session = 'initial', user, email = profile, recovered = true } = {}) {
-  return dashboard(site, '3', { recovered, email }).replace('value="session"', 'value="' + session + '"')
-    .replace('country:""', user ? 'userId:"' + user + '"' : 'country:""');
+function page(options = {}, queue = '3') {
+  return dashboard(site, queue, { session: 'initial', email: profile, recovered: true, ...options });
 }
 const message = (msg, target = url) => new Promise(resolve =>
   events.message(msg, { tab: { id: 7, url: target }, url: target, frameId: 0 }, resolve));
@@ -58,10 +57,14 @@ for (const [method, suffix] of [['重置链接', '?URL_MASK=offline'], ['ORCID',
   test('ScholarOne ' + method + ' 回到作者中心，无密码也能登记，重复访问不重复建号', async t => {
     setup(t);
     await visit(page(), url + suffix);
+    const { accountId } = state().tokens[site];
+    assert.ok(accountId && accounts()[accountId]);
+    assert.ok(!JSON.stringify(stored).includes(suffix.slice(1)));
     await visit(page());
     assert.equal(Object.keys(accounts()).length, 1);
     const token = state().tokens[site];
-    assert.ok(accounts()[token.accountId]);
+    assert.equal(token.accountId, accountId);
+    assert.ok(accounts()[accountId]);
     assert.ok(!token.login);
     assert.deepEqual((await credentialSummary()).creds, {});
     assert.doesNotMatch(JSON.stringify(stored), /research@example|URL_MASK|initializePendoMetadata/);
@@ -101,7 +104,7 @@ test('未启用记住登录、已暂停、非作者页、跨会话快照均不�
 
 test('同刊 person_id 在改名、换邮箱、换会话后沿用，另一个同邮箱账号独立登记', async t => {
   setup(t);
-  const author = (id, session, user, email) => page({ session, user, email }).replace('visitor: {', 'visitor: {person_id:' + id + ',');
+  const author = (id, session, user, email) => page({ session, user, email, personId: id });
   await visit(author(321456789, 'one', 'original'));
   const first = state().tokens[site].accountId;
   await visit(author(987654321, 'two', 'another'));
@@ -114,7 +117,7 @@ test('同刊 person_id 在改名、换邮箱、换会话后沿用，另一个同
 
 test('作者页直接接收当前队列，不等待后台、不把缺少的队列判空，移除后页面不能写回', async t => {
   setup(t);
-  const html = page().replace('visitor: {', 'visitor: {person_id:123456,');
+  const html = page({ personId: 123456 });
   await visit(html);
   const id = state().tokens[site].accountId;
   const item = Object.values(stored.items)[0];
@@ -152,7 +155,7 @@ test('两个作者中心的稿件各有归属，空状态和草稿不覆盖已�
 
 test('无密码会话失效后只提示该账号重登，已取到的准确状态不会消失', async t => {
   setup(t);
-  const html = page().replace('visitor: {', 'visitor: {person_id:123456,');
+  const html = page({ personId: 123456 });
   await visit(html);
   const id = state().tokens[site].accountId;
   const calls = [];
@@ -173,11 +176,11 @@ test('无密码会话失效后只提示该账号重登，已取到的准确状�
 
 test('翻页身份漂移时丢弃异账号队列，不把该轮标为完整', async t => {
   setup(t);
-  const html = page().replace('visitor: {', 'visitor: {person_id:123456,');
+  const html = page({ personId: 123456 });
   await visit(html);
   const id = state().tokens[site].accountId;
   globalThis.fetch.mock.mockImplementation(async (target, { body }) => new Response(
-    body.has('MS_LIST_TO_DISPLAY') ? page({ recovered: false }).replace('visitor: {', 'visitor: {person_id:987654,') : html));
+    body.has('MS_LIST_TO_DISPLAY') ? page({ recovered: false, personId: 987654 }) : html));
   await tracker.runPlatform('scholarone');
   assert.equal(accounts()[id].complete, false);
   assert.equal(Object.keys(stored.items).length, 1);
@@ -188,15 +191,14 @@ test('翻页身份漂移时丢弃异账号队列，不把该轮标为完整', as
 test('打开作者页后立即离开也会定向补读其他队列，保留该账号归属', async t => {
   setup(t);
   await trackS1Tab(7, { url }, { id: 7, url });
-  const html = page().replace('visitor: {', 'visitor: {person_id:123456,');
+  const html = page({ personId: 123456 });
   await visit(html);
   const id = state().tokens[site].accountId;
   const calls = [];
   globalThis.fetch.mock.mockImplementation(async (target, { body }) => {
     calls.push([target, body.get('MS_LIST_TO_DISPLAY')]);
     return new Response(body.has('MS_LIST_TO_DISPLAY')
-      ? dashboard(site, '4', { recovered: true, email: profile }).replace('value="session"', 'value="initial"')
-        .replace('visitor: {', 'visitor: {person_id:123456,') : html);
+      ? page({ personId: 123456 }, '4') : html);
   });
   await trackS1Tab(7, {});
   assert.deepEqual(calls, [[url, null], [url, '4']]);
@@ -207,7 +209,7 @@ test('打开作者页后立即离开也会定向补读其他队列，保留该�
 
 test('同一站内编号后续密码登录时复用同一账号，删除后无密码回跳不能恢复', async t => {
   setup(t);
-  const html = page().replace('visitor: {', 'visitor: {person_id:123456,');
+  const html = page({ personId: 123456 });
   await visit(html);
   const id = state().tokens[site].accountId;
   await message({ type: 'tracker:capture', platform: 'scholarone', username: 'local-user', password: 'offline' });
@@ -230,14 +232,14 @@ test('无密码账号优先显示 User ID，其次资料邮箱，无可用字段
   const { collectBackup } = await import('../lib/restore.js');
   const { buildReport } = await import('../lib/report.js');
   const label = 'submission@example.org_new';
-  const one = page({ user: label }).replace('visitor: {', 'visitor: {person_id:123456,');
+  const one = page({ user: label, personId: 123456 });
   await visit(one);
   let view = await send('state');
   assert.equal(view.s1Sessions[site][0].username, label);
   assert.equal(Object.values(view.items)[0].accountLabel, undefined);
   // 同一站内编号后续页面只提供邮箱，仍保留已确认的可见登录名。
-  await visit(page().replace('visitor: {', 'visitor: {person_id:123456,'));
-  await visit(page({ session: 'two', recovered: false }).replace('visitor: {', 'visitor: {person_id:234567,'));
+  await visit(page({ personId: 123456 }));
+  await visit(page({ session: 'two', recovered: false, personId: 234567 }));
   view = await send('state');
   assert.deepEqual(view.s1Sessions[site].map(c => c.username), [label, profile]);
   for (const it of Object.values(view.items))
@@ -251,9 +253,7 @@ test('无密码账号优先显示 User ID，其次资料邮箱，无可用字段
   assert.match(last.username, /^(作者账号|Author account) 3$/);
 });
 
-const actor = (n, user, session = 'A', queue = '3') =>
-  dashboard(site, queue, { recovered: true, email: profile }).replace('value="session"', 'value="' + session + '"')
-    .replace('visitor: {', 'visitor: {person_id:' + n + ',' + (user ? 'userId:"' + user + '",' : ''));
+const actor = (personId, user, session = 'A', queue = '3') => page({ personId, user, session }, queue);
 const capture = username => message({ type: 'tracker:capture', platform: 'scholarone', username, password: 'offline' });
 const loginForm = `<form action="${url}"><input name="USERID"><input name="PASSWORD" type="password"><script>var loginAction='LOGIN';</script></form>`;
 const paper = () => Object.values(stored.items || {})[0];
@@ -376,7 +376,7 @@ test('P1-6 请求本刊却返回异刊看板，不写入异刊记录、作者或
   setup(t);
   await visit(actor(101, 'alpha'));
   const original = structuredClone(state());
-  const other = dashboard('alpha', '3').replace('visitor: {', 'visitor: {person_id:102,');
+  const other = dashboard('alpha', '3', { personId: 102 });
   const calls = requests(() => Object.defineProperty(new Response(other), 'url', { value: s1Url('alpha') }));
   await tracker.runPlatform('scholarone');
   assert.deepEqual(calls, [[url, 'A', null, null]]);
@@ -470,7 +470,7 @@ test('P2-11 较晚送到的旧作者页不能改写当前状态、历史或通�
 
 test('P2-12 只有脚本给出 AKA_PAGE_NAME 的空作者中心也能直接登记', async t => {
   setup(t);
-  const html = dashboard('bravo', '16').replace('visitor: {', 'visitor: {person_id:101,')
+  const html = dashboard('bravo', '16', { personId: 101 })
     .replace('<input name="PAGE_NAME" value="AUTHOR_VIEW_MANUSCRIPTS">', "<script>var AKA_PAGE_NAME = 'AUTHOR_VIEW_MANUSCRIPTS';</script>");
   assert.equal(s1Page(parseHTML(html).document, url).kind, 'dashboard');
   await visit(html);
@@ -553,7 +553,7 @@ async function backup() {
 
 test('复审 P1-3 同服另一刊已移除，仍须保护用户刚打开的页面', async t => {
   setup(t);
-  const other = s1Url('alpha'), html = dashboard('alpha', '3').replace('visitor: {', 'visitor: {person_id:222,');
+  const other = s1Url('alpha'), html = dashboard('alpha', '3', { personId: 222 });
   await visit(html, other);
   const id = state().tokens.alpha.accountId;
   stored.removedAccounts = { [id]: { id: 'scholarone:alpha', keys: [] } };

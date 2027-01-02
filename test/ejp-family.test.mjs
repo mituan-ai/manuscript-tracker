@@ -15,6 +15,11 @@ const families = [
 
 test('eJP：站点、账号和稿件按域名归属；通用账号只发往 Peer X-Press', () => {
   assert.equal(ejpCredFamily('aip'), 'aip');
+  assert.ok(credentialOriginOk('aip:jap.peerx-press.org', 'https://jap.peerx-press.org/cgi-bin/main.plex'));
+  assert.ok(!credentialOriginOk('aip:jap.peerx-press.org', 'https://apl.peerx-press.org/cgi-bin/main.plex'));
+  assert.ok(credentialOriginOk('aip', 'https://apl.peerx-press.org/cgi-bin/main.plex'));
+  assert.ok(credentialOriginOk('aip:' + siam, 'https://simax.siam.org/cgi-bin/main.plex'));
+  assert.ok(!credentialOriginOk('aip:' + siam, 'https://sicon.siam.org/cgi-bin/main.plex'));
   for (const [site, family] of families) {
     assert.equal(ejpFamily(site), family, site);
     assert.equal(ejpCredFamily('aip:' + site), family, site);
