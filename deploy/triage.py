@@ -24,7 +24,7 @@ NAMES = {'ams': 'AMS 美国数学会', 'aip': 'eJournalPress（AIP、SIAM、AGU 
          'mdpi': 'MDPI', 'paperplaza': 'IFAC PaperPlaza', 'css': 'IEEE CSS PaperPlaza', 'ras': 'IEEE RAS PaperCept',
          'rex': 'IEEE Author Portal', 'scholarone': 'ScholarOne', 'snapp': 'Springer Nature Snapp',
          'tcct': 'TCCT CMS', 'web': '其他投稿网站', 'wiley': 'Wiley', 'acs': 'ACS', 'nestor': 'A&A NESTOR',
-         'science': 'Science', 'imrpress': 'IMR Press', 'insticc': 'INSTICC Primoris',
+         'science': 'Science', 'imrpress': 'IMR Press', 'researchsquare': 'Research Square', 'insticc': 'INSTICC Primoris',
          'frontiers': 'Frontiers', 'inderscience': 'Inderscience', 'editorialsystem': 'Editorial System', 'dove': 'Dove Medical Press', 'tandf': 'Taylor & Francis', 'openreview': 'OpenReview', 'easychair': 'EasyChair',
          'ame': 'AME', 'cmsworkshops': 'cmsworkshops', 'edas': 'EDAS', 'eds': 'IEEE EDS', 'ieice': 'IEICE',
          'ies': 'IEEE IES', 'ijs': 'Tech Science Press IJS', 'jci': 'JCI / JCI Insight', 'oae': 'OAE Publishing',
@@ -35,6 +35,7 @@ SHORT = dict(vault='账号库', empty='空列表', missing='缺稿', stale='状�
 HOSTS = {
     'ams.msp.org': 'ams', 'www.ams.org': 'ams',
     'easychair.org': 'easychair', 'submit.imrpress.com': 'imrpress', 'www.insticc.org': 'insticc',
+    'www.researchsquare.com': 'researchsquare',
     'www.indersciencesubmissions.com': 'inderscience',
     'www.editorialsystem.com': 'editorialsystem',
     'www.dovepress.com': 'dove',
@@ -122,7 +123,7 @@ def classify(r):
     if vault and kind != 'vault':
         priority, title = 'P1', title + ' · 账号库异常'
     source = None
-    if site and (host or selected == site or site in ('elsevierCN', 'manuscriptmanager', 'imrpress')):
+    if site and (host or selected == site or site in ('elsevierCN', 'manuscriptmanager', 'imrpress', 'researchsquare')):
         adapter = {'css': 'paperplaza', 'ras': 'paperplaza', 'elsevierCN': 'elsevier-cn'}.get(site, site)
         source = 'lib/scan.js' if adapter == 'web' else f'adapters/{adapter}.js'
     version = str(r.get('version'))

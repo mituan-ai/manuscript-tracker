@@ -907,3 +907,40 @@ test('IMR Press 保存账号验证期间收到授权事件，只查询一轮，�
   await tracker.enqueue('web');
   assert.equal(counts(), 2);
 });
+
+test('Research Square 仅授权后在 /home 核验本人接口，确认登录才连接和查询，断开清诊断', async t => {
+  const base = 'https://www.researchsquare.com';
+  const load = path => events.updated(7, { url: base + path }, { id: 7, status: 'complete', url: base + path });
+  let granted = false;
+  t.mock.method(chrome.permissions, 'contains', async ({ origins }) => granted && origins.length === 1 && origins[0] === base + '/*');
+  const fetch = t.mock.method(globalThis, 'fetch', async url => {
+    if (url === base + '/api/auth/user') return Response.json({ user: { identity: 'demo', roles: ['author'] } });
+    assert.equal(url, base + '/api/article/list?offset=0');
+    return Response.json({ data: [], total: 1, offset: 0, limit: 10, rows: 0 });
+  });
+  await load('/home');
+  granted = true;
+  await events.startup();
+  assert.deepEqual(scripts.get('login-extra').matches, [base + '/*']);
+  const { capture, username } = await manualLogin(t, 'researchsquare', base + '/login');
+  assert.ok(capture.pending);
+  await load('/login');
+  await load('/dashboard');
+  assert.equal(fetch.mock.callCount(), 0);
+  fetch.mock.mockImplementationOnce(async () => Response.json({ user: null }));
+  await load('/home');
+  assert.ok(!stored['state:researchsquare']?.connected);
+  assert.equal(await getCredential('researchsquare'), null);
+  await load('/home');
+  await tracker.enqueue('web');
+  assert.equal((await getCredential('researchsquare')).username, username);
+  assert.equal(stored.platforms.researchsquare.status, 'ok');
+  assert.equal(stored.platforms.researchsquare.count, 0);
+  stored['state:researchsquare'].articleList = { fields: ['status'] };
+  chrome.storage.local.set.mock.restore(); // 断开时还要写回删除账号后的库。
+  assert.deepEqual(await send('session', { id: 'researchsquare', connect: false }), { ok: true });
+  await load('/home');
+  assert.equal(stored['state:researchsquare'].articleList, null);
+  assert.equal(await getCredential('researchsquare'), null);
+  assert.equal(fetch.mock.callCount(), 4);
+});

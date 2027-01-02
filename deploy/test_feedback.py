@@ -274,6 +274,7 @@ class Feedback(unittest.TestCase):
 
     def test_elsevier_cn_and_manuscript_manager(self):
         for site, host, name, source in [
+                ('researchsquare', 'www.researchsquare.com', 'Research Square', 'adapters/researchsquare.js'),
                 ('imrpress', 'submit.imrpress.com', 'IMR Press', 'adapters/imrpress.js'),
                 ('elsevierCN', 'webapps.elsevier.cn', 'Elsevier 中国稿件查询', 'adapters/elsevier-cn.js'),
                 ('manuscriptmanager', 'demo-j.manuscriptmanager.net', 'ManuscriptManager', 'adapters/manuscriptmanager.js')]:

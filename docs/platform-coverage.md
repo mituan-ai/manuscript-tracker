@@ -45,6 +45,7 @@
 | Tech Science Press IJS（测试中） | Computers, Materials & Continua（CMC）等，[Submitted](https://ijs.tspsubmission.com/page/index.html#/v2/home/submitted) | 🔶 实测草稿、刷新、记账号和续登。正式稿字段据前端推断，翻页仅离线验证（#218） |
 | ManuscriptManager（测试中） | [Annals, Academy of Medicine, Singapore](https://aams.manuscriptmanager.net/aams) 等，`*.manuscriptmanager.net` | 🔶 aams 有登录、空表、草稿和过期样本。扩展续登和正式稿仅离线验证，稿号位置、各分类标签和 v4 作者页待核实（#247） |
 | IMR Press（ProPub Submit，测试中） | [Submitted Manuscripts](https://submit.imrpress.com/author/submitted-manuscripts)，同一账号覆盖 23 本刊 | 🔶 开发版实测授权、保存账号、空列表、弹窗识别和断开清令牌。另有草稿和合著空表样本。正式稿与合著字段、作者端状态文字、翻页和共用网页令牌仅离线验证（#267） |
+| Research Square（测试中） | 预印本和 Springer Nature In Review，[My Articles](https://www.researchsquare.com/home) | 🔶 已核实网页登录、空表和私有草稿。正式稿、最新进展、翻页及邮箱密码续登仅离线验证，统一登录需本人完成（#295） |
 | Scholastica（测试中） | [Scholastica](https://app.scholasticahq.com/) 上的期刊 | 🔶 实测连接、空列表、草稿、记账号和续登。正式稿字段据前端推断，缺单篇页和群投样本（#239） |
 | JCI / JCI Insight | The Journal of Clinical Investigation、JCI Insight，`www.the-jci.org` | 🔶 实测登录、空列表、草稿和续登。正式稿仅离线验证 |
 | Inderscience Submissions | Inderscience 期刊 | 🔶 实测登录、空列表、草稿和跳转到裸域后的续登。正式稿仅离线验证 |
@@ -90,10 +91,10 @@
 
 ## 三、对外呈现在哪里
 
-- **官网**　`site/index.html` 的 `#support` 有 19 张出版社和平台卡、1 张中文期刊卡，下方有 21 个标识。20 项「测试中」里，电工技术学报、知网采编平台、科学出版社 SciCloud 在中文卡内标注，其余 17 项在 `.tiers`（含 HotCRP、EDAS 和 INSTICC Primoris）。
+- **官网**　`site/index.html` 的 `#support` 有 19 张出版社和平台卡、1 张中文期刊卡，下方有 21 个标识。21 项「测试中」里，电工技术学报、知网采编平台、科学出版社 SciCloud 在中文卡内标注，其余 18 项在 `.tiers`（含 HotCRP、EDAS 和 INSTICC Primoris）。
 - **顶部滚动带**　`.logo-set` 使用支持区的 36 个图标，`site/site.js` 复制一组用于滚动。增减卡片或标识时，核对 `site/site.css` 各宽度的网格是否排满，以及 `scripts/e2e/offline.mjs` 的双语名单、数量和排版断言。
 - **首次引导**　`ui/account-forms.js` 的 `#picks` 取 `lib/view.js` 中 `FAMILIES` 的 12 家主要出版社（`main`），包括 IEEE、Elsevier、Springer Nature、Science、Frontiers、Wiley、MDPI、Taylor & Francis、ACS、PNAS、AIP、APS。
-- **账号 → 添加平台**　`lib/view.js` 的 `ADD_GROUPS` 分出版社、会议、中文期刊三组。出版社组以这 12 家开头。`ADD_GUIDES` 的 10 格只显示添加方法。悬停标记由 `ui/account-forms.js` 的 `TESTING` 控制，其中列出 15 个独立入口。SSPH+ 归在 Frontiers 下，电工技术学报归在玛格泰克下，OJS 和 HotCRP 从网站添加。
+- **账号 → 添加平台**　`lib/view.js` 的 `ADD_GROUPS` 分出版社、会议、中文期刊三组。出版社组以这 12 家开头。`ADD_GUIDES` 的 10 格只显示添加方法。悬停标记由 `ui/account-forms.js` 的 `TESTING` 控制，其中列出 16 个独立入口。SSPH+ 归在 Frontiers 下，电工技术学报归在玛格泰克下，OJS 和 HotCRP 从网站添加。
 - **反馈问题**　`ui/feedback.js` 的 `platformOptions` 按接入方式展开主要出版社，另列「会议」「更多平台」，再按可用适配器筛选。反馈分类见 [triage.py](../deploy/triage.py)。
 - **用户说明**　[中文](../README.md#支持范围)和[英文](../README.en.md#supported-platforms)同步更新分组、期刊限制和连接方法。涉及联网、权限或存储时核对 [隐私政策](../site/privacy.html)。[商店介绍](../deploy/README.md#发布扩展新版本)在两个商店后台维护。
 

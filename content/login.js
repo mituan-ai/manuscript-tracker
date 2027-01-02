@@ -67,6 +67,7 @@
     : /^https:\/\/[a-z0-9-]+\.manuscriptmanager\.net\/sLib\/v\d+\/login\.php(?:[?#]|$)/.test(pageUrl.href) ? 'manuscriptmanager'
     : /^https:\/\/app\.scholasticahq\.com\/login\/?(?:[?#]|$)/.test(pageUrl.href) ? 'scholastica'
     : /^https:\/\/www\.insticc\.org\/Primoris\/Default\.aspx\/?(?:[?#]|$)/i.test(pageUrl.href) && window === window.top ? 'insticc'
+    : /^https:\/\/www\.researchsquare\.com\/login\/?(?:[?#]|$)/.test(pageUrl.href) ? 'researchsquare'
     : pageUrl.origin === 'https://submit.imrpress.com' ? 'imrpress'
     : pageUrl.origin === 'https://prism.optica.org' ? 'optica'
     : pageUrl.origin === 'https://nestor.aanda.org' ? 'nestor'
@@ -310,6 +311,28 @@
     insticc: {
       user: '#aspnetForm #ctl00_LoginArea_Login1_UserName', pass: '#aspnetForm #ctl00_LoginArea_Login1_Password[type=password]',
       submit: '#aspnetForm #ctl00_LoginArea_Login1_ImageButton1[type=image]', formSelector: 'form#aspnetForm',
+    },
+    researchsquare: {
+      user: 'form input[type=email], form input[name=email]', pass: 'form input[type=password]',
+      submit: 'button[type=submit], input[type=submit], button:not([type])', formSelector: 'form:has(input[type=password])',
+      spa: true, once: true, reactInput: true, requirePassword: true, guardPath: /^\/login\/?$/,
+      verify: formChallenge, formWaitMs: 15000, errorMessage: 'Research Square sign-in failed',
+      submitButton() {
+        const form = $(this.pass)?.form;
+        return form && [...form.querySelectorAll(this.submit)].find(el => shown(el) && /^(?:log in|login|sign in)$/i.test(textOf(el) || el.value));
+      },
+      beforeSubmit() {
+        // Next.js 应由页面脚本处理登录。若脚本未就绪，不允许浏览器把密码放进 GET 网址。
+        const form = $(this.pass).form;
+        if (form.method !== 'post') form.addEventListener('submit', e => e.preventDefault(), { once: true });
+      },
+      valid() {
+        const form = shown($(this.pass))?.form, button = this.submitButton();
+        return this.guardPath.test(location.pathname) && !!form && shown($(this.user))?.form === form &&
+          !!button && button.form === form && !button.hasAttribute('formaction') && !button.hasAttribute('formmethod') &&
+          form.action.startsWith(pageUrl.origin + '/') &&
+          form.querySelectorAll('input[type=password]').length === 1 && !form.querySelector('[autocomplete=new-password]');
+      },
     },
     imrpress: {
       user: 'form.el-form input[placeholder=Email]', pass: 'form.el-form input[placeholder=Password]',
@@ -943,7 +966,7 @@
     ...(platform === 'em' && { challenge, foldedLogin, emIdentity: emMode(), reviewerPage: menu === 'reviewer' }) }).then((info) => {
     if (!info) {
       // 断开后在当前页重新连接时允许补注入。
-      if (classicLogin || needsLoginForm || ['nestor', 'easychair', 'science', 'ijs', 'manuscriptmanager', 'scholastica', 'imrpress', 'insticc'].includes(platform)) delete window.__submissionTracker;
+      if (classicLogin || needsLoginForm || ['nestor', 'easychair', 'science', 'ijs', 'manuscriptmanager', 'scholastica', 'imrpress', 'researchsquare', 'insticc'].includes(platform)) delete window.__submissionTracker;
       return;
     }
     role = info.role;

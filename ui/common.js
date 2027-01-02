@@ -131,6 +131,7 @@ export const PLATFORM_LABEL = {
   manuscriptmanager: 'ManuscriptManager',
   scholastica: 'Scholastica',
   imrpress: 'IMR Press',
+  researchsquare: 'Research Square',
   spie: 'SPIE AuthorHub',
   nestor: 'A&A NESTOR',
   frontiers: 'Frontiers',

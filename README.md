@@ -80,6 +80,7 @@
 | ManuscriptManager | 在[Annals, Academy of Medicine, Singapore](https://aams.manuscriptmanager.net/aams)等期刊登录，选 Author，在作者主页点图标。各刊分别连接、保存账号 |
 | IMR Press（ProPub Submit） | 登录[投稿网站](https://submit.imrpress.com/author/submitted-manuscripts)后点图标连接。各刊共用一个账号，扩展优先沿用网页登录。可在「账号 → IMR Press」保存账号，登录过期且已关闭所有 IMR 投稿页面时自动续登 |
 | Scholastica | 在 `app.scholasticahq.com` 登录后点图标 |
+| Research Square | 登录后在 [My Articles](https://www.researchsquare.com/home) 点图标连接。可保存本站邮箱和密码尝试续登。Springer Nature 统一登录需本人完成 |
 | INSTICC Primoris | 登录后在[作者主页](https://www.insticc.org/Primoris/person/author/AuthorsHome.aspx)点图标连接。可在「账号」页保存账号以便自动续登 |
 | HotCRP | 在会议网站点图标，允许后台更新。可在面板填写本地账号。使用联合登录时，在网站登录后再点图标 |
 | IEICE | 在「账号」页填 Receipt of Manuscript 邮件里的稿件号和密码 |

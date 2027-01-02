@@ -80,6 +80,7 @@ For other sites, try clicking the icon on the manuscript list. If the page lists
 | ManuscriptManager | Sign in at the journal site, such as [Annals, Academy of Medicine, Singapore](https://aams.manuscriptmanager.net/aams), choose Author and click the icon on the dashboard. Connect and save accounts separately for each journal. |
 | IMR Press (ProPub Submit) | Sign in on the [submission site](https://submit.imrpress.com/author/submitted-manuscripts) and click the icon. All journals share one account. The extension uses your browser session first. Save your account under Accounts → IMR Press for automatic sign-in when the session expires and all IMR submission tabs are closed. |
 | Scholastica | Sign in at `app.scholasticahq.com` and click the icon. |
+| Research Square | Sign in and click the icon on [My Articles](https://www.researchsquare.com/home). Save your Research Square email and password to try automatic sign-in. Sign in manually if you use Springer Nature. |
 | INSTICC Primoris | Sign in and click the icon on the [author dashboard](https://www.insticc.org/Primoris/person/author/AuthorsHome.aspx). Save your credentials under Accounts for automatic sign-in. |
 | HotCRP | Click the icon on the conference site and allow background updates. You can add a local conference account in the dashboard. For federated sign-in, sign in on the site and click the icon again. |
 | IEICE | Under **Accounts**, enter the ID and password from the “Receipt of Manuscript” email. |
