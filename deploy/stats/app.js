@@ -10,7 +10,7 @@ function element(tag, className, text) {
 
 function show(svg, index) {
   const names = svg.dataset.names.split(",");
-  const values = svg.dataset.values.split("|").map((row) => row.split(",").map(Number));
+  const values = svg.dataset.values.split("|").map((row) => row.split(",").map(n => n === "" ? null : Number(n)));
   const days = values[0].length;
   const i = Math.max(0, Math.min(days - 1, index));
   const x0 = Number(svg.dataset.x0);
@@ -23,15 +23,19 @@ function show(svg, index) {
 
   const day = new Date(svg.dataset.start + "T00:00:00");
   day.setDate(day.getDate() + i);
-  const total = values.reduce((sum, row) => sum + row[i], 0);
+  const complete = values.every(row => row[i] !== null);
   const tip = svg.parentElement.querySelector(".tip");
-  const sum = element("div", "sum", total.toLocaleString("en-US"));
-  sum.append(element("small", "", "新装"));
-  tip.replaceChildren(element("div", "day", `${day.getMonth() + 1}/${day.getDate()} 周${week[day.getDay()]}`), sum);
+  tip.replaceChildren(element("div", "day", `${day.getMonth() + 1}/${day.getDate()} 周${week[day.getDay()]}`));
+  if (complete) {
+    const total = values.reduce((sum, row) => sum + row[i], 0);
+    const sum = element("div", "sum", total.toLocaleString("en-US"));
+    sum.append(element("small", "", "新装"));
+    tip.append(sum);
+  }
   if (names.length > 1) {
     names.forEach((name, k) => {
       const row = element("p");
-      row.append(element("i", name), element("span", "", name), element("b", "", values[k][i].toLocaleString("en-US")));
+      row.append(element("i", name), element("span", "", name), element("b", "", values[k][i]?.toLocaleString("en-US") ?? "缺报"));
       tip.append(row);
     });
   }

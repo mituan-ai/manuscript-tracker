@@ -152,20 +152,15 @@ def google_token(config):
 
 def edge_history(today):
     path = HISTORY / "edge-daily.json"
-    if not path.exists():
-        return {}
     report = json.loads(path.read_bytes())
     total = count(report["total"])
     daily = {date.fromisoformat(day): count(n) for day, n in report["daily"].items()}
     if not daily or max(daily) > today or sum(daily.values()) > total:
         raise ValueError("Edge 安装数据异常")
-    end = min(max(daily), today - DAY)
-    result = {"edge_total": total}
-    # Partner Center 通常晚几天。若落后超过一周，趋势和来源回到 Chrome 的最新完整日。
-    if today - DAY - end <= 7 * DAY:
-        result["install_end"] = end.isoformat()
-        result["edge_installs"] = [daily.get(end - i * DAY, 0) for i in range(89, -1, -1)]
-    return result
+    end = max((d for d in daily if d < today), default=None)
+    return {"edge_total": total, "edge_total_end": str(max(daily)),
+            "edge_end": str(end) if end else None,
+            "edge_installs": [daily.get(end - i * DAY) for i in range(89, -1, -1)] if end else []}
 
 
 def ga4(until):
@@ -189,29 +184,37 @@ def ga4(until):
 
 
 def chrome_window(until, query):
-    # 属性按当地时间分桶。多取边界各一天，按北京时间截取 [start, until)。
+    # 属性按当地时间分桶。多取边界各一天，按北京时间区分累计和完整日。
     start = until - 90 * DAY
     report = query(start - DAY, until, ("date", "hour", "sessionSource"))
     zone = ZoneInfo(report["metadata"]["timeZone"])
     rows = report.get("rows", [])
     if len(rows) != report.get("rowCount", 0):
         raise ValueError("报表不完整")
-    daily, sources = [0] * 90, Counter()
+    daily, by_day = Counter(), {}
     for row in rows:
         day, hour, source = (d["value"] for d in row["dimensionValues"])
         local = datetime.strptime(day + hour, "%Y%m%d%H").replace(tzinfo=zone)
         bj = local.astimezone(BEIJING).date()
-        if start <= bj < until:
+        if start <= bj <= until:
             n = count(int(row["metricValues"][0]["value"]))
-            daily[(bj - start).days] += n
-            if bj >= until - 7 * DAY:
-                sources[source_name(source)] += n
+            daily[bj] += n
+            by_day.setdefault(bj, Counter())[source_name(source)] += n
+    # 累计可含今日。逐日统计只到北京昨天，没返回记录的日期保持缺失。
+    end = max((d for d in daily if d < until), default=None)
+    sources = Counter()
+    if end:
+        for d, counts in by_day.items():
+            if end - 6 * DAY <= d <= end:
+                sources.update(counts)
     other = sources.pop("其他", 0)
     top = dict(sources.most_common(5))
     other += sum(sources.values()) - sum(top.values())
     if other:
         top["其他"] = other
-    return {"installs": daily, "sources": top}
+    return {"chrome_total_end": str(max(daily)) if daily else None,
+            "chrome_end": str(end) if end else None, "sources": top,
+            "installs": [daily.get(end - i * DAY) for i in range(89, -1, -1)] if end else []}
 
 
 def site(today):
@@ -250,12 +253,13 @@ def google_rows(today, token, **options):
 
 
 def google_traffic(today, token):
-    rows = google_rows(today, token)
+    rows = google_rows(today, token, dimensions=["date"])
     # 站点无报表时保留最近一次观测。明确返回的 0 仍是有效值。
     if not rows:
         return {}
-    row, = rows
-    return {"google_28d_impressions": count(row["impressions"]), "google_28d_clicks": count(row["clicks"])}
+    return {"google_search_end": max(row["keys"][0] for row in rows),
+            "google_28d_impressions": sum(count(row["impressions"]) for row in rows),
+            "google_28d_clicks": sum(count(row["clicks"]) for row in rows)}
 
 
 def google_impression_pages(today, token):
@@ -306,16 +310,17 @@ def bing_stats(method):
 
 
 def bing_index():
-    _, latest = max(bing_stats("GetCrawlStats"), key=lambda item: item[0])
-    return {"bing_indexed": count(latest["InIndex"])}
+    day, latest = max(bing_stats("GetCrawlStats"), key=lambda item: item[0])
+    return {"bing_indexed": count(latest["InIndex"]), "bing_index_end": str(day)}
 
 
 def bing_traffic(today):
-    rows = [row for day, row in bing_stats("GetRankAndTrafficStats") if today - 28 * DAY <= day < today]
+    rows = {day: row for day, row in bing_stats("GetRankAndTrafficStats") if today - 28 * DAY <= day < today}
     if not rows:
         return {}
-    return {"bing_28d_impressions": sum(count(row["Impressions"]) for row in rows),
-            "bing_28d_clicks": sum(count(row["Clicks"]) for row in rows)}
+    return {"bing_search_end": str(max(rows)),
+            "bing_28d_impressions": sum(count(row["Impressions"]) for row in rows.values()),
+            "bing_28d_clicks": sum(count(row["Clicks"]) for row in rows.values())}
 
 
 def attempt(name, load):
@@ -326,9 +331,10 @@ def attempt(name, load):
         print(name, type(exc).__name__, getattr(exc, "code", ""), file=sys.stderr)
 
 
-def loaders(today, until, full):
+def loaders(today, full):
     return {
-        "Chrome 商店": chrome, "Edge 商店": edge, "GA4": lambda: ga4(until), "GitHub": github,
+        "Chrome 商店": chrome, "Edge 商店": edge, "GA4": lambda: ga4(today),
+        "Edge 安装": lambda: edge_history(today), "GitHub": github,
         "Cloudflare": lambda: {"visits": site(today)}, "谷歌搜索": lambda: google_search(today, full),
         "必应搜索": lambda: bing_index() | bing_traffic(today),
     }
@@ -336,9 +342,7 @@ def loaders(today, until, full):
 
 def collect(today, previous, full=True):
     """并行拉取各数据源，只返回成功的部分和成功的来源名。"""
-    edge_daily = attempt("Edge 安装", lambda: edge_history(today)) or {}
-    end = edge_daily.get("install_end", str(today - DAY))
-    jobs = loaders(today, date.fromisoformat(end) + DAY, full)
+    jobs = loaders(today, full)
     with ThreadPoolExecutor(len(jobs)) as pool:
         futures = {name: pool.submit(attempt, name, load) for name, load in jobs.items()}
     fresh, ok = {}, []
@@ -346,10 +350,6 @@ def collect(today, previous, full=True):
         if future.result() is not None:
             fresh.update(future.result())
             ok.append(name)
-    # 新装趋势按同一截止日对齐 Chrome 和 Edge，必须整组更新。
-    if "GA4" in ok:
-        fresh |= {"install_end": end, "edge_installs": edge_daily.get("edge_installs"),
-                  "edge_total": edge_daily.get("edge_total")}
     if "Edge 商店" in ok:
         fresh |= edge_rating(fresh, previous)
     return fresh, ok
@@ -382,9 +382,12 @@ def save(day, data):
 
 def merged(today):
     # 每天只存当天拿到的值。展示时逐项向前沿用最近一次，值为 null 也算拿到。
-    data = {}
+    data, observed = {}, {}
     for path in reversed(snapshots(today)):
-        data |= json.loads(path.read_text())
+        snapshot = json.loads(path.read_text())
+        data |= snapshot
+        observed.update(dict.fromkeys(snapshot, path.stem))
+    data["_observed"] = observed
     return data
 
 
@@ -406,7 +409,7 @@ def update(now, full=True):
         fresh, ok = collect(today, previous, full)
         fetched = previous.get("fetched", {}) | dict.fromkeys(ok, now.isoformat(timespec="minutes"))
         save(today, read_day(today) | fresh | {"fetched": fetched})
-        failed = [name for name in loaders(today, today, full) if name not in ok]
+        failed = [name for name in loaders(today, full) if name not in ok]
         page = render(now, merged(today), failed)
         atomic_write(PAGE, page, 0o644)
     return page, ok
@@ -448,7 +451,7 @@ def delta(label, diff, text=None):
 
 
 def weekly(daily):
-    if not daily:
+    if len(daily) < 14 or None in daily[-14:]:
         return ""
     current, last = sum(daily[-7:]), sum(daily[-14:-7])
     if current == last:
@@ -462,9 +465,15 @@ def weekly(daily):
     return delta("比前 7 天", diff, f"{'多' if diff > 0 else '少'} {amount}")
 
 
-def install_series(data):
-    series = {name: data[k] for name, k in (("Chrome", "installs"), ("Edge", "edge_installs")) if data.get(k)}
-    return series, [sum(day) for day in zip(*series.values(), strict=True)]
+def install_series(data, end):
+    # 按真实日期对齐两列，旧快照没有独立截止日时沿用原共同截止日。
+    series = {}
+    for name, key in (("Chrome", "installs"), ("Edge", "edge_installs")):
+        stamp = data.get(name.lower() + "_end", data.get("install_end"))
+        lag = min(90, (end - date.fromisoformat(stamp)).days) if stamp else 90
+        values = data.get(key) or []
+        series[name] = ([None] * 90 + values + [None] * lag)[-90:]
+    return series
 
 
 def trend(daily):
@@ -487,18 +496,19 @@ W, LEFT, TOP, BASE = 360, 30, 6, 124
 
 
 def chart(series, end):
-    daily = trend([sum(day) for day in zip(*series.values(), strict=True)]) if series else []
-    if not daily:
+    if not any(n is not None for column in series.values() for n in column):
         return '<p class="empty">还没有新装数据</p>'
+    # 柱高只堆叠已知部分，缺报用底纹标记，提示框不显示不完整的合计。
+    daily = trend([sum(n for n in day if n is not None) for day in zip(*series.values(), strict=True)])
     days = len(daily)
     series = {name: values[-days:] for name, values in series.items()}
     start = end - (days - 1) * DAY
     marks = ticks(max(max(daily), 1))
     scale = (BASE - TOP) / marks[-1]
     step = (W - LEFT) / days
-    values = "|".join(",".join(map(str, v)) for v in series.values())
+    values = "|".join(",".join("" if n is None else str(n) for n in v) for v in series.values())
     parts = [f'<svg class="chart" viewBox="0 0 {W} 140" tabindex="0" role="img" '
-             f'aria-label="{start.month}/{start.day} 至 {end.month}/{end.day} 每日新装，共 {sum(daily):,}" '
+             f'aria-label="{start.month}/{start.day} 至 {end.month}/{end.day} 每日新装，底纹表示缺报" '
              f'data-start="{start}" data-names="{",".join(series)}" data-values="{values}" '
              f'data-x0="{LEFT}" data-w="{W - LEFT}">']
     for value in [0, *marks]:
@@ -509,6 +519,8 @@ def chart(series, end):
     width = max(.8, step * .7)
     for i in range(days):
         x, y = LEFT + i * step + (step - width) / 2, BASE
+        if any(column[i] is None for column in series.values()):
+            parts.append(f'<rect class="gap" x="{x:.2f}" y="{TOP}" width="{width:.2f}" height="{BASE - TOP}"/>')
         for name, column in series.items():
             if column[i]:
                 h = max(1, column[i] * scale)
@@ -533,7 +545,21 @@ def sources_list(sources):
     ) + "</ul>"
 
 
-def store_row(data, name):
+def md(day):
+    return f"{day.month}/{day.day}"
+
+
+def asof(stamp, today, days=1):
+    if not stamp:
+        return '<span class="late">日期未知</span>'
+    end = date.fromisoformat(stamp)
+    label = f"{md(end - (days - 1) * DAY)}–{md(end)}" if days > 1 else md(end)
+    if today - end > 2 * DAY:
+        return f'<span class="late">{label} · 过期</span>'
+    return label
+
+
+def store_row(data, name, today):
     key = name.lower()
     metric = "chrome_users" if key == "chrome" else "edge_active_installs"
     stars, reviews = data.get(key + "_rating"), data.get(key + "_rating_count")
@@ -548,24 +574,35 @@ def store_row(data, name):
             return tuple(map(int, (v.split(".") + ["0"] * 3)[:4]))
         if parts(latest) > parts(public):
             review = f'<em>{html.escape(latest)} 审核中</em>'
-    return (f'<tr><th><i class="{name}"></i>{name}</th><td>{number(data.get(metric))}</td>'
-            f'<td>{number(data.get(key + "_total"))}</td><td>{score}</td>'
+    store_date = asof(data["_observed"].get(metric), today)
+    total_date = asof(data.get(key + "_total_end"), today)
+    return (f'<tr><th><i class="{name}"></i>{name}<small>{store_date}</small></th><td>{number(data.get(metric))}</td>'
+            f'<td>{number(data.get(key + "_total"))}<small class="date">{total_date}</small></td><td>{score}</td>'
             f'<td>{html.escape(public or "—")}{review}</td></tr>')
 
 
-def more(data):
+def more(data, today):
+    observed = data["_observed"]
     rows = []
     if data.get("visits") is not None:
-        rows.append(("官网访问", "近 7 天", number(data["visits"])))
+        end = date.fromisoformat(observed["visits"]) - DAY
+        rows.append(("官网访问", asof(str(end), today, 7), number(data["visits"])))
     for engine, name in (("google", "谷歌"), ("bing", "必应")):
         shown, clicks = data.get(f"{engine}_28d_impressions"), data.get(f"{engine}_28d_clicks")
         if shown is not None:
-            rows.append((f"{name}搜索", "近 28 天", f'<small>展示</small>{number(shown)}<small>点击</small>{number(clicks)}'))
-    indexed = [f"<small>{name}</small>{number(data[e + '_indexed'])}" for e, name in ENGINES.items()
-               if data.get(e + "_indexed") is not None]
-    if indexed:
-        rows.append(("搜索收录", "网页数", "".join(indexed)))
-    rows += [("GitHub 星标", "", number(data.get("github_stars"))), ("待处理反馈", "", number(data.get("feedback")))]
+            stamp = data.get(engine + "_search_end")
+            note = asof(stamp, today)
+            if stamp:
+                start = date.fromisoformat(observed[engine + "_28d_impressions"]) - 28 * DAY
+                note = f"{md(start)}–{note}"
+            rows.append((f"{name}搜索", note, f'<small>展示</small>{number(shown)}<small>点击</small>{number(clicks)}'))
+    for engine, name in ENGINES.items():
+        key = engine + "_indexed"
+        if data.get(key) is not None:
+            stamp = data.get(engine + "_index_end", observed[key])
+            rows.append((name + "收录", asof(stamp, today), number(data[key])))
+    for label, key in (("GitHub 星标", "github_stars"), ("待处理反馈", "feedback")):
+        rows.append((label, asof(observed.get(key), today), number(data.get(key))))
     return "".join(f"<div><dt>{label}<small>{note}</small></dt><dd>{value}</dd></div>" for label, note, value in rows)
 
 
@@ -594,21 +631,24 @@ header b:before{content:"";background:var(--chrome);width:15px;height:16px;
 .refreshing main{opacity:.6;transition:opacity .2s}
 .stale{margin:0 0 10px;padding:7px 10px;border-radius:8px;background:var(--notice);font-size:12px}
 .stale p{margin:0}
-.kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin:6px 0 22px}
-.kpis div+div{border-left:1px solid var(--line);padding-left:14px}
+.late{display:inline-block;font-weight:600;color:var(--gold);background:var(--notice);padding:0 4px;border-radius:4px}
+.kpis{display:grid;grid-template-columns:repeat(2,1fr);gap:14px 4px;margin:6px 0 20px}
+.kpis div:nth-child(even){border-left:1px solid var(--line);padding-left:14px}
+.kpis small,th small,.date{display:block;font-size:12px;color:var(--sub);font-weight:400}
 .kpis h2{margin:0;font-size:13px;font-weight:500;color:var(--sub)}
 .kpis b{display:block;font-size:34px;font-weight:650;letter-spacing:-.03em;line-height:1.15;margin:2px 0 3px}
 .delta{font-size:12px;color:var(--sub)}
 .delta:before{display:inline-block;width:1em;font-size:9px;vertical-align:1px}
 .up:before{content:"▲";color:var(--up)}.down:before{content:"▼";color:var(--down)}
 section{margin:0 0 22px}
-section>h2{display:flex;align-items:baseline;gap:10px;margin:0 0 8px;font-size:15px;font-weight:650}
+section>h2{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 10px;margin:0 0 8px;font-size:15px;font-weight:650}
 section>h2 span{font-size:12px;font-weight:400;color:var(--sub)}
 .legend{margin-left:auto;display:flex;gap:12px}
 i.Chrome,i.Edge{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px}
 .Chrome{fill:var(--chrome);background:var(--chrome)}.Edge{fill:var(--edge);background:var(--edge)}
 .plot{position:relative}
 svg{display:block;width:100%;overflow:visible;touch-action:pan-y;outline-offset:4px;border-radius:4px}
+.gap{fill:var(--sub);opacity:.14}
 .grid{stroke:var(--line);stroke-width:.6}
 text{font-size:8.5px;fill:var(--sub)}
 .hover{fill:var(--ink);opacity:0}.hover.on{opacity:.07}
@@ -622,7 +662,7 @@ table{width:100%;border-collapse:collapse}
 th,td{padding:7px 0;text-align:right;white-space:nowrap;border-bottom:1px solid var(--line)}
 thead th{padding-top:0;font-size:12px;font-weight:400;color:var(--sub)}
 th:first-child{text-align:left;font-weight:600}
-td small{margin-left:5px;font-size:12px;color:var(--sub)}
+td small:not(.date){margin-left:5px;font-size:12px;color:var(--sub)}
 dd small{margin:0 3px 0 10px;font-weight:400;font-size:12px;color:var(--sub)}
 em{display:block;font-style:normal;font-size:11px;color:var(--gold)}
 .sources{list-style:none;margin:0;padding:0}
@@ -631,42 +671,59 @@ em{display:block;font-style:normal;font-size:11px;color:var(--gold)}
 .sources b{text-align:right;font-weight:600}.sources small{text-align:right;color:var(--sub);font-size:12px}
 dl{display:grid;grid-template-columns:1fr 1fr;gap:0 24px;margin:0}
 dl div{display:flex;justify-content:space-between;align-items:baseline;padding:7px 0;border-bottom:1px solid var(--line)}
-dt small{margin-left:5px;font-size:11px;color:var(--sub)}
+dt small{display:block;font-size:12px;color:var(--sub)}
 dd{margin:0;font-weight:600;text-align:right}
 .empty{margin:0;padding:16px;text-align:center;color:var(--sub)}
-@media(max-width:480px){text{font-size:9.5px}body{padding:12px 14px 24px}.kpis b{font-size:clamp(23px,7.6vw,30px)}
- .kpis div+div{padding-left:9px}dl{grid-template-columns:1fr}td,th{font-size:13px}}
+@media(max-width:540px){text{font-size:9.5px}body{padding:12px 14px 24px}.kpis b{font-size:clamp(23px,7.6vw,30px)}
+ .kpis div:nth-child(even){padding-left:9px}dl{grid-template-columns:1fr}dt small{display:inline;margin-left:6px}td,th{font-size:13px}
+ th small,.date{font-size:11px}.date .late,th .late{white-space:normal}}
+@media(max-width:359px){dt small{display:block;margin-left:0}td small:not(.date){display:block}}
 """
 
 
 def render(now, data, failed=()):
     today = now.date()
-    end = date.fromisoformat(data.get("install_end", str(today - DAY)))
-    series, daily = install_series(data)
-    span = "近 7 天新装" if end >= today - DAY else f"{(end - 6 * DAY).month}/{(end - 6 * DAY).day}–{end.day} 新装"
+    series = install_series(data, today - DAY)
+    cards = []
+    for name, key in (("Chrome", "installs"), ("Edge", "edge_installs")):
+        daily = data.get(key) or []
+        stamp = data.get(name.lower() + "_end", data.get("install_end"))
+        span = asof(stamp, today, 7)
+        if name == "Chrome":
+            chrome_span = span
+            if None in daily[-7:]:
+                chrome_span += ' <span class="late">有缺报</span>'
+        value = number(sum(daily[-7:])) if len(daily) >= 7 and None not in daily[-7:] else "缺报"
+        cards.append(f'<div><h2><i class="{name}"></i>{name} 7 天新装</h2><small>{span}</small>'
+                     f'<b>{value}</b>{weekly(daily)}</div>')
     fetched = data.get("fetched", {})
     stale = "".join(
         f"<p>{name} 未能刷新，显示{f' {moment(fetched[name], now)} ' if name in fetched else '上次'}的数据</p>"
         for name in failed)
-    legend = "".join(f'<span><i class="{name}"></i>{name}</span>' for name in series)
+    updated = f"{md(today)} {now:%H:%M}"
+    observed = data["_observed"]
+    users_date = [observed.get(k) for k in ("chrome_users", "edge_active_installs")]
+    user_stamp = asof(users_date[0], today) if users_date[0] == users_date[1] else "日期见下表"
+    totals = "　".join(f'<i class="{name}"></i>' + asof(data.get(name.lower() + "_total_end"), today)
+                      for name in ("Chrome", "Edge"))
     return f"""<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>投稿追踪 · 统计</title><style>{STYLE}</style><script src="app.js" defer></script></head>
 <body>
-<header><b>投稿追踪</b><span id="status" data-failed="刷新失败，显示 {moment(now.isoformat(), now)} 的数据">{moment(now.isoformat(), now)} 更新</span></header>
+<header><b>投稿追踪</b><span id="status" data-failed="刷新失败，显示 {updated} 的数据">北京时间 {updated} 更新</span></header>
 <main>
 {f'<div class="stale">{stale}</div>' if stale else ''}
 <div class="kpis">
-<div><h2>在用</h2><b>{number(users(data))}</b>{versus(today, users(data), users)}</div>
-<div><h2>累计安装</h2><b>{number(installed(data))}</b>{versus(today, installed(data), installed)}</div>
-<div><h2>{span}</h2><b>{number(sum(daily[-7:]) if daily else None)}</b>{weekly(daily)}</div>
+<div><h2>在用</h2><small>{user_stamp} · 两店相加，未去重</small><b>{number(users(data))}</b>{versus(today, users(data), users)}</div>
+<div><h2>累计安装</h2><small>{totals}</small><b>{number(installed(data))}</b>{versus(today, installed(data), installed)}</div>
+{"".join(cards)}
 </div>
-<section><h2>每日新装<span class="legend">{legend}</span></h2>{chart(series, end)}</section>
+<section><h2>每日新装<span class="legend">灰底表示有缺报</span></h2>{chart(series, today - DAY)}</section>
 <section><table><thead><tr><th></th><th>在用</th><th>累计安装</th><th>评分</th><th>版本</th></tr></thead>
-<tbody>{store_row(data, "Chrome")}{store_row(data, "Edge")}</tbody></table></section>
-<section><h2>Chrome 新装来源<span>近 7 天</span></h2>{sources_list(data.get("sources"))}</section>
-<section><dl>{more(data)}</dl></section>
+<tbody>{store_row(data, "Chrome", today)}{store_row(data, "Edge", today)}</tbody></table></section>
+<section><h2>Chrome 新装来源<span>近 7 天 · {chrome_span}</span></h2>{sources_list(data.get("sources"))}</section>
+<section><dl>{more(data, today)}</dl></section>
 </main></body></html>"""
 
 
@@ -715,7 +772,8 @@ def offline_check():
         sys.modules[__name__], HISTORY=Path(tmp), PAGE=Path(tmp) / "index.html", fetch=fake_fetch,
         feedback=lambda: 0, site=lambda day: None, google_search=lambda day, full: {},
         bing_index=lambda: {}, bing_traffic=lambda day: {},
-        ga4=lambda day: {"installs": [0] * 89 + [3], "sources": {"<测试>": 3}, "chrome_total": 9},
+        ga4=lambda day: {"installs": [0] * 89 + [3], "sources": {"<测试>": 3}, "chrome_total": 9,
+                         "chrome_end": str(day - DAY), "chrome_total_end": str(day)},
     ):
         save(today - 8 * DAY, {"chrome_users": 60, "edge_active_installs": 30, "bing_indexed": 2})
         save(today - DAY, {"google_indexed": 0, "chrome_users": 75, "edge_active_installs": 30,
@@ -726,10 +784,11 @@ def offline_check():
         assert "Chrome 商店" not in ok and "Edge 商店" not in ok and "GA4" in ok
         assert "Chrome 商店 未能刷新，显示 12/26 21:30 的数据" in page and "Edge 商店 未能刷新，显示上次的数据" in page
         assert data["chrome_users"] == 75 and "chrome_users" not in read_day(today)
-        assert "较 12/19 +15" in page and data["chrome_total"] == 9 and data["edge_total"] is None
+        assert "较 12/19 +15" in page and data["chrome_total"] == 9 and data.get("edge_total") is None
         assert data["github_stars"] == 42 and data["release"] is None and data["google_indexed"] == 0
         assert data["fetched"]["GA4"] == "2026-12-27T09:00+08:00" and PAGE.read_text() == page
-        assert "Chrome 近" not in page and "近 7 天新装" in page and "近 30 天" not in page
+        assert "Chrome 7 天新装" in page and "近 7 天 · 12/20–12/26" in page
+        assert "12/19 · 过期" in page and "两店相加，未去重" in page
         assert "<script>" not in page and "&lt;测试&gt;" in page and 'data-values="' in page
         for lag in (-1, 0, 2, 7, 8):
             end = today - (lag + 1) * DAY
@@ -737,17 +796,34 @@ def offline_check():
                                                                  "total": 6}))
             page, _ = update(now)
             sample = merged(today)
-            if lag > 7:
-                assert sample["edge_installs"] is None and '<rect class="Edge"' not in page
-            else:
-                assert sample["install_end"] == str(min(today - DAY, end))
-                assert sum(sample["edge_installs"]) == (4 if lag < 0 else 6) and '<rect class="Edge"' in page
-            assert ("近 7 天新装" in page) == (lag <= 0 or lag > 7)
-            assert sample["edge_total"] == 6 and "<b>15</b>" in page
-        # GA4 失败时整组沿用，趋势不与新的 Edge 截止日错位。
+            assert sample["chrome_end"] == str(today - DAY) and "近 7 天 · 12/20–12/26" in page
+            assert sample["edge_end"] == str(min(today - DAY, end))
+            assert sample["edge_total"] == 6 and "<b>15</b>" in page and "<b>缺报</b>" in page
+            assert ('<span class="late">' in asof(sample["edge_end"], today)) == (lag > 1)
+            series = install_series(sample, today - DAY)
+            assert series["Chrome"][-2:] == [0, 3] and '<rect class="gap"' in page
+            assert series["Edge"][-1] == (None if lag > 0 else 4 if lag < 0 else 2)
+            assert weekly(series["Edge"]) == ""
+        # GA4 刷新失败也要推进 Edge，Chrome 旧数据仍与原日期对齐。
+        (HISTORY / "edge-daily.json").write_text(json.dumps({"daily": {str(today): 7}, "total": 13}))
         with patch(__name__ + ".ga4", side_effect=TimeoutError):
-            update(now + DAY)
-        assert "install_end" not in read_day(today + DAY) and merged(today + DAY)["edge_total"] == 6
+            page, _ = update(now + DAY)
+        sample = merged(today + DAY)
+        assert "chrome_end" not in read_day(today + DAY) and sample["edge_total"] == 13
+        series = install_series(sample, today)
+        assert series["Chrome"][-2:] == [3, None] and series["Edge"][-2:] == [None, 7]
+        assert "GA4 未能刷新" in page and "近 7 天 · 12/20–12/26" in page
+
+    def report(*args):
+        return {"metadata": {"timeZone": "America/Los_Angeles"}, "rowCount": 4, "rows": [
+            {"dimensionValues": [{"value": d}, {"value": h}, {"value": "google"}], "metricValues": [{"value": n}]}
+            for d, h, n in [("20261225", "07", "10"), ("20261225", "08", "1"),
+                            ("20270101", "07", "2"), ("20270101", "08", "5")]]}
+
+    window = chrome_window(date(2027, 1, 2), report)
+    assert window["installs"][-7:] == [1, None, None, None, None, None, 2]
+    assert window["sources"] == {"Google 搜索": 3} and window["chrome_total_end"] == "2027-01-02"
+    assert asof(window["chrome_end"], date(2027, 1, 2), 7) == "12/26–1/1"
     assert weekly([37] + [0] * 12 + [1243]).endswith("是前 7 天的 34 倍</span>")
     assert "比前 7 天 多 100%" in weekly([10] + [0] * 12 + [20])
     assert ticks(1881) == [500, 1000, 1500, 2000] and ticks(3) == [1, 2, 3] and ticks(1) == [1]
@@ -771,7 +847,7 @@ def main():
     else:
         now = datetime.now(BEIJING)
         _, ok = update(now)
-        print(f"{now:%Y-%m-%d %H:%M} 已更新 {len(ok)}/{len(loaders(now.date(), now.date(), True))} 个来源")
+        print(f"{now:%Y-%m-%d %H:%M} 已更新 {len(ok)}/{len(loaders(now.date(), True))} 个来源")
 
 
 if __name__ == "__main__":

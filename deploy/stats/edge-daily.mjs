@@ -8,7 +8,7 @@ const precheck = process.argv.includes("--precheck");
 const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Shanghai" }).format(new Date());
 const dayMs = 86400000;
 let phase = "加载 Playwright";
-let page;
+let root, targetId;
 
 function validate(report, storeId) {
   const rows = report.Value;
@@ -30,8 +30,17 @@ function validate(report, storeId) {
 async function readInstalls() {
   const { chromium } = await import("playwright-core");
   phase = "连接专用 Chrome";
-  const browser = await chromium.connectOverCDP("http://127.0.0.1:9222", { timeout: 7000 });
-  page = await browser.contexts()[0].newPage();
+  const browser = await chromium.connectOverCDP("http://127.0.0.1:9222", { timeout: 30000 });
+  root = await browser.newBrowserCDPSession();
+  const context = browser.contexts()[0];
+  if (!context.pages().length) throw new Error();
+  const next = context.waitForEvent("page", { timeout: 10000 }).catch(() => null);
+  ({ targetId } = await root.send("Target.createTarget", { url: "about:blank", background: true }));
+  const page = await next;
+  if (!page) throw new Error();
+  // 其他任务可能同时开页。未确认目标就重试，不导航或关闭别人的页面。
+  const session = await context.newCDPSession(page);
+  if ((await session.send("Target.getTargetInfo")).targetInfo.targetId !== targetId) throw new Error();
   phase = "打开 Partner Center 分析页，请检查登录状态";
   const path = "/en-us/dashboard/microsoftedge/" + product + "/analytics";
   const [identity] = await Promise.all([
@@ -54,7 +63,7 @@ async function readInstalls() {
   const start = new Date(Date.parse(today) - 97 * dayMs).toISOString().slice(0, 8) + "01";
   const [daily, monthly] = await page.evaluate(async ({ id, start }) => {
     const query = new URLSearchParams({
-      applicationId: id, orderBy: "date asc", groupBy: "date", filter: "userCount gt '0'",
+      applicationId: id, orderBy: "date asc", groupBy: "date",
     });
     const api = "/analytics/api/vnext/edgeaddons/dailyInstalls?" + query;
     const from = start.slice(5, 7) + "/01/" + start.slice(0, 4);
@@ -82,18 +91,26 @@ function fail() {
   process.exit(precheck ? 0 : 1);
 }
 
+async function closeTab() {
+  if (targetId) {
+    await root.send("Target.closeTarget", { targetId });
+    targetId = undefined;
+  }
+}
+
+// Orca 预检上限 120 秒，留出关闭标签和退出的时间。
 const timeout = setTimeout(async () => {
   setTimeout(fail, 2000);
-  await page?.close().catch(() => {});
+  await closeTab().catch(() => {});
   fail();
-}, 72000);
+}, 105000);
 
-try {
+async function sync() {
   let data;
   try {
     data = await readInstalls();
   } finally {
-    await page?.close();
+    await closeTab();
   }
   phase = "上传到 DMIT";
   // 以服务用户写 0600 临时文件并原子替换。传输中断时保留上一份。
@@ -103,9 +120,17 @@ atomic_write(HISTORY/"edge-daily.json", json.dumps(json.load(sys.stdin)))'`;
   const result = spawnSync("ssh", ["-o", "BatchMode=yes", "-o", "ConnectTimeout=7", "dmit", remote],
     { input: JSON.stringify(data), timeout: 12000, killSignal: "SIGKILL" });
   if (result.status !== 0) throw new Error();
-  clearTimeout(timeout);
-  if (!precheck) console.log("Edge 已同步，累计安装 " + data.total + "，截至 " + Object.keys(data.daily).sort().at(-1));
-  process.exit(precheck ? 1 : 0);
-} catch {
-  fail();
+  return data;
+}
+
+for (let attempt = 0; attempt < 2; attempt++) {
+  try {
+    const data = await sync();
+    clearTimeout(timeout);
+    if (!precheck) console.log("Edge 已同步，累计安装 " + data.total + "，截至 " + Object.keys(data.daily).sort().at(-1));
+    process.exit(precheck ? 1 : 0);
+  } catch {
+    if (attempt || targetId) fail();
+    await new Promise(resolve => setTimeout(resolve, 2000));
+  }
 }
