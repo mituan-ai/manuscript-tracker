@@ -12,7 +12,8 @@ python3 -I "$ROOT/scripts/make-font-sc.py" --check
 OUT="$ROOT/dist/site"
 rm -rf "$OUT"
 mkdir -p "$OUT"
-cp -r "$ROOT/site/." "$OUT/"
+# site/img 中共用的图标链接到 ui，发布目录必须能独立部署。
+cp -rL "$ROOT/site/." "$OUT/"
 rm "$OUT/font/chars.txt" # 只给 make-font-sc.py --check 用，不发布
 cp "$ROOT/ui/style.css" "$OUT/base.css"
 # 官网页面在共用的主题脚本之后、首屏绘制之前选择语言网址。扩展仍只加载 ui/theme.js。
