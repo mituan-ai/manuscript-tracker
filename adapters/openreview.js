@@ -94,6 +94,7 @@ function submission(n) {
 
 async function list(ctx, w, profile) {
   const items = [], seen = new Set();
+  let total;
   for (let offset = 0; ; ) {
     if (!ctx.alive()) throw new Error('Cancelled');
     const step = B('读取投稿列表，已查 ' + offset + ' 条作品', 'Reading submissions after ' + offset + ' works');
@@ -116,9 +117,11 @@ async function list(ctx, w, profile) {
     }
     // 按过滤之前的作品数翻页。空列表的实测响应只有 notes，没有 count。
     offset += page.notes.length;
-    if (page.count == null ? page.notes.length < LIMIT : offset === page.count) return { items };
-    if (!page.notes.length || (page.count != null && (!Number.isSafeInteger(page.count) || offset > page.count)))
+    total ??= page.count;
+    if (total != null && (page.count !== total || !Number.isSafeInteger(total) ||
+        offset > total || (!page.notes.length && offset < total)))
       throw parseError(B('投稿列表分页不完整', 'Incomplete submission list'));
+    if (total == null ? page.notes.length < LIMIT : offset === total) return { items };
   }
 }
 

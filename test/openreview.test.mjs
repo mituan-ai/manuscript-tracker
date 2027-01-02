@@ -85,6 +85,10 @@ test('OpenReview 按作品分页，跳过非投稿，保留会议、稿号、原
     title: 'Demo paper', venue: 'Example 2026', status: 'Submitted to Example 2026',
     submittedAt: note.cdate, updatedAt: note.tmdate, url: home + 'forum?id=example',
   }]);
+  for (const count of [2, undefined, 4]) {
+    const pages = [{ notes: [note], count: 3 }, { notes: [{ ...note, id: 'second' }], count }];
+    await assert.rejects(openreview.run(mock(t, pages).ctx), { code: 'parse-error', message: /分页不完整/ }, '3 → ' + count);
+  }
 });
 
 test('OpenReview 无 count 的整页继续翻，状态只有决定词时用 venueid 取会议', async (t) => {
