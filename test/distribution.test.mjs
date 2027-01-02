@@ -27,7 +27,9 @@ test('官网双语说明浏览器后台查询、ScholarOne 补查和 Elsevier �
   for (const lang of ['zh', 'en']) {
     const answer = topic => questions.find(q => q.querySelector('summary').textContent.includes(topic))
       .querySelector(`p[data-l="${lang}"]`).textContent;
-    assert.match(answer('一直开着'), lang === 'zh' ? /保持 Firefox 运行/ : /keep Firefox running/i);
+    const browser = answer('一直开着');
+    assert.match(browser, lang === 'zh' ? /Edge 和 Chrome.*设置 → 后台查询.*打开设置.*后台运行/ : /Edge and Chrome.*Settings → Background checks.*Open settings.*background apps/);
+    assert.match(browser, lang === 'zh' ? /保持 Firefox 运行/ : /keep Firefox running/i);
     const s1 = answer('会影响');
     assert.match(s1, lang === 'zh' ? /关闭或离开.*补查/ : /close or leave/);
     assert.doesNotMatch(s1, /10 分钟|10 minutes/);

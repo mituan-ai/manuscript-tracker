@@ -41,7 +41,7 @@ test('申请支持粘贴带空格的 Snapp 详情页，显示连接入口，不�
   await submit();
   assert.equal(request.mock.callCount(), 0);
   assert.equal(sent.length, 0);
-  assert.match(q('[role=status]').textContent, /已有连接方式/);
+  assert.match(q('[role=status]').textContent, /这个网站可以直接连接/);
   const link = q('[data-goto="#accounts/springer-nature"]');
   assert.match(link.textContent, /连接.*Springer Nature/);
   assert.equal(q('[data-send]').hidden, true);
@@ -55,7 +55,7 @@ test('申请支持自动带入已支持网站，换成相似的未知主机后�
   const { q, sent, submit } = await draft(t, { getAll: async () => ({}) }, 'support',
     { from: 'popup', url: 'https://susy.mdpi.com/user/manuscripts' });
   assert.ok(q('[data-panel="#accounts/mdpi"]'));
-  assert.match(q('[role=status]').textContent, /Connection available/);
+  assert.match(q('[role=status]').textContent, /You can connect this site/);
   const site = q('[name=siteUrl]');
   site.value = ' https://susy.mdpi.com.example.invalid/user/manuscripts ';
   site.oninput();
@@ -124,7 +124,7 @@ test('从期刊网站连接的平台显示原有添加方法，不把 ScholarOne
     site.oninput();
     await submit();
     assert.equal(sent.length, 0);
-    assert.equal(q('[role=status] span').textContent, 'Connection available');
+    assert.equal(q('[role=status] span').textContent, 'You can connect this site');
     assert.match(q('[role=status]').textContent, hint);
     assert.doesNotMatch(q('[role=status]').textContent, /IEEE/);
   }

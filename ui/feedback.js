@@ -285,7 +285,7 @@ export async function openReport({ state, pages = [], category = 'auto', platfor
     <input type="url" name="siteUrl" maxlength="2048" autocomplete="off" hidden
       aria-label="${L('投稿网址','Submission URL')}" placeholder="${L('投稿网址','Submission URL')}" value="${esc(url)}">
     <div class="row" role="status" hidden>
-      <span>${L('已有连接方式', 'Connection available')}</span>
+      <span>${L('这个网站可以直接连接', 'You can connect this site')}</span>
       <span class="small"></span>
       <button class="sm primary" type="button" data-connect></button>
       <button class="sm ghost" type="button" data-missing>${L('仍查不到稿件？', 'Still missing a manuscript?')}</button>
