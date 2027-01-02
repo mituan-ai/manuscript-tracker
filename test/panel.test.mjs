@@ -72,6 +72,52 @@ test('账号页在点击内申请权限，拒绝或抛错只复查一次必需�
   }
 });
 
+test('管理 IOP 和 APS 时删除无需访问网站，改姓或新增仍需授权', async t => {
+  state.creds.trackCounts = { iop: 2, aps: 2 };
+  renderAccounts();
+  const calls = [];
+  globalThis.confirm = () => { calls.push('确认'); return true; };
+  chrome.permissions = {
+    request: async () => { calls.push('申请'); return false; },
+    contains: async () => false,
+  };
+  t.after(() => { delete globalThis.confirm; delete chrome.permissions; });
+  t.mock.method(chrome.runtime, 'sendMessage', async msg => {
+    calls.push([msg.type, msg.kind, msg.text, msg.before, msg.append]);
+    return { ok: true, count: msg.text ? 1 : 0 };
+  });
+  for (const [kind, before] of [['iop', ['JPCM-123456', 'JPCM-234567']], ['aps', ['LL12345 Smith', 'LL23456 Lee']]]) {
+    const form = $('form[data-ids="' + kind + '"]');
+    form.reset = () => {};
+    t.after(() => { delete form.reset; });
+    const save = async text => {
+      form.dataset.mode = 'edit';
+      form.dataset.before = JSON.stringify(before);
+      form.elements.links.value = text;
+      form.dispatchEvent(new document.defaultView.Event('submit', { bubbles: true }));
+      await new Promise(setImmediate);
+      return calls.splice(0);
+    };
+    assert.deepEqual(await save(kind === 'aps' ? 'LL12345 Wang\nLL23456 Lee' : before.join('\n') + '\nJPCM-345678'), ['申请']);
+    for (const text of ['', before[0]])
+      assert.deepEqual(await save(text), ['确认', ['ui:setIds', kind, text, before, false]]);
+  }
+});
+
+test('勤云拒绝后台更新后，账号页不承诺点图标能读取稿件', async t => {
+  state.web = [{ site: 'journals.example/alpha', host: 'journals.example', journal: 'Demo',
+    url: 'https://journals.example/mainx.aspx?jid=alpha&login_flag=author', granted: false }];
+  chrome.permissions = { request: async () => false };
+  t.after(() => { delete chrome.permissions; });
+  for (const lang of ['zh', 'en']) {
+    setLang(lang);
+    renderAccounts();
+    $('.web [data-grant]').click();
+    await new Promise(setImmediate);
+    assert.equal($('#toast').textContent, lang === 'zh' ? '未允许后台更新' : 'Background updates not allowed');
+  }
+});
+
 test('经典 EM 的旧统一账号在原出版社卡可更新和移除，按刊表单独立保留', () => {
   state.creds.creds.emsubmit = { username: 'old@example.invalid', accountId: 'old', count: 0 };
   for (const family of ['other-publishers', 'elsevier']) {

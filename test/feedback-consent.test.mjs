@@ -21,10 +21,12 @@ async function draft(t, permissions, category = 'other', context = {}, language 
     sent.push(JSON.parse(body));
     return Response.json({ id: 'test' });
   });
-  await openReport({ state: { settings: {}, adapters: [{ id: 'snapp' }, { id: 'mdpi' }, { id: 'web' }], platforms: {}, items: {} }, category, context });
+  const adapters = ['snapp', 'mdpi', 'web', 'edas'].map(id => ({ id }));
+  await openReport({ state: { settings: {}, adapters, platforms: { mdpi: { status: 'ok' } }, items: {} }, category, context });
   const q = sel => document.querySelector('dialog ' + sel);
   Object.defineProperty(q('[type=email]'), 'validity', { value: { valid: true } });
-  Object.defineProperty(q('[name=platform]'), 'value', { value: '' });
+  const platform = q('[name=platform]');
+  Object.defineProperty(platform, 'value', { value: platform.value || '', writable: true });
   q('[type=checkbox]').checked = false;
   q('textarea').value = '草稿';
   return { q, sent, submit: () => q('[data-send]').onclick() };
@@ -39,7 +41,7 @@ test('申请支持粘贴带空格的 Snapp 详情页，显示连接入口，不�
   await submit();
   assert.equal(request.mock.callCount(), 0);
   assert.equal(sent.length, 0);
-  assert.match(q('[role=status]').textContent, /这个网站已经支持/);
+  assert.match(q('[role=status]').textContent, /已有连接方式/);
   const link = q('[data-goto="#accounts/springer-nature"]');
   assert.match(link.textContent, /连接.*Springer Nature/);
   assert.equal(q('[data-send]').hidden, true);
@@ -53,7 +55,7 @@ test('申请支持自动带入已支持网站，换成相似的未知主机后�
   const { q, sent, submit } = await draft(t, { getAll: async () => ({}) }, 'support',
     { from: 'popup', url: 'https://susy.mdpi.com/user/manuscripts' });
   assert.ok(q('[data-panel="#accounts/mdpi"]'));
-  assert.match(q('[role=status]').textContent, /already supported/i);
+  assert.match(q('[role=status]').textContent, /Connection available/);
   const site = q('[name=siteUrl]');
   site.value = ' https://susy.mdpi.com.example.invalid/user/manuscripts ';
   site.oninput();
@@ -77,18 +79,23 @@ test('申请支持提交前复核网址，切回登录反馈后不会拦截', as
   assert.equal(sent[0].siteUrl, undefined);
 });
 
-for (const [lang, label, address] of [
-  ['zh', '仍查不到稿件？', 'https://submission.springernature.com/submission-details/private-example'],
-  ['en', 'Still missing a manuscript?', 'https://www.editorialmanager.com/demo/default.aspx?private-example'],
+for (const [lang, address, expected, chosen] of [
+  ['zh', 'https://submission.springernature.com/submission-details/private-example', 'snapp'],
+  ['en', 'https://www.editorialmanager.com/demo/default.aspx?private-example', 'web'],
+  ['zh', 'https://edas.info/?private-example', 'edas'],
+  ['en', 'https://edas.info/?private-example', 'snapp', true],
 ]) {
-  test(`已支持网站转缺稿反馈保留说明，不附手填网址（${lang}）`, async t => {
+  test(`转缺稿反馈保留说明和${chosen ? '手选' : '识别'}平台 ${expected}，不附手填网址（${lang}）`, async t => {
     const { q, sent, submit } = await draft(t, { getAll: async () => ({}) }, 'support', {}, lang);
+    const platform = q('[name=platform]');
+    assert.equal(platform.value, 'mdpi');
+    if (chosen) { platform.value = expected; platform.onchange(); }
     const site = q('[name=siteUrl]');
     site.value = address;
     site.oninput();
     q('[type=checkbox]').checked = lang === 'zh';
     const missing = q('[role=status] [data-missing]');
-    assert.equal(missing?.textContent, label);
+    assert.equal(missing?.textContent, lang === 'zh' ? '仍查不到稿件？' : 'Still missing a manuscript?');
     missing.click();
     assert.equal(q('[name=category]').value, 'missing');
     assert.ok(site.hidden && q('[role=status]').hidden);
@@ -97,6 +104,7 @@ for (const [lang, label, address] of [
     assert.equal(sent.length, 0);
     await submit();
     assert.equal(sent[0].category, 'missing');
+    assert.equal(sent[0].platform, expected);
     assert.equal(sent[0].note, '草稿');
     assert.ok(!('siteUrl' in sent[0]));
     assert.doesNotMatch(JSON.stringify(sent), /private-example/);
@@ -110,11 +118,13 @@ test('从期刊网站连接的平台显示原有添加方法，不把 ScholarOne
     ['https://mc.manuscriptcentral.com/demo', /Author Center/],
     ['https://www.editorialmanager.com/demo/default.aspx', /Author Main Menu/],
     ['https://demo.cbpt.cnki.net/', /author center/i],
+    ['https://edas.info/', /Connect to EDAS/],
   ]) {
     site.value = url;
     site.oninput();
     await submit();
     assert.equal(sent.length, 0);
+    assert.equal(q('[role=status] span').textContent, 'Connection available');
     assert.match(q('[role=status]').textContent, hint);
     assert.doesNotMatch(q('[role=status]').textContent, /IEEE/);
   }

@@ -267,7 +267,8 @@ async function detectHere(s) {
       chrome.permissions.request({ origins: [pattern] }).then(
         async (ok) => {
           if (!ok) return slim(L('请允许访问后重试', 'Allow access and try again'), '', '!');
-          await send('ui:s1Add', { site });
+          const saved = await send('ui:s1Add', { site });
+          if (!saved?.ok) return saveFailed();
           // 给当前页面补上页面脚本：你已在作者中心时，马上就能记下会话
           await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['content/login.js'] }).catch(() => {});
           slim(L('已开始追踪这个期刊', 'Now tracking this journal'), L('登录后打开 Author Center 即可。', 'Sign in and open the Author Center.'));

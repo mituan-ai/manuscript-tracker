@@ -4,6 +4,7 @@ import { cpSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { parseHTML } from 'linkedom';
 import { buildReport } from '../lib/report.js';
 import { browserHelp, reviewLink, STORE_REVIEW } from '../lib/distribution.js';
 import * as overlay from '../scripts/firefox/distribution.js';
@@ -18,6 +19,21 @@ test('跨商店安装时评分跟随商店，固定按钮和后台设置跟随�
   assert.equal(browserHelp(ua).toolbar[0], 'eye');
   assert.equal(browserHelp('Chrome/150').toolbar[0], 'pin');
   assert.equal(browserHelp('Chrome/150').settingsUrl, 'chrome://settings/system');
+});
+
+test('官网双语说明浏览器后台查询、ScholarOne 补查和 Elsevier 中国手动更新', () => {
+  const { document } = parseHTML(readFileSync(new URL('../site/index.html', import.meta.url), 'utf8'));
+  const questions = [...document.querySelectorAll('#faq details')];
+  for (const lang of ['zh', 'en']) {
+    const answer = topic => questions.find(q => q.querySelector('summary').textContent.includes(topic))
+      .querySelector(`p[data-l="${lang}"]`).textContent;
+    assert.match(answer('一直开着'), lang === 'zh' ? /保持 Firefox 运行/ : /keep Firefox running/i);
+    const s1 = answer('会影响');
+    assert.match(s1, lang === 'zh' ? /关闭或离开.*补查/ : /close or leave/);
+    assert.doesNotMatch(s1, /10 分钟|10 minutes/);
+    const testing = document.querySelector(`#support .tiers [data-l="${lang}"]`).textContent;
+    assert.match(testing, lang === 'zh' ? /Elsevier 中国稿件查询（需手动查询）/ : /Elsevier China manuscript lookup \(manual updates only\)/);
+  }
 });
 
 // 和打包脚本一样替换发行信息，直接检查序列化后的反馈载荷。

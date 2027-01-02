@@ -285,7 +285,7 @@ export async function openReport({ state, pages = [], category = 'auto', platfor
     <input type="url" name="siteUrl" maxlength="2048" autocomplete="off" hidden
       aria-label="${L('投稿网址','Submission URL')}" placeholder="${L('投稿网址','Submission URL')}" value="${esc(url)}">
     <div class="row" role="status" hidden>
-      <span>${L('这个网站已经支持', 'This site is already supported')}</span>
+      <span>${L('已有连接方式', 'Connection available')}</span>
       <span class="small"></span>
       <button class="sm primary" type="button" data-connect></button>
       <button class="sm ghost" type="button" data-missing>${L('仍查不到稿件？', 'Still missing a manuscript?')}</button>
@@ -370,7 +370,12 @@ export async function openReport({ state, pages = [], category = 'auto', platfor
       kind.value === 'other' ? L('问题或建议','Issue or suggestion') :
       L('问题描述','Description');
   };
+  const platformField = q('[name=platform]');
+  let platformChosen = false;
+  platformField.onchange = () => { platformChosen = true; };
   supported.querySelector('[data-missing]').onclick = () => {
+    const address = site.value.trim();
+    if (!platformChosen) platformField.value = platformChoice(pagePlatform(address), null, address);
     kind.querySelector('[value=missing]').selected = true;
     kind.onchange();
     note.focus();
@@ -381,9 +386,6 @@ export async function openReport({ state, pages = [], category = 'auto', platfor
     q('[data-preview]').hidden = !event.target.checked;
     preview.hidden = true;
   };
-  const platformField = q('[name=platform]');
-  let platformChosen = false;
-  platformField.onchange = () => { platformChosen = true; };
   focus.onchange = () => {
     if (!platformChosen && !url) platformField.value = selected() ? platformChoice(selected().platform, selected()) : platform || '';
     syncManuscript();

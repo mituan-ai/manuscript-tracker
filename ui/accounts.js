@@ -698,9 +698,12 @@ async function saveIds(form, render) {
   let adding = append;
   if (!append) {
     // 改列表：删掉了几行，先问一句（删掉的稿件记录也会删除）
-    const now = trackingKeys(fam, parseIds(fam, text));
-    const old = trackingKeys(fam, parseIds(fam, before.join('\n')));
-    adding = [...now].some((id) => !old.has(id));
+    const entries = parseIds(fam, text);
+    const previous = parseIds(fam, before.join('\n'));
+    const now = trackingKeys(fam, entries);
+    const old = trackingKeys(fam, previous);
+    const saved = fam === 'aps' ? new Set(previous) : old;
+    adding = entries.some((id) => !saved.has(id));
     if (withPassword && adding) return toast(L('新增或改密码请点「添加」', 'Use Add to enter a new ID or change a password.'));
     const gone = [...old].filter((id) => !now.has(id)).length;
     if (text.trim() && !now.size) {
@@ -713,7 +716,7 @@ async function saveIds(form, render) {
       : L('清空后，这里的稿件都不再追踪，记录也会删除。继续？', 'Clearing stops tracking all of these manuscripts and deletes their records. Continue?'))) return;
   }
   // 单纯删除时即使撤销了网站权限，也能清掉本机的链接。
-  const allowed = await askAccess((fam === 'ams' || withPassword) && adding ? platformOrigins(fam) : cfg.perm ? [cfg.perm] : []);
+  const allowed = await askAccess(adding ? platformOrigins(fam) : []);
   if (!allowed) return toast(L('未保存，请允许访问后重试', 'Not saved. Allow access and try again.'));
   const res = await send(fam === 'elsevier' ? 'ui:setElsevier' : 'ui:setIds', { kind: fam, text, password, append, before });
   if (res?.code === 'stale') return toast(L('列表已更新，请重新打开「管理」。', 'List changed. Reopen Manage.'));
@@ -777,7 +780,7 @@ async function onAccountClick(e, render) {
     const row = t.closest('.web');
     const page = state.web.find((w) => w.site === row.dataset.site);
     const granted = await chrome.permissions.request({ origins: classicPageCode(page) ? emOrigins(page.emIdentity) : [row.dataset.pattern] }).catch(() => false);
-    toast(granted ? L('已允许后台更新', 'Background updates allowed') : L('没有允许访问：只在你打开此页、点扩展图标时更新', 'Access not allowed: updates only when you open this page and click the extension icon'));
+    toast(granted ? L('已允许后台更新', 'Background updates allowed') : L('未允许后台更新', 'Background updates not allowed'));
     return render();
   }
   if (t.matches('[data-remove-web]')) {

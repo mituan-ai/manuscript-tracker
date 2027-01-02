@@ -24,7 +24,6 @@ export const ID_SLOTS = {
     unit: (n) => L(`${n} 条链接`, `${n} link${n === 1 ? '' : 's'}`),
   },
   iop: {
-    perm: PERMISSION.iop,
     label: L('稿件号', 'Manuscript IDs'),
     none: L('请核对稿件号，如 JPCM-123456', 'Check the manuscript ID, e.g. JPCM-123456'),
     placeholder: 'JPCM-123456',
@@ -49,7 +48,6 @@ export const ID_SLOTS = {
     unit: manuscriptUnit,
   },
   aps: {
-    perm: PERMISSION.aps,
     label: L('稿件号和作者姓', 'Codes and surnames'),
     none: L('每行填稿件号和前三位作者之一的姓，如 LL12345 Smith', 'Enter an ID and the surname of one of the first three authors per line, e.g. LL12345 Smith'),
     placeholder: 'LL12345 Smith',

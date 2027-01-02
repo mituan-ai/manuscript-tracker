@@ -54,7 +54,6 @@ For other sites, try clicking the icon on the manuscript list. If the page lists
 | Springer Nature | Sign in and open Your submissions. For older Nature MTS submissions, open your cross-journal account page or click the icon on the journal site. |
 | Classic Editorial Manager (including Elsevier and Springer) | Click the icon on the Author Main Menu. For PLOS, Cell Press and Wolters Kluwer, only journals using Editorial Manager are supported. |
 | Elsevier Submit your manuscript and tracking links | Sign in and open Submissions. Tracking links require no sign-in. Paste the link from your email under **Accounts → Elsevier**, or open it, click the icon and choose **Track this manuscript**. |
-| Elsevier China manuscript lookup (in testing) | Allow access under **Accounts → Elsevier** or click the icon on the [query page](https://webapps.elsevier.cn/st-wechat/manuscript-query). No sign-in required. For each update, enter the manuscript number and corresponding author’s name and complete the CAPTCHA. |
 | IEEE PaperCept | Enter your credentials under **Conferences** on the **Accounts** tab. Choose IEEE CSS for TAC, CDC or ACC, and IEEE RAS for RA-L, ICRA or IROS. |
 | IFAC PaperPlaza, TCCT | Enter your credentials under **Accounts → Conferences**. Choose IFAC PaperPlaza for Automatica, IFAC World Congress or SYSID, and TCCT for CCC or CCDC. |
 | IEEE EDS / IES conferences | Sign in and click the icon, or add your EDS or IES account under **Accounts**. |
@@ -70,6 +69,7 @@ For other sites, try clicking the icon on the manuscript list. If the page lists
 
 | Submission system | How to connect |
 | --- | --- |
+| Elsevier China manuscript lookup | Allow access under **Accounts → Elsevier** or click the icon on the [query page](https://webapps.elsevier.cn/st-wechat/manuscript-query). No sign-in required. For each update, enter the manuscript number and corresponding author’s name and complete the CAPTCHA. |
 | CNKI submission system, Science Press SciCloud | Click the icon on each journal’s author submissions page. |
 | Chinese Medical Association journals | Sign in to the author center, open My Manuscripts and click the icon. |
 | Qinyun (China Soft Science), Magtech JournalX3 (Transactions of China Electrotechnical Society) | For Qinyun, click the icon in the author center or on the manuscript list. For JournalX3, click the icon on the dashboard or in an author folder. Allow background updates. |
