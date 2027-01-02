@@ -39,7 +39,7 @@ ISSUES = "https://api.github.com/search/issues?" + urlencode({
 })
 SITE = "https://tracker.eonmaze.com/"
 PROPERTY = "sc-domain:eonmaze.com"
-ENGINES = {"google": "谷歌收录页数与近 28 天展示页数取较大值", "bing": "必应收录", "baidu": "百度收录"}
+ENGINES = {"google": "谷歌收录（含近 28 天有展示的页）", "bing": "必应收录", "baidu": "百度收录"}
 SEARCH = ("google_indexed", "bing_indexed", "baidu_indexed", "google_28d_impressions",
           "google_28d_clicks", "bing_28d_impressions", "bing_28d_clicks")
 
@@ -788,7 +788,7 @@ def offline_check():
         assert data["github_stars"] == 42 and data["release"] is None and data["google_indexed"] == 0
         row = store_row(dict(data, chrome_version="1.7.6", release="1.7.7"), "Chrome", today)
         assert "1.7.6" in row and "GitHub 已发布 1.7.7" in row and "审核中" not in row, row
-        assert "谷歌收录页数与近 28 天展示页数取较大值" in page, more(data, today)
+        assert "谷歌收录（含近 28 天有展示的页）" in page, more(data, today)
         assert data["fetched"]["GA4"] == "2026-12-27T09:00+08:00" and PAGE.read_text() == page
         assert "Chrome 7 天新装" in page and "近 7 天 · 12/20–12/26" in page
         assert "12/19 · 过期" in page and "两店相加，未去重" in page
