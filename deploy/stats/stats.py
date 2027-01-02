@@ -39,7 +39,7 @@ ISSUES = "https://api.github.com/search/issues?" + urlencode({
 })
 SITE = "https://tracker.eonmaze.com/"
 PROPERTY = "sc-domain:eonmaze.com"
-ENGINES = {"google": "谷歌", "bing": "必应", "baidu": "百度"}
+ENGINES = {"google": "谷歌收录页数与近 28 天展示页数取较大值", "bing": "必应收录", "baidu": "百度收录"}
 SEARCH = ("google_indexed", "bing_indexed", "baidu_indexed", "google_28d_impressions",
           "google_28d_clicks", "bing_28d_impressions", "bing_28d_clicks")
 
@@ -568,17 +568,17 @@ def store_row(data, name, today):
     else:
         score = f'<small>{number(reviews)} 人评分</small>' if reviews else '<small>暂无</small>'
     public, latest = data.get(key + "_version"), data.get("release")
-    review = ""
+    release = ""
     if public and latest:
         def parts(v):
             return tuple(map(int, (v.split(".") + ["0"] * 3)[:4]))
         if parts(latest) > parts(public):
-            review = f'<em>{html.escape(latest)} 审核中</em>'
+            release = f'<em>GitHub 已发布 {html.escape(latest)}</em>'
     store_date = asof(data["_observed"].get(metric), today)
     total_date = asof(data.get(key + "_total_end"), today)
     return (f'<tr><th><i class="{name}"></i>{name}<small>{store_date}</small></th><td>{number(data.get(metric))}</td>'
             f'<td>{number(data.get(key + "_total"))}<small class="date">{total_date}</small></td><td>{score}</td>'
-            f'<td>{html.escape(public or "—")}{review}</td></tr>')
+            f'<td>{html.escape(public or "—")}{release}</td></tr>')
 
 
 def more(data, today):
@@ -600,7 +600,7 @@ def more(data, today):
         key = engine + "_indexed"
         if data.get(key) is not None:
             stamp = data.get(engine + "_index_end", observed[key])
-            rows.append((name + "收录", asof(stamp, today), number(data[key])))
+            rows.append((name, asof(stamp, today), number(data[key])))
     for label, key in (("GitHub 星标", "github_stars"), ("待处理反馈", "feedback")):
         rows.append((label, asof(observed.get(key), today), number(data.get(key))))
     return "".join(f"<div><dt>{label}<small>{note}</small></dt><dd>{value}</dd></div>" for label, note, value in rows)
@@ -786,6 +786,9 @@ def offline_check():
         assert data["chrome_users"] == 75 and "chrome_users" not in read_day(today)
         assert "较 12/19 +15" in page and data["chrome_total"] == 9 and data.get("edge_total") is None
         assert data["github_stars"] == 42 and data["release"] is None and data["google_indexed"] == 0
+        row = store_row(dict(data, chrome_version="1.7.6", release="1.7.7"), "Chrome", today)
+        assert "1.7.6" in row and "GitHub 已发布 1.7.7" in row and "审核中" not in row, row
+        assert "谷歌收录页数与近 28 天展示页数取较大值" in page, more(data, today)
         assert data["fetched"]["GA4"] == "2026-12-27T09:00+08:00" and PAGE.read_text() == page
         assert "Chrome 7 天新装" in page and "近 7 天 · 12/20–12/26" in page
         assert "12/19 · 过期" in page and "两店相加，未去重" in page
