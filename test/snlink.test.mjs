@@ -8,6 +8,7 @@ import snapp from '../adapters/snapp.js';
 import { snappPage } from '../lib/extract.js';
 import { sessionSiteOf } from '../lib/hosts.js';
 import { resolveItems, stageOf, parseDate } from '../lib/normalize.js';
+import { siteOf } from '../lib/scan.js';
 import { snLinkPairs } from '../lib/snlink.js';
 import { applyResults, snapshot } from '../lib/store.js';
 
@@ -201,16 +202,17 @@ test('统一后台：按入口分别匹配 Snapp 和 AIP，同刊完整标题双
 
 test('统一后台：同主机同刊同题的经典 EM 只显示有稿号的文件夹记录', async () => {
   const host = 'www2.cloud.editorialmanager.com';
-  const { items: [card] } = await run({ [list]: snappEmpty, [dashboard]: board([mts.replace('mts-demo.nature.com', host)]) });
-  assert.equal(card.site, host);
-  assert.equal(card.manuscriptId, '');
-  const em = { platform: 'web', site: host + '/bmse', key: 'web:bmse:1', venue: 'Journal of Violet Forests',
+  const sites = ['editorialmanager.com', 'www.editorialmanager.com', host];
+  const { items } = await run({ [list]: snappEmpty, [dashboard]: board(sites.map(site => mts.replace('mts-demo.nature.com', site))) });
+  assert.deepEqual(items.map(it => it.site), sites);
+  const [bare, www, card] = items;
+  const em = { platform: 'web', site: siteOf('https://' + host + '/BMSE/'), key: 'web:bmse:1', venue: 'Journal of Violet Forests',
     title: 'Flight   of Violet Leaves', manuscriptId: 'BMSE-D-25-01234', status: 'Editor Assigned' };
-  assert.equal(snLinkPairs([card, em]).get(card), em);
-  assert.deepEqual(shown(card, em).map((it) => [it.key, it.manuscriptId, it.status]), [[em.key, em.manuscriptId, em.status]]);
-  for (const site of ['editorialmanager.com', 'www.editorialmanager.com', host]) {
-    const web = { ...em, site: site.toUpperCase() + '/bmse' };
-    assert.equal(snLinkPairs([web, { ...card, site }]).size, 1);
+  for (const row of items) {
+    const web = { ...em, site: siteOf('https://' + row.site + '/BMSE/') };
+    assert.equal(row.manuscriptId, '');
+    assert.deepEqual(shown(row, web).map(it => [it.key, it.manuscriptId, it.status]), [[em.key, em.manuscriptId, em.status]], row.site);
+    assert.equal(snLinkPairs([row, { ...web, site: web.site.toUpperCase() }]).size, 1);
   }
 
   const separate = (...rows) => {
@@ -221,6 +223,7 @@ test('统一后台：同主机同刊同题的经典 EM 只显示有稿号的文�
     { venue: 'Blue Journal' }, { platform: 'emsubmit' }]) separate(card, { ...em, ...change });
   separate(card, em, { ...em, key: 'web:bmse:2', manuscriptId: 'BMSE-D-25-01235' });
   separate(card, em, { ...card, key: 'snapp:link:second' });
+  separate(bare, www, { ...em, site: 'editorialmanager.com/bmse' });
   for (const title of ['Flight of violet…', 'Flight of violet...']) separate({ ...card, title }, { ...em, title });
   for (const site of ['noteditorialmanager.com', 'submit.editorialmanager.com'])
     separate({ ...card, site }, { ...em, site: site + '/bmse' });
