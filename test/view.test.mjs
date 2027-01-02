@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { abbrOf, journalKey, groupByJournal, prepareItems, changedAt, problems, FILTERS, ENDED_FILTERS, FAMILIES, ACCOUNT_LABEL, accountName, showInPopup, reviewRows, familyOf, familyOfItem, familyById, familyOfPage, familyOfS1, PLATFORM_NAME, FAMILY_CHOICES, makeS1Clues, needsYou, ADD_GROUPS, ADD_GUIDES, storeOf, STORE_REVIEW } from '../lib/view.js';
 import { STAGES } from '../lib/normalize.js';
 import { getLang, setLang, L, B, loc, pair, mapB, prefixB } from '../lib/i18n.js';
-import { problemHtml } from '../ui/common.js';
+import { journalList, problemHtml } from '../ui/common.js';
 
 const D = 86400000;
 const now = Date.now();
@@ -92,6 +92,11 @@ test('材料期刊内置简称兼容 and、末尾句点和 Tech 全称', () => {
   assert.equal(abbr('Materials and Design'), 'MD');
   assert.equal(abbr('Journal of Materials Processing Tech'), 'JMPT');
   assert.equal(abbr('Journal of Materials Processing Technology'), 'JMPT');
+});
+
+test('Metals 的 MDPI 稿件在看板上显示简称 Metals', () => {
+  const groups = groupByJournal([{ platform: 'mdpi', venue: 'Metals', manuscriptId: 'metals-1234567' }]);
+  assert.match(journalList(groups, () => ''), /<span class="abbr">Metals<\/span>/);
 });
 
 test('期刊名归一：大小写、标点、& 与 and', () => {
