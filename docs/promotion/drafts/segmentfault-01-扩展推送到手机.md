@@ -1,4 +1,4 @@
-站点：SegmentFault 思否（用用户本人账号发）
+站点：SegmentFault 思否
 标签：chrome-extension、javascript、前端；专栏可建“浏览器扩展开发笔记”
 
 # 浏览器扩展把通知推到微信和手机：Server酱、Bark、ntfy 的接法和几个细节

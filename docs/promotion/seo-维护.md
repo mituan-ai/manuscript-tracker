@@ -2,7 +2,7 @@
 
 官网入口是[中文总页](https://tracker.eonmaze.com/zh/status.html)和[英文总页](https://tracker.eonmaze.com/status.html)。沿用现有静态站和发布流程。只处理有新资料或需要纠正的内容，没有变动时不用重发站点地图。
 
-## 本地新增的双语详解（待发布）
+## 2027-01-01 合入的双语详解（线上逐页结果和收录回执待核）
 
 - Editorial Manager · [Submitted to Journal](../../site/status-editorial-manager-submitted-to-journal.html) · [Editor Invited](../../site/status-editorial-manager-editor-invited.html)
 - ScholarOne · [Awaiting Reviewer Selection](../../site/status-scholarone-reviewer-selection.html) · [Awaiting Reviewer Scores](../../site/status-scholarone-reviewer-scores.html) · [Awaiting EIC Decision](../../site/status-scholarone-eic-decision.html)
@@ -25,17 +25,13 @@ git diff --check
 
 ## 部署和收录
 
-1. 复查本次变更和主分支，确认线上没有更新的版本或他人的未合入内容。提交后再按[官网部署说明](../../deploy/README.md#更新官网)执行 `npm run deploy:site`。构建按 Git 提交日期写 lastmod，发布时整体替换站点目录。回滚从之前核实过的提交重建。
+1. 复查本次变更和主分支，确认线上没有更新的版本或他人的未合入内容。提交后再按[官网部署说明](../../deploy/README.md#更新官网)发布。
 2. 执行 `node scripts/check-site.mjs --live`，逐页核对 HTTP 200、标题、描述、语言、canonical、hreflang、结构化数据、总页入口和内链。只在专用 Windows Chrome 通过 CDP 抽查手机宽度、明暗主题、语言切换和安装入口。缓存尚未刷新先比对源站，别在旧页面上提交收录。
 3. 在 [Google Search Console](https://search.google.com/search-console/sitemaps?resource_id=sc-domain%3Aeonmaze.com) 选 `eonmaze.com` 网域资源，只提交 `https://tracker.eonmaze.com/sitemap.xml`。复查这一行的读取时间、状态和发现数。不要改同一资源下的其他站点。
 4. 在[百度站长普通收录](https://ziyuan.baidu.com/linksubmit/index?site=https%3A%2F%2Ftracker.eonmaze.com)核对所选站点是 `https://tracker.eonmaze.com`。站点地图额度为零时用普通链接提交。从上线前后的 sitemap 比较 loc 和 lastmod，筛出本次确实变动的双语网址，每行一条，按页面实际配额分批。接口和手动提交共享额度，同一批只用一种。已有成功回执的地址不要重复提交。
 5. 在维护记录中分开记下部署结果、两家回执、发现数和实际收录状态。提交成功后等搜索引擎抓取，后续再查看索引报告。遇到账号验证、配额或异常时只记录未完成部分和继续步骤，需本人操作的加到[待用户手动](待用户手动.md)。
 
-## 两店说明与版本
-
-维护任务先复查 `npm run publish:stores -- --status` 和 [Partner Center](https://partner.microsoft.com/dashboard/microsoftedge/overview)。若上一版仍有一家未上架，把本次文案并到下一版，不升版、不撤回、不重复送审。两店都上架后按原发版流程操作。
-
-[商店文案](商店文案.md)给出可粘贴的两个语言版本。打包前核对 `_locales` 的标题和短说明，欢迎页和工具栏仍用原名。分别在两店后台保存中英文详情，Edge 同时填搜索词。确认两种语言都保存后再由原发布流程送审。前台上架后核对两种语言的显示内容。详见 [Chrome 更新说明](https://developer.chrome.com/docs/webstore/update)、[Edge 商店字段](https://learn.microsoft.com/en-us/microsoft-edge/extensions/publish/publish-extension)和 [Edge 更新审核](https://learn.microsoft.com/en-us/microsoft-edge/extensions/update/update-extension)。
+涉及商店介绍的改动按[扩展发布流程](../../deploy/README.md#发布扩展新版本)处理。
 
 ## 2026-12-31 上线记录（北京时间）
 

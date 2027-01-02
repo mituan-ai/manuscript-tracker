@@ -1,5 +1,4 @@
 站点：Product Hunt
-账号：eonmaze（@mituan_ai，GitHub 登录）
 草稿页：https://www.producthunt.com/posts/mituan-manuscript-tracker/edit
 
 ## Name

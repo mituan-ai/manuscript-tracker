@@ -31,7 +31,7 @@
 
 - 打开 [Edge 加载项](https://microsoftedge.microsoft.com/addons/detail/hkljgniplahnifceaoaehfkefbcilmpd)，点「获取」→「添加扩展」。
 - 在 Chrome 或其他兼容的 Chromium 浏览器打开 [Chrome 应用商店](https://chromewebstore.google.com/detail/cgegoafnapldoacegnnapjbhpfnmjijo)，点「添加至 Chrome」→「添加扩展程序」。商店打不开时可用 Edge。
-- 在 Firefox 桌面版（140 及以上）打开 [Firefox 附加组件](https://addons.mozilla.org/firefox/addon/manuscript-tracker/)，点「添加到 Firefox」→「添加」。
+- Firefox 版上架后，用 Firefox 桌面版（140 及以上）打开 [Firefox 附加组件](https://addons.mozilla.org/firefox/addon/manuscript-tracker/)，点「添加到 Firefox」→「添加」。
 
 在「安装成功」页选出版社、「会议」或「更多平台」，按提示连接。
 
@@ -43,7 +43,7 @@
 
 按期刊或会议使用的投稿系统查下表。在作者页连接时，先登录，再点工具栏上的 mituan 图标，按提示选「连接」或「追踪这些稿件」，允许访问相应网站。
 
-找不到自己的投稿系统时，可以在稿件列表页点图标试试。如果页面直接列出稿件，没有授权后台更新也能重新打开列表，点图标更新。
+找不到自己的投稿系统时，可以在稿件列表页点图标试试。如果页面直接列出稿件，没有授权后台更新也能重新打开列表，点图标更新。Firefox 遇到仅支持 HTTP 的网站时，只能这样手动更新。
 
 ### 支持
 
@@ -62,7 +62,7 @@
 | AMS | 打开 EditFlow 邮件链接点图标。录用后也可填 AMS ID 和 Article ID |
 | Science、Frontiers、ACS、Taylor & Francis 新门户、PeerJ、Optica Prism、JCI / JCI Insight、A&A NESTOR | 登录后在作者看板点图标 |
 | PNAS、SIAM、AGU、ASM、GSA、Inderscience、Editorial System、Dove Medical Press、Ivyspring | 在各刊的作者页面或稿件状态页点图标。Editorial System 请用英文界面 |
-| 玛格泰克（地理学报、机械工程学报等） | 新版在工作桌面或作者文件夹点图标，经典版在作者首页点图标。允许后台更新 |
+| 玛格泰克（地理学报、机械工程学报等） | 新版在工作桌面或作者文件夹点图标，经典版在作者首页点图标。若有提示，允许后台更新 |
 | Microsoft CMT、OJS 3.4 / 3.5 | 在作者稿件列表页点图标 |
 
 ### 测试中

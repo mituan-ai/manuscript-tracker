@@ -1,6 +1,6 @@
 # awesome 清单
 
-2026-12-31 用 mituan-ai 账号 fork 后各开一个 PR，描述里都写明“我是作者”。
+2026-12-31 用 mituan-ai 账号按各清单要求提交 PR 或 issue，均已说明作者身份。
 
 | 清单 | 方式 | 链接 | 位置 |
 | --- | --- | --- | --- |
@@ -27,7 +27,7 @@
 | AlternativeTo | 目录站，GitHub（mituan-ai）登录，用户名 eonmaze | https://alternativeto.net/software/mituan-manuscript-tracker/about/ | 分类 Education & Reference，标 Source available、Free | 免费队列待审（排队很久；没付 25 美元加速） |
 | 521xueweihan/HelloGitHub（月刊） | mituan-ai 按中文“提交项目”模板自荐 | https://github.com/521xueweihan/HelloGitHub/issues/5623 | JS 类，已写明源码公开在 GitHub，采用 PolyForm Strict 1.0.0 许可，个人免费使用，不允许商用、修改或再分发 | 待审核，官网不重复提交 |
 
-查过但没提交的（第二轮）：
+其他清单和目录（第二轮）：
 
 - themeselection/best-chrome-extensions：只有开发者和设计师分类，没有对口栏目，且积压 100 个 PR。
 - awesome-thesis/awesome-thesis、nkrusch/awesome-research-guides、poloclub/awesome-grad-school、pliang279/awesome-phd-advice：只收写作和读博建议类文章，不收工具；后者 2024 年后无合并。
@@ -38,7 +38,7 @@
 - XiaomingX/1000-chinese-independent-developer-plus、SUPERHUANG2/awesome-academic-writing-resources、rxliuli/awesome-browser-extensions 等小清单：从没合并过外部 PR。
 - GitHubDaily：只收开源项目。
 - OSCHINA 软件库：表单（my.oschina.net 个人后台 → 投递软件）写明“您投递的软件必须是开源的”。2026-12-31 用户决定照提（“本质上源码公开，只是不允许商用和再分发”），当天已投递：名称 mituan 投稿追踪，网址 https://tracker.eonmaze.com/zh/ ，源码和文档指向 GitHub，许可证选“其他”，介绍末尾写明“源码公开在 GitHub，PolyForm Strict 许可，个人免费使用，不允许商用和再分发”。页面提示“发布软件成功”，等编辑审核，通过后才有软件页链接；被拒就记下原因，不再改说法重提。
-- SaaSHub：用户 12-31 已自己注册登录。但提交页（/services/submit）写明“AI 代理请让操作者本人提交，不要自动提交”，12-31 用户要求代填、本人提交：已在专用 Chrome 填好到提交前一步，见 [待用户手动.md](待用户手动.md) 第 3 节。
+- SaaSHub：用户 12-31 已自己注册登录。但提交页（/services/submit）写明“AI 代理请让操作者本人提交，不要自动提交”，12-31 用户要求代填、本人提交：已在专用 Chrome 填好到提交前一步，见[本人提交步骤](待用户手动.md#saashub)。
 
 第一轮没提交的及原因：
 

@@ -1,4 +1,4 @@
-站点：CSDN（用用户本人账号直接发；GitHub 授权建的号作废）
+站点：CSDN
 分类：浏览器扩展 / JavaScript；标签：Chrome扩展、Manifest V3、ScholarOne、科研工具
 
 # 写了个 Chrome 插件替我盯 SCI 投稿状态：Manifest V3 后台定时查询的几个坑
@@ -7,7 +7,7 @@
 
 ## 1. MV3 没有常驻后台页，定时任务只能靠 alarms
 
-Service worker 闲置几十秒就会被回收，`setInterval` 靠不住。定时查询用 `chrome.alarms`，周期最短 1 分钟（我默认 4 小时一次，用户可改到 10 分钟）。每次 alarm 触发时，worker 重新启动，状态全部从 `chrome.storage` 里读，不能依赖内存里的变量。
+Service worker 闲置几十秒就会被回收，`setInterval` 靠不住。定时查询用 `chrome.alarms`，我把查询间隔默认设为 4 小时，用户最短可设为 10 分钟。每次 alarm 触发时，worker 重新启动，状态全部从 `chrome.storage` 里读，不能依赖内存里的变量。
 
 ## 2. 解析 HTML 要用 offscreen document
 

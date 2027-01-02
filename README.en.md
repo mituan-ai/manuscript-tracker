@@ -31,7 +31,7 @@
 
 - Open [Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/hkljgniplahnifceaoaehfkefbcilmpd) and click **Get → Add extension**.
 - In Chrome or another compatible Chromium browser, open the [Chrome Web Store](https://chromewebstore.google.com/detail/cgegoafnapldoacegnnapjbhpfnmjijo) and click **Add to Chrome → Add extension**. If you can’t open the store, try Edge.
-- In Firefox Desktop 140 or later, open [Firefox Add-ons](https://addons.mozilla.org/firefox/addon/manuscript-tracker/) and click **Add to Firefox → Add**.
+- Once the extension is listed, use Firefox Desktop 140 or later to open [Firefox Add-ons](https://addons.mozilla.org/firefox/addon/manuscript-tracker/) and click **Add to Firefox → Add**.
 
 On the **Installed** page, choose a publisher, **Conferences** or **More platforms** and follow the prompts.
 
@@ -43,7 +43,7 @@ Store installations update automatically. In Edge and Chrome, you can also selec
 
 Find the submission system your journal or conference uses. To connect from an author page, sign in, click the mituan toolbar icon and choose **Connect** or **Track these manuscripts** as prompted. Allow access to the site.
 
-For other sites, try clicking the icon on the manuscript list. If the page lists manuscripts directly, you can reopen it and click the icon to update them even without background access.
+For other sites, try clicking the icon on the manuscript list. If the page lists manuscripts directly, you can reopen it and click the icon to update them even without background access. In Firefox, this is the only way to update manuscripts on HTTP-only sites.
 
 ### Supported
 
@@ -62,7 +62,7 @@ For other sites, try clicking the icon on the manuscript list. If the page lists
 | AMS | Open the EditFlow link in your email and click the icon. After acceptance you can also enter your AMS ID and Article ID. |
 | Science, Frontiers, ACS, Taylor & Francis Submission Portal, PeerJ, Optica Prism, JCI / JCI Insight, A&A NESTOR | Sign in and click the icon on the author dashboard. |
 | PNAS, SIAM, AGU, ASM, GSA, Inderscience, Editorial System, Dove Medical Press, Ivyspring | Click the icon on the journal’s author page or manuscript status page. Use the English interface for Editorial System. |
-| Magtech (including Acta Geographica Sinica and Journal of Mechanical Engineering) | Click the icon on the dashboard or in an author folder in the new version, or on the author home page in the classic version. Allow background updates. |
+| Magtech (including Acta Geographica Sinica and Journal of Mechanical Engineering) | Click the icon on the dashboard or in an author folder in the new version, or on the author home page in the classic version. Allow background updates if prompted. |
 | Microsoft CMT, OJS 3.4 / 3.5 | Click the icon on the author submissions page. |
 
 ### In testing
