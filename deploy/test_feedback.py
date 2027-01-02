@@ -160,10 +160,25 @@ class Feedback(unittest.TestCase):
             self.assertFalse(report.issue_waiters)
             api.assert_not_called()
             api.return_value = dict(number=84)
+            p = report.DATA / (token['id'] + '.json')
+            now = time.time()
+            received = time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(now - 7*86400))
+            report.save(p, dict(report.read(p), receivedAt=received))
             report.sweep()
             report.sweep()
-            self.assertEqual(report.read(report.DATA / (token['id'] + '.json'))['_public'], 84)
+            self.assertEqual(report.read(p)['_public'], 84)
             self.assertEqual(api.call_count, 3)  # 公开、对齐查询、私有
+            legacy = report.DATA / 'legacy.json'
+            report.save(legacy, {})
+            for ext in ('.state', '.gh', '.pending'):
+                p.with_suffix(ext).touch()
+            with patch.object(report.time, 'time', return_value=now + 84*86400), patch.object(report, 'notify') as notify:
+                report.sweep()
+                self.assertEqual(list(report.DATA.iterdir()), [legacy])
+                notify.assert_not_called()
+            with patch.object(report.time, 'time', return_value=now + 91*86400):
+                report.sweep()
+                self.assertFalse(legacy.exists())
 
     def test_issue_failure(self):
         with patch.object(report, 'GITHUB_TOKEN', 'x'), patch.object(report, 'github', side_effect=OSError) as api:
@@ -257,6 +272,11 @@ class Feedback(unittest.TestCase):
         self.assertIsNotNone(registered)
         ids = {name.strip() for name in registered[1].split(',') if name.strip()}
         self.assertEqual(ids - NAMES.keys(), set())
+        for site in ids:
+            with self.subTest(site=site):
+                r = dict(platforms={}, focus='x', manuscripts=[dict(id='x', platform=site)])
+                source = classify(r)['source']
+                self.assertTrue((Path(__file__).resolve().parents[1] / source).is_file(), source)
 
     def test_single_platform_feedback(self):
         r = dict(platforms={'edas': dict(status='parse-error', code='unrecognized')})
@@ -295,6 +315,17 @@ class Feedback(unittest.TestCase):
                    pages=[dict(url='https://rp.tandfonline.com/dashboard?private=1')])
         self.assertEqual(public(old)['title'], 'Taylor & Francis：申请支持新网站')
         self.assertIn('tandf/rp.tandfonline.com', issue('x', old)['title'])
+        for host, site in [
+                ('publishingportal.ieee.org', 'rex'), ('cmsworkshops.com', 'cmsworkshops'),
+                ('confcomm.ieee-eds.org', 'eds'), ('confcomm.ieee-ies.org', 'ies'),
+                ('edas.info', 'edas'), ('peerj.com', 'peerj'), ('prism.optica.org', 'optica'),
+                ('www.the-jci.org', 'jci'), ('ijs.tspsubmission.com', 'ijs'), ('app.scholasticahq.com', 'scholastica'),
+                ('www.oaecenter.com', 'oae'), ('authorhub.spie.org', 'spie'), ('indersciencesubmissions.com', 'inderscience'),
+                ('myfrontiers.ssph-journal.org', 'ssph'), ('www.pnascentral.org', 'aip')]:
+            with self.subTest(host=host):
+                r = dict(platforms={}, here=host, platform=site, category='missing')
+                self.assertEqual(classify(r)['site'], site)
+                self.assertEqual(public(r)['title'], NAMES[site] + '：查不到稿件')
         for host, expected in [('advances-submit.agu.org', 'aip'), ('mc03.manuscriptcentral.com', 'scholarone'),
                                ('openreview.net', 'openreview'), ('private.example.org', 'web')]:
             current = report.clean(dict(old, schema=2, here=host, shown={'reviewing': 2}, **{'from': 'popup'}))

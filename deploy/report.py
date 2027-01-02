@@ -2,6 +2,7 @@
 """只监听本机，nginx 转发。每条反馈存盘，再建 GitHub Issue、推手机通知。"""
 import base64, hashlib, html, json, logging, os, re, secrets, tempfile, threading, time, urllib.error, urllib.request
 from concurrent.futures import Future, ThreadPoolExecutor, TimeoutError
+from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from triage import classify, headline, issue, public, PUBLIC_REPO
@@ -148,7 +149,9 @@ def sweep():
             pass
     for mtime, p in sorted(found):  # 旧的先处理
         try:
-            if mtime < now - 90*86400:
+            r = read(p)
+            received = datetime.strptime(r['receivedAt'], '%Y-%m-%dT%H:%M:%S%z').timestamp() if 'receivedAt' in r else mtime
+            if received <= now - 90*86400:
                 for ext in ('.json','.state','.pending','.gh'):
                     p.with_suffix(ext).unlink(missing_ok=True)
                 continue
@@ -157,7 +160,7 @@ def sweep():
                 job = p.with_suffix(ext)
                 if job.exists() and job.stat().st_mtime <= now:
                     try:
-                        send(p.stem, read(p))
+                        send(p.stem, r)
                         job.unlink()
                     except Exception:
                         os.utime(job, (now+300, now+300))

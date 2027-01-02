@@ -36,7 +36,13 @@ HOSTS = {
     'ams.msp.org': 'ams', 'www.ams.org': 'ams',
     'easychair.org': 'easychair', 'submit.imrpress.com': 'imrpress', 'www.insticc.org': 'insticc',
     'www.researchsquare.com': 'researchsquare',
-    'www.indersciencesubmissions.com': 'inderscience',
+    'www.indersciencesubmissions.com': 'inderscience', 'indersciencesubmissions.com': 'inderscience',
+    'publishingportal.ieee.org': 'rex', 'cmsworkshops.com': 'cmsworkshops',
+    'confcomm.ieee-eds.org': 'eds', 'confcomm.ieee-ies.org': 'ies',
+    'edas.info': 'edas', 'peerj.com': 'peerj', 'prism.optica.org': 'optica',
+    'www.the-jci.org': 'jci', 'ijs.tspsubmission.com': 'ijs', 'app.scholasticahq.com': 'scholastica',
+    'www.oaecenter.com': 'oae', 'authorhub.spie.org': 'spie',
+    'myfrontiers.ssph-journal.org': 'ssph', 'www.pnascentral.org': 'aip',
     'www.editorialsystem.com': 'editorialsystem',
     'www.dovepress.com': 'dove',
     'cts.sciencemag.org': 'science',
@@ -124,7 +130,8 @@ def classify(r):
         priority, title = 'P1', title + ' · 账号库异常'
     source = None
     if site and (host or selected == site or site in ('elsevierCN', 'manuscriptmanager', 'imrpress', 'researchsquare')):
-        adapter = {'css': 'paperplaza', 'ras': 'paperplaza', 'elsevierCN': 'elsevier-cn'}.get(site, site)
+        adapter = {'css': 'paperplaza', 'ras': 'paperplaza', 'elsevierCN': 'elsevier-cn',
+                   'eds': 'confcomm', 'ies': 'confcomm', 'ssph': 'frontiers'}.get(site, site)
         source = 'lib/scan.js' if adapter == 'web' else f'adapters/{adapter}.js'
     version = str(r.get('version'))
     code = ps.get(site, {}).get('code')
