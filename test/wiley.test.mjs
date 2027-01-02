@@ -93,6 +93,13 @@ test('Wiley 同刊同版只显示 ScholarOne 的大修，看板后续变为 Subm
   assert.deepEqual(shown(), [['wiley', 'Submitted', 'submitted']]);
 });
 
+test('Wiley 修订号旁有空白仍只显示同版 ScholarOne，不合并不同修订号', () => {
+  const w = { platform: 'wiley', venue: 'Journal of Examples', manuscriptId: ' EX-26-00123.r1 ', status: 'Submitted' };
+  const s = { ...w, platform: 'scholarone', site: 'examples', manuscriptId: 'EX-26-00123.R1', status: 'Major Revision' };
+  assert.deepEqual(prepareItems({ w, s }).map(it => it.key), ['s']);
+  assert.equal(prepareItems({ w, s: { ...s, manuscriptId: 'EX-26-00123.R2' } }).length, 2);
+});
+
 test('Wiley 同题但不同刊、缺刊名、缺稿号或完整稿号不同，保留两行', () => {
   const w = { platform: 'wiley', title: 'Synthetic study', venue: 'Journal of Examples', manuscriptId: 'EX-26-00123', status: 'Submitted' };
   const s = { ...w, platform: 'scholarone', site: 'examples', status: 'Major Revision' };

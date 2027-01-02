@@ -44,8 +44,12 @@ function latest(event) {
     case 'editorAssigned': return 'Editor assigned';
     case 'editorInvited': return 'Editor invited';
     case 'published': return 'Published';
-    case 'submitted': return text(event.content) ? 'Submitted to ' + text(event.content) : 'Submitted';
-    case 'transferred': return 'Transferred to ' + text(event.content);
+    case 'submitted':
+    case 'transferred': {
+      const action = event.type === 'submitted' ? 'Submitted' : 'Transferred';
+      const venue = text(event.content);
+      return venue ? action + ' to ' + venue : action;
+    }
     default: return text(event?.type);
   }
 }
@@ -84,7 +88,7 @@ async function article(request, row, manuscriptId) {
 async function submissions(ctx, username) {
   if (!await researchSquareSignedIn(ctx.request, username)) return null;
   const seen = new Set(), items = [];
-  let outline;
+  let outline, expectedTotal;
   try {
     for (let offset = 0; ; offset += 10) {
       const page = await api(ctx.request, 'article/list?offset=' + offset);
@@ -92,8 +96,10 @@ async function submissions(ctx, username) {
       const { data, rows, limit, total } = page;
       if (!Array.isArray(data)) throw invalid();
       outline = researchSquareOutline(outline, data);
+      // total 可包含未返回的私有草稿，但同一轮应保持不变，且不能小于已返回的行数。
+      expectedTotal ??= total;
       if (page.offset !== offset || limit !== 10 || rows !== data.length || rows > limit ||
-          !Number.isSafeInteger(total) || total < 0) throw invalid();
+          !Number.isSafeInteger(total) || total !== expectedTotal || total < offset + rows) throw invalid();
       for (const row of data) {
         const key = text(row?.identity);
         if (!/^rs-\d+$/.test(key) || seen.has(key)) throw invalid();
@@ -101,7 +107,7 @@ async function submissions(ctx, username) {
         const item = await article(ctx.request, row, key);
         if (item) items.push(item);
       }
-      if (rows < limit || offset + rows >= total) break;
+      if (rows < limit || offset + rows === total) break;
     }
     return { items };
   } finally {

@@ -712,6 +712,18 @@ test('跨期刊同题不自动关联；只有出版社名的不算同刊', () =>
   assert.equal(byId({ o: w('advs.1', 'Advanced Science', OLD), n: w('advs.2', 'Advanced Science', NEW) }).o.stage, 'resubmitted');
 });
 
+test('Research Square 平台名和 rs 前缀不能把同题预印本当作同刊重投', () => {
+  const article = (id, venue, dates) => ({ platform: 'researchsquare', venue, manuscriptId: 'rs-' + id, title: T, ...dates });
+  const stage = (a, b) => byId({
+    o: article(1, a, { ...OLD, status: 'Major revision' }),
+    n: article(2, b, { ...NEW, status: 'Posted' }),
+  }).o.stage;
+  assert.equal(stage('Research Square', 'Research Square'), 'revision');
+  assert.equal(stage('Journal of Examples', 'Research Square'), 'revision');
+  assert.equal(stage('Research Square', 'Journal of Examples'), 'revision');
+  assert.equal(stage('Journal of Examples', 'Journal of Examples'), 'resubmitted');
+});
+
 test('新稿投在决定之前、或是同时导入分不清先后的，不关联', () => {
   assert.equal(byId({ o: s1('TII-26-1000', OLD), n: s1('TII-26-2000', { ...NEW, submittedAt: ago(60) }) }).o.stage, 'revision');
   const now = Date.now();

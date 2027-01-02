@@ -45,7 +45,7 @@
 | Tech Science Press IJS（测试中） | Computers, Materials & Continua（CMC）等，[Submitted](https://ijs.tspsubmission.com/page/index.html#/v2/home/submitted) | 🔶 实测草稿、刷新、记账号和续登。正式稿字段据前端推断，翻页仅离线验证（#218） |
 | ManuscriptManager（测试中） | [Annals, Academy of Medicine, Singapore](https://aams.manuscriptmanager.net/aams) 等，`*.manuscriptmanager.net` | 🔶 aams 有登录、空表、草稿和过期样本。扩展续登和正式稿仅离线验证，稿号位置、各分类标签和 v4 作者页待核实（#247） |
 | IMR Press（ProPub Submit，测试中） | [Submitted Manuscripts](https://submit.imrpress.com/author/submitted-manuscripts)，同一账号覆盖 23 本刊 | 🔶 开发版实测授权、保存账号、空列表、弹窗识别和断开清令牌。另有草稿和合著空表样本。正式稿与合著字段、作者端状态文字、翻页和共用网页令牌仅离线验证（#267） |
-| Research Square（测试中） | 预印本和 Springer Nature In Review，[My Articles](https://www.researchsquare.com/home) | 🔶 已核实网页登录、空表和私有草稿。正式稿、最新进展、翻页及邮箱密码续登仅离线验证，统一登录需本人完成（#295） |
+| Research Square（测试中） | 预印本和 Springer Nature In Review，[My Articles](https://www.researchsquare.com/home) | 🔶 实测连接、仅有私有草稿时显示 0 篇、登出后用邮箱和密码自动续登。正式稿、最新进展和翻页仅离线验证。Springer Nature 统一登录需本人完成（#295） |
 | Scholastica（测试中） | [Scholastica](https://app.scholasticahq.com/) 上的期刊 | 🔶 实测连接、空列表、草稿、记账号和续登。正式稿字段据前端推断，缺单篇页和群投样本（#239） |
 | JCI / JCI Insight | The Journal of Clinical Investigation、JCI Insight，`www.the-jci.org` | 🔶 实测登录、空列表、草稿和续登。正式稿仅离线验证 |
 | Inderscience Submissions | Inderscience 期刊 | 🔶 实测登录、空列表、草稿和跳转到裸域后的续登。正式稿仅离线验证 |

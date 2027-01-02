@@ -107,6 +107,21 @@ test('Research Square 按 rows 翻页，跳过草稿，保留已发布文章的�
     await assert.rejects(rs.run(context(user, page(full, 0, 21), tail)), { code: 'parse-error' });
 });
 
+test('Research Square 翻页总数变动或行数超过总数时不能报成功', async () => {
+  for (const pages of [
+    [page([row(1)], 0, 0)],
+    [page(full, 0, 21), page([], 10, 10)],
+    [page(full, 0, 11), page([row(11)], 10, 12)],
+    [page(full, 0, 11), page([row(11), row(12)], 10, 11)],
+  ]) await assert.rejects(rs.run(context(user, ...pages)), { code: 'parse-error' });
+});
+
+test('Research Square 没有转投去向时不显示残缺的介词', async () => {
+  const rows = ['', 'Sample Journal'].map((content, i) => row(i, { recentEditorialEvents: [{ type: 'transferred', content }] }));
+  const { items } = await rs.run(context(user, page(rows)));
+  assert.deepEqual(items.map(it => it.status), ['Posted · Transferred', 'Posted · Transferred to Sample Journal']);
+});
+
 test('Research Square 按卡片链接和最新进展显示，预印本公开不等于期刊录用', async () => {
   const cases = [
     [{ published: true }, 'Posted', 'unknown', 'latest'],
