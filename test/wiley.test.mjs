@@ -5,6 +5,7 @@ import { stageOf } from '../lib/normalize.js';
 import { response } from './helpers/fake.mjs';
 import { request } from '../lib/http.js';
 import { applyResults } from '../lib/store.js';
+import { prepareItems } from '../lib/view.js';
 
 const { wileyItems, default: wiley } = await import('../adapters/wiley.js');
 
@@ -66,6 +67,42 @@ test('Wiley：完整看板从两篇变为一篇，提示缺稿并保留旧记录
   assert.match(r.warnings[0], /网站上没找到 1 篇进行中的稿件/);
   assert.deepEqual((await read([{ ...active, cardState: { name: 'Major Revision' } }])).warnings, []);
   assert.equal(stageOf(db.items['wiley:s1'].status, undefined, 'wiley'), 'revision');
+});
+
+test('Wiley 同刊同版只显示 ScholarOne 的大修，看板后续变为 Submitted 也不倒退', async (t) => {
+  const { authorItems } = await import('../adapters/scholarone.js');
+  const db = { items: {} };
+  chrome.storage = { local: { get: async () => structuredClone(db), set: async (data) => Object.assign(db, data) } };
+  t.after(() => { delete chrome.storage; });
+  const venue = 'Journal of Examples', id = 'EX-26-00123.R1';
+  const [s1] = authorItems('examples', venue, [{ id, status: 'Major Revision' }]);
+  const dashboard = (name) => wileyItems({
+    journalInfoList: [{ journalId: 'j', publicationName: venue }],
+    content: [{ ...card, manuscriptId: id.toLowerCase(), cardState: { name } }],
+  })[0];
+  const shown = () => prepareItems(db.items).map(i => [i.platform, i.status, i.stage]);
+  const submitted = dashboard('Submitted');
+  for (const rows of [[dashboard('Under Review'), s1], [s1, dashboard('Under Review')]]) {
+    db.items = {};
+    for (const row of rows) await applyResults([row], { firstRun: true });
+    await applyResults([submitted], { firstRun: false });
+    assert.equal(db.items[submitted.key].status, 'Submitted');
+    assert.deepEqual(shown(), [['scholarone', 'Major Revision', 'revision']]);
+  }
+  delete db.items[s1.key];
+  assert.deepEqual(shown(), [['wiley', 'Submitted', 'submitted']]);
+});
+
+test('Wiley 同题但不同刊、缺刊名、缺稿号或完整稿号不同，保留两行', () => {
+  const w = { platform: 'wiley', title: 'Synthetic study', venue: 'Journal of Examples', manuscriptId: 'EX-26-00123', status: 'Submitted' };
+  const s = { ...w, platform: 'scholarone', site: 'examples', status: 'Major Revision' };
+  for (const patch of [
+    { venue: 'Other Journal' }, { venue: '' }, { manuscriptId: '' }, { manuscriptId: 'EX-26-00124' },
+    { manuscriptId: 'EX-26-00123.R1' }, { manuscriptId: 'EX-26-00123.R0' },
+  ]) {
+    assert.deepEqual(prepareItems({ w, s: { ...s, ...patch } }).map(i => i.key), ['w', 's']);
+  }
+  assert.equal(prepareItems({ w: { ...w, venue: 'Wiley' }, s: { ...s, venue: 'Wiley' } }).length, 2);
 });
 
 test('Wiley：空看板只提示进行中的稿件，手动结束和 Closed 不计，卡片无法辨认时不报缺稿', async () => {

@@ -85,6 +85,33 @@ test('完整报告：平台错误、日志（含调用栈）、稿件状态记�
   assert.equal(r.schedule[0].name, 'tick');
 });
 
+test('Wiley 完整诊断保留隐藏卡片的来源系统和粗状态，不带卡片私有字段', async () => {
+  globalThis.chrome = { runtime: { getManifest: () => ({ version: '1' }) }, storage: { local: { get: async () => ({}) } } };
+  const { wileyItems } = await import('../adapters/wiley.js');
+  const venue = 'Synthetic Journal', manuscriptId = 'EX-7', title = 'Confidential study';
+  const [w] = wileyItems({
+    journalInfoList: [{ journalId: 'j', publicationName: venue }],
+    content: [{ journalId: 'j', submissionId: 'private-key', manuscriptId, sourceSystem: 'rex', title: { text: title },
+      cardState: { name: 'Submitted', status: 'InProgress' }, metaData: { articleDisplayType: 'private-type' } }],
+  });
+  const items = {
+    w, s: { platform: 'scholarone', venue, manuscriptId, status: 'Major Revision', extra: w.extra },
+    bad: { platform: 'wiley', status: 'Submitted', extra: { source: title, coarse: manuscriptId } },
+  };
+  const state = { settings: {}, adapters: [], platforms: {}, items };
+  const { manuscripts } = await buildReport(state);
+  const [card, s1] = manuscripts;
+  assert.deepEqual([card.sourceSystem, card.cardState], ['rex', { status: 'InProgress' }]);
+  assert.equal(card.hidden, true);
+  assert.equal(card.status, 'Submitted');
+  assert.equal(s1.stage, 'revision');
+  assert.doesNotMatch(JSON.stringify(manuscripts), /Confidential|EX-7|private/);
+  const limited = await buildReport(state, [], { focus: 'w', include: false });
+  for (const row of [s1, limited.manuscripts[0]]) {
+    assert.ok(!('sourceSystem' in row) && !('cardState' in row));
+  }
+});
+
 test('Elsevier 诊断只保留三项审稿人数，含数字字符串和带加号的下限', async () => {
   globalThis.chrome = { runtime: { getManifest: () => ({ version: '1' }) }, storage: { local: { get: async () => ({}) } } };
   const item = (reviewSummary) => ({ platform: 'elsevier', status: 'Under Review', extra: { reviewSummary } });
