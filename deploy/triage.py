@@ -36,13 +36,7 @@ HOSTS = {
     'ams.msp.org': 'ams', 'www.ams.org': 'ams',
     'easychair.org': 'easychair', 'submit.imrpress.com': 'imrpress', 'www.insticc.org': 'insticc',
     'www.researchsquare.com': 'researchsquare',
-    'www.indersciencesubmissions.com': 'inderscience', 'indersciencesubmissions.com': 'inderscience',
-    'publishingportal.ieee.org': 'rex', 'cmsworkshops.com': 'cmsworkshops',
-    'confcomm.ieee-eds.org': 'eds', 'confcomm.ieee-ies.org': 'ies',
-    'edas.info': 'edas', 'peerj.com': 'peerj', 'prism.optica.org': 'optica',
-    'www.the-jci.org': 'jci', 'ijs.tspsubmission.com': 'ijs', 'app.scholasticahq.com': 'scholastica',
-    'www.oaecenter.com': 'oae', 'authorhub.spie.org': 'spie',
-    'myfrontiers.ssph-journal.org': 'ssph', 'www.pnascentral.org': 'aip',
+    'www.indersciencesubmissions.com': 'inderscience',
     'www.editorialsystem.com': 'editorialsystem',
     'www.dovepress.com': 'dove',
     'cts.sciencemag.org': 'science',
@@ -114,8 +108,12 @@ def classify(r):
              and any(isinstance(m, dict) and m.get('platform') == k for m in ms)]
     host = page_host(r)
     selected = focused(r).get('platform')
-    site = platform_of(host) if host else selected or r.get('platform')
-    if not isinstance(site, str) or site not in NAMES:
+    pages = records(r.get('pages'))
+    page = (pages[0] if pages else r).get('platform')
+    site = next((k for k in (selected, page) if isinstance(k, str) and k in NAMES and k != 'web'), None)
+    if not site and (host or 'web' in (selected, page)):
+        site = platform_of(host)
+    if not site:
         site = next(iter(empty or (list(ps) if len(ps) == 1 else [])), None)
     kind = r.get('category')
     vault = isinstance(r.get('connections'), dict) and r['connections'].get('vaultError') is True

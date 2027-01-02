@@ -326,6 +326,13 @@ class Feedback(unittest.TestCase):
                 r = dict(platforms={}, here=host, platform=site, category='missing')
                 self.assertEqual(classify(r)['site'], site)
                 self.assertEqual(public(r)['title'], NAMES[site] + '：查不到稿件')
+        new = dict(platforms={}, here='new.example.org', platform='wiley', pages=[dict(platform='edas')])
+        self.assertEqual(public(new)['title'], 'EDAS：其他问题或建议')
+        for platform, expected in [('peerj', 'peerj'), ('web', 'edas')]:
+            r = dict(new, here='openreview.net', focus='x', manuscripts=[dict(id='x', platform=platform)])
+            self.assertEqual(classify(r)['site'], expected)
+        self.assertEqual(classify(dict(new, pages=[dict(platform='private')]))['site'], 'web')
+        self.assertEqual(classify(dict(new, here='openreview.net', pages=[dict(platform='web')]))['site'], 'openreview')
         for host, expected in [('advances-submit.agu.org', 'aip'), ('mc03.manuscriptcentral.com', 'scholarone'),
                                ('openreview.net', 'openreview'), ('private.example.org', 'web')]:
             current = report.clean(dict(old, schema=2, here=host, shown={'reviewing': 2}, **{'from': 'popup'}))
